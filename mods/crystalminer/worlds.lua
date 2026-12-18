@@ -43,14 +43,14 @@ local function build_world(live)
 	local BZ = math.floor((p.z0 + p.z1) / 2)
 	for _, side in ipairs({ { x = p.x0 - 1, face = "e" }, { x = p.x1 + 1, face = "w" } }) do
 		for z = BZ - 3, BZ + 3 do
-			for y = GROUND + 1, GROUND + 6 do
-				local mat = (y == GROUND + 1 or y == GROUND + 6) and "crystalminer:slate" or "crystalminer:stone_brick"
+			for y = GROUND + 1, GROUND + 7 do
+				local mat = (y == GROUND + 1 or y == GROUND + 7) and "crystalminer:slate" or "crystalminer:stone_brick"
 				set(side.x, y, z, mat)
 			end
 		end
 	end
-	SG.on_wall({ x = p.x0 - 1, y = GROUND + 3.5, z = BZ }, "e", "board", info_text(live))
-	SG.on_wall({ x = p.x1 + 1, y = GROUND + 3.5, z = BZ }, "w", "board", cm.GUIDES.howto)
+	SG.on_wall({ x = p.x0 - 1, y = GROUND + 4.0, z = BZ }, "e", "board", info_text(live))
+	SG.on_wall({ x = p.x1 + 1, y = GROUND + 4.0, z = BZ }, "w", "board", cm.GUIDES.howto)
 	-- The portal back, in a frame at the south end of the plaza.
 	local px, pz = p.portal.x, p.portal.z
 	set(px - 2, GROUND + 1, pz, "crystalminer:slate")
@@ -59,12 +59,15 @@ local function build_world(live)
 		set(px - 2, y, pz, "crystalminer:pillar")
 		set(px + 2, y, pz, "crystalminer:pillar")
 	end
-	for x = px - 2, px + 2 do set(x, GROUND + 5, pz, "crystalminer:stone_brick") end
+	for x = px - 2, px + 2 do
+		set(x, GROUND + 5, pz, "crystalminer:stone_brick")
+		set(x, GROUND + 6, pz, "crystalminer:slate")
+	end
 	set(px, GROUND + 1, pz, "crystalminer:teleporter")
 	local meta = core.get_meta({ x = px, y = GROUND + 1, z = pz })
 	meta:set_string("target", "portal_hall")
 	meta:set_string("infotext", "Portal back to the museum (punch it)")
-	SG.on_wall({ x = px, y = GROUND + 5, z = pz }, "n", "plaque", "# To the museum\nPunch the portal to go back to the Portal Hall.")
+	SG.on_wall({ x = px, y = GROUND + 5.3, z = pz }, "n", "plaque", "# To the museum\nPunch the portal to go back to the Portal Hall.")
 	-- The entrance arch, with the world's name.
 	set(b.cx - 4, GROUND + 1, p.arch_z, "crystalminer:slate")
 	set(b.cx + 4, GROUND + 1, p.arch_z, "crystalminer:slate")

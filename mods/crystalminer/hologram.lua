@@ -76,7 +76,7 @@ local function refresh_plaque(n, record)
 	if cm.load_region then cm.load_region({ min = { c.x - 1, 1, c.z - 3 }, size = { 3, 3, 3 } }) end
 	clear_plaque(n)
 	core.set_node({ x = c.x, y = 2, z = c.z - 2 }, { name = "crystalminer:stone_brick" })
-	cm.SG.on_wall({ x = c.x, y = 2, z = c.z - 2 }, "s", "plaque", plaque_text(n, record), nil,
+	cm.SG.on_wall({ x = c.x, y = 1.6, z = c.z - 2 }, "s", "plaque", plaque_text(n, record), nil,
 		{ holo_pedestal = n, holo_gen = cm.hologram_generations[n] })
 end
 
@@ -85,7 +85,7 @@ local function build_pedestal(n)
 	local box = { min = { c.x - 2, 0, c.z - 3 }, size = { 5, 4, 5 } }
 	cm.load_region(box)
 	for x = c.x - 2, c.x + 2 do for z = c.z - 2, c.z + 2 do
-		for y = 1, 2 do core.set_node({ x = x, y = y, z = z }, { name = "crystalminer:stone_brick" }) end
+		for y = 1, 2 do core.set_node({ x = x, y = y, z = z }, { name = y == 1 and "crystalminer:slate" or "crystalminer:stone_brick" }) end
 	end end
 	core.set_node({ x = c.x, y = 2, z = c.z }, { name = "crystalminer:lamp" })
 	-- Remove the old manual controls from worlds built by hologram migration v1.

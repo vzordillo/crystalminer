@@ -70,7 +70,7 @@ local function sculpture(s)
 	r = math.min(r, 3)
 	for x = cx - r, cx + r do for z = cz - r, cz + r do set(x, GROUND + 1, z, "crystalminer:marble") end end
 	for _, b in ipairs(s.blocks) do set(cx + b[1], GROUND + 2 + b[2], cz + b[3], "crystalminer:" .. b[4]) end
-	SG.place({ x = cx, y = GROUND + 1.25, z = cz - r - 1.1 }, "s", "plaque", s.plaque)
+	SG.on_wall({ x = cx, y = GROUND + 1.15, z = cz - r }, "s", "plaque", s.plaque)
 	-- Brass posts at the corners keep visitors at a respectful distance.
 	for _, c in ipairs({ { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }) do
 		set(cx + c[1] * (r + 1), GROUND + 1, cz + c[2] * (r + 1), "crystalminer:post")
@@ -89,7 +89,7 @@ local function furnish()
 	bench(-57, -55, -33, -33, "s")
 	-- Visitor information: a desk and plants. Prism, the AI tutor, sits on the desk (tutor_window.lua), with its billboard high on the wall behind (billboard.lua); the banner is on the desk's front, below Prism's screen.
 	for x = 36, 44 do
-		set(x, GROUND + 1, -45, "crystalminer:planks")
+		set(x, GROUND + 1, -45, "crystalminer:slate")
 		set(x, GROUND + 2, -45, "crystalminer:marble")
 	end
 	SG.place({ x = 40, y = GROUND + 1.5, z = -45 + 0.52 }, "n", "banner", cm.content.tutor.desk)
@@ -127,7 +127,7 @@ local function furnish()
 	for _, p in ipairs({ { -59, 61 }, { 59, 61 } }) do plant(p[1], p[2]) end
 	for _, s in ipairs(SC.list) do sculpture(s) end
 	-- The plan of the museum, at eye level in the foyer just east of the front door, where its small lettering can be read (tools/make_figures.py marks "you are here" there).
-	SG.place_picture({ x = 7, y = GROUND + 2.6, z = cm.lobby.Z0 + 0.52 }, "n", "crystalminer_art_plan.png", 4, 3)
+	SG.place_picture({ x = 5.5, y = GROUND + 3.4, z = cm.lobby.Z0 + 0.52 }, "n", "crystalminer_art_plan.png", 4, 3)
 	-- Framed pictures: the four kinds of symmetry, in the foyer opposite the welcome board.
 	SG.place_picture({ x = 8, y = GROUND + 4.5, z = -30 - 0.52 }, "s", "crystalminer_art_four.png", 4.4, 4.4)
 end

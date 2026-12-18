@@ -302,7 +302,7 @@ local function run()
 		and exhibit_command.params == "list")
 	check("exhibit migration stamp is current", storage:get_string("exhibit_version") == cm.exhibit_version,
 		storage:get_string("exhibit_version"))
-	check("world version is 23", cm.WORLD_VERSION == "23" and storage:get_string("world_version") == "23",
+	check("world version is 24", cm.WORLD_VERSION == "24" and storage:get_string("world_version") == "24",
 		cm.WORLD_VERSION .. "/" .. storage:get_string("world_version"))
 	for _, room in ipairs(cm.exhibit_rooms or {}) do
 		local entry = cm.exhibit_dynamic_records and cm.exhibit_dynamic_records[room.number]

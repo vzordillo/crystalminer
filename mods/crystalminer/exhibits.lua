@@ -15,7 +15,7 @@ local structures = load_shared("exhibit_structures.lua")
 cm.exhibit_data = data
 cm.exhibit_elements = elements
 
-local EXHIBIT_VERSION = "8"
+local EXHIBIT_VERSION = "9"
 cm.exhibit_version = EXHIBIT_VERSION
 local exhibit_ready, callbacks = false, {}
 
@@ -109,11 +109,16 @@ end
 
 local function build_side_portal(room)
 	local z, x, wall = room.portal.z, room.portal.x, room.wall_x
-	for y = 1, 4 do
+	core.set_node({ x = wall, y = 1, z = z - 2 }, { name = "crystalminer:slate" })
+	core.set_node({ x = wall, y = 1, z = z + 2 }, { name = "crystalminer:slate" })
+	for y = 2, 4 do
 		core.set_node({ x = wall, y = y, z = z - 2 }, { name = "crystalminer:pillar" })
 		core.set_node({ x = wall, y = y, z = z + 2 }, { name = "crystalminer:pillar" })
 	end
-	for zz = z - 2, z + 2 do core.set_node({ x = wall, y = 5, z = zz }, { name = "crystalminer:stone_brick" }) end
+	for zz = z - 2, z + 2 do
+		core.set_node({ x = wall, y = 5, z = zz }, { name = "crystalminer:tier_lamp_4" })
+		core.set_node({ x = wall, y = 6, z = zz }, { name = "crystalminer:slate" })
+	end
 	core.set_node({ x = x, y = 0, z = z }, { name = "crystalminer:border_4" })
 	core.set_node({ x = x, y = 1, z = z }, { name = "crystalminer:teleporter" })
 	local meta = core.get_meta({ x = x, y = 1, z = z })
@@ -175,7 +180,10 @@ local function build_shell(room)
 		for _, p in ipairs({ { x = x0 + 2, z = z0 + 2 }, { x = x1 - 2, z = z0 + 2 }, { x = x0 + 2, z = z1 - 2 }, { x = x1 - 2, z = z1 - 2 } }) do
 			vdata[area:index(p.x, maxp[2] - 1, p.z)] = c_lamp
 		end
-		vdata[area:index(x0 + 22, 1, z0 + 5)] = c_slate
+		for x = x0 + 21, x0 + 23 do
+			vdata[area:index(x, 1, z0 + 5)] = c_tile
+			vdata[area:index(x, 2, z0 + 5)] = c_slate
+		end
 		vdata[area:index(px, 0, pz)] = c_border
 		vdata[area:index(px, 1, pz)] = c_portal
 		vdata[area:index(rx, 0, pz)] = c_border
@@ -202,14 +210,17 @@ local function build_shell(room)
 		for _, p in ipairs({ { x = x0 + 2, z = z0 + 2 }, { x = x1 - 2, z = z0 + 2 }, { x = x0 + 2, z = z1 - 2 }, { x = x1 - 2, z = z1 - 2 } }) do
 			core.set_node({ x = p.x, y = maxp[2] - 1, z = p.z }, { name = "crystalminer:lamp" })
 		end
-		core.set_node({ x = x0 + 22, y = 1, z = z0 + 5 }, { name = "crystalminer:slate" })
+		for x = x0 + 21, x0 + 23 do
+			core.set_node({ x = x, y = 1, z = z0 + 5 }, { name = "crystalminer:slate_tile" })
+			core.set_node({ x = x, y = 2, z = z0 + 5 }, { name = "crystalminer:slate" })
+		end
 		core.set_node({ x = px, y = 0, z = pz }, { name = "crystalminer:border_4" })
 		core.set_node({ x = px, y = 1, z = pz }, { name = "crystalminer:teleporter" })
 		core.set_node({ x = rx, y = 0, z = pz }, { name = "crystalminer:border_4" })
 		core.set_node({ x = rx, y = 1, z = pz }, { name = "crystalminer:exhibit_refresh" })
 	end
 	if cm.SG and cm.SG.on_wall then
-		local pod_pos = { x = x0 + 22, y = 2.0, z = z0 + 5 }
+		local pod_pos = { x = x0 + 22, y = 1.65, z = z0 + 5 }
 		for _, obj in ipairs(core.get_objects_inside_radius(pod_pos, 2)) do
 			local e = obj:get_luaentity()
 			if e and e.name == "crystalminer:sign" and e.data and e.data.opts and e.data.opts.exhibit_podium then

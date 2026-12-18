@@ -21,9 +21,9 @@ return {
 	haeuy = {
 		centre = { x = -38, z = 20 }, radius = 4,
 		base = { x0 = -39, x1 = -37, z0 = 19, z1 = 21 },
-		plaque = { x = -38, z = 17.5 },
+		plaque = { x = -38, z = 18.5 },
 	},
-	panel_z = { 4, 12, 28, 36, 44, 52 },
+	panel_z = { 5, 15, 25, 35, 45, 55 },
 	door_x = { -41, -40 },
 	wall_x = { -60, -16 },
 }

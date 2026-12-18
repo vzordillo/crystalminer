@@ -294,9 +294,26 @@ export class Museum {
     const origin = [room.min[0] + 9, 2, room.min[2] + 10];
     // footprint is in the structure's axes (x, y, z up): game x, game z, height.
     const fx = s.footprint[0];
-    // The platform the model stands on.
-    const stone = this.kinds.materials6(this.kinds.defs[CM + "slate_grid"] ? CM + "slate_grid" : CM + "stone_brick")[0];
-    const plat = new THREE.Mesh(new THREE.BoxGeometry(fx + 2, 1, s.footprint[1] + 2), stone);
+    // The platform the model stands on, with 1x1 tiled UVs per face.
+    const fz = s.footprint[1];
+    const baseMat = this.kinds.materials6(this.kinds.defs[CM + "slate_grid"] ? CM + "slate_grid" : CM + "stone_brick")[0];
+    const tileMat = (rx, ry) => {
+      const m = baseMat.clone();
+      if (baseMat.map) {
+        const t = baseMat.map.clone();
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(rx, ry);
+        t.needsUpdate = true;
+        m.map = t;
+      }
+      return m;
+    };
+    const platMats = [
+      tileMat(fz + 2, 1), tileMat(fz + 2, 1),
+      tileMat(fx + 2, fz + 2), tileMat(fx + 2, fz + 2),
+      tileMat(fx + 2, 1), tileMat(fx + 2, 1),
+    ];
+    const plat = new THREE.Mesh(new THREE.BoxGeometry(fx + 2, 1, fz + 2), platMats);
     plat.position.set(origin[0] - 1 + (fx + 2) / 2 - 0.5, 1, -(origin[2] - 1 + (s.footprint[1] + 2) / 2 - 0.5));
     g.add(plat);
     // Atoms: rounded cubes in Jmol colours, as the game's atom mesh (models/crystalminer_atom.obj).

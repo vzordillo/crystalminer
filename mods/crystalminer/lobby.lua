@@ -53,6 +53,14 @@ local function is_doorway_jamb(w, t)
 	return false
 end
 
+local function is_doorway_banner_header(w, t)
+	if w[1] == "x" and w[2] == -16 then return false end
+	for _, d in ipairs(w[5]) do
+		if t >= d - 2 and t <= d + 3 then return true end
+	end
+	return false
+end
+
 local function is_gallery3_wall(axis, v, t)
 	return (axis == "z" and v == -4 and t >= -16)
 		or (axis == "x" and v == -16)
@@ -146,7 +154,11 @@ local function outer_walls()
 				local open_bay = not corner and along % 10 ~= 0 and along % 5 ~= 0
 				for y = GROUND + 1, TOP do
 					local name = "crystalminer:stone_brick"
-					if corner or along % 10 == 0 then
+					if z == Z0 and x >= 33 and x <= 47 and y >= GROUND + 2 and y <= 17 then
+						name = "crystalminer:stone_brick"
+					elseif z == Z1 and x == 0 and y >= 11 and y <= 17 then
+						name = "crystalminer:stone_brick"
+					elseif corner or along % 10 == 0 then
 						name = "crystalminer:slate_pillar"
 					elseif y == 1 or y == 10 or y == 18 then
 						name = "crystalminer:slate"
@@ -270,13 +282,15 @@ local function inner_walls()
 			local x, z = axis == "z" and t or v, axis == "z" and v or t
 			local door = is_doorway(w, t)
 			local jamb = is_doorway_jamb(w, t)
+			local header = is_doorway_banner_header(w, t)
 			local top_y = is_gallery3_wall(axis, v, t) and TOP or (GROUND + INNER)
 			for y = GROUND + 1, top_y do
 				local name = "crystalminer:plaster"
-				if y <= GROUND + 2 or y == GROUND + INNER or y == TOP then
+				if y == GROUND + 1 or y == GROUND + INNER or y == TOP then
 					name = "crystalminer:slate"
 				end
 				if jamb and y <= GROUND + 4 then name = "crystalminer:slate" end
+				if header and (y == GROUND + 5 or y == GROUND + 6) then name = "crystalminer:slate" end
 				-- Doorways are 3 high (the door leaves 2): room overhead for a visitor who is flying.
 				if door and y <= GROUND + 3 then name = "air" end
 				if door and y == GROUND + 4 then name = "crystalminer:stone_brick" end
@@ -302,7 +316,7 @@ local function hauy_model(cx, cz)
 	end
 	for y = GROUND + 1, GROUND + 1 do
 		for x = cx - 1, cx + 1 do
-			for z = cz - 1, cz + 1 do set(x, y, z, "crystalminer:stone_brick") end
+			for z = cz - 1, cz + 1 do set(x, y, z, "crystalminer:marble") end
 		end
 	end
 end
@@ -380,35 +394,35 @@ local function build_signs()
 	-- Outside, on the solid portico fascia above the front door.
 	SG.on_wall({ x = -0.5, y = GROUND + 8.5, z = Z0 - 4 }, "s", "banner", "# MUSEUM OF CRYSTALS AND SYMMETRY\nWelcome. The doors open with a click.")
 	-- Foyer.
-	SG.on_wall({ x = -8, y = GROUND + 4, z = -30 }, "s", "board", LB.welcome)
+	SG.on_wall({ x = -8, y = GROUND + 4.5, z = -30 }, "s", "board", LB.welcome)
 	SG.on_wall({ x = -0.5, y = GROUND + 5.5, z = -30 }, "s", "banner", "# GALLERY 1\nFour kinds of symmetry")
 	SG.on_wall({ x = -21, y = GROUND + 5.5, z = -40.5 }, "e", "banner", "# WORKSHOP\nThe Try-it Pad")
 	SG.on_wall({ x = 21, y = GROUND + 5.5, z = -40.5 }, "w", "banner", "# VISITOR INFORMATION\nHow to explore · Ask Prism, the AI tutor")
 	-- Workshop and information room.
 	local GD = cm.GUIDES
-	SG.on_wall({ x = -50, y = GROUND + 4, z = -30 }, "s", "board", GD.board_text(GD.tryit_pad))
+	SG.on_wall({ x = -50, y = GROUND + 4.5, z = -30 }, "s", "board", GD.board_text(GD.tryit_pad))
 	-- At the Try-it Pad itself: a board beside the boxes, facing a player at the levers, a sign above
 	-- each box and a label above each lever.
 	-- A board on its own wall beside the pad, to the left of a player at the levers.
 	for x = -34, -28 do
-		for y = GROUND + 1, GROUND + 6 do
-			core.set_node({ x = x, y = y, z = -44 }, { name = (y == GROUND + 1 or y == GROUND + 6) and "crystalminer:slate" or "crystalminer:plaster" })
+		for y = GROUND + 1, GROUND + 7 do
+			core.set_node({ x = x, y = y, z = -44 }, { name = (y == GROUND + 1 or y == GROUND + 7) and "crystalminer:slate" or "crystalminer:plaster" })
 		end
 	end
-	SG.on_wall({ x = -31, y = GROUND + 3.6, z = -44 }, "n", "board", GD.board_text(GD.tryit_pad))
+	SG.on_wall({ x = -31, y = GROUND + 4.0, z = -44 }, "n", "board", GD.board_text(GD.tryit_pad))
 	local B, R = cm.PAD_BUILD, cm.PAD_RESULT
-	SG.place({ x = B.x + 2, y = GROUND + 7.4, z = B.z + 2 }, "n", "plaque", "# YOUR SHAPE\nBuild your shape in this box.")
-	SG.place({ x = R.x + 2, y = GROUND + 7.4, z = R.z + 2 }, "n", "plaque", "# COPY\nThe lever's copy appears here.")
+	SG.place({ x = B.x + 2, y = GROUND + 6.0, z = B.z + 5.52 }, "n", "plaque", "# YOUR SHAPE\nBuild your shape in this box.")
+	SG.place({ x = R.x + 2, y = GROUND + 6.0, z = R.z + 5.52 }, "n", "plaque", "# COPY\nThe lever's copy appears here.")
 	for _, lever in ipairs(cm.LEVERS) do
 		local word = lever.text:match("^%a: (.*)$")
-		SG.place({ x = lever.x, y = GROUND + 2.2, z = cm.LEVER_Z }, "n", "label", "# " .. lever.letter .. "\n" .. word)
+		SG.place({ x = lever.x, y = GROUND + 1.9, z = cm.LEVER_Z }, "n", "label", "# " .. lever.letter .. "\n" .. word)
 	end
-	SG.on_wall({ x = 30, y = GROUND + 4, z = -30 }, "s", "board", LB.information)
+	SG.on_wall({ x = 30, y = GROUND + 4.5, z = -30 }, "s", "board", LB.information)
 	local words = { "# Words to know" }
 	for i = 1, 9 do words[#words + 1] = content.glossary[i] end
-	SG.on_wall({ x = 50, y = GROUND + 4, z = -30 }, "s", "board", table.concat(words, "\n"))
+	SG.on_wall({ x = 50, y = GROUND + 4.5, z = -30 }, "s", "board", table.concat(words, "\n"))
 	-- Gallery 1: the introduction on the north wall, a plaque above each display, doorway banners.
-	SG.on_wall({ x = 0, y = GROUND + 4, z = -4 }, "s", "board", GD.board_text(GD.symmetry_gate))
+	SG.on_wall({ x = 0, y = GROUND + 4.5, z = -4 }, "s", "board", GD.board_text(GD.symmetry_gate))
 	for _, d in ipairs(G.displays(content.gate.at)) do
 		SG.on_wall({ x = d.look_at.x, y = GROUND + 4.5, z = -30 }, "n", "plaque", string.format(LB.display, d.letter))
 	end
@@ -418,30 +432,30 @@ local function build_signs()
 	SG.on_wall({ x = -0.5, y = GROUND + 5.5, z = -30 }, "n", "banner", "# FOYER\nWay out, welcome and map")
 	SG.on_wall({ x = 39.5, y = GROUND + 5.5, z = -30 }, "n", "banner", "# VISITOR INFORMATION\nHow to explore · Ask Prism, the AI tutor")
 	-- Gallery 2: the introduction at the far end, then the timeline, alternating west and east.
-	SG.on_wall({ x = -32, y = GROUND + 4, z = 60 }, "s", "board", LB.gallery2)
-	local slots = { 4, 12, 28, 36, 44, 52 }
+	SG.on_wall({ x = -32, y = GROUND + 4.5, z = 60 }, "s", "board", LB.gallery2)
+	local slots = { 5, 15, 25, 35, 45, 55 }
 	for i, h in ipairs(LB.history) do
 		local k = math.floor((i - 1) / 2) + 1
 		local west = i % 2 == 1
-		SG.on_wall({ x = west and X0 or -16, y = GROUND + 3, z = slots[k] }, west and "e" or "w", "panel",
+		SG.on_wall({ x = west and X0 or -16, y = GROUND + 3.2, z = slots[k] }, west and "e" or "w", "panel",
 			"# " .. h.year .. "  " .. h.who .. "\n" .. h.text)
 		-- Above each panel, a diagram of the idea.
 		local d = west and 1 or -1
-		SG.place_picture({ x = (west and X0 or -16) + d * 0.52, y = GROUND + 6.3, z = slots[k] }, west and "e" or "w",
+		SG.place_picture({ x = (west and X0 or -16) + d * 0.52, y = GROUND + 6.5, z = slots[k] }, west and "e" or "w",
 			"crystalminer_hist_" .. h.year .. ".png", 3.6, 2.7)
 	end
-	SG.on_wall({ x = L.HAUY.x, y = GROUND + 2, z = L.HAUY.z - 2 }, "s", "plaque",
+	SG.on_wall({ x = L.HAUY.x, y = GROUND + 1.25, z = L.HAUY.z - 1 }, "s", "plaque",
 		"# Haüy's idea, in blocks\nIdentical cubes, stacked, make an octahedron with stepped faces. From far away the steps vanish and the faces look flat.")
 	-- Gallery 3 and the Portal Hall.
-	SG.on_wall({ x = 40, y = GROUND + 4, z = -4 }, "n", "board", LB.gallery3)
-	SG.on_wall({ x = -10, y = GROUND + 4, z = 60 }, "n", "board", LB.portals)
+	SG.on_wall({ x = 40, y = GROUND + 4.5, z = -4 }, "n", "board", LB.gallery3)
+	SG.on_wall({ x = -10, y = GROUND + 4.5, z = 60 }, "n", "board", LB.portals)
 	SG.on_wall({ x = -40.5, y = GROUND + 5.5, z = 60 }, "s", "banner", "# PORTAL HALL\nTo the symmetry worlds")
 	SG.on_wall({ x = 21.5, y = GROUND + 5.5, z = 60 }, "s", "banner", "# PORTAL HALL\nTo the symmetry worlds")
 	-- Overhead Tier wing banners in the Portal Hall.
-	SG.on_wall({ x = -45, y = GROUND + 13, z = Z1 }, "s", "banner", "# TIER 1\nFirst symmetries", nil, { tier = 1 })
-	SG.on_wall({ x = -22.5, y = GROUND + 13, z = Z1 }, "s", "banner", "# TIER 2\nCombining symmetries", nil, { tier = 2 })
-	SG.on_wall({ x = 0, y = GROUND + 13, z = Z1 }, "s", "banner", "# TIER 3\nCubic and rotoinversion", nil, { tier = 3 })
-	SG.on_wall({ x = 35, y = GROUND + 13, z = Z1 }, "s", "banner", "# TIER 4\nLattices, tiles and Free Lab", nil, { tier = 4 })
+	SG.on_wall({ x = -45, y = GROUND + 14.0, z = Z1 }, "s", "banner", "# TIER 1\nFirst symmetries", nil, { tier = 1 })
+	SG.on_wall({ x = -25, y = GROUND + 14.0, z = Z1 }, "s", "banner", "# TIER 2\nCombining symmetries", nil, { tier = 2 })
+	SG.on_wall({ x = 0, y = GROUND + 14.0, z = Z1 }, "s", "banner", "# TIER 3\nCubic and rotoinversion", nil, { tier = 3 })
+	SG.on_wall({ x = 35, y = GROUND + 14.0, z = Z1 }, "s", "banner", "# TIER 4\nLattices, tiles and Free Lab", nil, { tier = 4 })
 end
 
 -- Clear the whole volume first: in a world made by an earlier version, regions stood here.

@@ -86,7 +86,7 @@ local function load_mod(file)
 end
 
 -- Raise this when the built world changes; existing worlds are then rebuilt on start.
-local WORLD_VERSION = "23"
+local WORLD_VERSION = "24"
 local GROUND_Y = 0
 local SPAWN = content.lobby.spawn
 local LABEL_RANGE = 30

@@ -376,7 +376,7 @@ end
 
 -- The wall block behind the screen is a mount that looks like the pillar it replaces (lobby.lua puts a pillar every 10 nodes along the outer wall). An entity is saved with the map only when its part of the map is saved, so a server that stops abruptly after a build can lose it; whenever the mount is loaded, a missing billboard is put back.
 core.register_node("crystalminer:billboard_mount", {
-	description = "Billboard mount", tiles = { "crystalminer_slate_pillar.png" }, groups = { not_in_creative_inventory = 1 },
+	description = "Billboard mount", tiles = { "crystalminer_stone_brick.png" }, groups = { not_in_creative_inventory = 1 },
 	is_ground_content = false, sounds = cm.node_sounds("hard"),
 })
 

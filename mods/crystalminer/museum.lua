@@ -163,14 +163,24 @@ local function build_museum()
 		local meta = core.get_meta(e.clue)
 		meta:set_string("exhibit", e.ex.id)
 		meta:set_string("infotext", "Clue crystal: " .. e.ex.name .. " (punch it)")
-		-- A stand for the panel, beside the clue crystal.
+		-- A full-width stele for the panel, beside the clue crystal.
 		local sx = e.x0 + 1
-		for y = AT[2], AT[2] + 1 do core.set_node({ x = sx, y = y, z = e.clue.z }, { name = "crystalminer:stone_brick" }) end
+		for x = sx - 2, sx + 2 do
+			for y = AT[2], AT[2] + 3 do
+				local mat = (y == AT[2] or y == AT[2] + 3) and "crystalminer:slate" or "crystalminer:stone_brick"
+				core.set_node({ x = x, y = y, z = e.clue.z }, { name = mat })
+			end
+		end
 		cm.SG.on_wall({ x = sx, y = AT[2] + 1.5, z = e.clue.z }, "s", "panel", exhibit_text(e.ex))
-		-- A picture of one unit cell on its own stand, west of the panel.
+		-- A picture of one unit cell on its own stele, west of the panel.
 		local px = e.x0 - 3
-		core.set_node({ x = px, y = AT[2], z = e.clue.z }, { name = "crystalminer:stone_brick" })
-		cm.SG.place_picture({ x = px, y = AT[2] + 1.7, z = e.clue.z - 0.52 }, "s",
+		for x = px - 1, px + 1 do
+			for y = AT[2], AT[2] + 3 do
+				local mat = (y == AT[2] or y == AT[2] + 3) and "crystalminer:slate" or "crystalminer:stone_brick"
+				core.set_node({ x = x, y = y, z = e.clue.z }, { name = mat })
+			end
+		end
+		cm.SG.place_picture({ x = px, y = AT[2] + 1.5, z = e.clue.z - 0.52 }, "s",
 			"crystalminer_fig_" .. e.ex.id .. ".png", 3, 2.25)
 	end
 end
