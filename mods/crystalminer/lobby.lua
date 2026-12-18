@@ -32,7 +32,7 @@ L.WALLS = {
 L.ENTRANCE = { -1, 0 }                             -- x of the double front door in the south wall
 L.PORTAL_Z = 87
 
-cm.extra_boxes[#cm.extra_boxes + 1] = { min = { X0 - 2, GROUND - 1, Z0 - 6 }, size = { X1 - X0 + 5, TOP + 6, Z1 - Z0 + 9 } }
+cm.extra_boxes[#cm.extra_boxes + 1] = { min = { X0 - 2, GROUND - 1, Z0 - 18 }, size = { X1 - X0 + 5, TOP + 6, Z1 - Z0 + 21 } }
 
 local function set(x, y, z, name) core.set_node({ x = x, y = y, z = z }, { name = name }) end
 
@@ -46,16 +46,95 @@ end
 
 ---------------------------------------------------------------------------- the building
 
+local function is_doorway_jamb(w, t)
+	for _, d in ipairs(w[5]) do
+		if t == d - 1 or t == d + 2 then return true end
+	end
+	return false
+end
+
+local function is_gallery3_wall(axis, v, t)
+	return (axis == "z" and v == -4 and t >= -16)
+		or (axis == "x" and v == -16)
+		or (axis == "z" and v == 60 and t >= -16)
+end
+
+local function set_floor_if_not_display(x, z, name)
+	if core.get_node({ x = x, y = GROUND, z = z }).name ~= "crystalminer:floor" then
+		set(x, GROUND, z, name)
+	end
+end
+
 local function floor_and_roof()
 	for x = X0, X1 do
 		for z = Z0, Z1 do
 			-- Keep the floors of the displays and the Try-it Pad, which were built first.
-			local cur = core.get_node({ x = x, y = GROUND, z = z }).name
-			if cur ~= "crystalminer:floor" then set(x, GROUND, z, "crystalminer:plaza") end
-			local beam = (x - X0) % 6 == 0 or (z - Z0) % 6 == 0
-			set(x, TOP + 1, z, beam and "crystalminer:stone_brick" or "crystalminer:roof_glass")
+			set_floor_if_not_display(x, z, "crystalminer:plaza")
+			local bx = (x - X0) % 6 == 0
+			local bz = (z - Z0) % 6 == 0
+			local roof_node = "crystalminer:roof_glass"
+			if bx or bz then
+				local on_edge = x == X0 or x == X1 or z == Z0 or z == Z1
+				if not on_edge and (x - X0) % 12 == 0 and (z - Z0) % 12 == 0 then
+					roof_node = "crystalminer:lamp"
+				else
+					roof_node = "crystalminer:slate"
+				end
+			end
+			set(x, TOP + 1, z, roof_node)
 		end
 	end
+	-- Calm charcoal-slate floor inlays framing walkways, carpets, and sculptures.
+	for z = -49, -31 do
+		set_floor_if_not_display(-2, z, "crystalminer:slate_tile")
+		set_floor_if_not_display(1, z, "crystalminer:slate_tile")
+	end
+	for _, sc in ipairs({ { -12, -40 }, { 12, -40 } }) do
+		for dx = -3, 3 do
+			set_floor_if_not_display(sc[1] + dx, sc[2] - 3, "crystalminer:slate_tile")
+			set_floor_if_not_display(sc[1] + dx, sc[2] + 3, "crystalminer:slate_tile")
+		end
+		for dz = -3, 3 do
+			set_floor_if_not_display(sc[1] - 3, sc[2] + dz, "crystalminer:slate_tile")
+			set_floor_if_not_display(sc[1] + 3, sc[2] + dz, "crystalminer:slate_tile")
+		end
+	end
+	for x = -58, 58 do
+		set_floor_if_not_display(x, -28, "crystalminer:slate_tile")
+		set_floor_if_not_display(x, -6, "crystalminer:slate_tile")
+	end
+	for z = -28, -6 do
+		set_floor_if_not_display(-58, z, "crystalminer:slate_tile")
+		set_floor_if_not_display(58, z, "crystalminer:slate_tile")
+	end
+	for z = -3, 59 do
+		set_floor_if_not_display(-42, z, "crystalminer:slate_tile")
+		set_floor_if_not_display(-34, z, "crystalminer:slate_tile")
+	end
+	-- Portal Hall concourse walking lanes and tier-coded wayfinding inlays.
+	for x = -58, 58 do
+		set_floor_if_not_display(x, 65, "crystalminer:slate_tile")
+		set_floor_if_not_display(x, 80, "crystalminer:slate_tile")
+	end
+	for _, bx in ipairs({ -33, -13, 12 }) do
+		for z = 65, 84 do set_floor_if_not_display(bx, z, "crystalminer:slate_tile") end
+	end
+	for x = -57, 57 do
+		local tier = x <= -34 and 1 or x <= -14 and 2 or x <= 11 and 3 or 4
+		if x ~= -33 and x ~= -13 and x ~= 12 then
+			set_floor_if_not_display(x, 84, "crystalminer:border_" .. tier)
+		end
+	end
+end
+
+local function solid_lower_bay(x, z)
+	if z == Z0 then
+		return (x >= -8 and x <= 10) or (x >= -52 and x <= -36) or (x >= 33 and x <= 47)
+	end
+	if x == X0 then
+		return z >= 0 and z <= 56
+	end
+	return false
 end
 
 local function outer_walls()
@@ -64,29 +143,124 @@ local function outer_walls()
 			if x == X0 or x == X1 or z == Z0 or z == Z1 then
 				local along = (z == Z0 or z == Z1) and x or z
 				local corner = (x == X0 or x == X1) and (z == Z0 or z == Z1)
+				local open_bay = not corner and along % 10 ~= 0 and along % 5 ~= 0
 				for y = GROUND + 1, TOP do
 					local name = "crystalminer:stone_brick"
-					if not corner and along % 10 == 0 then
-						name = "crystalminer:pillar"
-					elseif not corner and along % 5 ~= 0 and y >= 4 and y <= 8 and along % 10 ~= 5 then
-						name = "crystalminer:roof_glass"   -- windows
-					elseif y == TOP then
-						name = "crystalminer:brick"
+					if corner or along % 10 == 0 then
+						name = "crystalminer:slate_pillar"
+					elseif y == 1 or y == 10 or y == 18 then
+						name = "crystalminer:slate"
+					elseif open_bay and z == Z1 and y >= 6 and y <= 8 then
+						name = "crystalminer:roof_glass"
+					elseif open_bay and z ~= Z1 and y >= 3 and y <= 8 and not solid_lower_bay(x, z) then
+						name = "crystalminer:roof_glass"
+					elseif open_bay and z ~= Z1 and y >= 12 and y <= 16 then
+						name = "crystalminer:roof_glass"
 					end
 					set(x, y, z, name)
 				end
 			end
 		end
 	end
-	-- The front door: a double door under a stone lintel.
+	-- The front door: a closed double door under a framed glass transom (no open gap above).
 	for _, x in ipairs(L.ENTRANCE) do
-		for y = GROUND + 1, GROUND + 3 do set(x, y, Z0, "air") end
+		set(x, GROUND + 1, Z0, "air")
+		set(x, GROUND + 2, Z0, "air")
+		set(x, GROUND + 3, Z0, "crystalminer:roof_glass")
 		cm.place_door({ x = x, y = GROUND + 1, z = Z0 }, "x", false, x == L.ENTRANCE[2])
 	end
 	for y = GROUND + 1, GROUND + 4 do
-		set(L.ENTRANCE[1] - 1, y, Z0, "crystalminer:pillar")
-		set(L.ENTRANCE[2] + 1, y, Z0, "crystalminer:pillar")
+		set(L.ENTRANCE[1] - 1, y, Z0, "crystalminer:slate_pillar")
+		set(L.ENTRANCE[2] + 1, y, Z0, "crystalminer:slate_pillar")
 	end
+end
+
+local function plant_forecourt_tree(tx, tz, h)
+	for y = 1, h do set(tx, GROUND + y, tz, "crystalminer:bark") end
+	local top_dy = h >= 5 and 3 or 2
+	for dx = -2, 2 do
+		for dz = -2, 2 do
+			for dy = 0, top_dy do
+				local r2 = dx * dx + dz * dz + (dy - 1) * (dy - 1) * 2
+				if r2 <= (dy == 3 and 2 or 5) and not (dx == 0 and dz == 0 and dy == 0) then
+					set(tx + dx, GROUND + h + dy, tz + dz, "crystalminer:leaves")
+				end
+			end
+		end
+	end
+end
+
+local function build_crystal_sculpture(cx, cz, colour)
+	for dx = -1, 1 do
+		for dz = -1, 1 do set(cx + dx, GROUND + 1, cz + dz, "crystalminer:marble") end
+	end
+	local cols = {
+		{ 0, 0, 3 }, { -1, 0, 2 }, { 1, 0, 2 }, { 0, -1, 1 }, { 0, 1, 2 },
+	}
+	for _, c in ipairs(cols) do
+		for y = 2, 1 + c[3] do
+			set(cx + c[1], GROUND + y, cz + c[2], "crystalminer:crystal_block_" .. colour)
+		end
+		set(cx + c[1], GROUND + 2 + c[3], cz + c[2], "crystalminer:crystal_" .. colour)
+	end
+end
+
+local function build_forecourt()
+	-- Projecting central entrance portico with solid stone fascia for the front banner.
+	for x = -5, 4 do
+		for z = Z0 - 4, Z0 - 1 do
+			local pier = x <= -4 or x >= 3
+			local front = z == Z0 - 4
+			for y = 1, 10 do
+				if pier then
+					local name = (y == 1 or y == 7 or y == 10) and "crystalminer:slate" or "crystalminer:stone_brick"
+					set(x, GROUND + y, z, name)
+				elseif y >= 6 then
+					if front then
+						local name = (y == 7 or y == 10) and "crystalminer:slate" or "crystalminer:stone_brick"
+						set(x, GROUND + y, z, name)
+					elseif y == 6 or y == 10 then
+						set(x, GROUND + y, z, y == 10 and "crystalminer:slate" or "crystalminer:stone_brick")
+					end
+				end
+			end
+		end
+	end
+	set(-2, GROUND + 6, Z0 - 2, "crystalminer:lamp")
+	set(1, GROUND + 6, Z0 - 2, "crystalminer:lamp")
+	-- Wide travertine walkway and charcoal-slate curbs.
+	for z = Z0 - 16, Z0 - 1 do
+		for x = -4, 3 do set(x, GROUND, z, "crystalminer:plaza") end
+		if z <= Z0 - 5 then
+			set(-5, GROUND, z, "crystalminer:slate_tile")
+			set(4, GROUND, z, "crystalminer:slate_tile")
+		end
+	end
+	-- Trimmed hedges, wildflowers, lantern bollards, crystal sculptures, and flanking trees.
+	for _, span in ipairs({ { -26, -6 }, { 5, 25 } }) do
+		for x = span[1], span[2] do
+			set(x, GROUND + 1, Z0 - 1, "crystalminer:hedge")
+			set(x, GROUND + 1, Z0 - 15, "crystalminer:hedge")
+			if x % 4 == 0 then
+				set(x, GROUND + 1, Z0 - 14, (x % 8 == 0) and "crystalminer:flower_white" or "crystalminer:flower_blue")
+			end
+		end
+	end
+	for _, span in ipairs({ { -24, -12 }, { 11, 23 } }) do
+		for x = span[1], span[2] do set(x, GROUND + 1, Z0 - 10, "crystalminer:hedge") end
+	end
+	for _, bz in ipairs({ Z0 - 8, Z0 - 14 }) do
+		for _, bx in ipairs({ -5, 4 }) do
+			set(bx, GROUND + 1, bz, "crystalminer:slate")
+			set(bx, GROUND + 2, bz, "crystalminer:lamp")
+		end
+	end
+	build_crystal_sculpture(-9, Z0 - 6, "purple")
+	build_crystal_sculpture(8, Z0 - 6, "cyan")
+	plant_forecourt_tree(-16, Z0 - 7, 3)
+	plant_forecourt_tree(-24, Z0 - 8, 5)
+	plant_forecourt_tree(15, Z0 - 7, 3)
+	plant_forecourt_tree(23, Z0 - 8, 5)
 end
 
 local function inner_walls()
@@ -95,8 +269,14 @@ local function inner_walls()
 		for t = a, b do
 			local x, z = axis == "z" and t or v, axis == "z" and v or t
 			local door = is_doorway(w, t)
-			for y = GROUND + 1, GROUND + INNER do
-				local name = y == GROUND + INNER and "crystalminer:stone_brick" or "crystalminer:brick"
+			local jamb = is_doorway_jamb(w, t)
+			local top_y = is_gallery3_wall(axis, v, t) and TOP or (GROUND + INNER)
+			for y = GROUND + 1, top_y do
+				local name = "crystalminer:plaster"
+				if y <= GROUND + 2 or y == GROUND + INNER or y == TOP then
+					name = "crystalminer:slate"
+				end
+				if jamb and y <= GROUND + 4 then name = "crystalminer:slate" end
 				-- Doorways are 3 high (the door leaves 2): room overhead for a visitor who is flying.
 				if door and y <= GROUND + 3 then name = "air" end
 				if door and y == GROUND + 4 then name = "crystalminer:stone_brick" end
@@ -162,13 +342,19 @@ end
 local function build_portals()
 	for _, p in ipairs(portals()) do
 		local x, z = p.x, L.PORTAL_Z
-		-- An alcove: two pillars, a lintel, a tier-coloured step and the portal pad.
-		for y = GROUND + 1, GROUND + 4 do
+		local tier = math.max(1, math.min(p.live.area.tier, 4))
+		-- An alcove: two pillars with slate bases, a glowing tier lintel, slate cap and portal pad.
+		set(x - 2, GROUND + 1, z + 1, "crystalminer:slate")
+		set(x + 2, GROUND + 1, z + 1, "crystalminer:slate")
+		for y = GROUND + 2, GROUND + 4 do
 			set(x - 2, y, z + 1, "crystalminer:pillar")
 			set(x + 2, y, z + 1, "crystalminer:pillar")
 		end
-		for xx = x - 2, x + 2 do set(xx, GROUND + 5, z + 1, "crystalminer:stone_brick") end
-		set(x, GROUND, z, "crystalminer:border_" .. math.min(p.live.area.tier, 4))
+		for xx = x - 2, x + 2 do
+			set(xx, GROUND + 5, z + 1, "crystalminer:tier_lamp_" .. tier)
+			set(xx, GROUND + 6, z + 1, "crystalminer:slate")
+		end
+		set(x, GROUND, z, "crystalminer:border_" .. tier)
 		set(x, GROUND + 1, z, "crystalminer:teleporter")
 		local meta = core.get_meta({ x = x, y = GROUND + 1, z = z })
 		meta:set_string("target", p.live.area.id)
@@ -178,13 +364,21 @@ local function build_portals()
 		SG.on_wall({ x = x, y = GROUND + 3, z = z + 1 }, "s", "plaque", L.portal_text(p.live), nil,
 			{ tier = p.live.area.tier })
 	end
+	-- Projecting limestone pier dividers separating Tiers 1, 2, 3, and 4 along the north wall.
+	for _, bx in ipairs({ -33, -13, 12 }) do
+		for y = GROUND + 1, TOP do
+			local name = (y == 1 or y == 6 or y == 9 or y == 18) and "crystalminer:slate" or "crystalminer:stone_brick"
+			set(bx, y, L.PORTAL_Z + 1, name)
+			set(bx, y, L.PORTAL_Z + 2, name)
+		end
+	end
 end
 
 ---------------------------------------------------------------------------- signs
 
 local function build_signs()
-	-- Outside, over the front door.
-	SG.on_wall({ x = -0.5, y = GROUND + 6, z = Z0 }, "s", "banner", "# MUSEUM OF CRYSTALS AND SYMMETRY\nWelcome. The doors open with a click.")
+	-- Outside, on the solid portico fascia above the front door.
+	SG.on_wall({ x = -0.5, y = GROUND + 8.5, z = Z0 - 4 }, "s", "banner", "# MUSEUM OF CRYSTALS AND SYMMETRY\nWelcome. The doors open with a click.")
 	-- Foyer.
 	SG.on_wall({ x = -8, y = GROUND + 4, z = -30 }, "s", "board", LB.welcome)
 	SG.on_wall({ x = -0.5, y = GROUND + 5.5, z = -30 }, "s", "banner", "# GALLERY 1\nFour kinds of symmetry")
@@ -197,7 +391,9 @@ local function build_signs()
 	-- each box and a label above each lever.
 	-- A board on its own wall beside the pad, to the left of a player at the levers.
 	for x = -34, -28 do
-		for y = GROUND + 1, GROUND + 6 do core.set_node({ x = x, y = y, z = -44 }, { name = "crystalminer:stone_brick" }) end
+		for y = GROUND + 1, GROUND + 6 do
+			core.set_node({ x = x, y = y, z = -44 }, { name = (y == GROUND + 1 or y == GROUND + 6) and "crystalminer:slate" or "crystalminer:plaster" })
+		end
 	end
 	SG.on_wall({ x = -31, y = GROUND + 3.6, z = -44 }, "n", "board", GD.board_text(GD.tryit_pad))
 	local B, R = cm.PAD_BUILD, cm.PAD_RESULT
@@ -214,7 +410,7 @@ local function build_signs()
 	-- Gallery 1: the introduction on the north wall, a plaque above each display, doorway banners.
 	SG.on_wall({ x = 0, y = GROUND + 4, z = -4 }, "s", "board", GD.board_text(GD.symmetry_gate))
 	for _, d in ipairs(G.displays(content.gate.at)) do
-		SG.on_wall({ x = d.look_at.x, y = GROUND + 7.5, z = -30 }, "n", "plaque", string.format(LB.display, d.letter))
+		SG.on_wall({ x = d.look_at.x, y = GROUND + 4.5, z = -30 }, "n", "plaque", string.format(LB.display, d.letter))
 	end
 	SG.on_wall({ x = -40.5, y = GROUND + 5.5, z = -4 }, "s", "banner", "# GALLERY 2\nA history of crystallography")
 	SG.on_wall({ x = 21.5, y = GROUND + 5.5, z = -4 }, "s", "banner", "# GALLERY 3\nCrystals at the atomic scale")
@@ -241,21 +437,28 @@ local function build_signs()
 	SG.on_wall({ x = -10, y = GROUND + 4, z = 60 }, "n", "board", LB.portals)
 	SG.on_wall({ x = -40.5, y = GROUND + 5.5, z = 60 }, "s", "banner", "# PORTAL HALL\nTo the symmetry worlds")
 	SG.on_wall({ x = 21.5, y = GROUND + 5.5, z = 60 }, "s", "banner", "# PORTAL HALL\nTo the symmetry worlds")
+	-- Overhead Tier wing banners in the Portal Hall.
+	SG.on_wall({ x = -45, y = GROUND + 13, z = Z1 }, "s", "banner", "# TIER 1\nFirst symmetries", nil, { tier = 1 })
+	SG.on_wall({ x = -22.5, y = GROUND + 13, z = Z1 }, "s", "banner", "# TIER 2\nCombining symmetries", nil, { tier = 2 })
+	SG.on_wall({ x = 0, y = GROUND + 13, z = Z1 }, "s", "banner", "# TIER 3\nCubic and rotoinversion", nil, { tier = 3 })
+	SG.on_wall({ x = 35, y = GROUND + 13, z = Z1 }, "s", "banner", "# TIER 4\nLattices, tiles and Free Lab", nil, { tier = 4 })
 end
 
 -- Clear the whole volume first: in a world made by an earlier version, regions stood here.
 table.insert(cm.on_clear, function()
-	cm.fill_fast(X0, X1, GROUND + 1, TOP + 2, Z0, Z1, "air")
-	for _, obj in ipairs(core.get_objects_inside_radius({ x = 0, y = 10, z = 20 }, 110)) do
+	cm.fill_fast(X0, X1, GROUND + 1, TOP + 2, Z0 - 17, Z1, "air")
+	cm.fill_fast(X0, X1, GROUND, GROUND, Z0 - 17, Z0 - 1, "crystalminer:ground")
+	for _, obj in ipairs(core.get_objects_inside_radius({ x = 0, y = 10, z = 12 }, 125)) do
 		local e = obj:get_luaentity()
 		if e and (e.name == "crystalminer:sign" or e.name == "crystalminer:label") then obj:remove() end
 	end
 end)
 
 table.insert(cm.before_build, function()
-	cm.load_region({ min = { X0, GROUND - 1, Z0 }, size = { X1 - X0 + 1, TOP + 3, Z1 - Z0 + 1 } })
+	cm.load_region({ min = { X0, GROUND - 1, Z0 - 17 }, size = { X1 - X0 + 1, TOP + 3, Z1 - Z0 + 18 } })
 	floor_and_roof()
 	outer_walls()
+	build_forecourt()
 	inner_walls()
 	hauy_model(L.HAUY.x, L.HAUY.z)
 end)

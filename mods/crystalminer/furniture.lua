@@ -107,9 +107,23 @@ local function furnish()
 	for _, p in ipairs({ { -59, -3 }, { -17, -3 }, { -59, 59 }, { -17, 59 } }) do plant(p[1], p[2]) end
 	-- Gallery 3: plants in the corners (the models fill the room).
 	for _, p in ipairs({ { -15, -3 }, { -15, 59 } }) do plant(p[1], p[2]) end
-	-- Portal Hall: benches, a carpet along the portals, plants.
-	carpet(-57, 57, 84, 85)
-	for x = -45, 45, 30 do bench(x - 2, x + 2, 72, 72, "n") end
+	-- Portal Hall: three seating and crystal-prism islands down the concourse, plus corner plants.
+	for _, isl in ipairs({ { -35, "cyan" }, { 0, "purple" }, { 35, "pink" } }) do
+		local cx, col = isl[1], isl[2]
+		for x = cx - 1, cx + 1 do
+			for z = 72, 74 do set(x, GROUND + 1, z, "crystalminer:marble") end
+		end
+		set(cx, GROUND + 2, 73, "crystalminer:crystal_block_" .. col)
+		set(cx, GROUND + 3, 73, "crystalminer:crystal_" .. col)
+		for _, sx in ipairs({ cx - 4, cx + 2 }) do
+			for x = sx, sx + 2 do
+				for z = 72, 74 do set(x, GROUND + 1, z, "crystalminer:slate") end
+				set(x, GROUND + 2, 73, "crystalminer:hedge")
+			end
+		end
+		bench(cx - 2, cx + 2, 75, 75, "n")
+		bench(cx - 2, cx + 2, 71, 71, "s")
+	end
 	for _, p in ipairs({ { -59, 61 }, { 59, 61 } }) do plant(p[1], p[2]) end
 	for _, s in ipairs(SC.list) do sculpture(s) end
 	-- The plan of the museum, at eye level in the foyer just east of the front door, where its small lettering can be read (tools/make_figures.py marks "you are here" there).

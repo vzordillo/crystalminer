@@ -15,7 +15,7 @@ local structures = load_shared("exhibit_structures.lua")
 cm.exhibit_data = data
 cm.exhibit_elements = elements
 
-local EXHIBIT_VERSION = "7"
+local EXHIBIT_VERSION = "8"
 cm.exhibit_version = EXHIBIT_VERSION
 local exhibit_ready, callbacks = false, {}
 
@@ -133,7 +133,10 @@ local function build_shell(room)
 		local emin, emax = vm:read_from_map({ x = x0, y = 0, z = z0 }, { x = x1, y = maxp[2], z = z1 })
 		local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
 		local vdata = vm:get_data()
-		local c_brick = core.get_content_id("crystalminer:stone_brick")
+		local c_slate = core.get_content_id("crystalminer:slate")
+		local c_tile = core.get_content_id("crystalminer:slate_tile")
+		local c_grid = core.get_content_id("crystalminer:slate_grid")
+		local c_strip = core.get_content_id("crystalminer:light_strip")
 		local c_glass = core.get_content_id("crystalminer:roof_glass")
 		local c_lamp = core.get_content_id("crystalminer:lamp")
 		local c_border = core.get_content_id("crystalminer:border_4")
@@ -142,30 +145,37 @@ local function build_shell(room)
 		for z = z0, z1 do
 			local vi_floor = area:index(x0, 0, z)
 			local vi_roof = area:index(x0, maxp[2], z)
-			for _ = x0, x1 do
-				vdata[vi_floor] = c_brick
+			local in_grid_z = z >= z0 + 9 and z <= z1 - 9
+			for x = x0, x1 do
+				local in_grid = in_grid_z and x >= x0 + 8 and x <= x1 - 8
+				vdata[vi_floor] = in_grid and c_grid or c_tile
 				vdata[vi_roof] = c_glass
 				vi_floor = vi_floor + 1
 				vi_roof = vi_roof + 1
 			end
 		end
 		for y = 1, maxp[2] - 1 do
+			local wall_c = (y == 1 or y == 10) and c_tile or c_slate
 			local vi_s = area:index(x0, y, z0)
 			local vi_n = area:index(x0, y, z1)
 			for _ = x0, x1 do
-				vdata[vi_s] = c_brick
-				vdata[vi_n] = c_brick
+				vdata[vi_s] = wall_c
+				vdata[vi_n] = wall_c
 				vi_s = vi_s + 1
 				vi_n = vi_n + 1
 			end
 			for z = z0, z1 do
-				vdata[area:index(x0, y, z)] = c_brick
-				vdata[area:index(x1, y, z)] = c_brick
+				vdata[area:index(x0, y, z)] = wall_c
+				vdata[area:index(x1, y, z)] = wall_c
 			end
+		end
+		for _, c in ipairs({ { x0 + 1, z0 + 1 }, { x1 - 1, z0 + 1 }, { x0 + 1, z1 - 1 }, { x1 - 1, z1 - 1 } }) do
+			for y = 1, maxp[2] - 2 do vdata[area:index(c[1], y, c[2])] = c_strip end
 		end
 		for _, p in ipairs({ { x = x0 + 2, z = z0 + 2 }, { x = x1 - 2, z = z0 + 2 }, { x = x0 + 2, z = z1 - 2 }, { x = x1 - 2, z = z1 - 2 } }) do
 			vdata[area:index(p.x, maxp[2] - 1, p.z)] = c_lamp
 		end
+		vdata[area:index(x0 + 22, 1, z0 + 5)] = c_slate
 		vdata[area:index(px, 0, pz)] = c_border
 		vdata[area:index(px, 1, pz)] = c_portal
 		vdata[area:index(rx, 0, pz)] = c_border
@@ -173,23 +183,42 @@ local function build_shell(room)
 		vm:set_data(vdata)
 		vm:write_to_map(true)
 	else
-		cm.fill(x0, x1, 0, 0, z0, z1, "crystalminer:stone_brick")
+		cm.fill(x0, x1, 0, 0, z0, z1, "crystalminer:slate_tile")
+		cm.fill(x0 + 8, x1 - 8, 0, 0, z0 + 9, z1 - 9, "crystalminer:slate_grid")
 		cm.fill(x0, x1, maxp[2], maxp[2], z0, z1, "crystalminer:roof_glass")
 		for x = x0, x1 do for y = 1, maxp[2] - 1 do
-			core.set_node({ x = x, y = y, z = z0 }, { name = "crystalminer:stone_brick" })
-			core.set_node({ x = x, y = y, z = z1 }, { name = "crystalminer:stone_brick" })
+			local wn = (y == 1 or y == 10) and "crystalminer:slate_tile" or "crystalminer:slate"
+			core.set_node({ x = x, y = y, z = z0 }, { name = wn })
+			core.set_node({ x = x, y = y, z = z1 }, { name = wn })
 		end end
 		for z = z0, z1 do for y = 1, maxp[2] - 1 do
-			core.set_node({ x = x0, y = y, z = z }, { name = "crystalminer:stone_brick" })
-			core.set_node({ x = x1, y = y, z = z }, { name = "crystalminer:stone_brick" })
+			local wn = (y == 1 or y == 10) and "crystalminer:slate_tile" or "crystalminer:slate"
+			core.set_node({ x = x0, y = y, z = z }, { name = wn })
+			core.set_node({ x = x1, y = y, z = z }, { name = wn })
 		end end
+		for _, c in ipairs({ { x0 + 1, z0 + 1 }, { x1 - 1, z0 + 1 }, { x0 + 1, z1 - 1 }, { x1 - 1, z1 - 1 } }) do
+			for y = 1, maxp[2] - 2 do core.set_node({ x = c[1], y = y, z = c[2] }, { name = "crystalminer:light_strip" }) end
+		end
 		for _, p in ipairs({ { x = x0 + 2, z = z0 + 2 }, { x = x1 - 2, z = z0 + 2 }, { x = x0 + 2, z = z1 - 2 }, { x = x1 - 2, z = z1 - 2 } }) do
 			core.set_node({ x = p.x, y = maxp[2] - 1, z = p.z }, { name = "crystalminer:lamp" })
 		end
+		core.set_node({ x = x0 + 22, y = 1, z = z0 + 5 }, { name = "crystalminer:slate" })
 		core.set_node({ x = px, y = 0, z = pz }, { name = "crystalminer:border_4" })
 		core.set_node({ x = px, y = 1, z = pz }, { name = "crystalminer:teleporter" })
 		core.set_node({ x = rx, y = 0, z = pz }, { name = "crystalminer:border_4" })
 		core.set_node({ x = rx, y = 1, z = pz }, { name = "crystalminer:exhibit_refresh" })
+	end
+	if cm.SG and cm.SG.on_wall then
+		local pod_pos = { x = x0 + 22, y = 2.0, z = z0 + 5 }
+		for _, obj in ipairs(core.get_objects_inside_radius(pod_pos, 2)) do
+			local e = obj:get_luaentity()
+			if e and e.name == "crystalminer:sign" and e.data and e.data.opts and e.data.opts.exhibit_podium then
+				obj:remove()
+			end
+		end
+		cm.SG.on_wall(pod_pos, "s", "plaque",
+			"# Crystal Exhibit\nAtoms: Jmol colours\nWhite dots: bonds\nOrange frame: unit cell\nBack wall: full details",
+			nil, { exhibit_podium = room.number or 0 })
 	end
 	local meta = core.get_meta({ x = px, y = 1, z = pz })
 	meta:set_string("target", "portal_hall")

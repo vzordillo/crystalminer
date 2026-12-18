@@ -161,8 +161,13 @@ local function build_ready(entry, record, offline)
 	clear_contents(room)
 	cm.exhibit_build_shell(room)
 	local decoration = {}
-	decor.STYLES.cube(decoration, { x0 = model.x, x1 = model.x + fp[1] - 1, y1 = room.min[2] + room.size[2] - 3,
-		z0 = model.z, z1 = model.z + fp[2] - 1 })
+	local cx0, cx1 = model.x - 2, model.x + fp[1] + 1
+	local cz0, cz1 = model.z - 2, model.z + fp[2] + 1
+	local top_y = room.min[2] + room.size[2] - 3
+	for i, c in ipairs({ { cx0, cz0 }, { cx1, cz0 }, { cx0, cz1 }, { cx1, cz1 } }) do
+		for y = 1, top_y do decoration[#decoration + 1] = { x = c[1], y = y, z = c[2], n = "slate_pillar" } end
+		decoration[#decoration + 1] = { x = c[1], y = top_y + 1, z = c[2], n = ({ "crystal_cyan", "crystal_purple", "crystal_pink", "crystal_cyan" })[i] }
+	end
 	if core.get_voxel_manip and core.get_content_id and rawget(_G, "VoxelArea") then
 		local vm = core.get_voxel_manip()
 		local emin, emax = vm:read_from_map(
@@ -177,11 +182,12 @@ local function build_ready(entry, record, offline)
 			if not id then id = core.get_content_id(name); cid_cache[name] = id end
 			return id
 		end
-		local c_brick = cid("crystalminer:stone_brick")
+		local c_grid = cid("crystalminer:slate_grid")
+		local c_slate = cid("crystalminer:slate")
 		for z = model.z - 1, model.z + fp[2] do
 			local vi = area:index(model.x - 1, model.y - 1, z)
 			for _ = model.x - 1, model.x + fp[1] do
-				vdata[vi] = c_brick
+				vdata[vi] = c_grid
 				vi = vi + 1
 			end
 		end
@@ -199,18 +205,18 @@ local function build_ready(entry, record, offline)
 			end
 		end
 		if area:contains(plaque_x, 5, maxp[3]) then
-			vdata[area:index(plaque_x, 5, maxp[3])] = c_brick
+			vdata[area:index(plaque_x, 5, maxp[3])] = c_slate
 		end
 		vm:set_data(vdata)
 		vm:write_to_map(true)
 	else
-		cm.fill(model.x - 1, model.x + fp[1], model.y - 1, model.y - 1, model.z - 1, model.z + fp[2], "crystalminer:stone_brick")
+		cm.fill(model.x - 1, model.x + fp[1], model.y - 1, model.y - 1, model.z - 1, model.z + fp[2], "crystalminer:slate_grid")
 		for _, p in ipairs(decoration) do core.set_node({ x = p.x, y = p.y, z = p.z }, { name = "crystalminer:" .. p.n }) end
 		for _, atom in ipairs(record.atoms) do
 			core.set_node({ x = model.x + atom[1] - record.lo[1], y = model.y + atom[3] - record.lo[3], z = model.z + atom[2] - record.lo[2] },
 				{ name = "crystalminer:atom_" .. (elements[atom[4]] and atom[4] or "grey") })
 		end
-		core.set_node({ x = plaque_x, y = 5, z = maxp[3] }, { name = "crystalminer:stone_brick" })
+		core.set_node({ x = plaque_x, y = 5, z = maxp[3] }, { name = "crystalminer:slate" })
 	end
 	-- The only sign is the plaque on the far wall; none stands in or beside the model. Each build
 	-- gets a new generation, and signs of an older one remove themselves when they wake up (see below).
@@ -229,6 +235,7 @@ local function validate_room_sign(self, sdata)
 		local room = entry.room
 		if room and inside(room, pos) then
 			local opts = sdata.opts
+			if opts and opts.exhibit_podium == entry.slot then return true end
 			if not (opts and opts.exhibit_room == "exhibit_" .. entry.slot and opts.exhibit_gen == entry.gen) then
 				return false
 			end
