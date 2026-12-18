@@ -86,7 +86,7 @@ local function load_mod(file)
 end
 
 -- Raise this when the built world changes; existing worlds are then rebuilt on start.
-local WORLD_VERSION = "22"
+local WORLD_VERSION = "23"
 local GROUND_Y = 0
 local SPAWN = content.lobby.spawn
 local LABEL_RANGE = 30
@@ -195,8 +195,12 @@ scenery("frame", "Region frame", "crystalminer_frame.png", {
 })
 
 -- Architecture and scenery (see decor.lua). None of it can be dug.
-for _, n in ipairs({ "path", "brick", "stone_brick", "plaza", "pillar" }) do
+for _, n in ipairs({ "path", "brick", "stone_brick", "plaza", "pillar", "plaster", "slate", "slate_tile", "slate_grid", "slate_pillar" }) do
 	scenery(n, title_case(n), "crystalminer_" .. n .. ".png")
+end
+scenery("light_strip", "Light strip", "crystalminer_light_strip.png", { paramtype = "light", light_source = 13 })
+for i = 1, 4 do
+	scenery("tier_lamp_" .. i, "Tier " .. i .. " lamp", "crystalminer_tier_lamp_" .. i .. ".png", { paramtype = "light", light_source = 12 })
 end
 for _, n in ipairs({ "planks", "bark" }) do
 	scenery(n, title_case(n), "crystalminer_" .. n .. ".png", { sounds = cm.node_sounds("wood") })

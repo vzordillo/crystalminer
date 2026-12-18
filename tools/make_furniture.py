@@ -18,10 +18,13 @@ def noise(base, spread, seed, size=16):
 
 
 def main():
-    carpet = noise((150, 30, 36), 10, 1)
+    carpet = noise((142, 24, 34), 8, 1)
     d = ImageDraw.Draw(carpet)
     for i in range(0, 16, 4):
-        d.point([(i + 1, 3), (i + 3, 11)], fill=(190, 150, 70, 255))
+        d.point([(i + 1, 3), (i + 3, 11)], fill=(212, 176, 84, 255))
+    for y in range(16):
+        carpet.putpixel((0, y), (212, 176, 84, 255))
+        carpet.putpixel((15, y), (212, 176, 84, 255))
     carpet.save(os.path.join(OUT, "crystalminer_carpet.png"))
 
     marble = noise((232, 230, 224), 6, 2)

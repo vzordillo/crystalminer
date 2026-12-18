@@ -137,14 +137,23 @@ def bricks(mortar, brick, seed):
     return px
 
 
-def tiles(a, b, seed):
+def framed_rgb(inner, edge, alpha=255, inner_alpha=None):
+    px = []
+    for y in range(16):
+        for x in range(16):
+            on_edge = x in (0, 15) or y in (0, 15)
+            px.append((*(edge if on_edge else inner), alpha if on_edge or inner_alpha is None else inner_alpha))
+    return px
+
+
+def tiles(a, b, seed, grout=(196, 188, 174)):
     """Checkered plaza paving: 8x8 squares with thin grout."""
     rnd = random.Random(seed)
     px = []
     for y in range(16):
         for x in range(16):
             if x in (0, 8) or y in (0, 8):
-                px.append((150, 145, 135, 255))
+                px.append((*grout, 255))
             else:
                 base = a if ((x // 8) + (y // 8)) % 2 == 0 else b
                 f = 1 + rnd.uniform(-0.04, 0.04)
@@ -152,18 +161,30 @@ def tiles(a, b, seed):
     return px
 
 
-def pillar(seed):
+def pillar(seed, main_rgb=(232, 224, 208), edge_rgb=(184, 175, 160), flute_rgb=(206, 198, 182)):
     rnd = random.Random(seed)
     px = []
     for y in range(16):
         for x in range(16):
-            base = (232, 228, 220)
+            base = main_rgb
             if x in (0, 15):
-                base = (180, 176, 168)
+                base = edge_rgb
             elif x % 4 == 2:
-                base = (205, 200, 192)
+                base = flute_rgb
             f = 1 + rnd.uniform(-0.03, 0.03)
             px.append((*(int(min(255, v * f)) for v in base), 255))
+    return px
+
+
+def light_strip():
+    """Charcoal-slate block with a centered 4px vertical warm-white glowing strip."""
+    px = bricks((42, 46, 54), (68, 74, 84), 23)
+    for y in range(16):
+        for x in range(5, 11):
+            if x in (5, 10):
+                px[y * 16 + x] = (140, 134, 120, 255)
+            else:
+                px[y * 16 + x] = (255, 240, 200, 255)
     return px
 
 
@@ -217,14 +238,22 @@ def main():
     png(os.path.join(OUT, "crystalminer_dirt.png"), noisy((115, 84, 58), 0.12, 2))
     png(os.path.join(OUT, "crystalminer_path.png"), noisy((168, 160, 146), 0.10, 3, ((135, 128, 116), 0.15)))
     png(os.path.join(OUT, "crystalminer_brick.png"), bricks((120, 112, 104), (176, 104, 84), 4))
-    png(os.path.join(OUT, "crystalminer_stone_brick.png"), bricks((110, 112, 118), (172, 176, 184), 5))
-    png(os.path.join(OUT, "crystalminer_plaza.png"), tiles((236, 232, 222), (196, 206, 222), 6))
+    png(os.path.join(OUT, "crystalminer_stone_brick.png"), bricks((174, 166, 150), (218, 208, 188), 5))
+    png(os.path.join(OUT, "crystalminer_plaza.png"), tiles((234, 227, 212), (226, 218, 201), 6, (196, 188, 174)))
     png(os.path.join(OUT, "crystalminer_pillar.png"), pillar(7))
+    png(os.path.join(OUT, "crystalminer_plaster.png"), noisy((224, 214, 192), 0.03, 21))
+    png(os.path.join(OUT, "crystalminer_slate.png"), bricks((42, 46, 54), (68, 74, 84), 22))
+    png(os.path.join(OUT, "crystalminer_slate_tile.png"), framed((58, 63, 72), 0.76))
+    png(os.path.join(OUT, "crystalminer_slate_grid.png"), framed_rgb((54, 59, 68), (152, 160, 172)))
+    png(os.path.join(OUT, "crystalminer_slate_pillar.png"), pillar(24, (72, 78, 88), (44, 48, 56), (54, 59, 68)))
+    png(os.path.join(OUT, "crystalminer_light_strip.png"), light_strip())
+    for i, rgb in enumerate([(85, 215, 232), (92, 205, 118), (245, 174, 62), (188, 110, 238)], start=1):
+        png(os.path.join(OUT, f"crystalminer_tier_lamp_{i}.png"), framed_rgb(rgb, (44, 48, 56)))
     png(os.path.join(OUT, "crystalminer_planks.png"), planks(8))
     png(os.path.join(OUT, "crystalminer_hedge.png"), noisy((52, 112, 46), 0.22, 9, ((34, 82, 30), 0.25)))
     png(os.path.join(OUT, "crystalminer_leaves.png"), noisy((70, 140, 58), 0.25, 10, ((44, 98, 36), 0.25)))
     png(os.path.join(OUT, "crystalminer_bark.png"), noisy((104, 76, 50), 0.15, 11, ((80, 58, 38), 0.2)))
-    png(os.path.join(OUT, "crystalminer_lamp.png"), framed((255, 214, 130), 0.7))
+    png(os.path.join(OUT, "crystalminer_lamp.png"), framed_rgb((255, 228, 165), (76, 80, 90)))
     for name, rgb in {"flower_pink": (236, 110, 170), "flower_blue": (110, 150, 240), "flower_white": (245, 245, 245)}.items():
         png(os.path.join(OUT, f"crystalminer_{name}.png"), flower(rgb))
     for name, rgb in {"crystal_cyan": (90, 220, 240), "crystal_purple": (180, 110, 240), "crystal_pink": (245, 130, 200)}.items():

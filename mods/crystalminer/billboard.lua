@@ -204,7 +204,7 @@ local WORDS = cm.content.tutor.board
 local GROUND = cm.GROUND_Y
 local storage = type(deps) == "table" and deps.storage or nil
 
-B.AT = { wall = { x = 40, y = GROUND + 9, z = -50 }, dir = "n", dy = 0.5 }   -- the museum's south wall (lobby.lua: Z0 = -50) behind the desk; its bottom edge clears Prism, which floats up to GROUND + 5.9
+B.AT = { wall = { x = 40, y = GROUND + 10, z = -50 }, dir = "n", dy = 0.5 }   -- the museum's south wall (lobby.lua: Z0 = -50) behind the desk; its bottom edge clears Prism, which floats up to GROUND + 5.9
 B.HOLD = 300           -- seconds an answer stays up before the welcome and the words to know return
 B.FACT_EVERY = 20      -- seconds per word to know
 
@@ -376,7 +376,7 @@ end
 
 -- The wall block behind the screen is a mount that looks like the pillar it replaces (lobby.lua puts a pillar every 10 nodes along the outer wall). An entity is saved with the map only when its part of the map is saved, so a server that stops abruptly after a build can lose it; whenever the mount is loaded, a missing billboard is put back.
 core.register_node("crystalminer:billboard_mount", {
-	description = "Billboard mount", tiles = { "crystalminer_pillar.png" }, groups = { not_in_creative_inventory = 1 },
+	description = "Billboard mount", tiles = { "crystalminer_slate_pillar.png" }, groups = { not_in_creative_inventory = 1 },
 	is_ground_content = false, sounds = cm.node_sounds("hard"),
 })
 
