@@ -34,7 +34,8 @@ local function build_world(live)
 		for z = p.z0, p.z1 do set(x, GROUND, z, "crystalminer:plaza") end
 	end
 	for _, c in ipairs({ { p.x0, p.z0 }, { p.x1, p.z0 }, { p.x0, p.z1 }, { p.x1, p.z1 } }) do
-		for y = GROUND + 1, GROUND + 3 do set(c[1], y, c[2], "crystalminer:pillar") end
+		set(c[1], GROUND + 1, c[2], "crystalminer:slate")
+		for y = GROUND + 2, GROUND + 3 do set(c[1], y, c[2], "crystalminer:pillar") end
 		set(c[1], GROUND + 4, c[2], "crystalminer:lamp")
 	end
 	-- Two walls carrying the boards, on either side of the plaza, facing in; centred on the plaza
@@ -42,14 +43,19 @@ local function build_world(live)
 	local BZ = math.floor((p.z0 + p.z1) / 2)
 	for _, side in ipairs({ { x = p.x0 - 1, face = "e" }, { x = p.x1 + 1, face = "w" } }) do
 		for z = BZ - 3, BZ + 3 do
-			for y = GROUND + 1, GROUND + 6 do set(side.x, y, z, "crystalminer:stone_brick") end
+			for y = GROUND + 1, GROUND + 6 do
+				local mat = (y == GROUND + 1 or y == GROUND + 6) and "crystalminer:slate" or "crystalminer:stone_brick"
+				set(side.x, y, z, mat)
+			end
 		end
 	end
 	SG.on_wall({ x = p.x0 - 1, y = GROUND + 3.5, z = BZ }, "e", "board", info_text(live))
 	SG.on_wall({ x = p.x1 + 1, y = GROUND + 3.5, z = BZ }, "w", "board", cm.GUIDES.howto)
 	-- The portal back, in a frame at the south end of the plaza.
 	local px, pz = p.portal.x, p.portal.z
-	for y = GROUND + 1, GROUND + 4 do
+	set(px - 2, GROUND + 1, pz, "crystalminer:slate")
+	set(px + 2, GROUND + 1, pz, "crystalminer:slate")
+	for y = GROUND + 2, GROUND + 4 do
 		set(px - 2, y, pz, "crystalminer:pillar")
 		set(px + 2, y, pz, "crystalminer:pillar")
 	end
@@ -60,13 +66,18 @@ local function build_world(live)
 	meta:set_string("infotext", "Portal back to the museum (punch it)")
 	SG.on_wall({ x = px, y = GROUND + 5, z = pz }, "n", "plaque", "# To the museum\nPunch the portal to go back to the Portal Hall.")
 	-- The entrance arch, with the world's name.
-	for y = GROUND + 1, GROUND + 6 do
+	set(b.cx - 4, GROUND + 1, p.arch_z, "crystalminer:slate")
+	set(b.cx + 4, GROUND + 1, p.arch_z, "crystalminer:slate")
+	for y = GROUND + 2, GROUND + 6 do
 		set(b.cx - 4, y, p.arch_z, "crystalminer:pillar")
 		set(b.cx + 4, y, p.arch_z, "crystalminer:pillar")
 	end
 	for x = b.cx - 4, b.cx + 4 do
-		for y = GROUND + 7, GROUND + 8 do set(x, y, p.arch_z, "crystalminer:stone_brick") end
+		set(x, GROUND + 7, p.arch_z, "crystalminer:stone_brick")
+		set(x, GROUND + 8, p.arch_z, (x == b.cx - 4 or x == b.cx + 4) and "crystalminer:slate" or "crystalminer:stone_brick")
 	end
+	set(b.cx - 4, GROUND + 9, p.arch_z, "crystalminer:crystal_cyan")
+	set(b.cx + 4, GROUND + 9, p.arch_z, "crystalminer:crystal_cyan")
 	SG.on_wall({ x = b.cx, y = GROUND + 7.5, z = p.arch_z }, "s", "banner",
 		"# " .. live.area.name:upper() .. "\nSymmetry " .. live.symbol .. " · tier " .. live.area.tier)
 end

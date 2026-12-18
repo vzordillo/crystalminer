@@ -44,7 +44,8 @@ local function corners(b, d)
 end
 
 local function lamp_post(out, x, z, h, post)
-	for y = 1, h do put(out, x, y, z, post or "pillar") end
+	put(out, x, 1, z, "slate")
+	for y = 2, h do put(out, x, y, z, post or "pillar") end
 	put(out, x, h + 1, z, "lamp")
 end
 
@@ -68,70 +69,104 @@ STYLES.yard = function(out, b)
 	for _, c in ipairs(corners(b, 4)) do lamp_post(out, c[1], c[2], 2, "planks") end
 end
 
--- Four brick towers at the corners joined by a crown with battlements above the build space.
+-- Four slim stepped limestone-and-slate corner spires joined by an airy open stone-and-glass crown.
 STYLES.tower = function(out, b)
-	paving(out, b, 2, 4, "path")
+	paving(out, b, 2, 3, "path")
+	ring(b, 4, function(x, z, side)
+		if not in_entrance(b, x, side, 2) then put(out, x, 0, z, "slate_tile") end
+	end)
 	local top = b.y1 + 3
-	for _, c in ipairs(corners(b, 3)) do
-		-- Each corner tower rises above the crown and ends in battlements around a lamp.
-		for dx = -1, 1 do
-			for dz = -1, 1 do
-				for y = 1, top + 3 do put(out, c[1] + dx, y, c[2] + dz, "brick") end
-				if (dx + dz) % 2 ~= 0 or (dx ~= 0 and dz ~= 0) then put(out, c[1] + dx, top + 4, c[2] + dz, "brick") end
-			end
+	local corner_defs = {
+		{ b.x0 - 3, b.z0 - 3, -1, -1 }, { b.x1 + 3, b.z0 - 3, 1, -1 },
+		{ b.x0 - 3, b.z1 + 3, -1, 1 }, { b.x1 + 3, b.z1 + 3, 1, 1 },
+	}
+	for _, c in ipairs(corner_defs) do
+		local cx, cz, sx, sz = c[1], c[2], c[3], c[4]
+		-- Outward 2x2 stepped spire footprint (distance 3..4 from build box, well clear of border).
+		for _, off in ipairs({ { 0, 0, true }, { sx, 0, false }, { 0, sz, false }, { sx, sz, false } }) do
+			local px, pz, inner = cx + off[1], cz + off[2], off[3]
+			put(out, px, 1, pz, "slate")
+			put(out, px, 2, pz, "slate")
+			for y = 3, top do put(out, px, y, pz, inner and "pillar" or "stone_brick") end
+			put(out, px, top + 1, pz, "slate")
 		end
-		put(out, c[1], top + 4, c[2], "lamp")
+		-- Tapered 1x1 pinnacle crowned with a glowing cyan crystal finial.
+		put(out, cx + sx, top + 2, cz + sz, "stone_brick")
+		put(out, cx + sx, top + 3, cz + sz, "stone_brick")
+		put(out, cx + sx, top + 4, cz + sz, "crystal_block_cyan")
+		put(out, cx + sx, top + 5, cz + sz, "crystal_cyan")
 	end
-	for d = 2, 4 do
-		ring(b, d, function(x, z)
-			local corner = (x <= b.x0 - 2 or x >= b.x1 + 2) and (z <= b.z0 - 2 or z >= b.z1 + 2)
-			if not corner then put(out, x, top, z, "brick") end
-		end)
-	end
-	ring(b, 4, function(x, z)
-		if (x + z) % 2 == 0 then put(out, x, top + 1, z, "brick") end
+	ring(b, 3, function(x, z)
+		local is_corner = (x <= b.x0 - 3 or x >= b.x1 + 3) and (z <= b.z0 - 3 or z >= b.z1 + 3)
+		if not is_corner then
+			local accent = (x + z) % 4 == 0
+			put(out, x, top, z, accent and "slate" or ((x + z) % 2 == 0 and "stone_brick" or "glass"))
+			put(out, x, top + 1, z, (x + z) % 2 == 0 and "stone_brick" or "glass")
+		end
 	end)
 end
 
--- A display case: a stone walk around the floating cube and a crystal-capped pillar at each corner.
+-- A display case: a stone walk with slate trim around the floating cube and crystal-capped pillars.
 STYLES.cube = function(out, b)
-	paving(out, b, 2, 3, "stone_brick")
+	paving(out, b, 2, 2, "stone_brick")
+	paving(out, b, 3, 3, "slate_tile")
 	for i, c in ipairs(corners(b, 2)) do
-		for y = 1, b.y1 + 1 do put(out, c[1], y, c[2], "pillar") end
+		put(out, c[1], 1, c[2], "slate")
+		for y = 2, b.y1 do put(out, c[1], y, c[2], "pillar") end
+		put(out, c[1], b.y1 + 1, c[2], "slate")
 		put(out, c[1], b.y1 + 2, c[2], ({ "crystal_cyan", "crystal_purple", "crystal_pink", "crystal_cyan" })[i])
 	end
 end
 
--- A colonnade with a glass roof: pillars every 3 nodes on all sides, an open entrance south.
+-- An open arcade colonnade with a glass roof: slender piers at wide intervals (every 8 nodes + corners).
 STYLES.hall = function(out, b)
-	paving(out, b, 2, 3, "stone_brick")
+	paving(out, b, 2, 2, "plaza")
+	ring(b, 3, function(x, z, side)
+		put(out, x, 0, z, in_entrance(b, x, side, 2) and "plaza" or "slate_tile")
+	end)
 	local roof = b.y1 + 2
 	ring(b, 2, function(x, z, side)
-		local along = (side == "south" or side == "north") and x - b.x0 or z - b.z0
-		if along % 3 == 0 and not in_entrance(b, x, side, 2) then
-			for y = 1, roof - 1 do put(out, x, y, z, "pillar") end
+		local is_corner = (x == b.x0 - 2 or x == b.x1 + 2) and (z == b.z0 - 2 or z == b.z1 + 2)
+		local along = (side == "south" or side == "north") and (x - b.x0) or (z - b.z0)
+		local span = (side == "south" or side == "north") and (b.x1 - b.x0) or (b.z1 - b.z0)
+		local place_pier = is_corner or (along % 8 == 0 and along >= 4 and along <= span - 4)
+		if place_pier and not in_entrance(b, x, side, 2) then
+			put(out, x, 1, z, "slate")
+			for y = 2, roof - 2 do put(out, x, y, z, "pillar") end
+			if roof - 1 >= 2 then put(out, x, roof - 1, z, "slate") end
 		end
 	end)
 	for x = b.x0 - 2, b.x1 + 2 do
 		for z = b.z0 - 2, b.z1 + 2 do
 			local edge = x == b.x0 - 2 or x == b.x1 + 2 or z == b.z0 - 2 or z == b.z1 + 2
-			put(out, x, roof, z, edge and "stone_brick" or "glass")
+			local is_corner = (x == b.x0 - 2 or x == b.x1 + 2) and (z == b.z0 - 2 or z == b.z1 + 2)
+			put(out, x, roof, z, is_corner and "slate" or (edge and "stone_brick" or "glass"))
 		end
 	end
 end
 
--- Brick walls with windows and a wide doorway on the south side.
+-- A limestone-and-slate pavilion wall paired with full-height crystal-capped corner pillars.
 STYLES.room = function(out, b)
 	paving(out, b, 2, 3, "path")
 	ring(b, 4, function(x, z, side)
 		if in_entrance(b, x, side, 4) then return end
+		local is_corner = (x == b.x0 - 4 or x == b.x1 + 4) and (z == b.z0 - 4 or z == b.z1 + 4)
+		if is_corner then return end
 		local along = (side == "north" or side == "south") and x or z
-		for y = 1, 5 do
-			local window = (y == 3 or y == 4) and along % 4 == 0
-			if not window then put(out, x, y, z, "brick") end
+		put(out, x, 1, z, "slate")
+		for y = 2, 3 do
+			local window = along % 4 == 0 or along % 4 == 1
+			if not window then put(out, x, y, z, "stone_brick") end
 		end
-		put(out, x, 6, z, "stone_brick")
+		put(out, x, 4, z, "slate")
 	end)
+	local top = math.max(b.y1 + 1, 6)
+	for i, c in ipairs(corners(b, 4)) do
+		put(out, c[1], 1, c[2], "slate")
+		for y = 2, top - 1 do put(out, c[1], y, c[2], "pillar") end
+		put(out, c[1], top, c[2], "slate")
+		put(out, c[1], top + 1, c[2], ({ "crystal_purple", "crystal_cyan", "crystal_purple", "crystal_cyan" })[i])
+	end
 end
 
 -- A hedge-lined garden with flower beds.
@@ -234,13 +269,15 @@ function D.island(r, style)
 		if kind == 0 and trees < 18 and free(x, z, 2) then
 			claim(x, z, 2)
 			trees = trees + 1
-			local h = 3 + rnd(2)
+			local h = 2 + rnd(5)
 			for y = 1, h do put(out, x, y, z, "bark") end
+			local top_dy = h >= 5 and 3 or 2
 			for dx = -2, 2 do
 				for dz = -2, 2 do
-					for dy = 0, 2 do
+					for dy = 0, top_dy do
 						local r2 = dx * dx + dz * dz + (dy - 1) * (dy - 1) * 2
-						if r2 <= 5 and not (dx == 0 and dz == 0 and dy == 0) then put(out, x + dx, h + dy, z + dz, "leaves") end
+						local lim = dy == 3 and 2 or 5
+						if r2 <= lim and not (dx == 0 and dz == 0 and dy == 0) then put(out, x + dx, h + dy, z + dz, "leaves") end
 					end
 				end
 			end
@@ -248,14 +285,33 @@ function D.island(r, style)
 			claim(x, z, 1)
 			formations = formations + 1
 			local colour = ({ "cyan", "purple", "pink" })[rnd(3) + 1]
-			if rnd(3) == 0 then
+			if rnd(2) == 0 then
 				local h = 2 + rnd(3)
 				for y = 1, h do put(out, x, y, z, "crystal_block_" .. colour) end
 				put(out, x, h + 1, z, "crystal_" .. colour)
+				if rnd(2) == 0 then
+					put(out, x + 1, 1, z, "crystal_block_" .. colour)
+					put(out, x + 1, 2, z, "crystal_" .. colour)
+				else
+					put(out, x + 1, 1, z, "crystal_" .. colour)
+				end
+				if rnd(2) == 0 then put(out, x, 1, z + 1, "crystal_" .. colour) end
 			else
 				put(out, x, 1, z, "crystal_" .. colour)
 				if rnd(2) == 0 then put(out, x + 1, 1, z, "crystal_" .. colour) end
+				if rnd(3) == 0 then put(out, x - 1, 1, z, "crystal_" .. colour) end
 			end
+		end
+	end
+	local flower_kinds = { "flower_pink", "flower_blue", "flower_white" }
+	local flowers = 0
+	for _ = 1, 400 do
+		if flowers >= 35 then break end
+		local x, z = b.cx - R + rnd(2 * R + 1), cz - R + rnd(2 * R + 1)
+		if free(x, z, 0) then
+			claim(x, z, 0)
+			flowers = flowers + 1
+			put(out, x, 1, z, flower_kinds[rnd(3) + 1])
 		end
 	end
 	return out, { trees = trees, formations = formations }
