@@ -57,7 +57,9 @@ SRC=mods/crystalminer/textures
 	grep -oE 'crystalminer_[A-Za-z0-9_-]+\.png' "$WEB/data/museum.json" || true
 	printf '%s\n' crystalminer_sign_back.png crystalminer_sign_rule.png \
 		crystalminer_sign_bar_1.png crystalminer_sign_bar_2.png \
-		crystalminer_sign_bar_3.png crystalminer_sign_bar_4.png
+		crystalminer_sign_bar_3.png crystalminer_sign_bar_4.png \
+		crystalminer_sign_hbar_1.png crystalminer_sign_hbar_2.png \
+		crystalminer_sign_hbar_3.png crystalminer_sign_hbar_4.png
 	for f in "$SRC"/crystalminer_sign_panel_*.png "$SRC"/crystalminer_sign_plaque_*.png \
 		"$SRC"/crystalminer_b26_*.png "$SRC"/crystalminer_b17_*.png \
 		"$SRC"/crystalminer_r20_*.png "$SRC"/crystalminer_r18_*.png \

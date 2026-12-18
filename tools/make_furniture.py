@@ -22,9 +22,6 @@ def main():
     d = ImageDraw.Draw(carpet)
     for i in range(0, 16, 4):
         d.point([(i + 1, 3), (i + 3, 11)], fill=(212, 176, 84, 255))
-    for y in range(16):
-        carpet.putpixel((0, y), (212, 176, 84, 255))
-        carpet.putpixel((15, y), (212, 176, 84, 255))
     carpet.save(os.path.join(OUT, "crystalminer_carpet.png"))
 
     marble = noise((232, 230, 224), 6, 2)

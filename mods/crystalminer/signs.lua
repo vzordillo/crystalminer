@@ -265,6 +265,8 @@ function SG.texture(format, text, opts)
 	local head = { "[combine:" .. f.w .. "x" .. h .. ":0,0=crystalminer_sign_" .. format .. "_" .. h .. ".png" }
 	if opts and opts.tier and f.bar == "left" then
 		for y = 0, h - 1, SG.STEP do head[#head + 1] = "0," .. y .. "=crystalminer_sign_bar_" .. math.min(opts.tier, 4) .. ".png" end
+	elseif opts and opts.tier and f.centred and f.bar == 8 then
+		for x = 0, f.w - 1, SG.STEP do head[#head + 1] = x .. "," .. (h - f.bar) .. "=crystalminer_sign_hbar_" .. math.min(opts.tier, 4) .. ".png" end
 	end
 	for _, p in ipairs(parts) do head[#head + 1] = p end
 	return table.concat(head, ":"), fits, f.w, h

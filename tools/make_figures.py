@@ -378,6 +378,42 @@ def plan_picture(path):
     img.save(path, optimize=True)
 
 
+def frame_picture(im):
+    """Wrap an RGB diagram in a 12 px charcoal-slate and brushed-brass gallery frame."""
+    w, h = im.width + 24, im.height + 24
+    framed = Image.new("RGB", (w, h), (48, 55, 66))
+    d = ImageDraw.Draw(framed)
+    # Outer 6 px beveled charcoal-slate molding (0..5).
+    d.rectangle((0, 0, w - 1, h - 1), outline=(32, 37, 45), width=2)
+    d.line([(2, 2), (w - 3, 2)], fill=(72, 82, 96))
+    d.line([(2, 2), (2, h - 3)], fill=(72, 82, 96))
+    d.line([(2, h - 3), (w - 3, h - 3)], fill=(32, 37, 45))
+    d.line([(w - 3, 2), (w - 3, h - 3)], fill=(32, 37, 45))
+    d.rectangle((5, 5, w - 6, h - 6), outline=(32, 37, 45), width=1)
+    # 3 px brushed brass inner molding (6..8).
+    d.rectangle((6, 6, w - 7, h - 7), outline=(188, 152, 78), width=3)
+    d.line([(6, h - 7), (w - 7, h - 7)], fill=(138, 108, 52))
+    d.line([(w - 7, 6), (w - 7, h - 7)], fill=(138, 108, 52))
+    # 2 px dark shadow recess (9..10) + 1 px warm paper edge (11).
+    d.rectangle((9, 9, w - 10, h - 10), outline=(28, 32, 39), width=2)
+    d.rectangle((11, 11, w - 12, h - 12), outline=(245, 240, 230), width=1)
+    framed.paste(im, (12, 12))
+    return framed
+
+
+def reframe_all(strip_existing=False):
+    count = 0
+    for f in sorted(os.listdir(OUT)):
+        if f.startswith("crystalminer_fig_") or f.startswith("crystalminer_hist_") or f.startswith("crystalminer_art_"):
+            path = os.path.join(OUT, f)
+            im = Image.open(path).convert("RGB")
+            if strip_existing and im.width == 536:
+                im = im.crop((12, 12, im.width - 12, im.height - 12))
+            frame_picture(im).save(path, optimize=True)
+            count += 1
+    return count
+
+
 def main(data_path):
     data = json.load(open(data_path))
     os.makedirs(OUT, exist_ok=True)
@@ -395,18 +431,13 @@ def main(data_path):
     history.main(OUT, data)
     gate_picture(os.path.join(OUT, "crystalminer_art_four.png"))
     plan_picture(os.path.join(OUT, "crystalminer_art_plan.png"))
-    # Pictures that hang in the museum get a wooden frame.
-    for f in os.listdir(OUT):
-        if f.startswith("crystalminer_fig_") or f.startswith("crystalminer_hist_") or f.startswith("crystalminer_art_"):
-            path = os.path.join(OUT, f)
-            im = Image.open(path).convert("RGB")
-            framed = Image.new("RGB", (im.width + 24, im.height + 24), (110, 76, 44))
-            ImageDraw.Draw(framed).rectangle((6, 6, im.width + 17, im.height + 17), fill=(150, 108, 64))
-            framed.paste(im, (12, 12))
-            framed.save(path, optimize=True)
+    reframe_all(strip_existing=False)
     print("figures written")
 
 
 if __name__ == "__main__":
     FONT_DIR = pop_font_dir_arg()
-    main(sys.argv[1])
+    if "--reframe-only" in sys.argv[1:]:
+        print(reframe_all(strip_existing=True), "pictures reframed")
+    else:
+        main(sys.argv[1])
