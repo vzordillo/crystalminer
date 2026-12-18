@@ -1003,7 +1003,7 @@ local function show_title(player, text, subtitle)
 		hud_elem_type = "text", type = "text",
 		position = { x = 0.5, y = 0.25 }, alignment = { x = 0, y = 0 },
 		text = text .. (subtitle and ("\n" .. subtitle) or ""),
-		number = 0xFFD700, size = { x = 2 }, z_index = 100,
+		number = 0xFFD700, size = { x = 2, y = 0 }, z_index = 100,
 	}
 	local id = player:hud_add(def)
 	local pname = player:get_player_name()
@@ -1256,7 +1256,7 @@ core.register_on_joinplayer(function(player)
 			hud_elem_type = "text", type = "text",
 			position = { x = 0.5, y = 0.35 }, alignment = { x = 0, y = 0 },
 			text = "Building the museum... please wait a moment.",
-			number = 0xFFD700, size = { x = 2 }, z_index = 120,
+			number = 0xFFD700, size = { x = 2, y = 0 }, z_index = 120,
 		})
 	end
 	cm.when_ready(function()

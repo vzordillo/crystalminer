@@ -317,7 +317,12 @@ local function run()
 		local fake_notice_player = {
 			get_player_name = function() return "notice_selftest" end,
 			get_hp = function() return 20 end,
-			hud_add = function() hud_added = hud_added + 1; return hud_added end,
+			hud_add = function(_, def)
+				if def and def.size ~= nil and (type(def.size.x) ~= "number" or type(def.size.y) ~= "number") then
+					error("Invalid vector coordinate y (value is nil).")
+				end
+				hud_added = hud_added + 1; return hud_added
+			end,
 			hud_change = function() hud_changed = hud_changed + 1 end,
 			hud_remove = function() hud_removed = hud_removed + 1 end,
 		}
@@ -962,6 +967,9 @@ local function run()
 				get_inventory = function() return inv_obj end,
 				set_inventory_formspec = function(_, ifs) st_p.inv_fs = ifs end,
 				hud_add = function(_, def)
+					if def and def.size ~= nil and (type(def.size.x) ~= "number" or type(def.size.y) ~= "number") then
+						error("Invalid vector coordinate y (value is nil).")
+					end
 					st_p.next_hud = st_p.next_hud + 1
 					st_p.huds[st_p.next_hud] = def
 					return st_p.next_hud

@@ -28,7 +28,7 @@ local function hud(name, text)
 	if not text then return end
 	huds[name] = player:hud_add({
 		hud_elem_type = "text", type = "text", position = { x = 0.5, y = 0.12 }, alignment = { x = 0, y = 0 },
-		text = text, number = 0xFFFFFF, size = { x = 1.4 }, z_index = 90,
+		text = text, number = 0xFFFFFF, size = { x = 1.4, y = 0 }, z_index = 90,
 	})
 end
 

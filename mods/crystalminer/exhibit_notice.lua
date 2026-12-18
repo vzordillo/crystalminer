@@ -77,7 +77,7 @@ local function render(state, player)
 	if not state.title then
 		state.title = player:hud_add({
 			hud_elem_type = "text", type = "text", position = { x = 0.5, y = 0.2 }, alignment = { x = 0, y = 0 },
-			number = 0xFFE680, size = { x = 2 }, z_index = 100, text = title,
+			number = 0xFFE680, size = { x = 2, y = 0 }, z_index = 100, text = title,
 		})
 	else
 		player:hud_change(state.title, "text", title)
@@ -85,7 +85,7 @@ local function render(state, player)
 	if not state.status then
 		state.status = player:hud_add({
 			hud_elem_type = "text", type = "text", position = { x = 0.5, y = 0.24 }, alignment = { x = 0, y = 0 },
-			number = 0xFFFFFF, size = { x = 1.5 }, z_index = 100, text = status,
+			number = 0xFFFFFF, size = { x = 1.5, y = 0 }, z_index = 100, text = status,
 		})
 	else
 		player:hud_change(state.status, "text", status)
