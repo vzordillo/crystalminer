@@ -7,14 +7,20 @@ Run:  python3 tools/make_menu.py   (needs Pillow and the DejaVu fonts)
 """
 import math
 import os
-from PIL import Image, ImageDraw, ImageFont
+import sys
+from PIL import Image, ImageDraw
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+from font_util import find_font_dir, pop_font_dir_arg
 
 YELLOW = (248, 197, 39)
 BLUE = (58, 120, 217)
 CREAM = (250, 246, 236)
 INK = (40, 36, 30)
-FONTDIR = "/usr/share/fonts/truetype/dejavu/"
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "menu")
+FONTDIR = find_font_dir()
+OUT = os.path.join(HERE, "..", "menu")
 SS = 4  # supersampling factor
 
 
@@ -188,6 +194,7 @@ def make_header():
 
 
 if __name__ == "__main__":
+    FONTDIR = find_font_dir(font_dir=pop_font_dir_arg())
     os.makedirs(OUT, exist_ok=True)
     make_icon().save(os.path.join(OUT, "icon.png"))
     make_header().save(os.path.join(OUT, "header.png"))

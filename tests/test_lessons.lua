@@ -90,4 +90,48 @@ T.run("reviewing changes no progress", function()
 	T.eq(L.remaining(content, p), before)
 end)
 
+T.run("L.set_tier clears answered ids at or above the new tier when lowering (no soft-lock)", function()
+	local p = L.new_progress()
+	-- Answer all tier-0 and tier-1 questions to reach tier 2, plus one tier-2 question.
+	for _, q in ipairs(L.questions_for_tier(content, 0)) do L.record_correct(content, p, q.id) end
+	T.eq(p.tier, 1)
+	for _, q in ipairs(L.questions_for_tier(content, 1)) do L.record_correct(content, p, q.id) end
+	T.eq(p.tier, 2)
+	local t2q = L.questions_for_tier(content, 2)[1]
+	L.record_correct(content, p, t2q.id)
+
+	-- Lowering to tier 1 keeps tier-0 answers and clears tier-1 and tier-2 answers.
+	local ok, old = L.set_tier(content, p, 1)
+	T.ok(ok and old == 2)
+	T.eq(p.tier, 1)
+	T.eq(L.remaining(content, p), #L.questions_for_tier(content, 1), "tier-1 questions reopened")
+	for _, q in ipairs(L.questions_for_tier(content, 0)) do T.ok(p.answered[q.id], "tier-0 kept: " .. q.id) end
+	T.eq(p.answered[t2q.id], nil, "tier-2 cleared")
+
+	-- Completing tier-1 questions raises tier back to 2 cleanly.
+	local levelled = false
+	for _, q in ipairs(L.questions_for_tier(content, 1)) do
+		levelled = L.record_correct(content, p, q.id) or levelled
+	end
+	T.ok(levelled and p.tier == 2)
+	T.eq(L.remaining(content, p), #L.questions_for_tier(content, 2))
+
+	-- Lowering to tier 0 reopens tier 0.
+	local ok0, old0 = L.set_tier(content, p, 0)
+	T.ok(ok0 and old0 == 2 and p.tier == 0)
+	T.eq(L.remaining(content, p), #L.questions_for_tier(content, 0))
+
+	-- Raising tier does not clear answered ids; same tier is a no-op; invalid tiers fail cleanly.
+	local q0 = L.questions_for_tier(content, 0)[1]
+	p.answered[q0.id] = true
+	local ok_up, old_up = L.set_tier(content, p, 2)
+	T.ok(ok_up and old_up == 0 and p.tier == 2 and p.answered[q0.id] == true)
+	local ok_same, old_same = L.set_tier(content, p, 2)
+	T.ok(ok_same and old_same == 2 and p.answered[q0.id] == true)
+	T.eq(L.set_tier(content, p, -1), false)
+	T.eq(L.set_tier(content, p, L.max_tier(content) + 1), false)
+	T.eq(L.set_tier(content, p, 1.5), false)
+	T.eq(p.tier, 2)
+end)
+
 T.finish()

@@ -5,6 +5,22 @@
 
 local P = {}
 
+local SQRT3 = math.sqrt(3)
+
+-- Standard 120-degree hexagonal basis (a1 along +x, a2 at 120 deg in xy, a3 along +z) to/from
+-- Cartesian coordinates, so hexagonal point-group operations act orthogonally on P.GENERAL.
+local function hex_to_cart(v)
+	return { v[1] - 0.5 * v[2], (SQRT3 / 2) * v[2], v[3] }
+end
+
+local function cart_to_hex(v)
+	return { v[1] + v[2] / SQRT3, (2 / SQRT3) * v[2], v[3] }
+end
+
+local function clean_zero(x)
+	return math.abs(x) < 1e-9 and 0 or x
+end
+
 local function norm(v)
 	local l = math.sqrt(v[1] ^ 2 + v[2] ^ 2 + v[3] ^ 2)
 	return { v[1] / l, v[2] / l, v[3] / l }
@@ -21,21 +37,32 @@ P.GENERAL = norm({ 0.37, 0.16, 0.91 })
 local SYMBOLS = { ["2"] = "2", ["3"] = "3", ["4"] = "4", ["6"] = "6", ["-3"] = "m3", ["-4"] = "m4", ["-6"] = "m6" }
 
 --- Marks for a point group given by its linear operations in CRYSTAL axes (x east, y north,
--- z up). S is the symmetry engine. Each mark: { kind = "above"|"below"|"axis"|"mirror"|"rim",
--- u, v, symbol }.
+-- z up). S is the symmetry engine. Supports both orthonormal cubic-grid groups and 120-degree
+-- hexagonal-basis groups. Each mark: { kind = "above"|"below"|"axis"|"mirror"|"rim", u, v, symbol }.
 function P.marks(S, ops)
+	local is_hex = false
+	for _, o in ipairs(ops) do
+		if not S.is_signed_permutation(o) then
+			is_hex = true
+			break
+		end
+	end
+	local general_in = is_hex and cart_to_hex(P.GENERAL) or P.GENERAL
 	local marks, seen = {}, {}
 	local function add(m)
-		local k = m.kind .. (m.symbol or "") .. string.format("%.3f,%.3f", m.u, m.v)
+		local u, v = clean_zero(m.u), clean_zero(m.v)
+		local k = m.kind .. (m.symbol or "") .. string.format("%.3f,%.3f", u, v)
 		if not seen[k] then
 			seen[k] = true
+			m.u, m.v = u, v
 			marks[#marks + 1] = m
 		end
 	end
 	local best_fold = {}
 	for _, o in ipairs(ops) do
 		-- The copy of the general point.
-		local w = S.apply_linear(o, P.GENERAL)
+		local w = S.apply_linear(o, general_in)
+		if is_hex then w = hex_to_cart(w) end
 		local u, v, up = project(w)
 		add({ kind = up and "above" or "below", u = u, v = v })
 		local k = S.kind(o)
@@ -43,27 +70,34 @@ function P.marks(S, ops)
 			local sign = (k:sub(1, 1) == "-") and -1 or 1
 			local d = S.fixed_direction(o, sign)
 			if d then
+				if is_hex then d = hex_to_cart(d) end
 				d = norm(d)
-				if d[3] < 0 or (d[3] == 0 and (d[1] < 0 or (d[1] == 0 and d[2] < 0))) then d = { -d[1], -d[2], -d[3] } end
-				local key = string.format("%.3f,%.3f,%.3f", d[1], d[2], d[3])
+				if d[3] < -1e-9 or (math.abs(d[3]) <= 1e-9 and (d[1] < -1e-9 or (math.abs(d[1]) <= 1e-9 and d[2] < 0))) then
+					d = { -d[1], -d[2], -d[3] }
+				end
+				local key = string.format("%.3f,%.3f,%.3f", clean_zero(d[1]), clean_zero(d[2]), clean_zero(d[3]))
 				-- Keep the highest-order symbol on each axis (a 4-fold axis is also 2-fold).
 				local rank = ({ ["2"] = 1, ["3"] = 2, ["-3"] = 3, ["-4"] = 3, ["4"] = 4, ["-6"] = 5, ["6"] = 6 })[k]
 				if not best_fold[key] or best_fold[key].rank < rank then best_fold[key] = { rank = rank, symbol = SYMBOLS[k], d = d } end
 			end
 		elseif k == "m" then
-			local n = norm(S.fixed_direction(o, -1))
-			if math.abs(n[3]) > 0.999 then
-				for t = 0, 359, 6 do add({ kind = "rim", u = math.cos(math.rad(t)), v = math.sin(math.rad(t)) }) end
-			else
-				-- Two unit vectors in the plane; trace the half of the great circle above the equator.
-				local a = norm({ n[2], -n[1], 0 })
-				local b = { n[2] * a[3] - n[3] * a[2], n[3] * a[1] - n[1] * a[3], n[1] * a[2] - n[2] * a[1] }
-				for t = 0, 180, 6 do
-					local c, s = math.cos(math.rad(t)), math.sin(math.rad(t))
-					local p = { c * a[1] + s * b[1], c * a[2] + s * b[2], c * a[3] + s * b[3] }
-					if p[3] < 0 then p = { -p[1], -p[2], -p[3] } end
-					local u, v = project(p)
-					add({ kind = "mirror", u = u, v = v })
+			local n = S.fixed_direction(o, -1)
+			if n then
+				if is_hex then n = hex_to_cart(n) end
+				n = norm(n)
+				if math.abs(n[3]) > 0.999 then
+					for t = 0, 359, 6 do add({ kind = "rim", u = math.cos(math.rad(t)), v = math.sin(math.rad(t)) }) end
+				else
+					-- Two unit vectors in the plane; trace the half of the great circle above the equator.
+					local a = norm({ n[2], -n[1], 0 })
+					local b = { n[2] * a[3] - n[3] * a[2], n[3] * a[1] - n[1] * a[3], n[1] * a[2] - n[2] * a[1] }
+					for t = 0, 180, 6 do
+						local c, s = math.cos(math.rad(t)), math.sin(math.rad(t))
+						local p = { c * a[1] + s * b[1], c * a[2] + s * b[2], c * a[3] + s * b[3] }
+						if p[3] < 0 then p = { -p[1], -p[2], -p[3] } end
+						local mu, mv = project(p)
+						add({ kind = "mirror", u = mu, v = mv })
+					end
 				end
 			end
 		end
@@ -71,7 +105,7 @@ function P.marks(S, ops)
 	for _, f in pairs(best_fold) do
 		local u, v = project(f.d)
 		add({ kind = "axis", u = u, v = v, symbol = f.symbol })
-		if f.d[3] == 0 then add({ kind = "axis", u = -u, v = -v, symbol = f.symbol }) end
+		if math.abs(f.d[3]) < 1e-9 then add({ kind = "axis", u = -u, v = -v, symbol = f.symbol }) end
 	end
 	return marks
 end

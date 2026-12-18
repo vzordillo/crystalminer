@@ -1,11 +1,19 @@
 -- Gallery 2 holograms for the current records in the six exhibit rooms.
 
+local deps = ...
 local cm = crystalminer
 local modpath = core.get_modpath("crystalminer")
-local layout = dofile(modpath .. "/gallery2_layout.lua")
-local logic = loadfile(modpath .. "/hologram_logic.lua")(cm.exhibit_elements or dofile(modpath .. "/exhibit_elements.lua"), layout)
+local storage = (type(deps) == "table" and deps.storage) or cm.storage
+local function load_shared(file)
+	if cm.load then return cm.load(file) end
+	return dofile(modpath .. "/" .. file)
+end
+
+local layout = cm.gallery2_layout or load_shared("gallery2_layout.lua")
+local elements = cm.exhibit_elements or load_shared("exhibit_elements.lua")
+cm.exhibit_elements = elements
+local logic = loadfile(modpath .. "/hologram_logic.lua")(elements, layout)
 local E = cm.E
-local rooms = cm.exhibit_rooms
 local records = cm.exhibit_dynamic_records
 cm.hologram_logic = logic
 cm.hologram_generations = {}
@@ -13,10 +21,13 @@ cm.hologram_generations = {}
 -- A plaque carries the generation it was made in; one from an older generation removes itself when
 -- it wakes up (signs.lua). The generations are kept in mod storage across restarts.
 local function save_generations()
-	cm.storage:set_string("hologram_generations", core.serialize(cm.hologram_generations))
+	if not storage then return end
+	storage:set_string("hologram_generations", core.serialize(cm.hologram_generations))
 end
 do
-	local ok, saved = pcall(core.deserialize, cm.storage:get_string("hologram_generations"))
+	local raw = storage and storage:get_string("hologram_generations") or ""
+	local ok, saved = false, nil
+	if raw ~= "" then ok, saved = pcall(core.deserialize, raw, true) end
 	for n = 1, 6 do cm.hologram_generations[n] = ok and type(saved) == "table" and tonumber(saved[n]) or 1 end
 end
 
@@ -31,10 +42,24 @@ cm.gallery2_layout = layout
 
 local function plaque_text(n, record)
 	if not record then return "# Exhibit " .. n .. "\nNo structure yet. Visit exhibit room " .. n .. "." end
-	local l = record.lattice
-	return string.format("# Exhibit %d: %s\ncell %.2f / %.2f / %.2f A\n%d atoms\nMaterials Project record %s\nScale 1:%.1f",
-		n, record.name or record.formula or "Crystal structure", l.a, l.b, l.c, record.sites or #record.atoms, record.id:sub(1, 8),
+	local l = type(record.lattice) == "table" and record.lattice or {}
+	local a, b, c = tonumber(l.a) or 0, tonumber(l.b) or 0, tonumber(l.c) or 0
+	local sites = tonumber(record.sites) or #(record.atoms or {})
+	local short_id = tostring(record.id or "unknown"):sub(1, 8)
+	return string.format("# Exhibit %d: %s\ncell %.2f / %.2f / %.2f A\n%d atoms\nMaterials Project record %s\n1:%.1f of room model",
+		n, record.name or record.formula or "Crystal structure", a, b, c, sites, short_id,
 		1 / logic.scale(record))
+end
+cm.hologram_plaque_text = plaque_text
+
+if cm.sign_validators then
+	cm.sign_validators[#cm.sign_validators + 1] = function(_, sdata)
+		if type(sdata) == "table" and sdata.opts and sdata.opts.holo_pedestal then
+			local generation = cm.hologram_generations and cm.hologram_generations[sdata.opts.holo_pedestal]
+			if generation ~= sdata.opts.holo_gen then return false end
+		end
+		return true
+	end
 end
 
 local function clear_plaque(n)
@@ -48,6 +73,7 @@ end
 
 local function refresh_plaque(n, record)
 	local c = CENTRES[n]
+	if cm.load_region then cm.load_region({ min = { c.x - 1, 1, c.z - 3 }, size = { 3, 3, 3 } }) end
 	clear_plaque(n)
 	core.set_node({ x = c.x, y = 2, z = c.z - 2 }, { name = "crystalminer:stone_brick" })
 	cm.SG.on_wall({ x = c.x, y = 2, z = c.z - 2 }, "s", "plaque", plaque_text(n, record), nil,
@@ -77,7 +103,7 @@ local function build_all()
 end
 
 local function clear_old_pedestals()
-	for n, c in ipairs(OLD_CENTRES) do
+	for _, c in ipairs(OLD_CENTRES) do
 		for x = c.x - 2, c.x + 2 do for z = c.z - 3, c.z + 2 do
 			for y = 1, 3 do core.set_node({ x = x, y = y, z = z }, { name = "air" }) end
 		end end
@@ -94,13 +120,34 @@ local function bump_generations()
 	save_generations()
 end
 
+local MAX_TRIES = 150
 local function emerge_gallery(done)
 	local minp, maxp = { x = -49, y = 0, z = 25 }, { x = -27, y = 4, z = 54 }
 	if not core.emerge_area then done(true); return end
-	core.emerge_area(minp, maxp, function(_, action)
-		done(action ~= core.EMERGE_CANCELLED and action ~= core.EMERGE_ERRORED)
-	end)
+	local nx = math.floor(maxp.x / 16) - math.floor(minp.x / 16) + 1
+	local ny = math.floor(maxp.y / 16) - math.floor(minp.y / 16) + 1
+	local nz = math.floor(maxp.z / 16) - math.floor(minp.z / 16) + 1
+	local pending, failed, finished = nx * ny * nz, false, false
+	local function request(p1, p2, tries)
+		core.emerge_area(p1, p2, function(blockpos, action, calls_remaining)
+			if finished then return end
+			local bad = action == core.EMERGE_CANCELLED or action == core.EMERGE_ERRORED
+			if bad and tries < MAX_TRIES and blockpos then
+				local p = { x = blockpos.x * 16, y = blockpos.y * 16, z = blockpos.z * 16 }
+				core.after(0.2, function() request(p, p, tries + 1) end)
+				return
+			end
+			if bad then failed = true end
+			pending = pending - 1
+			if pending == 0 or (pending < 0 and (calls_remaining == nil or calls_remaining == 0)) then
+				finished = true
+				done(not failed)
+			end
+		end)
+	end
+	request(minp, maxp, 1)
 end
+cm.hologram_emerge_gallery = emerge_gallery
 
 -- Remove any obsolete rotor entities left by the earlier hologram implementation.
 core.register_entity("crystalminer:holo_rotor", {
@@ -161,10 +208,20 @@ end
 
 local function step_player(player)
 	local name = player:get_player_name()
-	local states = viewers[name] or {}; viewers[name] = states
+	local player_pos = player:get_pos()
+	local states = viewers[name]
+	local showing = states ~= nil and next(states) ~= nil
+	-- Check Gallery 2 visibility before computing distances and sorting pedestals for players globally.
+	if not logic.visible(player_pos, showing) then
+		if showing then
+			for n, state in pairs(states) do delete_state(state, name); states[n] = nil end
+			viewers[name] = nil
+		end
+		return
+	end
+	states = states or {}; viewers[name] = states
 	local additions, resends = 0, 0
 	local order = {}
-	local player_pos = player:get_pos()
 	for n, c in ipairs(CENTRES) do
 		local dx, dz = player_pos.x - c.x, player_pos.z - c.z
 		order[#order + 1] = { n = n, distance = math.sqrt(dx * dx + dz * dz) }
@@ -236,10 +293,10 @@ cm.hologram_step_player = step_player
 
 table.insert(cm.on_build, function()
 	build_all()
-	cm.storage:set_string("hologram_version", "3")
+	if storage then storage:set_string("hologram_version", "3") end
 end)
 cm.when_ready(function()
-	local stamp = cm.storage:get_string("hologram_version")
+	local stamp = storage and storage:get_string("hologram_version") or ""
 	if stamp == "3" then
 		for n = 1, 6 do changed(n, records[n] and records[n].record) end
 		return
@@ -248,6 +305,6 @@ cm.when_ready(function()
 	-- those footprints, bump plaque generations so sleeping signs reject themselves, then build the
 	-- new layout.
 	emerge_gallery(function(ok)
-		if ok then clear_old_pedestals(); bump_generations(); build_all(); cm.storage:set_string("hologram_version", "3") end
+		if ok then clear_old_pedestals(); bump_generations(); build_all(); if storage then storage:set_string("hologram_version", "3") end end
 	end)
 end)

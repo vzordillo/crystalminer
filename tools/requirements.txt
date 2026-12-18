@@ -1,0 +1,7 @@
+# Pinned Python dependencies for offline asset generators in tools/ (Pillow for
+# glyph/figure/pixel-font rasterization; numpy and soundfile for synthesized
+# Ogg Vorbis sound effects in tools/make_sounds.py, which can also fall back to
+# ffmpeg with libvorbis when soundfile is not installed).
+Pillow==12.2.0
+numpy==2.4.4
+soundfile==0.13.1

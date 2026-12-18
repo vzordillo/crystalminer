@@ -61,9 +61,113 @@ end)
 T.run("structure-name parser handles formulas and suffixes", function()
 	T.eq(Live.name_fingerprint("BaTi(SiO3)3").formula, "Ba1O9Si3Ti1")
 	T.eq(Live.name_fingerprint("Ca(TiS2)4").formula, "Ca1S8Ti4")
+	T.eq(Live.name_fingerprint("Ca(Ti(SO4)2)2").formula, "Ca1O16S4Ti2")
 	T.eq(Live.name_fingerprint("Ag10Sn10CS20N").formula, "Ag10C1N1S20Sn10")
 	T.eq(Live.name_fingerprint("BaTiO3-0").anonymous, "1,1,3-3")
 	T.eq(Live.name_fingerprint("junk"), nil)
+	-- Unclosed parentheses, stray closing parentheses, empty groups, and zero counts must return nil.
+	for _, bad in ipairs({ "BaTi(SiO3", "(Fe2O3", "Fe2O3)", "", "-0", "Ca()O", "Fe0O3", "Ca(TiS2)0" }) do
+		T.eq(Live.name_fingerprint(bad), nil, "reject malformed name " .. bad)
+	end
+end)
+
+T.run("fingerprint_formula handles parenthesized multipliers and non-formula prefixes", function()
+	local paren = Live.fingerprint_formula("Ca(TiS2)4")
+	T.eq(paren.formula, "Ca1S8Ti4", "parenthesized multiplier applied")
+	T.eq(paren.anonymous, "1,4,8-3", "parenthesized anonymous stoichiometry")
+	local prefixed = Live.fingerprint_formula("alpha-SrTiO3")
+	T.eq(prefixed.formula, "O3Sr1Ti1", "prefix does not cause repeated element matches")
+	T.eq(prefixed.anonymous, "1,1,3-3")
+	local pref_paren = Live.fingerprint_formula("alpha-Ca(TiS2)4")
+	T.eq(pref_paren.formula, "Ca1S8Ti4", "prefix + parenthesized group")
+	local empty = Live.fingerprint_formula("")
+	T.eq(empty.formula, "")
+	T.eq(empty.anonymous, "-0")
+end)
+
+T.run("display_formula orders inorganic crystals by Pauling electronegativity and organics by Hill order", function()
+	local function make_sites(spec)
+		local sites = {}
+		for _, pair in ipairs(spec) do
+			for _ = 1, pair[2] do sites[#sites + 1] = { species = { { element = pair[1], occu = 1 } } } end
+		end
+		return { sites = sites }
+	end
+	T.eq(Live.display_formula(make_sites({ { "O", 6 }, { "Ti", 2 }, { "Ca", 2 } })), "CaTiO3")
+	T.eq(Live.display_formula(make_sites({ { "O", 3 }, { "Sr", 1 }, { "Ti", 1 } })), "SrTiO3")
+	T.eq(Live.display_formula(make_sites({ { "O", 8 }, { "Mn", 4 }, { "Mg", 1 } })), "MgMn4O8")
+	T.eq(Live.display_formula(make_sites({ { "O", 3 }, { "C", 1 }, { "Ca", 1 } })), "CaCO3")
+	-- Organic (both C and H present): IUPAC Hill order (C, H, then alphabetical).
+	T.eq(Live.display_formula(make_sites({ { "H", 4 }, { "C", 1 } })), "CH4")
+	T.eq(Live.display_formula(make_sites({ { "O", 1 }, { "H", 4 }, { "C", 1 } })), "CH4O")
+	T.eq(Live.display_formula(make_sites({ { "O", 11 }, { "H", 22 }, { "C", 12 } })), "C12H22O11")
+	-- Prepared records emit clean display formulas and round-trip through fingerprint().
+	local out = assert(Live.prepare(compact_record()))
+	T.eq(out.formula, "SrO", "compact_record display formula omits 1 subscripts")
+	T.eq(Live.fingerprint(out).formula, "O1Sr1", "prepared record fingerprint matches internal key")
+	local expect_display = { "MgMn4O8", "SrTiO3", "CaTiO3" }
+	for i, fixture in ipairs(fixtures) do
+		local prep = assert(Live.prepare(fixture))
+		T.eq(prep.formula, expect_display[i], fixture.name .. " display formula")
+		T.eq(Live.fingerprint(prep).formula, Live.fingerprint(fixture).formula, fixture.name .. " fingerprint round-trip")
+	end
+end)
+
+T.run("prepare rejects malformed MPContribs JSON fields without crashing", function()
+	T.ok(not Live.prepare(nil), "nil record")
+	T.ok(not Live.prepare("bad"), "non-table record")
+	local function bad(mutate, label)
+		local r = compact_record()
+		mutate(r)
+		local ok, out, err = pcall(Live.prepare, r)
+		T.ok(ok, label .. " must not throw: " .. tostring(out))
+		T.ok(not out and type(err) == "string", label .. " rejected cleanly")
+	end
+	bad(function(r) r.id = nil end, "missing id")
+	bad(function(r) r.id = "" end, "empty id")
+	bad(function(r) r.id = 12345 end, "numeric id")
+	bad(function(r) r.name = { "bad" } end, "table name")
+	bad(function(r) r.formula = 42 end, "numeric formula")
+	bad(function(r) r.lattice.a = nil end, "missing a")
+	bad(function(r) r.lattice.b = 0 end, "zero b")
+	bad(function(r) r.lattice.c = -6 end, "negative c")
+	bad(function(r) r.lattice.a = 0 / 0 end, "NaN a")
+	bad(function(r) r.lattice.a = math.huge end, "Inf a")
+	bad(function(r) r.lattice.alpha = 180 end, "angle 180")
+	bad(function(r) r.lattice.gamma = "90" end, "string angle")
+	bad(function(r) r.lattice.matrix = { { 6, 0, 0 }, { 0, 6, 0 } } end, "2x3 matrix")
+	bad(function(r) r.lattice.matrix[2] = { 0, "6", 0 } end, "string matrix entry")
+	bad(function(r) r.lattice.matrix = { { 6, 0, 0 }, { 6, 0, 0 }, { 0, 0, 6 } } end, "singular matrix")
+	bad(function(r) r.sites[1].abc = { 0.25, 0.25 } end, "2-element abc")
+	bad(function(r) r.sites[1].abc = { 0.25, 0 / 0, 0.25 } end, "NaN abc")
+	bad(function(r) r.sites[1].species = nil end, "missing species")
+	bad(function(r) r.sites[1] = "bad" end, "non-table site")
+end)
+
+T.run("prepare rejects absurdly large lattice.matrix before line_voxels rasterization", function()
+	for _, scale in ipairs({ 5000, 1e7, 1e150 }) do
+		local r = compact_record()
+		-- Keep lattice.a/b/c small so is_bulk passes while lattice.matrix spans thousands/millions of Angstroms.
+		r.lattice.a, r.lattice.b, r.lattice.c = 4, 4, 4
+		r.lattice.matrix = { { scale, 0, 0 }, { 0, scale, 0 }, { 0, 0, scale } }
+		local t0 = os.clock()
+		local out, err = Live.prepare(r)
+		local dt = os.clock() - t0
+		T.eq(out, nil, "oversized matrix rejected for scale=" .. tostring(scale))
+		T.ok(err == "horizontal footprint is too large" or err == "degenerate lattice matrix",
+			"clear rejection reason: " .. tostring(err))
+		T.ok(dt < 0.05, "rejected before line_voxels in <50ms (took " .. string.format("%.4fs", dt) .. ")")
+	end
+	-- Also check tall z-only oversized matrix fails fast before line_voxels.
+	local tall = compact_record()
+	tall.lattice.a, tall.lattice.b, tall.lattice.c = 4, 4, 4
+	tall.lattice.matrix = { { 4, 0, 0 }, { 0, 4, 0 }, { 0, 0, 1e7 } }
+	local t0 = os.clock()
+	local out, err = Live.prepare(tall)
+	local dt = os.clock() - t0
+	T.eq(out, nil, "tall oversized matrix rejected")
+	T.eq(err, "cell is too tall", "tall matrix error")
+	T.ok(dt < 0.05, "tall matrix rejected fast")
 end)
 
 T.run("filtered list candidates keep malformed names for record-level checks", function()

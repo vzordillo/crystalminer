@@ -1,34 +1,50 @@
 name: tests
 
-# Run the unit tests and the in-server self-test on every push and pull request.
+# Primary Luanti game verification (unit tests, Python tooling syntax, and headless
+# server self-test across Minetest 5.4, 5.6, and modern Luanti 5.18.1) is separated
+# from the experimental web companion job.
 on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  test:
-    name: engine from ${{ matrix.os }}
+  luanti:
+    name: luanti (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        # Each Ubuntu release ships a different engine version in its
-        # `minetest-server` package (checked against archive.ubuntu.com):
-        #   ubuntu-22.04 (jammy): 5.4.1+repack-2build1
-        #   ubuntu-24.04 (noble): 5.6.1+dfsg+~1.9.0mt8+dfsg-4build3
-        # The game needs >= 5.4.
-        os: [ubuntu-22.04, ubuntu-24.04]
+        # Test the minimum supported engine (5.4.1 on jammy), Ubuntu noble's
+        # packaged server (5.6.1), and a modern official Luanti 5.18.1 server.
+        include:
+          - label: minetest 5.4.1 / ubuntu-22.04
+            os: ubuntu-22.04
+            engine: apt
+          - label: minetest 5.6.1 / ubuntu-24.04
+            os: ubuntu-24.04
+            engine: apt
+          - label: luanti 5.18.1 / ghcr
+            os: ubuntu-24.04
+            engine: ghcr
+            image: ghcr.io/luanti-org/luanti:5.18.1
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install LuaJIT and the dedicated server
+      - name: Install LuaJIT and server dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y luajit minetest-server
+          if [ "${{ matrix.engine }}" = "apt" ]; then
+            sudo apt-get install -y luajit minetest-server
+          else
+            sudo apt-get install -y luajit
+            docker pull "${{ matrix.image }}"
+          fi
 
       # Some older LuaJIT builds (2.1.0-beta3 on jammy) crash with the JIT on, so put
-      # a `luajit` wrapper first on PATH that always passes -joff. tests/run_all.sh
-      # finds it via `command -v luajit`, so run_all.sh needs no changes.
+      # a `luajit` wrapper first on PATH that always passes -joff.
       - name: Make luajit run with the JIT off
         run: |
           real="$(command -v luajit)"
@@ -37,27 +53,36 @@ jobs:
           chmod +x "$RUNNER_TEMP/bin/luajit"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
-      - name: Unit tests
+      - name: Lua unit tests
         run: |
           luajit -v
           for t in tests/test_*.lua; do luajit "$t"; done
 
-      # The web version (web/) against the Lua engine; Node.js is on GitHub's runners already.
-      - name: Web version tests
-        run: node tests/test_web.mjs
+      - name: Python generator syntax check
+        run: python3 -m py_compile tools/*.py
 
-      # /usr/games/minetestserver is Debian's launcher script, which logs to
-      # /var/log/minetest (not writable here), so run the real binary the package
-      # installs (found with dpkg -L). The self-test occasionally segfaults at startup (seen on 5.4.1), in
-      # which case the script prints "Self-test did not run". Retry once, and only for
-      # that case: a real FAIL line (or any other error) fails the job immediately.
-      # shell: bash enables pipefail, so the exit code below is the script's, not tee's.
-      - name: Server self-test
+      # For packaged Ubuntu builds, /usr/games/minetestserver logs to /var/log/minetest
+      # (not writable here), so resolve the real binary via dpkg -L. For the official
+      # Luanti container image (ENTRYPOINT /usr/local/bin/luantiserver), wrap docker run
+      # mounting $GITHUB_WORKSPACE and $TMP at identical paths under the runner UID/GID.
+      - name: Headless server self-test
         shell: bash
         run: |
-          server="$(dpkg -L minetest-server | grep -E '/minetestserver$' | grep -v '^/usr/games/' | head -1)"
-          echo "Server binary: $server"
-          file "$server" || true
+          if [ "${{ matrix.engine }}" = "apt" ]; then
+            server="$(dpkg -L minetest-server | grep -E '/minetestserver$' | grep -v '^/usr/games/' | head -1)"
+            echo "Server binary: $server"
+            file "$server" || true
+          else
+            mkdir -p "$RUNNER_TEMP/bin"
+            server="$RUNNER_TEMP/bin/luantiserver"
+            printf '%s\n' \
+              '#!/bin/sh' \
+              'tmp_dir="$(dirname "$HOME")"' \
+              'exec docker run --rm --user "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" -v "$tmp_dir:$tmp_dir" -e HOME="$HOME" -e MINETEST_GAME_PATH="$MINETEST_GAME_PATH" -e LUANTI_GAME_PATH="$LUANTI_GAME_PATH" "$LUANTI_IMAGE" "$@"' \
+              > "$server"
+            chmod +x "$server"
+            export LUANTI_IMAGE="${{ matrix.image }}"
+          fi
           status=0
           tests/run_server_test.sh "$server" 2>&1 | tee test.log || status=$?
           if [ "$status" -ne 0 ] && grep -q '^Self-test did not run' test.log; then
@@ -66,3 +91,39 @@ jobs:
           else
             exit "$status"
           fi
+
+  experimental-web:
+    name: experimental web companion
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+
+      - name: Install LuaJIT and PHP CLI
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y luajit php-cli
+          real="$(command -v luajit)"
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\nexec %s -joff "$@"\n' "$real" > "$RUNNER_TEMP/bin/luajit"
+          chmod +x "$RUNNER_TEMP/bin/luajit"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: PHP API syntax check
+        run: |
+          if [ -d experimental/web/api ]; then
+            api_dir="experimental/web/api"
+          else
+            api_dir="web/api"
+          fi
+          for f in "$api_dir"/*.php; do
+            php -l "$f"
+          done
+
+      - name: Experimental web parity and unit tests
+        run: |
+          node tests/test_web.mjs --require-lua
+          git diff --exit-code

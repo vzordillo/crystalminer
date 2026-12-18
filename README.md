@@ -4,12 +4,9 @@
 
 # crystalminer
 
-A free, open-source [Luanti](https://www.luanti.org) game for learning symmetry, the foundation
-of crystallography. Every region of the world has a symmetry group. Whatever a student builds in a
-region is copied by every operation of that group: build half a butterfly in Mirror Plaza and the
-mirror finishes it; place one block in the Kaleidoscope and it becomes 48. Students move up
-through five tiers, from "what is a symmetry operation?" to screw axes, glide planes and
-identifying a hidden point group. Prism, an AI tutor at the museum's information desk, chats with students using only the reviewed lesson text. Built for the Open Scientific Intelligence (OSI) Hackathon 2026.
+**crystalminer** is an open-source 3D voxel learning environment on [Luanti](https://www.luanti.org) (formerly Minetest) for teaching crystallographic symmetry through construction, prediction, and observation. Learners manipulate discrete 3D structures inside 23 symmetry worlds where every placed or removed block is transformed in real time by the active point group, plane group, or space-group operation: build half a butterfly in Mirror Plaza (`m`) and the mirror plane completes it; place one block in a general position of the Kaleidoscope (`m-3m`) and 48 symmetry-equivalent copies appear.
+
+The primary research and educational release is the **offline-first Luanti game**. Out of the box, crystalminer runs completely offline with zero outbound network requests, zero API keys, and zero software cost: an instructor can install the game, disconnect from the internet, run a 45-minute introductory lesson or the five-tier curriculum, administer paired pre- and post-assessments, and export name-free CSV records locally. Networked integrations—the **Prism AI tutor** (`crystalminer.tutor_enabled = false`), public billboard Q&A display (`crystalminer.billboard_broadcast = false`), and **live Materials Project MPContribs exhibits** (`crystalminer.live_exhibits = false`)—are strictly optional and disabled by default. An experimental Three.js/PHP browser companion lives separately under [`experimental/web/`](experimental/web/README.md) outside the scope of the primary Luanti educational release.
 
 [![tests](https://github.com/vzordillo/crystalminer/actions/workflows/tests.yml/badge.svg)](https://github.com/vzordillo/crystalminer/actions/workflows/tests.yml)
 [![Code licence: LGPL-2.1-or-later](https://img.shields.io/badge/code-LGPL--2.1--or--later-blue.svg)](LICENSE)
@@ -21,135 +18,83 @@ identifying a hidden point group. Prism, an AI tutor at the museum's information
     <td width="50%"><img src="docs/images/kaleidoscope.jpg" alt="The Kaleidoscope world: a 48-fold star built from one seed piece, with symmetry markers and the world's name banner"></td>
   </tr>
   <tr>
-    <td>Mirror Plaza: half a butterfly is built, the mirror makes the other half.</td>
-    <td>The Kaleidoscope (m-3m): one piece becomes a 48-fold star.</td>
+    <td>Mirror Plaza (<code>m</code>): build half a butterfly and the mirror plane generates the other half.</td>
+    <td>The Kaleidoscope (<code>m-3m</code>): one asymmetric seed generates a 48-fold star.</td>
   </tr>
 </table>
 
+## Documentation
+
+| Guide | Audience | Summary |
+|---|---|---|
+| [docs/INSTALLATION.md](docs/INSTALLATION.md) | Instructors, learners, developers | Offline installation on Windows, macOS, and Linux, offline acceptance check, and developer test setup |
+| [docs/LEARNERS.md](docs/LEARNERS.md) | Learners & self-guided visitors | Controls, museum tour, prediction workflow, `/step`, `/byhand`, `/whatsymmetry`, and Tiers 0–4 |
+| [docs/TEACHERS.md](docs/TEACHERS.md) | Instructors & TAs | 45-minute Tier-1 lesson plan, full curriculum, verified teacher commands, multiplayer security, and classroom pilot protocol |
+| [docs/SCIENCE.md](docs/SCIENCE.md) | Crystallographers & instructors | Doubled-integer affine engine, cubic-grid constraints, Hermann–Mauguin notation, structure provenance, and scientific caveats |
+| [docs/ASSESSMENT.md](docs/ASSESSMENT.md) | Instructors & education researchers | 5-item `intro` and 11-item `full` assessments, Hake `<g>` and Marx–Cummings `c` scoring, CSV schemas, and data governance |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Contributors & reviewers | Reporting bugs or scientific issues, running verification tests, and architecture conventions |
+| [CITATION.cff](CITATION.cff) | Researchers & instructors | Citation metadata (CFF 1.2.0) |
+
 ## Contents
 
-- [Motivation](#motivation)
-- [Features](#features)
+- [Educational contribution](#educational-contribution)
+- [Release scope and components](#release-scope-and-components)
 - [Quick start](#quick-start)
-- [How to play](#how-to-play)
-- [For teachers](#for-teachers)
-- [The AI tutor](#the-ai-tutor)
-- [The web version](#the-web-version)
-- [Development](#development)
+- [Museum and curriculum](#museum-and-curriculum)
+- [Commands](#commands)
+- [Optional networked features](#optional-networked-features)
+- [Experimental browser companion](#experimental-browser-companion)
+- [Testing and development](#testing-and-development)
+- [Project layout](#project-layout)
 - [Credits and acknowledgements](#credits-and-acknowledgements)
 - [Licence](#licence)
 
-## Motivation
+## Educational contribution
 
-Symmetry is the language of crystallography, but it is hard to picture. Chemistry teachers report
-that students cope with the symmetry of single molecules but find space groups hard to imagine,
-especially the symmetries that include a translation, such as screw axes and glide planes. They
-also point to evidence that tangible 3D objects teach better than the 2D diagrams of textbooks
-([Graw & Stalke, 2022](https://doi.org/10.1107/S1600576721012218)). crystalminer is built around
-those two observations:
+Spatial symmetry operations—especially operations that combine point transformations with lattice translations, such as screw axes and glide planes, or improper rotoinversions such as `-4`—are difficult to reconstruct from two-dimensional textbook projections alone ([Graw & Stalke, 2022](https://doi.org/10.1107/S1600576721012218)). crystalminer addresses this teaching problem through five design mechanisms:
 
-- **Build it, don't just look at it.** Students do not read about a mirror or a screw axis; they
-  build next to one and watch it copy their blocks. They predict before they see, place copies by
-  hand, and move between the 3D world and the 2D stereogram of textbooks.
-- **Worlds to explore, one symmetry each.** 23 worlds, each with its own symmetry: from one
-  mirror to the 48 operations of a cube, floor patterns, screw axes and glide planes. Students
-  step into each world through the Portal Hall and watch its symmetry act on whatever they build.
-- **Learn by playing.** Symmetry becomes something to experience, not only to read about: guess how
-  many copies one block will make, then watch them appear; answer quizzes to unlock the next tier;
-  hunt for clue crystals among the crystal models; take a guided tour; or work out the hidden
-  symmetry of the Mystery Lab.
-- **Free for every classroom.** The game runs on [Luanti](https://www.luanti.org), which is free
-  and open source and runs on Windows, macOS, Linux and Android. An earlier prototype used
-  Minecraft Java Edition; on Luanti the game itself costs nothing to install or play.
+- **Constructive symmetry.** Learners build discrete 3D motifs inside bounded regions and observe symmetry operations act directly on their own blocks rather than viewing static pre-rendered shapes.
+- **Prediction before observation.** On the Try-it Pad, learners predict whether a translated, rotated, reflected, or inverted shape can be rigidly rotated to match the original before seeing the copy. On the first placement in each symmetry world, learners predict the orbit multiplicity—including sites lying directly on a mirror plane, rotation axis, or inversion centre—before copies materialize.
+- **Active decomposition modes.** `/step` reveals symmetry-generated copies one operation at a time with plain-language operation names, and `/byhand` disables automatic copying so learners place each symmetric image manually against immediate coordinate verification.
+- **Progressive 3D-to-2D linking.** Five curriculum tiers progress from single operations (Tier 0–1) and operation products (Tier 2) to 3D cubic point groups and the crystallographic restriction (Tier 3), then periodic space-group operations, plane groups, and symmetry identification (Tier 4), paired continuously with *International Tables* 3D markers and corner stereographic projections.
+- **Instructor and assessment tooling.** Built-in teacher commands (`/class`, `/settier`, `/showcase`, `/exportdata`, `/cleardata`) and two paired assessment scopes (`intro` 5-item lesson check and `full` 11-item curriculum check) support structured classroom instruction without external accounts or cloud services.
 
-## Features
+## Release scope and components
 
-- **Symmetry you can build with.** 23 worlds, each with its own symmetry group. Every block you
-  place or dig is copied by the group, so the symmetry does the work.
-- **Five tiers**, from the four basic operations to screw axes, glide planes, plane groups and a
-  mystery symmetry to identify. Answering every quiz question of a tier unlocks the next.
-- **A museum to tour**: a foyer, three galleries (the four kinds of symmetry, a history of
-  crystallography, crystal structures one block per atom) and a Portal Hall leading to every world.
-- **Help on screen**: a guide window for each place, a "Next: ..." line, a progress board, a
-  stereogram, and symmetry markers drawn with the symbols of International Tables.
-- **Ways of learning from research**: predict before you see, copies one at a time (`/step`), place
-  the copies by hand (`/byhand`), a clue-crystal hunt and a ten-minute visitor tour.
-- **For classes**: a teacher view, an optional pre- and post-test with anonymous CSV export, and a
-  guide for teachers.
-- **Checked science**: tests check the numbers and statements the game makes against the symmetry
-  engine and International Tables.
-- **An AI tutor to talk to**: Prism, a crystal at the information desk, answers questions in a chat window, remembers the conversation and points to things to try in the game.
-- **Free and complete**: its own blocks, textures, lettering, figures and sounds. The AI tutor needs an API key (DeepSeek or Claude) or a free local model.
+| Component | Status | Network & credentials |
+|---|---|---|
+| Luanti game (`mods/crystalminer/`) | Primary release | Fully offline; zero credentials |
+| Pure-Lua crystallographic engine (`symmetry.lua`, `elements.lua`, `stereo.lua`) | Primary release | Pure Lua; independently unit-tested |
+| Built-in museum, 6 atomic crystal models, and 3 baked MPContribs exhibits | Primary release | Bundled locally; CC BY-SA 4.0 / CC BY 4.0 |
+| 5-tier curriculum, guides, `/step`, `/byhand`, `/tour`, and assessments | Primary release | Stored locally in Luanti `mod_storage` |
+| Prism AI tutor (`crystalminer.tutor_enabled`) | Optional (disabled by default) | Requires `secure.http_mods` + local Ollama or hosted API key |
+| Live MPContribs exhibit fetcher (`crystalminer.live_exhibits`) | Optional (disabled by default) | Requires `secure.http_mods` + Materials Project API key |
+| Browser Three.js/PHP companion ([`experimental/web/`](experimental/web/README.md)) | Experimental companion | Separate from primary JOSE Luanti release |
 
 ## Quick start
 
-1. Download **Luanti** from [luanti.org](https://www.luanti.org/downloads/) (Windows, macOS,
-   Linux, Android). It is free and open source.
-2. Download this repository (green **Code** button → **Download ZIP**, or `git clone`), and put
-   the folder, named `crystalminer`, into the `games` folder of Luanti's user data folder.
-   The main menu's **About** tab has a button that opens the user data folder.
-3. Start Luanti, pick **crystalminer** in the row of game icons, create a new world and play.
-   For a classroom, tick **Host Server** and have students join your computer's address.
+1. Install **Luanti** (version 5.4 or newer; 5.10+ / 5.18+ recommended) from [luanti.org/downloads](https://www.luanti.org/downloads/) (Windows, macOS, Linux, Android).
+2. Download or clone this repository and place the folder—named `crystalminer`—inside the `games/` directory of your Luanti user data folder (accessible via **About → Open User Data Folder** in Luanti's main menu).
+3. Launch Luanti, select the **crystalminer** icon at the bottom of the **Start Game** tab, click **New** to create a world, and click **Play Game** (or tick **Host Server** for a local classroom LAN session).
 
-Nothing else is needed: crystalminer is a complete game with its own blocks and textures. The
-first start of a new world builds the museum and all 23 worlds, which takes about half a minute.
+No additional mods, texture packs, internet connection, or API keys are required. Creating a new world builds the Museum of Crystals and Symmetry, 6 offline crystal exhibit rooms, and 23 symmetry worlds in approximately 30 seconds. See [docs/INSTALLATION.md](docs/INSTALLATION.md) for platform-specific paths and the offline verification checklist.
 
-## How to play
+### Controls summary
 
-### Controls
-
-| Key | Action |
+| Input | Action |
 |---|---|
-| **K** | Fly |
-| **J** | Go fast |
-| **T** or **/** | Open chat to type a command |
-| **I** | Progress board: what is left at your tier, with a button to go to each place |
-| Right-click at nothing | While flying, place a block 3 nodes in front of you (for the floating cubes) |
-| Left-click (punch) | Use a portal, a lever, a clue crystal |
+| **W A S D** + mouse | Walk and look around |
+| **K** | Toggle fly mode (**Space** to rise, **Shift** to descend) |
+| **J** | Toggle fast movement |
+| **Right-click** | Place selected block (when pointing at empty air inside a region or Try-it Pad, places 3 nodes ahead of eye position); interact with signs or NPCs |
+| **Left-click** (punch) | Dig/remove blocks in buildable regions; trigger portals, Try-it Pad levers, clue crystals, and NPC dialogue |
+| **1 – 8** / mouse wheel | Select coloured building block (blocks are infinite; **Q** item-dropping is disabled to keep floors clear) |
+| **I** | Open progress board (tier status, remaining quizzes, teleport buttons, and full 16-colour block inventory) |
+| **T** or **/** | Open chat to enter commands (e.g. `/quiz`, `/step`, `/tour`, `/guide`) |
 
-All blocks in your inventory are free and never run out.
+## Museum and curriculum
 
-### Live crystal exhibits
-
-The six permanent exhibit portals load a new, randomly selected bulk structure each time a room
-is entered; `/exhibit list` shows the current structure in each room for teachers. Add
-`crystalminer` to `secure.http_mods` in `minetest.conf` (without it the game may not make web
-requests, and each room shows one of three saved samples). The Materials Project key is read from
-the `crystalminer.mp_api_key` setting, then the `CRYSTALMINER_MP_API_KEY` environment variable,
-then `MP_API` (or `MP_API_KEY`) in the git-ignored `.env` file in the game folder. Luanti's mod
-security (on by default) does not let the game read that `.env` file, so on a normal server use the
-setting or the environment variable.
-The key is never shown or stored in exhibit records. Candidates with the same reduced chemical
-formula or the same anonymous reduced stoichiometry (for example, any other ABO3 structure) as an
-existing exhibit are rejected. The game chooses a random element symbol, asks for a filtered
-structure-name list, then requests only the selected structure ids; no student data is sent.
-Each room load permits at most 30 filtered-list requests and 60 structure requests, with a
-20-second request timeout, and no new request starts after 60 seconds; at most two room loads run
-at once. If the web request fails or nothing suitable is found, the room shows a saved sample.
-
-Some exhibit files are generated, but they are committed, so a fresh clone works as it is: the
-baked sample structures, the element colour table, 96 atom textures, the atom mesh and the unit-test
-fixtures. Run `sh tools/make_exhibit_assets.sh` (Python 3, standard library only) only after changing
-its inputs (`data/mpcontribs/*.json`, `mods/crystalminer/exhibit_elements.lua` or the generator
-scripts), and commit the regenerated files.
-
-### Hologram gallery
-
-Gallery 2 has one small static hologram pedestal for each live crystal exhibit. It shows the saved
-room structure as coloured atoms, white bonds, and orange unit-cell dots, with dense overlapping
-dust clouds; nothing rotates or drifts, and visitors can walk around the fixed display, which floats about
-1.5 blocks above its pedestal.
-They are shown throughout Gallery 2 and its doorways; distant displays use lighter detail to keep
-the total particle load reasonable.
-They use the saved exhibit records only and make no web requests.
-
-When a random structure is being loaded after entering an exhibit, a centred on-screen notice
-shows the search stage and elapsed time until the room is ready or a fallback is displayed.
-
-### The museum
-
-Players start in the foyer of the **Museum of Crystals and Symmetry**, a building with a glass
-roof, doors and signs, meant to be toured and read like a real science museum.
+Players spawn in the foyer of the **Museum of Crystals and Symmetry**:
 
 <table>
   <tr>
@@ -165,61 +110,28 @@ roof, doors and signs, meant to be toured and read like a real science museum.
     <td><img src="docs/images/portal_hall.jpg" alt="The Portal Hall: framed portals to the worlds, each with a plaque"></td>
   </tr>
   <tr>
-    <td>Gallery 3: crystal structures, one block per atom.</td>
-    <td>The Portal Hall: one portal per world.</td>
+    <td>Gallery 3: crystal structures built one block per atom.</td>
+    <td>The Portal Hall: portals to all 23 symmetry worlds and 6 crystal exhibit rooms.</td>
   </tr>
 </table>
 
-- **Foyer**: a welcome board, and a plan of the building at eye level beside the front door; the **Workshop** (the Try-it Pad) to the west and **Visitor information** to the east, with a "words to know" board and the information desk where **Prism, the AI tutor**, floats above its screen, and Prism's pixel billboard high on the wall above it (see [The AI tutor](#the-ai-tutor)).
-- **Gallery 1, Four kinds of symmetry**: the four displays A to D of the Symmetry Gate, each with a
-  plaque, and an introduction board.
-- **Gallery 2, A history of crystallography**: a timeline of twelve panels from Steno (1669) to the
-  International Year of Crystallography (2014), and Haüy's stepped octahedron built from cubes.
-- **Gallery 3, Crystals at the atomic scale**: six crystal-structure models (copper, iron, rock
-  salt, caesium chloride, strontium titanate (perovskite) and diamond), each with a panel, a
-  picture of one unit cell and a gold clue crystal that asks a question about it (`/hunt`).
-- **Portal Hall**: one portal per world, ordered by tier, each framed with a plaque giving the
-  world's name, symmetry and idea. Punching a portal takes you there. Six more portals, three on the
-  west wall and three on the east wall, lead to the [live crystal exhibits](#live-crystal-exhibits).
+- **Foyer, Workshop, and Visitor Information**: Orientation boards, floor plan, the **Try-it Pad** to the west (levers **T**, **R**, **M**, **I** testing chirality—where a mirror or inversion copy can be rotated to match the original if and only if the shape possesses an improper symmetry operation: a mirror plane, an inversion centre, or a rotoinversion such as `-4`), and **Visitor Information** to the east (glossary, Prism desk, and south-wall pixel billboard).
+- **Gallery 1 — Four kinds of symmetry**: Displays A–D introducing translation, rotation, reflection, and inversion (the Tier-0 Symmetry Gate quiz).
+- **Gallery 2 — A history of crystallography & holograms**: Twelve illustrated history panels from Steno (1669) to the International Year of Crystallography (2014), Haüy's stepped octahedron, and six static particle-hologram pedestals previewing the six crystal exhibit rooms.
+- **Gallery 3 — Crystals at the atomic scale**: Six block-scale crystal structure models—copper (`fcc`, `Fm-3m`), alpha-iron (`bcc`, `Im-3m`), rock salt (`NaCl`, `Fm-3m`), caesium chloride (`CsCl`, `Pm-3m`), strontium titanate perovskite (`SrTiO3`, `Pm-3m`), and diamond (`C`, `Fd-3m`)—each paired with a unit-cell diagram and a gold clue crystal (`/hunt`).
+- **Portal Hall**: Framed portals ordered by tier leading to 23 independent symmetry worlds, plus six side-wall portals (`exhibit_1`–`exhibit_6`) leading to walk-in unit-cell crystal exhibit rooms.
 
-Each history panel has a diagram of its idea (simplified ones are labelled "schematic"). There are
-no portraits: the game only draws what can be drawn from the science. The rooms have carpets,
-benches, plants, an information desk, mineral sculptures (fluorite, pyrite, halite) and two
-symmetry puzzles in Gallery 1.
+### Five-tier curriculum
 
-Museum NPCs: a blue information-desk character in Visitor information greets visitors and opens
-Prism's chat (see [The AI tutor](#the-ai-tutor)), and eight orange visitors stroll around the foyer, the Workshop, Visitor information and the
-galleries and give a tip when right-clicked.
+| Tier | Theme | Places and symmetry groups | Quiz items |
+|---|---|---|---:|
+| **0** | Symmetry Gate | Gallery 1 (Displays A–D), Try-it Pad (chirality & improper operations) | 5 |
+| **1** | Single operations | Mirror Plaza (`m`), Twofold Yard (`2`), Fourfold Tower (`4`), Inversion Core (`-1`), Translation Hall (`P1`) | 8 |
+| **2** | Combining operations | Twin Mirrors (`mm2`), Monoclinic Cube (`2/m`), Square Court (`4mm`), Orthorhombic Cube (`mmm`) | 7 |
+| **3** | Three dimensions | Diagonal Cube (`3`), Rotoinversion Room (`-4`), Bar-Three Room (`-3`), Kaleidoscope (`m-3m`), Impossible Room (6-fold grid restriction) | 7 |
+| **4** | Lattices and space groups | Screw Hall (`P2_1`), Glide Hall (`Pa`), Spiral Tower (`P4_1`), Mystery Lab (hidden `4/m`), Free Lab (`/symmetry`, `/whatsymmetry`, `/challenge`), Pattern Garden: Mirror Tiles (`pmm`), Glide Tiles (`pgg`), Pinwheel Tiles (`p4`), Weave Tiles (`p4g`) | 13 |
 
-### The worlds
-
-Each symmetry region is a **world of its own**: an island far from the museum with a landscape, an
-arrival plaza with two information boards (what the world teaches; what to do there), an entrance
-arch with its name and a portal back to the Portal Hall. Build spaces are large (for example
-25 × 16 × 25 for the floors and 21 × 21 × 21 for the cubes) so the copies have room to be seen.
-Each world is built to look like its name: a paved plaza, a fenced yard, a tower with a crown,
-colonnaded halls, display-case cubes, brick rooms and hedged gardens. The architecture always stays
-outside the build space.
-
-### Tiers
-
-| Tier | Worlds | Idea |
-|---|---|---|
-| 0 | Symmetry Gate, Try-it Pad | The four basic operations: translation, rotation, reflection, inversion; predicting handedness |
-| 1 | Mirror Plaza (m), Twofold Yard (2), Fourfold Tower (4), Inversion Core (-1), Translation Hall (P1) | One operation at a time |
-| 2 | Twin Mirrors (mm2), Monoclinic Cube (2/m), Square Court (4mm), Orthorhombic Cube (mmm) | Combining operations creates new ones |
-| 3 | Diagonal Cube (3), Rotoinversion Room (-4), Bar-Three Room (-3), Kaleidoscope (m-3m), Impossible Room | 3D, cubic symmetry, the crystallographic restriction |
-| 4 | Screw Hall (P2₁), Spiral Tower (P4₁), Glide Hall (Pa), Mystery Lab, Free Lab; Pattern Garden: Mirror Tiles (pmm), Glide Tiles (pgg), Pinwheel Tiles (p4), Weave Tiles (p4g) | Space-group operations, plane groups, identifying symmetry |
-
-Answering every quiz question of a tier unlocks the next. Worlds above a player's tier can be
-visited but not built in. Progress is saved with the world. Entering a world shows its explanation
-for the player's tier; coming back at a higher tier shows more.
-
-At the **Try-it Pad**, students build any shape, punch a lever (T, R, M, I), predict whether the
-result can be moved to match their shape, and then see it. The answer is computed from the shape:
-a mirror image matches only if the shape has a mirror plane or inversion centre of its own.
-
-### Help on screen
+Answering every `/quiz` question at a learner's current tier unlocks building in the next tier's worlds. Worlds above a learner's tier can be visited and observed, while a single allowlist (`core.is_protected`) prevents non-teachers from modifying locked regions, museum architecture, arrival plazas, exhibit rooms, or the Try-it Pad `COPY` box.
 
 <table>
   <tr>
@@ -227,281 +139,209 @@ a mirror image matches only if the shape has a mirror plane or inversion centre 
     <td width="50%"><img src="docs/images/hud_fourfold_tower.jpg" alt="The Fourfold Tower with a four-bladed windmill and the stereogram of point group 4 in the corner of the screen"></td>
   </tr>
   <tr>
-    <td>A guide window: what to do, in numbered steps.</td>
-    <td>The Fourfold Tower, with the stereogram in the corner.</td>
+    <td>Plain-language guide window with numbered steps and a real-world example.</td>
+    <td>Fourfold Tower (<code>4</code>) with 3D axis markers and the corner stereogram.</td>
   </tr>
 </table>
 
-- **Guides.** The first time a player arrives anywhere (Gallery 1, the Try-it Pad, each world), a
-  window explains the place in plain words: what it is, numbered steps, what they will see and the
-  word for it, with a picture. `/explain` shows it again, and the same steps are on the boards on
-  site. Most guides (22 of 25: not the Gate, the Try-it Pad or the Mystery Lab) end with "In the
-  real world: ...", linking the symmetry to a molecule, a mineral or a pattern; the sources are in
-  [docs/TEACHERS.md](docs/TEACHERS.md). At the start only one window is open at a time: the
-  pre-test comes first (if it is due), and guides wait until it is finished.
-- **Symmetry markers.** Particles mark the symmetry elements with the symbols of International
-  Tables, so they do not rely on colour alone: 2-fold axes as lenses (yellow), 3-fold as triangles
-  (green; with a ring for -3), 4-fold as squares (red), -4 as a square with a lens (purple), mirror
-  planes as sheets of light blue dots, inversion centres as a white disc. Lattice worlds show the
-  unit cells in orange and a floor whose tint alternates cell by cell.
-- **Stereogram.** A stereogram in the corner shows the world's point group as International Tables
-  draws it: copies of one direction as dots (above) and rings (below), axis symbols and mirror lines.
-- **Quiz window.** It sits at the bottom of the screen so the scene stays visible; questions about
-  a Gate display turn the player towards it. A wrong option is greyed out and a hint is shown.
-- **"Next: ..."** above the hotbar says what to do next, worked out from the player's tier and
-  answered questions.
-- **Sounds** play when a copy is made, for right and wrong answers, at doors and at portals, and
-  softly for footsteps, jumps and placing or removing blocks. It stays daytime, so colours and
-  symbols stay readable. Both can be turned off in the settings (`crystalminer.sounds`,
-  `crystalminer.always_day`).
+## Commands
 
-### Ways of learning
+### Learner and visitor commands
 
-These follow what research says helps students with symmetry and crystallography: predicting
-before seeing, doing the operations by hand rather than watching them, and moving between 3D models
-and the 2D diagrams of textbooks. Screw axes and glide planes, which students find hardest (Graw &
-Stalke, *J. Appl. Cryst.* 55, 144–148, 2022), get the most help.
-
-- **Predict, then see.** The first block a player places in each world waits for a prediction: how
-  many blocks will there be? The count comes from the engine for that exact spot, so a block on a
-  symmetry element (fewer copies) is explained correctly. Teachers see the predictions.
-- **Slow motion.** `/step` makes copies appear one at a time, each named ("three quarters of a turn
-  (270 degrees, anticlockwise seen from above) about the vertical axis", "a screw: ...").
-- **By hand.** `/byhand` turns the copying off: the student places every copy and each one is
-  checked; `/byhand hint` shows one that is missing.
-- **Clue crystals.** A scavenger hunt in Gallery 3: punch a gold clue crystal to answer a question
-  about its model.
-- **The visitor tour.** `/tour` is a ten-minute guided route for open days and museums, with a short
-  panel at each stop; visitors may build at the stops whatever their tier.
-
-### Commands
-
-**Everyone**
-
-| Command | What it does |
+| Command | Description |
 |---|---|
-| `/guide` | List what you can do |
-| `/explain` | Show the guide for this place again |
-| `/quiz` | Answer questions to unlock the next tier (where you have none left, a review question that does not change your tier) |
-| `/progress` | Show your tier |
-| `/regions`, `/goto <region>`, `/spawn` | List the worlds, travel to one, go back to the foyer |
-| `/elements <all\|axes\|mirrors\|centres\|cells\|none>` | Choose which symmetry markers to show |
-| `/stereogram on\|off` | Show or hide the stereogram |
-| `/hint [on\|off]` | Show or hide the "Next:" line |
-| `/predict [on\|off]` | Predict again in this world, or turn predictions on or off |
-| `/step [on\|off]` | Copies appear one at a time, each named |
-| `/byhand [hint\|off]` | Place the copies yourself and have each one checked |
-| `/hunt` | Show which clue crystals you have solved |
-| `/tour [next\|back\|end]` | The ten-minute guided tour |
-| `/pretest`, `/posttest` | The short test before and after playing |
-| `/whatsymmetry` | Work out the exact symmetry of your build |
-| `/symmetry <description or symbol>` | Give the Free Lab a symmetry, e.g. `/symmetry 4mm` |
-| `/challenge`, `/clearlab` | A build challenge for the Free Lab; empty the Free Lab |
-| `/ask [question]` | Chat with Prism, the AI tutor (see [The AI tutor](#the-ai-tutor)) |
+| `/guide` | List available controls and commands in chat |
+| `/explain` | Re-open the illustrated guide window for your current location |
+| `/quiz` | Answer tier questions for the current world (or review questions once completed) |
+| `/progress` | Show your current tier and how many questions remain to unlock the next tier |
+| `/regions`, `/goto <region>`, `/spawn` | List all regions, teleport to a region ID, or return to the museum foyer |
+| `/elements <all\|axes\|mirrors\|centres\|cells\|none>` | Filter 3D *International Tables* symmetry-element particle markers |
+| `/stereogram <on\|off>` | Show or hide the corner stereographic projection |
+| `/hint [on\|off]` | Show or hide the `"Next: ..."` guidance line above the hotbar |
+| `/predict [on\|off]` | Re-enable the multiplicity prediction prompt in the current region, or toggle predictions |
+| `/step [on\|off]` | Reveal symmetry copies one operation at a time, naming each transformation |
+| `/byhand [hint\|off]` | Disable automatic copying so you place each symmetric copy yourself (`/byhand hint` highlights one missing position) |
+| `/hunt` | List solved and remaining clue crystals in Gallery 3 |
+| `/tour [next\|back\|end]` | Run the 6-stop, 10-minute guided visitor tour (unlocks building at the active tour stop only) |
+| `/pretest [intro\|full]`, `/posttest [intro\|full]` | Take the 5-item `intro` lesson assessment or 11-item `full` curriculum assessment |
+| `/whatsymmetry` | Detect the exact 3D point group of the finite block structure built in the current region |
+| `/symmetry <symbol or description>` | Set the Free Lab to any of the 25 cubic-grid point groups by Hermann–Mauguin symbol offline (e.g. `/symmetry 4mm`, `/symmetry -2`); natural-language descriptions require the optional AI tutor |
+| `/challenge`, `/clearlab` | Request a point-group construction challenge in the Free Lab, or clear the Free Lab (requires standing near the Free Lab for non-teachers) |
+| `/nextexhibit` | Advance the Portal Hall crystal exhibit room you are currently visiting to another structure (Gallery 2 displays their preview holograms) |
+| `/ask [question]` | Open Prism's tutor window (shows an offline notice unless `crystalminer.tutor_enabled = true`) |
 
-**Teachers** (the `teacher` privilege; automatic in single player; grant it with
-`/grant <name> teacher`)
+### Teacher commands (`teacher` privilege)
 
-| Command | What it does |
+In singleplayer mode, the player holds `teacher` automatically. On a hosted server, the host holds all privileges and can grant teacher access with `/grant <name> teacher`.
+
+| Command | Description |
 |---|---|
-| `/class` | Every student's tier, scores and predictions |
-| `/settier <tier> [player]` | Set a player's tier |
-| `/exportdata` | Save answers, predictions and discoveries, without names, as CSV files in the world folder |
-| `/showcase [region \| clear]` | Fill the worlds with example builds, or empty them again |
+| `/class [all\|intro\|full]` | Open the class dashboard with scope switcher (`All`, `Full (11)`, `Intro (5)`): every learner's tier, quiz count, `full` and `intro` pre/post-test scores (`All` shows simultaneous results side-by-side, e.g. `8/11 \| 4/5i`), raw paired means plus supplementary Hake `<g>` and Marx–Cummings `c`, prediction accuracy, discoveries, and online status |
+| `/settier <0-4> [player]` | Set an existing player's tier (clears answered quiz IDs at tiers `>= <tier>` when lowering a tier so progression never soft-locks) |
+| `/showcase [region \| clear]` | Seed 20 symmetry worlds with example builds (each generated from a single asymmetric seed by the engine), or clear them (`clear` removes student builds in those regions) |
+| `/exportdata [tag]` | Export pseudonymous, name-free CSV files (`crystalminer_tests[_<tag>].csv`, `crystalminer_predictions[_<tag>].csv`, `crystalminer_discoveries[_<tag>].csv`) into the Luanti world directory (analyze offline with `python3 tools/analyze_assessments.py <world>/crystalminer_tests.csv [--json]`) |
+| `/cleardata [player] confirm` | Delete stored pseudonymous assessment records (`assess:<player>`) from `mod_storage` for one learner or for the entire world |
+| `/exhibit list`, `/exhibit next [1-6]` | List the crystal structure currently displayed in each of the 6 exhibit rooms, or load the next structure into room `1`–`6` (or the current room) |
+| `/clearbillboard` | Reset Prism's south-wall billboard in Visitor Information to the default welcome and glossary screen and clear any persisted Q&A |
 
-**For a demonstration**, `/showcase` fills 20 worlds with example builds: a butterfly in Mirror
-Plaza, a windmill in the Fourfold Tower, a 48-fold star in the Kaleidoscope, a spiral staircase in
-the Screw Hall, tiled floors in the Pattern Garden and more. Only one seed piece is placed in each;
-the world's symmetry makes every copy, so what visitors see is the engine at work.
-`/showcase clear` empties those worlds again (including anything built there since).
+## Optional networked features
 
-## For teachers
+Both networked integrations are **disabled by default** in [`settingtypes.txt`](settingtypes.txt) so classrooms run offline without configuration, external accounts, or unexpected data transmission.
 
-[docs/TEACHERS.md](docs/TEACHERS.md) is a guide for running crystalminer in a class: what each tier
-teaches, a 45-minute lesson, the commands you need, hosting, the pre- and post-test, known
-limitations and the sources of the real-world examples.
+### 1. Live Materials Project crystal exhibits (`crystalminer.live_exhibits = false`)
 
-**The pre- and post-test.** New players are offered 11 short questions before they start, and the
-same ones again when they reach the top tier (`/pretest`, `/posttest`; setting
-`crystalminer.pretest`). Each question has an "I don't know" option. Answers are stored with an
-anonymous id. `/class` shows each student's scores and the class's mean normalized gain;
-`/exportdata` saves the answers, predictions and discoveries as CSV files without names.
+In default offline mode, the six permanent exhibit rooms (`exhibit_1`–`exhibit_6`) and their Gallery 2 particle holograms display three built-in bulk crystal structures from [`data/mpcontribs/`](data/mpcontribs/) (`CaTiO3`, `SrTiO3`, `MgMn4O8`, CC BY 4.0) with zero HTTP calls.
 
-**Ethics.** If you publish such data as research, you need your institution's ethics approval and
-informed consent; the notice in the game is not a substitute.
+To fetch additional bulk structures live from the MPContribs REST API:
+1. Set `crystalminer.live_exhibits = true` and add `crystalminer` to `secure.http_mods` in `minetest.conf`.
+2. Supply a Materials Project API key via `crystalminer.mp_api_key` in `minetest.conf` or the `CRYSTALMINER_MP_API_KEY` / `MP_API_KEY` / `MP_API` environment variable (see [`.env.example`](.env.example)).
+3. Outbound requests query only structure lists and structure IDs (capped at 30 list requests, 60 detail requests, 60 s wall-clock budget, 3-error circuit breaker, maximum 2 concurrent room loads, sending zero student data) and automatically fall back to the built-in samples on failure.
 
-## The AI tutor
+### 2. Prism AI tutor (`crystalminer.tutor_enabled = false`)
 
-**Prism**, a crystal floating above a screen on the information desk in Visitor information (east
-of the foyer), is the museum's AI tutor. Right-click Prism, its screen, its billboard on the wall
-above or the information-desk character, press **Ask Prism** on the progress board (**I**), or type
-`/ask` anywhere to open the chat window; `/ask <question>` asks straight away. Prism remembers the
-conversation until **New chat**, suggests questions for the player's tier, and answers only from
-the reviewed lesson text in `content.lua`, without giving away quiz answers. The billboard shows the
-latest question (never who asked) and Prism's answer to everyone in the room. `/symmetry
-<description>` uses the same model to pick a point group, which the symmetry engine then checks.
+Prism, at the Visitor Information desk, is grounded in the reviewed curriculum text from `content.lua`, `guides.lua`, and `sculptures.lua`. In default offline mode, `/symmetry <symbol>` accepts all canonical Hermann–Mauguin symbols and ITVolA aliases offline without Prism.
 
-**Setup** (Luanti **Settings**, show advanced settings):
+To enable Prism:
+1. Set `crystalminer.tutor_enabled = true` and add `crystalminer` to `secure.http_mods` in `minetest.conf`.
+2. Configure `crystalminer.tutor_model` (`provider/model`, e.g. `ollama/llama3.2` with `crystalminer.tutor_base_url = http://localhost:11434/v1` for a local model with no external key, or `deepseek/deepseek-flash`, `anthropic/claude-opus-5-5`, `openai/...`, etc. with the corresponding API key; see [`settingtypes.txt`](settingtypes.txt) and [`.env.example`](.env.example)).
+3. By default, `crystalminer.billboard_broadcast = false` keeps student `/ask` conversations private to the learner's own chat window; unmoderated prompts while thinking and off-topic refusals are never broadcast to the public south-wall billboard. If an instructor explicitly sets `crystalminer.billboard_broadcast = true`, answered on-topic Q&A pairs appear without player names on the Visitor Information wall and can be cleared at any time with `/clearbillboard`.
 
-1. **HTTP mods** (`secure.http_mods`): `crystalminer`.
-2. **Content: Games → crystalminer → Tutor: model**: `provider/model`, named as in
-   [LiteLLM](https://docs.litellm.ai/docs/providers). Default `deepseek/deepseek-flash`; also
-   `anthropic/claude-opus-5-5`, `openai/…`, `gemini/…`, `ollama/llama3.2` (free, on your computer)
-   and the others listed in the setting.
-3. **Tutor: API key** (for Claude: **Tutor: Anthropic API key**), or the provider's environment
-   variable (`DEEPSEEK_API_KEY`, `ANTHROPIC_API_KEY`, …; see [.env.example](.env.example)). Luanti
-   sees a variable only when it is started from where the variable is set (a terminal, or
-   `tools/luanti_with_env.cmd` on Windows), not when opened from the Dock or Start menu. `.env`
-   files are ignored by git; never commit a key.
+## Experimental browser companion
 
-Older settings keep working: **Tutor: provider** `anthropic` with the Anthropic key, or
-`openai_compatible` with **Tutor: base URL** and the model's exact name (for example
-`https://api.deepseek.com` and `deepseek-flash`). A player may ask every 20 s with Claude (paid per
-request) and every 5 s otherwise, in at most 300 characters; at most three questions wait at once.
+[`experimental/web/`](experimental/web/README.md) contains an experimental Three.js and PHP browser companion generated from the Lua crystallographic engine (`luajit tools/export_web.lua` and `tools/export_museum.sh`). It is retained in the repository to preserve shared scientific export tooling and development history, but it is **outside the primary JOSE educational software submission** (which evaluates the offline-first Luanti game). Its verification runs in a separate CI job (`experimental-web`) and optional test flag (`tests/run_all.sh --with-web`).
 
-Prism's chat sends about 4,700 tokens of lesson text, so give a local server a context of 8,192
-tokens; with a smaller one Prism falls back to the shorter `/ask` request, without the conversation.
-
-**Tested.** By us: Prism's chat (a question and a follow-up), `/ask` and `/symmetry` through the
-OpenAI-compatible path with Qwen2.5-1.5B-Instruct (llama-cpp-python) on a Luanti server, with an
-8,192- and a 4,096-token context. The contributor of Prism reports it working against DeepSeek's API
-(`deepseek-flash`); we have not run DeepSeek, Claude or the other hosted providers live, only
-unit-tested their settings.
-
-## The web version
-
-[web/](web/) is crystalminer in the browser, with nothing to install: the whole museum as the game builds it (recorded from a real build by `tools/export_museum.sh`: every room, sign and exhibit, the Try-it Pad, the clue crystals, the crystal-exhibit rooms, the NPCs, Prism and the billboard), all 23 worlds, tiers and quizzes, guides, and the Free Lab and its challenges, in first person with three.js. It runs on ordinary shared web hosting: the pages are static files, and two small PHP scripts hold the keys, so they never reach the browser: `web/api/chat.php` (Prism's model key and grounding text; the model is chosen as in the game, `provider/model`, DeepSeek by default) and `web/api/mp.php` (the Materials Project key, so the crystal-exhibit rooms load live structures as in the game when `MP_API` is set, and show the built-in ones otherwise).
-
-The web version does not reimplement the science: `luajit tools/export_web.lua` runs the game's engine and writes every world's operations, markers, lessons and texts into `web/data/crystalminer.json`, and `tests/test_web.mjs` checks that the browser copies blocks and detects symmetry exactly as the Lua engine does. How to put it on Hostinger, and what it does not have yet (the tour, step-by-step mode, the worlds' architecture), is in [web/README.md](web/README.md).
-
-## Development
+## Testing and development
 
 ### Requirements
 
-- `luajit` (or `lua5.1`) for the unit tests. The symmetry engine is pure Lua with no Luanti calls.
-- A Luanti server binary (`luantiserver`, or `minetestserver` for older versions) for the
-  in-server self-test.
-- Only to regenerate assets with the scripts in `tools/`: Python 3 with Pillow (figures, glyphs,
-  furniture, menu art, Prism's art in `make_tutor_art.py`, the billboard's pixel font in `make_pixel_font.py`; `make_textures.py` needs only the
-  standard library), NumPy and either the
-  `soundfile` module or `ffmpeg` with libvorbis (sounds), and `luajit` for `tools/figure_data.lua`.
+- **LuaJIT** (`luajit` or `lua5.1`) for the 22 pure-Lua unit test suites and performance benchmark (`tests/bench_performance.lua`).
+- **Luanti server** (`luanti --server`, `luantiserver`, or `minetestserver`, version 5.4+) for the headless in-server integration self-test (`mods/crystalminer/selftest.lua`).
+- **Optional (asset regeneration only)**: Python 3 with pinned dependencies in [`tools/requirements.txt`](tools/requirements.txt) (`Pillow==12.2.0`, `numpy==2.4.4`, `soundfile==0.13.1`, or `ffmpeg` with `libvorbis`) and DejaVu Sans fonts (`tools/font_util.py`). All generated textures, glyph metrics, sounds, meshes, and baked exhibits are committed to the repository, so normal installation and testing require no asset build step.
+- **Optional (experimental web tests only)**: Node.js 22+ and PHP CLI (`php -l`).
 
-### Running the tests
+### Running the verification suite
+
+Run the primary Luanti verification suite (all pure-Lua unit tests + headless Luanti in-server `selftest.lua`):
 
 ```bash
 tests/run_all.sh [path-to-luanti-binary]
 ```
 
-This runs the unit tests (it skips them if no Lua is installed), then starts a real server with
-`crystalminer.selftest = true`. The unit tests are:
+To also run the experimental browser companion syntax and Lua-to-JS parity tests:
 
-| File | Checks |
+```bash
+tests/run_all.sh --with-web [path-to-luanti-binary]
+```
+
+### Automated test suites
+
+| Suite | Scope verified |
 |---|---|
-| `test_symmetry.lua` | The engine: operations, groups, the point and plane groups |
-| `test_science.lua` | The science statements listed above |
-| `test_content.lua` | Every region's symmetry, quiz answers and group orders; regions do not overlap |
-| `test_elements.lua` | Where symmetry markers are drawn |
-| `test_decor.lua` | Architecture stays out of the build spaces; worlds do not touch |
-| `test_showcase.lua` | The `/showcase` builds have their world's symmetry |
-| `test_assess.lua` | Pre- and post-test items, normalized gain, anonymous export |
-| `test_museum.lua` | The crystal models, clue answers and stereograms |
-| `test_signs.lua` | The text of every sign fits it and has glyphs |
-| `test_guides.lua` | Every guide's numbers match the engine |
-| `test_next_hint.lua` | The "Next:" line |
-| `test_billboard.lua` | The billboard's lines, typing, overflow and texture size; every glyph exists |
-| `test_lessons.lua` | Review questions for `/quiz`: none above the player's tier, cycling |
-| `test_web.mjs` | The web version against the Lua engine: every world's copies, detection, lessons, data up to date, the museum, the live exhibits' pipeline, lettering, loader and loading notice, Gallery 2's holograms |
-| `test_tutor.lua` | Tutor request building and response handling, the DeepSeek preset, chat history |
+| `tests/test_symmetry.lua` | Doubled-integer affine operations, group closure, 32 point groups, 17 plane groups, ITVolA aliases (`-2 -> m`), invalid symbol rejection, and 3D detection |
+| `tests/test_science.lua` | Independent crystallographic invariants, chirality/improper operations, coordination numbers, and curriculum claims |
+| `tests/test_content.lua` | All 23 symmetry regions, group orders, non-overlapping bounds, glossary, and quiz answers |
+| `tests/test_elements.lua` | 3D symmetry-element marker coordinates, `-4`/`-6` axis deduplication, `O(N^2)` mirror-plane outlines, and texture resolution |
+| `tests/test_decor.lua` | World architecture clearances and non-overlapping island bounds |
+| `tests/test_showcase.lua` | Exact point/space-group invariance of all 20 `/showcase` builds |
+| `tests/test_assess.lua` | `full` (11-item) and `intro` (5-item) scopes, bounds validation, Hake `<g>` and Marx–Cummings `c`, RFC 4180 + formula-safe name-free CSV exports, `/class` scoping, and deferred post-test offers |
+| `tests/test_csv_repro.lua` | Cross-language exact-agreement regression test verifying `tools/analyze_assessments.py` matches `assess.lua` across full, intro, reconstructed cross-scope, incomplete/excluded, and prediction CSV exports |
+| `tests/test_lessons.lua` | Tier progression, review question cycling, and `/settier` higher-tier answer reset |
+| `tests/test_modes.lua` | `/byhand` cross-region dig isolation, multi-player dig handling, and `/step` player relocation and timer cleanup |
+| `tests/test_museum.lua` | Gallery 3 atomic crystal models, coordination checks, clue crystals, and stereographic projections (cubic and 120° hexagonal) |
+| `tests/test_exhibits.lua` | Baked fallback structures, 6 exhibit rooms/portals, offline default, CC BY 4.0 plaques, and room concurrency edge cases |
+| `tests/test_exhibit_live.lua` | MPContribs bulk/disorder filters, `0.7 Å` `[0,1)^3` voxelization, Cordero bond rules, Pauling/Hill formulas, and stoichiometry deduplication |
+| `tests/test_exhibit_notice.lua` | Loading-stage HUD lifecycle and Luanti 5.4–5.18 HUD field compatibility |
+| `tests/test_hologram.lua` | Gallery 2 3-tier LOD hologram point budgets, visibility gating, mapblock emergence retries, and plaque text |
+| `tests/test_signs.lua` | DejaVu glyph metrics, sign line fitting, UTF-8 continuation-byte safety, and single-pass `on_activate` deserialization |
+| `tests/test_guides.lua` | Consistency between guide orbit counts, board text, and symmetry engine multiplicities |
+| `tests/test_next_hint.lua` | Context-sensitive `"Next: ..."` hint progression |
+| `tests/test_sounds.lua` | Audio asset coverage for every registered node and Minetest 5.4 `dynamic_add_media` compatibility |
+| `tests/test_billboard.lua` | Single-frame `768x448` billboard texture budget, UTF-8 safety, `billboard_broadcast = false` default, refusal suppression, and `/clearbillboard` |
+| `tests/test_tutor.lua` | Grounded curriculum prompt construction, provider configurations, rate limiting, bounded retries, secret redaction, and offline default |
+| `tests/test_offline_acceptance.lua` | End-to-end offline curriculum, 45-minute Tier-1 lesson, `intro` pre/post assessment, name-free CSV export, and Hake/Marx–Cummings scoring |
+| `tests/bench_performance.lua` | Billboard VRAM budget, deduplicated symmetry markers, $O(N^2)$ mirror planes, symmetry throughput, `VoxelManip` call counts, and 500-cycle memory bounds |
+| `mods/crystalminer/selftest.lua` | Headless Luanti server integration checks (over 225 runtime checks across world emergence, protection allowlist, quizzes, modes, tour, exhibits, holograms, assessments, CSV export, and teacher commands) |
+| `tests/test_web.mjs` | Experimental browser companion parity against Lua (`--with-web` / `experimental-web` CI job) |
 
-The self-test (`mods/crystalminer/selftest.lua`) places and digs blocks through the registered
-callbacks and runs about 130 checks: locking, quizzes, saving, the Gate, the Try-it Pad, the floor
-tilings, the architecture, predictions, step mode, the museum and its clues, the teleporters, the
-tour, the data export, the teacher view, the Free Lab, the museum's signs, doors and doorways, the
-Portal Hall and every world's plaza, arch and portal back, Prism's desk and chat, the symmetry markers and the order of the
-pre-test and guide windows. Then it shuts the server down.
+GitHub Actions ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) runs the primary `luanti` matrix across Minetest `5.4.1` (Ubuntu 22.04), Minetest `5.6.1` (Ubuntu 24.04), and official Luanti `5.18.1` (GHCR), separated from the independent `experimental-web` job.
 
-GitHub Actions runs the unit tests and the self-test on Ubuntu 22.04 (Minetest 5.4.1) and Ubuntu
-24.04 (Minetest 5.6.1).
+## Project layout
 
-### Project layout
-
+```text
+game.conf                         Luanti game manifest (min_minetest_version = 5.4, singlenode)
+settingtypes.txt                  Configurable settings (offline defaults for tutor, billboard, live exhibits)
+CONTRIBUTING.md                   Community contribution, testing, and scientific review guidelines
+CITATION.cff                      Software citation metadata (CFF 1.2.0)
+LICENSE, LICENSE.media, LICENSE.fonts   LGPL-2.1-or-later, CC BY-SA 4.0 / CC BY 4.0, Bitstream Vera
+data/mpcontribs/                  Checked-in CC BY 4.0 MPContribs crystal structures (CaTiO3, SrTiO3, MgMn4O8-0)
+docs/
+  INSTALLATION.md                 Reproducible offline installation and acceptance test
+  LEARNERS.md                     Learner controls, museum tour, modes, and tier guide
+  TEACHERS.md                     45-minute lesson plan, teacher commands, hosting, and pilot protocol
+  SCIENCE.md                      Mathematical and crystallographic reference and caveats
+  ASSESSMENT.md                   Assessment items, scoring formulas, CSV schemas, and data governance
+  images/                         Screenshots used in documentation
+paper/
+  paper.md, paper.bib             JOSE manuscript draft and verified BibTeX references
+mods/crystalminer/                Primary Luanti game mod (42 Lua modules)
+  init.lua                        Kernel, single allowlist protection, mapblock emergence, quizzes, commands
+  symmetry.lua                    Pure-Lua doubled-integer affine engine (32 point groups, 17 plane groups, detection)
+  elements.lua                    3D symmetry-element marker geometry and differential particle spawner sync
+  stereo.lua                      International Tables stereographic projection (orthonormal & 120° hexagonal)
+  content.lua                     Curriculum text, 23 world specs, 40 tier quizzes, 11 assessment items, 6 clues
+  lessons.lua                     Pure-Lua tier progression, review cycling, and tier reset logic
+  assess.lua                      Pure-Lua assessment scoring (Hake <g>, Marx-Cummings c) and formula-safe CSVs
+  learning.lua                    Runtime pre/post-tests (full & intro), multiplicity predictions, /class, /exportdata, /cleardata
+  guides.lua, guide_window.lua    Plain-language step-by-step guides, real-world examples, and guide formspecs
+  next_hint.lua                   Dynamic "Next: ..." HUD guidance and /hint
+  modes.lua                       /step slow-motion named copies and /byhand manual symmetry construction
+  tour.lua                        6-stop guided visitor tour (/tour) scoped to the active stop
+  gate.lua                        Symmetry Gate Display A-D geometry
+  decor.lua, worlds.lua           World architecture, arrival plazas, arches, boards, and return portals
+  lobby.lua, doors.lua            Museum of Crystals and Symmetry building, rooms, Portal Hall, and doors
+  signs.lua, sign_metrics.lua     DejaVu Sans dynamic entity signs, glyph width metrics, and framed pictures
+  furniture.lua, sculptures.lua   Carpets, benches, plants, desk, floor plan, and mineral sculptures
+  npc.lua                         Immortal museum guide NPC and 8 wandering visitor NPCs
+  museum.lua, structures.lua      Gallery 3 atomic crystal models (Cu, Fe, NaCl, CsCl, SrTiO3, C) and clue crystals
+  exhibits.lua                    6 permanent crystal exhibit portals and walk-in room shells
+  exhibit_data.lua                Baked offline MPContribs voxel geometry for CaTiO3, SrTiO3, and MgMn4O8
+  exhibit_elements.lua            96 Jmol colours and Cordero et al. (2008) covalent radii
+  exhibit_colours.lua             Derived element colour table
+  exhibit_structures.lua          Shared exhibit structure helpers
+  exhibit_live.lua                Pure-Lua MPContribs 0.7 Å voxelizer, bulk/disorder filter, and formula formatter
+  exhibit_dynamic.lua             Exhibit room lifecycle, offline fallback rotation, /exhibit, and /nextexhibit
+  exhibit_notice.lua              On-screen exhibit loading HUD notice
+  hologram.lua, hologram_logic.lua, gallery2_layout.lua   Gallery 2 3-tier LOD particle holograms and layout
+  tutor.lua, tutor_window.lua     Optional multi-provider Prism AI tutor client and chat window
+  billboard.lua, pixel_font.lua   Visitor Information 768x448 south-wall pixel billboard and DejaVu Mono metrics
+  sounds.lua                      Synthesized audio effects and node sounds (sounds/, optional_sounds/)
+  selftest.lua                    Headless in-server integration verification suite
+  models/crystalminer_atom.obj    Rounded superellipsoid atom mesh (generated by tools/make_atoms.py)
+  textures/                       Deterministically generated block, glyph, figure, stereogram, and atom PNGs
+menu/                             Luanti main-menu icon and header banner
+tests/                            LuaJIT unit test suites, headless server test runner, and run_all.sh
+tools/                            Deterministic offline Python/Lua asset generators, web exporters, and CSV assessment analysis script (analyze_assessments.py)
+experimental/web/                 Experimental Three.js + PHP browser companion (outside primary JOSE scope)
 ```
-game.conf                     Luanti game definition
-settingtypes.txt              the game's settings (shown in Luanti's main menu)
-mods/crystalminer/
-  init.lua                    blocks, world, events, quizzes, progress board, commands
-  symmetry.lua                engine: operations, groups, 32 point groups, 17 plane groups, regions, detection
-  gate.lua                    geometry of the Symmetry Gate displays
-  decor.lua                   architecture of each region and the landscape of its world
-  lobby.lua                   the museum building: rooms, doors, signs, Portal Hall
-  worlds.lua                  each world's arrival plaza, boards, arch and portal back
-  signs.lua, doors.lua        signs lettered in DejaVu Sans (glyph widths in sign_metrics.lua),
-                              and framed pictures; doors
-  guides.lua, guide_window.lua  plain-language guides, and the window that shows them
-  next_hint.lua               the "Next:" line above the hotbar and /hint
-  sounds.lua                  sound effects and node sounds (files in sounds/)
-  furniture.lua, sculptures.lua  carpets, benches, plants, desk, plan; the sculptures
-  lessons.lua                 tiers, questions, explanations, progress
-  learning.lua, assess.lua    pre- and post-test, predictions, class view, data export
-  modes.lua                   /step and /byhand
-  museum.lua, structures.lua  the Crystal Museum, clue crystals, teleport pads; crystal structure models
-  stereo.lua                  the stereogram (International Tables style)
-  tour.lua                    the visitor tour
-  elements.lua                where to draw axes, mirror planes and centres
-  tutor.lua                   AI tutor requests (Claude, DeepSeek or OpenAI-compatible, raw HTTP)
-  tutor_window.lua            Prism: the chat window, each player's conversation, the desk
-  billboard.lua               Prism's pixel billboard (its font: pixel_font.lua)
-  content.lua                 all text players read; edit without touching code
-  selftest.lua                in-server checks
-  sounds/                     Ogg sound effects
-  optional_sounds/            the jump sound, sent to players only when sounds are on
-  textures/                   generated textures, glyphs and figures
-web/                          the web version (three.js, and PHP for Prism's chat and the live exhibits; see web/README.md)
-tests/                        unit tests and test runners
-docs/TEACHERS.md              a guide for teachers
-docs/images/                  screenshots for this README
-menu/                         main-menu icon and header image
-tools/                        generators (see below)
-```
 
-**Coordinates.** Crystal axes (z up) map to the world as x → east, y → north, z → up.
-
-### Settings
-
-All are in [settingtypes.txt](settingtypes.txt) at the top of the game, so Luanti's main menu shows
-them under **Settings → Content: Games → crystalminer**: the tutor settings,
-`crystalminer.selftest` (default off), `crystalminer.pretest`, `crystalminer.always_day` and
-`crystalminer.sounds` (all three on by default).
+**Coordinate convention:** Crystal axes (`x` east, `y` north, `z` up) map to Luanti world axes (`X` east, `Y` up, `Z` north) via `S.CRYSTAL_TO_WORLD` (`x, z, y`).
 
 ## Credits and acknowledgements
 
-- [Luanti](https://www.luanti.org), the free and open-source game engine crystalminer runs on.
-- MolCraft (University of Hull, 2015), a Minecraft world of molecules with a central hall of
-  teleporters, giant models and hidden quiz chests. The Crystal Museum, the clue crystals and the
-  separate world for each region reached through the Portal Hall come from its ideas.
-- Graw & Stalke, *J. Appl. Cryst.* 55, 144–148 (2022), on the topics students find hardest.
-- International Tables for Crystallography, Vol. A, for point-group orders, plane-group
-  multiplicities and symbols.
-- [DejaVu fonts](https://dejavu-fonts.github.io/) for the lettering on signs, in figures and on
-  Prism's billboard.
-- The [Materials Project](https://materialsproject.org) and its MPContribs platform for the crystal
-  structures in the live exhibits (CC BY 4.0; see [LICENSE.media](LICENSE.media)), and the Jmol
-  element colours (values from ASE's `jmol_colors`).
-- Contributors: Lenard Tamayo [@lvtamayo](https://github.com/lvtamayo) for the live
-  crystal exhibits, Davis Magpantay ([@Dexva](https://github.com/Dexva)) for the museum NPCs,
-  [@aritraroy24](https://github.com/aritraroy24) for Prism, the AI tutor's chat window and pixel
-  billboard, and the provider/model tutor setting, and Rev Odevilas [@rbsodevilas](https://github.com/rbsodevilas) 
-  and Yuan Placides [@yplacides](https://github.com/yplacides) for presentations and write-ups.
-- [Anthropic](https://www.anthropic.com)'s Claude models. Much of the code, texts, figures and
-  tests were written with Claude Opus 5.5 and Claude Sonnet 5.5 through Claude Code, under the
-  author's direction and review. The in-game tutor can call Claude Opus 5.5 through the Claude API.
+- [Luanti](https://www.luanti.org), the free and open-source voxel game engine crystalminer runs on.
+- **MolCraft** (Lorch & Mills, 2015, University of Hull), whose central hall of teleporters, walk-around molecular models, and quiz chests inspired the Museum of Crystals and Symmetry, Portal Hall, and Gallery 3 clue crystals.
+- [Graw & Stalke (2022)](https://doi.org/10.1107/S1600576721012218), *J. Appl. Cryst.* 55, 144–148, motivating interactive 3D instruction for translational symmetry elements (screw axes and glide planes).
+- *International Tables for Crystallography, Volume A: Space-Group Symmetry* (ed. M. I. Aroyo, 6th ed., 2016) for point-group orders, plane-group multiplicities, Hermann–Mauguin conventions, and graphical symmetry symbols.
+- [DejaVu fonts](https://dejavu-fonts.github.io/) (derived from Bitstream Vera) for sign, figure, and billboard glyph rendering ([LICENSE.fonts](LICENSE.fonts)).
+- The [Materials Project](https://materialsproject.org) ([Jain et al., 2013](https://doi.org/10.1063/1.4812323)) and [MPContribs](https://contribs.materialsproject.org) ([Huck et al., 2016](https://doi.org/10.1002/cpe.3698)) for the crystal structure records in `data/mpcontribs/` (CC BY 4.0; see [LICENSE.media](LICENSE.media)), [Cordero et al. (2008)](https://doi.org/10.1039/B801115J) for covalent radii, and ASE's `jmol_colors` table for Jmol element colours.
+- Project contributors: Viejay Ordillo ([@vzordillo](https://github.com/vzordillo)) for project direction, base game and pedagogical design, core crystallographic symmetry engine, museum worlds, assessments, and system integration; Lenard Tamayo ([@lvtamayo](https://github.com/lvtamayo)) for the crystal exhibit rooms and MPContribs pipeline; Davis Magpantay ([@Dexva](https://github.com/Dexva)) for the museum NPCs; [@aritraroy24](https://github.com/aritraroy24) for Prism's chat window, pixel billboard, and multi-provider tutor settings; and Rev Odevilas ([@rbsodevilas](https://github.com/rbsodevilas)) and Yuan Placides ([@yplacides](https://github.com/yplacides)) for project presentations and documentation write-ups. Originated at the Open Scientific Intelligence (OSI) Hackathon 2026.
+- Portions of the software, figures, documentation, and tests were drafted and audited with AI assistance from Anthropic Claude, OpenAI Codex, and Google Gemini through the Google Antigravity for Science program; the authors directed all design decisions and independently verified the resulting code and scientific content.
 
 ## Licence
 
-- Code: GNU LGPL 2.1 or later ([LICENSE](LICENSE)).
-- Textures, pictures, sounds, menu images and texts: CC BY-SA 4.0 ([LICENSE.media](LICENSE.media)).
-- Sign lettering is rendered from DejaVu fonts ([LICENSE.fonts](LICENSE.fonts)).
-- Crystal structures for the exhibits (`data/mpcontribs/` and the data generated from it): Materials
-  Project MPContribs data, CC BY 4.0, credited in [LICENSE.media](LICENSE.media).
+- **Source code**: GNU Lesser General Public License v2.1 or later ([LICENSE](LICENSE)).
+- **Original textures, figures, audio, 3D atom mesh, and curriculum text**: Creative Commons Attribution-ShareAlike 4.0 International ([LICENSE.media](LICENSE.media)).
+- **Font glyph rasters**: Rendered from DejaVu fonts under the Bitstream Vera license ([LICENSE.fonts](LICENSE.fonts)).
+- **MPContribs crystal structure data** (`data/mpcontribs/` and derived voxel tables): Creative Commons Attribution 4.0 International ([LICENSE.media](LICENSE.media)).
 
-Copyright (c) 2026 Viejay Ordillo and contributors.
+Copyright (c) 2026 Viejay Ordillo and the crystalminer contributors.

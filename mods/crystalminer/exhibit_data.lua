@@ -859,7 +859,7 @@ return {
 		id = "61ee26ff6b5f3ffa9e3b0d18",
 		name = "CaTiO3",
 		md5 = "200fe77c4737545b402c2b5908fefd8f",
-		formula = "TiCaO3",
+		formula = "CaTiO3",
 		lattice = { a = 3.889471, b = 3.889471, c = 3.889471, alpha = 90, beta = 90, gamma = 90 },
 		sites = 5,
 		box = { 4, 4, 4 },

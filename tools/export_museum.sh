@@ -1,5 +1,5 @@
 #!/bin/sh
-# Writes web/data/museum.json: the museum exactly as crystalminer builds it, recorded by tools/cmdump in a fresh world on a headless Luanti server. Run from anywhere; needs Luanti.
+# Writes experimental/web/data/museum.json: the museum exactly as crystalminer builds it, recorded by tools/cmdump in a fresh world on a headless Luanti server. Run from anywhere; needs Luanti.
 #
 # Usage: tools/export_museum.sh [path-to-luanti-binary]
 # Without an argument it looks for luantiserver, minetestserver, luanti or minetest on the PATH.
@@ -42,19 +42,31 @@ if [ ! -f "$TMP/world/museum.json" ]; then
 	exit 1
 fi
 grep "\[cmdump\]" "$TMP/server.log" | sed 's/.*\[cmdump\] /museum: /'
-mkdir -p web/data
-cp "$TMP/world/museum.json" web/data/museum.json
-echo "web/data/museum.json: $(wc -c < web/data/museum.json) bytes"
+WEB=experimental/web
+mkdir -p "$WEB/data"
+cp "$TMP/world/museum.json" "$WEB/data/museum.json"
+echo "$WEB/data/museum.json: $(wc -c < "$WEB/data/museum.json") bytes"
 
-# The museum's textures under their game names in web/textures/game/: those the museum lists, and every sign base, side bar and letter (signs are drawn from them, see web/js/signs.js).
-OUTT=web/textures/game
+# The museum's textures under their game names in experimental/web/textures/game/: those referenced by the recorded museum (blocks, pictures, NPCs, static signs) plus the dynamic panel/plaque bases, bars, and glyph sets (see experimental/web/js/signs.js and sign_layout.js).
+OUTT="$WEB/textures/game"
 rm -rf "$OUTT"
 mkdir -p "$OUTT"
 SRC=mods/crystalminer/textures
+{
+	cat "$TMP/world/museum_textures.txt"
+	grep -oE 'crystalminer_[A-Za-z0-9_-]+\.png' "$WEB/data/museum.json" || true
+	printf '%s\n' crystalminer_sign_back.png crystalminer_sign_rule.png \
+		crystalminer_sign_bar_1.png crystalminer_sign_bar_2.png \
+		crystalminer_sign_bar_3.png crystalminer_sign_bar_4.png
+	for f in "$SRC"/crystalminer_sign_panel_*.png "$SRC"/crystalminer_sign_plaque_*.png \
+		"$SRC"/crystalminer_b26_*.png "$SRC"/crystalminer_b17_*.png \
+		"$SRC"/crystalminer_r20_*.png "$SRC"/crystalminer_r18_*.png \
+		"$SRC"/crystalminer_r16_*.png; do
+		[ -f "$f" ] && basename "$f"
+	done
+} | sort -u > "$TMP/needed_textures.txt"
 n=0
 while read -r name; do
 	if [ -n "$name" ] && [ -f "$SRC/$name" ]; then cp "$SRC/$name" "$OUTT/"; n=$((n + 1)); fi
-done < "$TMP/world/museum_textures.txt"
-for f in "$SRC"/crystalminer_sign_*.png; do cp "$f" "$OUTT/"; n=$((n + 1)); done
-for f in "$SRC"/crystalminer_[rbc][0-9]*_[0-9]*.png; do cp "$f" "$OUTT/"; n=$((n + 1)); done
+done < "$TMP/needed_textures.txt"
 echo "$OUTT: $n textures"

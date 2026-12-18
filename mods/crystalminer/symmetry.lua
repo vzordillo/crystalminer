@@ -178,13 +178,16 @@ end
 
 --- A small integer direction v with W v = sign v, or nil. For a rotation (sign 1) this is the
 -- axis; for a mirror (sign -1) the plane's normal; for a rotoinversion (sign -1) its axis.
+-- Searches {-1,0,1}^3 first (all cubic-grid directions), then {-2..2}^3 for hexagonal <210> axes.
 function S.fixed_direction(o, sign)
-	for a = -1, 1 do
-		for b = -1, 1 do
-			for c = -1, 1 do
-				if a ~= 0 or b ~= 0 or c ~= 0 then
-					local w = S.apply_linear(o, { a, b, c })
-					if w[1] == sign * a and w[2] == sign * b and w[3] == sign * c then return { a, b, c } end
+	for lim = 1, 2 do
+		for a = -lim, lim do
+			for b = -lim, lim do
+				for c = -lim, lim do
+					if a ~= 0 or b ~= 0 or c ~= 0 then
+						local w = S.apply_linear(o, { a, b, c })
+						if w[1] == sign * a and w[2] == sign * b and w[3] == sign * c then return { a, b, c } end
+					end
 				end
 			end
 		end
@@ -207,17 +210,61 @@ local function dir_name(v, names, fallback)
 	return names[z(s * v[1]) .. "," .. z(s * v[2]) .. "," .. z(s * v[3])] or fallback
 end
 
+local function gcd(a, b)
+	a, b = math.abs(a), math.abs(b)
+	while b ~= 0 do a, b = b, a % b end
+	return a
+end
+
+--- True when the periodic coset (W, t + L) has non-zero intrinsic translation modulo the lattice L
+-- (i.e. sum = (Σ_{k=0}^{n-1} W^k) t ∉ (Σ_{k=0}^{n-1} W^k) L, so no representative in the coset fixes
+-- a point in R^3). For signed permutations, W decomposes into disjoint signed coordinate cycles:
+-- negative-sign cycles sum to 0, while each positive-sign cycle of length c maps L onto integer
+-- multiples of (n / c) * gcd(periods_in_cycle).
+local function has_intrinsic_translation(o, periods)
+	local sum, n = S.intrinsic(o)
+	if not S.is_signed_permutation(o) then
+		for a = 1, 3 do
+			if (sum[a] / n) % periods[a] ~= 0 then return true end
+		end
+		return false
+	end
+	local w = o.w
+	local next_axis, next_sign = {}, {}
+	for col = 1, 3 do
+		for row = 1, 3 do
+			local v = w[(row - 1) * 3 + col]
+			if v ~= 0 then
+				next_axis[col] = row
+				next_sign[col] = v
+				break
+			end
+		end
+	end
+	local visited = {}
+	for start = 1, 3 do
+		if not visited[start] then
+			local cur, len, sign, g = start, 0, 1, 0
+			while not visited[cur] do
+				visited[cur] = true
+				len = len + 1
+				sign = sign * next_sign[cur]
+				g = gcd(g, periods[cur])
+				cur = next_axis[cur]
+			end
+			if sign == 1 and (sum[start] / (n / len)) % g ~= 0 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 --- Plain-words description of an operation in WORLD axes (x east, y up, z north), as used by
 -- regions. periods: the region's cell in doubled units, or nil for a point group.
 function S.describe_op(o, periods)
 	local k = S.kind(o)
-	local glide = false
-	if periods then
-		local sum, n = S.intrinsic(o)
-		for a = 1, 3 do
-			if (sum[a] / n) % periods[a] ~= 0 then glide = true end
-		end
-	end
+	local glide = periods and has_intrinsic_translation(o, periods) or false
 	if k == "1" then return glide and "a translation" or "the block you placed" end
 	if k == "-1" then return "an inversion through the centre" end
 	if k == "m" then
@@ -362,7 +409,7 @@ S.POINT_GROUPS = {
 	{ "6/m", "hexagonal", { "x-y,x,z", "x,y,-z" }, true },
 	{ "622", "hexagonal", { "x-y,x,z", "y,x,-z" }, true },
 	{ "6mm", "hexagonal", { "x-y,x,z", "-y,-x,z" }, true },
-	{ "-62m", "hexagonal", { "-y,x-y,z", "x,y,-z", "-y,-x,z" }, true },
+	{ "-62m", "hexagonal", { "-y,x-y,z", "x,y,-z", "y,x,z" }, true },
 	{ "6/mmm", "hexagonal", { "x-y,x,z", "y,x,-z", "x,y,-z" }, true },
 }
 
@@ -378,19 +425,41 @@ for _, e in ipairs(S.POINT_GROUPS) do
 end
 S.catalog = catalog
 
---- Accepts common spellings: "m3m" for "m-3m", "43m" for "-43m", spaces ignored.
+-- Explicit crystallographic aliases (spaces stripped): equivalent rotoinversions (-2 = m,
+-- 3/m = -6), ITVolA setting variants, full Hermann-Mauguin symbols, and unambiguous unbarred forms.
+local ALIASES = {
+	["-2"] = "m",
+	["3/m"] = "-6",
+	["2mm"] = "mm2", ["m2m"] = "mm2",
+	["-4m2"] = "-42m",
+	["321"] = "32", ["312"] = "32",
+	["3m1"] = "3m", ["31m"] = "3m",
+	["-3m1"] = "-3m", ["-31m"] = "-3m", ["-32/m"] = "-3m", ["-32/m1"] = "-3m", ["-312/m"] = "-3m",
+	["-6m2"] = "-62m",
+	["2/m2/m2/m"] = "mmm",
+	["4/m2/m2/m"] = "4/mmm",
+	["6/m2/m2/m"] = "6/mmm",
+	["2/m-3"] = "m-3",
+	["4/m-32/m"] = "m-3m",
+	["m3"] = "m-3", ["m3m"] = "m-3m", ["43m"] = "-43m",
+	["42m"] = "-42m", ["4m2"] = "-42m",
+	["62m"] = "-62m", ["6m2"] = "-62m",
+}
+
+--- Accepts canonical symbols, ITVolA aliases/full Hermann-Mauguin symbols, and unambiguous unbarred
+-- spellings ("m3m" for "m-3m", "43m" for "-43m"), ignoring spaces. Invalid symbols are returned
+-- unmapped so S.point_group returns nil.
 function S.normalize(symbol)
+	if type(symbol) ~= "string" then return nil end
 	local s = symbol:gsub("%s", ""):gsub("‾", "-"):gsub("−", "-")
 	if by_symbol[s] then return s end
-	local bare = s:gsub("%-", "")
-	for _, e in ipairs(catalog) do
-		if e.symbol:gsub("%-", "") == bare then return e.symbol end
-	end
+	if ALIASES[s] then return ALIASES[s] end
 	return s
 end
 
 function S.point_group(symbol)
-	return by_symbol[S.normalize(symbol)]
+	local s = S.normalize(symbol)
+	return s and by_symbol[s] or nil
 end
 
 --- Names a point group from its signature, whatever its orientation.
@@ -625,23 +694,15 @@ end
 
 ---------------------------------------------------------------------------- words and pictures
 
---- Smallest integer direction v (|components| <= 1) with W v = sign * v, normalised so its first
--- non-zero component is positive; nil if there is none.
+--- Smallest integer direction v with W v = sign * v, normalised so its first non-zero component is
+-- positive; nil if there is none. Searches {-1,0,1}^3 first, then {-2..2}^3 for hexagonal <210>.
 local function fixed_dir(o, sign)
-	for a = -1, 1 do
-		for b = -1, 1 do
-			for c = -1, 1 do
-				if a ~= 0 or b ~= 0 or c ~= 0 then
-					local w = S.apply_linear(o, { a, b, c })
-					if w[1] == sign * a and w[2] == sign * b and w[3] == sign * c then
-						local first = (a ~= 0 and a) or (b ~= 0 and b) or c
-						local f = first > 0 and 1 or -1
-						return { f * a, f * b, f * c }
-					end
-				end
-			end
-		end
-	end
+	local v = S.fixed_direction(o, sign)
+	if not v then return nil end
+	local first = (v[1] ~= 0 and v[1]) or (v[2] ~= 0 and v[2]) or v[3]
+	local f = first > 0 and 1 or -1
+	local function z(x) return x == 0 and 0 or x end
+	return { z(f * v[1]), z(f * v[2]), z(f * v[3]) }
 end
 S.fixed_dir = fixed_dir
 

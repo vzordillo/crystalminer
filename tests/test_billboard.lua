@@ -64,16 +64,15 @@ T.run("idle: the welcome, how to ask, and a word to know", function()
 	T.ok(all:find("Prism", 1, true) and all:find("/ask", 1, true) and all:find("WORDS TO KNOW", 1, true), all)
 end)
 
-T.run("an answer is typed out line by line, then complete", function()
-	local st = { mode = "answer", q = "What is a mirror?", a = "A **mirror** plane reflects. " .. string.rep("More words here. ", 12), reveal = 0 }
-	local rows0, done0 = B.rows(st, WORDS)
-	st.reveal = 2
-	local rows2 = B.rows(st, WORDS)
-	T.eq(#rows2, #rows0 + 2); T.ok(not done0)
-	st.reveal = nil
-	local _, done = B.rows(st, WORDS)
+T.run("an answer renders completely in a single frame without line-by-line typing", function()
+	T.eq(B.TYPE_STEP, nil, "line-by-line typing timer removed")
+	T.eq(B.TEX_W, 768); T.eq(B.TEX_H, 448)
+	T.eq(B.TEX_W * B.TEX_H * 4, 1376256, "halved resolution is 1.31 MB RGBA")
+	local st = { mode = "answer", q = "What is a mirror?", a = "A **mirror** plane reflects. " .. string.rep("More words here. ", 12) }
+	local rows, done = B.rows(st, WORDS)
 	T.ok(done)
-	T.eq(text_of(rows0[1]), WORDS.asked)
+	T.ok(#rows >= 6, tostring(#rows))
+	T.eq(text_of(rows[1]), WORDS.asked)
 end)
 
 T.run("a very long answer ends with where to read the rest, and fits the texture limit", function()
@@ -84,7 +83,80 @@ T.run("a very long answer ends with where to read the rest, and fits the texture
 	T.ok(text_of(rows[#rows]):find("the rest", 1, true), text_of(rows[#rows]))
 	local tex = B.texture(rows, WORDS)
 	T.ok(#tex < MAX_TEXTURE, tostring(#tex))
-	T.ok(tex:match("^%[combine:1536x896:0,0=crystalminer_billboard_screen%.png:"))
+	T.ok(tex:match("^%[combine:1536x896:0,0=crystalminer_billboard_screen%.png:.*%^%[resize:768x448$"), tex:sub(1, 80) .. " ... " .. tex:sub(-30))
+end)
+
+T.run("malformed or truncated UTF-8 never crashes B.codepoints", function()
+	for _, bad in ipairs({ "\195", "\226\130", "\240\159\152", "\128\191", "A\255B", "x\195y\128z" }) do
+		local cps = B.codepoints(bad)
+		T.ok(type(cps) == "table" and #cps >= 1)
+	end
+	local cps = B.codepoints("A\195B")
+	T.eq(cps[1], 65); T.eq(cps[2], 63); T.eq(cps[3], 66)
+end)
+
+T.run("billboard_broadcast defaults off, refuses unmoderated prompts, and /clearbillboard resets", function()
+	local broadcast = false
+	local store = {}
+	local mock_storage = {
+		get_string = function(_, k) return store[k] or "" end,
+		set_string = function(_, k, v) store[k] = v end,
+	}
+	local cmds, entities, globalsteps = {}, {}, {}
+	local cm = {
+		content = content,
+		GROUND_Y = 0,
+		WORLD_VERSION = "22",
+		on_build = {},
+		SG = { YAW = { n = 0 }, DIR = { n = { x = 0, z = 1 } } },
+		node_sounds = function() return {} end,
+		load = function(name) return require(name) end,
+	}
+	local env = setmetatable({ crystalminer = cm, core = {
+		get_modpath = function() return "mods/crystalminer" end,
+		settings = { get_bool = function(_, k, def)
+			if k == "crystalminer.billboard_broadcast" then return broadcast end
+			return def
+		end },
+		deserialize = function(s, safe)
+			assert(safe == true, "deserialize must pass safe=true")
+			if s == "" then return nil end
+			return loadstring(s)()
+		end,
+		serialize = function(t) return "return { q = " .. string.format("%q", t.q) .. ", a = " .. string.format("%q", t.a) .. " }" end,
+		register_chatcommand = function(name, def) cmds[name] = def end,
+		register_globalstep = function(fn) globalsteps[#globalsteps + 1] = fn end,
+		register_entity = function(name, def) entities[name] = def end,
+		register_node = function() end,
+		register_lbm = function() end,
+	} }, { __index = _G })
+	setfenv(assert(loadfile("mods/crystalminer/billboard.lua")), env)({ storage = mock_storage })
+
+	T.eq(cm.storage, nil, "storage stays private")
+	cm.billboard_asked("raw secret prompt")
+	T.eq(cm.billboard_state().mode, "idle", "off by default")
+	cm.billboard_answered("raw secret prompt", "A mirror plane.")
+	T.eq(cm.billboard_state().mode, "idle", "still idle when broadcast is off")
+	T.eq(store.billboard, nil, "nothing persisted when broadcast is off")
+
+	broadcast = true
+	cm.billboard_asked(nil)
+	T.eq(cm.billboard_state().mode, "thinking")
+	T.eq(cm.billboard_state().q, nil, "unmoderated prompt is not shown while thinking")
+	cm.billboard_answered("bad prompt", "I can only help with symmetry, crystals or this world.")
+	T.eq(cm.billboard_state().mode, "idle", "off-topic refusal does not pin prompt")
+	T.eq(store.billboard, nil)
+
+	cm.billboard_answered("What is m?", "A mirror plane.")
+	T.eq(cm.billboard_state().mode, "answer")
+	T.eq(cm.billboard_state().reveal, nil, "rendered in one frame")
+	T.ok(store.billboard and store.billboard:find("What is m?", 1, true))
+
+	T.ok(cmds.clearbillboard and cmds.clearbillboard.privs.teacher == true, "/clearbillboard requires teacher priv")
+	local ok = cmds.clearbillboard.func("teacher")
+	T.ok(ok)
+	T.eq(cm.billboard_state().mode, "idle")
+	T.eq(store.billboard, "")
 end)
 
 T.run("a blank line between paragraphs stays a blank line", function()

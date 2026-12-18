@@ -19,8 +19,11 @@ local function load(sounds_on, old_engine)
 		get_modpath = function() return MOD end,
 		get_current_modname = function() return "crystalminer" end,
 		features = old_engine and {} or { dynamic_add_media_table = true },
-		dynamic_add_media = function(opts)
-			added[#added + 1] = type(opts) == "table" and opts.filepath or ("string " .. opts)
+		dynamic_add_media = function(opts, cb)
+			added[#added + 1] = {
+				what = type(opts) == "table" and opts.filepath or ("string " .. opts),
+				has_cb = type(cb) == "function",
+			}
 			return true
 		end,
 		after = function(_, f) afters[#afters + 1] = f end,
@@ -107,17 +110,18 @@ end)
 
 T.run("jump sound: added when sounds are on, not when off", function()
 	T.eq(#added_on, 1, "added with sounds on")
-	T.eq(added_on[1], MOD .. "/optional_sounds/player_jump.ogg")
-	T.ok(exists(added_on[1]), "file exists")
+	T.eq(added_on[1].what, MOD .. "/optional_sounds/player_jump.ogg")
+	T.ok(exists(added_on[1].what), "file exists")
 	T.eq(#added_off + #afters_off, 0, "nothing added or scheduled with sounds off")
 end)
 
-T.run("jump sound on engines before 5.5: added by file path once the server runs", function()
+T.run("jump sound on engines before 5.5: added by file path with callback once the server runs", function()
 	local cm, added, afters = load(true, true)
 	T.eq(#added, 0, "nothing at load time")
 	T.eq(#afters, 1, "scheduled")
 	afters[1]()
-	T.eq(added[1], "string " .. MOD .. "/optional_sounds/player_jump.ogg")
+	T.eq(added[1].what, "string " .. MOD .. "/optional_sounds/player_jump.ogg")
+	T.eq(added[1].has_cb, true, "Minetest 5.4 requires callback 2nd argument")
 	T.eq(cm.jump_sound.added, "after start")
 end)
 

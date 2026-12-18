@@ -222,7 +222,11 @@ core.register_globalstep(function(dtime)
 	end
 end)
 
-core.register_on_leaveplayer(function(player) told[player:get_player_name()] = nil end)
+core.register_on_leaveplayer(function(player)
+	local name = player:get_player_name()
+	told[name] = nil
+	pending_clue[name] = nil
+end)
 
 core.register_chatcommand("hunt", {
 	description = "Show which clue crystals you have solved",

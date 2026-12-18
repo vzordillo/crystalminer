@@ -10,10 +10,14 @@ import sys
 
 from PIL import Image, ImageDraw, ImageFont
 
-ROOT = os.path.join(os.path.dirname(__file__), "..", "mods", "crystalminer")
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+from font_util import pop_font_dir_arg, resolve_font
+
+ROOT = os.path.join(HERE, "..", "mods", "crystalminer")
 OUT = os.path.join(ROOT, "textures")
-FONT_PATHS = ["/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf", "C:/Windows/Fonts/DejaVuSansMono-Bold.ttf",
-              "/Library/Fonts/DejaVuSansMono-Bold.ttf"]
+FONT_DIR = None
 SIZE, SCALE = 11, 3
 
 # Inks: answer text, the question, Prism's name, highlighted words, notes.
@@ -26,10 +30,7 @@ HEADER = 84
 
 
 def font():
-    for p in FONT_PATHS:
-        if os.path.exists(p):
-            return ImageFont.truetype(p, SIZE)
-    sys.exit("DejaVu Sans Mono Bold not found; install fonts-dejavu")
+    return ImageFont.truetype(resolve_font("DejaVuSansMono-Bold.ttf", FONT_DIR), SIZE)
 
 
 def cell(f):
@@ -100,4 +101,5 @@ def main():
 
 
 if __name__ == "__main__":
+    FONT_DIR = pop_font_dir_arg()
     main()

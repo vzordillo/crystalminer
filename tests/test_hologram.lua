@@ -164,4 +164,96 @@ T.run("cloud spreads overlap the scaled grid spacing", function()
 	T.ok(p[2].spread * 2 >= spacing * 0.75, "cell cloud overlap")
 end)
 
+T.run("hologram.lua: emerge_gallery runs done once with retries, refresh_plaque loads region, step_player short-circuits, plaque clarifies scale", function()
+	local saved_core, saved_cm = rawget(_G, "core"), rawget(_G, "crystalminer")
+	local ok, err = pcall(function()
+		local store = {}
+		local storage = {
+			get_string = function(_, k) return store[k] or "" end,
+			set_string = function(_, k, v) store[k] = v end,
+		}
+		local emerge_requests, after_queue, load_calls, signs = {}, {}, {}, {}
+		local fake_core = {
+			EMERGE_CANCELLED = 0,
+			EMERGE_ERRORED = 1,
+			EMERGE_GENERATED = 4,
+			get_modpath = function() return "mods/crystalminer" end,
+			deserialize = function(s, safe)
+				if s == "" then return nil end
+				if not safe then error("expected safe=true") end
+				return nil
+			end,
+			serialize = function() return "{}" end,
+			emerge_area = function(p1, p2, cb)
+				emerge_requests[#emerge_requests + 1] = { p1 = p1, p2 = p2, cb = cb }
+			end,
+			after = function(_, fn) after_queue[#after_queue + 1] = fn end,
+			register_entity = function() end,
+			register_alias = function() end,
+			register_globalstep = function() end,
+			register_on_leaveplayer = function() end,
+			get_connected_players = function() return {} end,
+			get_objects_inside_radius = function() return {} end,
+			set_node = function() end,
+		}
+		local fake_cm = {
+			E = { spawner_ok = function(id) return id ~= nil end },
+			exhibit_rooms = {},
+			exhibit_dynamic_records = { {}, {}, {}, {}, {}, {} },
+			exhibit_changed = {},
+			on_build = {},
+			when_ready = function() end,
+			sign_validators = {},
+			marker_api = { add = function() return 1 end, delete = function() end },
+			load_region = function(box) load_calls[#load_calls + 1] = box end,
+			SG = { on_wall = function(_, _, _, text) signs[#signs + 1] = text end },
+		}
+		rawset(_G, "core", fake_core)
+		rawset(_G, "crystalminer", fake_cm)
+		assert(loadfile("mods/crystalminer/hologram.lua"))({ storage = storage })
+
+		-- P3-10: plaque clarifies "1:X.X of room model"
+		local sample = {
+			id = "61ee26ff6b5f3ffa9e3b0d18", name = "CaTiO3", formula = "CaTiO3",
+			lattice = { a = 3.84, b = 3.84, c = 3.84 }, sites = 5,
+			lo = { 0, 0, 0 }, hi = { 7, 7, 7 }, atoms = { { 0, 0, 0, "Ca" } }, bonds = {}, cell = {},
+		}
+		local ptext = fake_cm.hologram_plaque_text(1, sample)
+		T.ok(ptext:find("of room model", 1, true) ~= nil, "plaque clarifies scale of room model")
+		T.ok(ptext:find("Scale 1:", 1, true) == nil, "old ambiguous Scale prefix removed")
+
+		-- P1-4: refresh_plaque (via exhibit_changed) calls load_region
+		local before_loads = #load_calls
+		fake_cm.exhibit_changed[#fake_cm.exhibit_changed](1, sample)
+		T.ok(#load_calls == before_loads + 1, "refresh_plaque called load_region")
+
+		-- P1-2: emerge_gallery counts all 9 mapblocks, retries EMERGE_CANCELLED, invokes done ONCE
+		local done_calls, done_ok = 0, nil
+		fake_cm.hologram_emerge_gallery(function(res) done_calls = done_calls + 1; done_ok = res end)
+		T.eq(#emerge_requests, 1, "initial emerge_area call issued")
+		local cb = emerge_requests[1].cb
+		-- 8 blocks succeed, 1 block cancelled
+		for i = 1, 8 do cb({ x = -4, y = 0, z = 1 }, fake_core.EMERGE_GENERATED, 9 - i) end
+		cb({ x = -2, y = 0, z = 3 }, fake_core.EMERGE_CANCELLED, 0)
+		T.eq(done_calls, 0, "done not invoked before retry completes")
+		T.eq(#after_queue, 1, "cancelled block scheduled for retry")
+		after_queue[1]()
+		T.eq(#emerge_requests, 2, "retry emerge_area issued")
+		emerge_requests[2].cb({ x = -2, y = 0, z = 3 }, fake_core.EMERGE_GENERATED, 0)
+		T.eq(done_calls, 1, "done invoked exactly once after all 9 blocks emerge")
+		T.eq(done_ok, true, "done reported success")
+
+		-- P2-8: step_player short-circuits globally outside Gallery 2 without allocating viewer state
+		local far_player = {
+			get_player_name = function() return "far_away" end,
+			get_pos = function() return { x = 500, y = 1, z = 500 } end,
+		}
+		fake_cm.hologram_step_player(far_player)
+		T.eq(fake_cm.hologram_viewers["far_away"], nil, "no viewer table allocated for out-of-range player")
+	end)
+	rawset(_G, "core", saved_core)
+	rawset(_G, "crystalminer", saved_cm)
+	if not ok then error(err) end
+end)
+
 T.finish()

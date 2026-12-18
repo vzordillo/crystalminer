@@ -265,16 +265,7 @@ table.insert(cm.on_build, function()
 	build_signs()
 end)
 
--- The museum is for looking at: only teachers can change its walls and exhibits. The Try-it Pad's
--- boxes stay open to everyone.
-local old_is_protected = core.is_protected
-function core.is_protected(pos, name)
-	if name ~= "" and pos.x >= X0 and pos.x <= X1 and pos.z >= Z0 and pos.z <= Z1 and pos.y <= TOP + 1
-		and not cm.in_pad(pos) and not core.check_player_privs(name, { teacher = true }) then
-		return true
-	end
-	return old_is_protected(pos, name)
-end
+-- Museum protection is enforced by the central allowlist in init.lua (using cm.PAD_BUILD / cm.region_at).
 
 table.insert(cm.on_teleport, function(name, id, player)
 	if id == "portal_hall" then

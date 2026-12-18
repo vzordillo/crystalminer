@@ -14,9 +14,13 @@ import sys
 
 from PIL import Image, ImageDraw, ImageFont
 
-OUT = os.path.join(os.path.dirname(__file__), "..", "mods", "crystalminer", "textures")
-FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+from font_util import pop_font_dir_arg, resolve_font
+
+OUT = os.path.join(HERE, "..", "mods", "crystalminer", "textures")
+FONT_DIR = None
 
 BG = (250, 246, 236)
 INK = (40, 36, 30)
@@ -33,7 +37,8 @@ ELEMENT_NAMES = {"cu": "copper", "fe": "iron", "na": "sodium", "cl": "chloride",
 
 
 def font(size, bold=False):
-    return ImageFont.truetype(BOLD if bold else FONT, size)
+    name = "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"
+    return ImageFont.truetype(resolve_font(name, FONT_DIR), size)
 
 
 def hexrgb(h):
@@ -403,5 +408,5 @@ def main(data_path):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.dirname(__file__))
+    FONT_DIR = pop_font_dir_arg()
     main(sys.argv[1])

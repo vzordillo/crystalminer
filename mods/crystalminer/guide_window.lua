@@ -7,11 +7,20 @@ local L = cm.L
 local modpath = core.get_modpath(core.get_current_modname())
 
 -- Pictures exist for some places (tools/make_figures.py); the window works without one.
+-- Memoized on first lookup to avoid repeated synchronous disk probes.
+local pic_cache = {}
 local function picture(id)
+	local cached = pic_cache[id]
+	if cached ~= nil then return cached or nil end
 	local f = io.open(modpath .. "/textures/crystalminer_guide_" .. id .. ".png", "rb")
-	if not f then return nil end
+	if not f then
+		pic_cache[id] = false
+		return nil
+	end
 	f:close()
-	return "crystalminer_guide_" .. id .. ".png"
+	local name = "crystalminer_guide_" .. id .. ".png"
+	pic_cache[id] = name
+	return name
 end
 
 local function esc(t)
@@ -50,6 +59,8 @@ function cm.guide_formspec(id, extra, locked)
 	return table.concat(fs)
 end
 
+local last_guide = {}    -- name -> { id = guide id, since = seconds }
+
 --- Shows the guide for a place; returns false if it has none.
 function cm.show_guide(name, id)
 	if not GD[id] then return false end
@@ -67,6 +78,7 @@ function cm.show_guide(name, id)
 			end
 		end
 	end
+	last_guide[name] = { id = id, since = core.get_us_time() / 1e6 }
 	core.show_formspec(name, "crystalminer:guide", cm.guide_formspec(id, extra, locked))
 	return true
 end
@@ -81,18 +93,46 @@ local STALE = 600        -- a window "open" this long is assumed lost (e.g. a mi
 
 local function now() return core.get_us_time() / 1e6 end
 
+local function check_guide_overwritten(name, new_formname)
+	local g = last_guide[name]
+	if not g or new_formname == "crystalminer:guide" then return end
+	last_guide[name] = nil
+	if now() - g.since < 1.0 then
+		local p = cm.progress(name)
+		if p and p.guided and p.guided[g.id] then
+			p.guided[g.id] = nil
+			cm.save_progress(name)
+		end
+	end
+end
+
 function cm.note_window(name, formname, formspec)
-	if type(formname) ~= "string" or formname:sub(1, 13) ~= "crystalminer:" then return end
+	if type(formname) ~= "string" then return end
+	if formname:sub(1, 13) ~= "crystalminer:" then
+		-- A non-crystalminer formspec replaces any open crystalminer window on the client.
+		if formspec ~= "" or formname == "" then
+			if formspec ~= "" then check_guide_overwritten(name, formname) end
+			open_window[name] = nil
+		end
+		return
+	end
 	if formspec == "" then
 		if open_window[name] and open_window[name].form == formname then open_window[name] = nil end
+		if formname == "crystalminer:guide" then last_guide[name] = nil end
 	else
+		check_guide_overwritten(name, formname)
 		open_window[name] = { form = formname, since = now() }
 	end
 end
 
 function cm.note_window_closed(name, formname)
-	if formname == "" then open_window[name] = nil
-	elseif open_window[name] and open_window[name].form == formname then open_window[name] = nil end
+	if formname == "" then
+		open_window[name] = nil
+		last_guide[name] = nil
+	elseif open_window[name] and open_window[name].form == formname then
+		open_window[name] = nil
+		if formname == "crystalminer:guide" then last_guide[name] = nil end
+	end
 end
 
 --- The crystalminer window the player has open, or nil.
@@ -202,7 +242,7 @@ core.register_on_leaveplayer(function(player)
 		for _, x in ipairs(q.ids) do if p.guided then p.guided[x] = nil end end
 		cm.save_progress(name)
 	end
-	queue[name], open_window[name] = nil, nil
+	queue[name], open_window[name], last_guide[name] = nil, nil, nil
 end)
 
 core.register_on_player_receive_fields(function(_, formname)

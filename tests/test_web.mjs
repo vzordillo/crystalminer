@@ -1,43 +1,107 @@
-// Checks the web version against the game's Lua engine: web/js/symmetry.js must make exactly the copies and detect exactly the symmetries that mods/crystalminer/symmetry.lua does, and web/data/crystalminer.json must be up to date with content.lua. Run from the repository root: node tests/test_web.mjs (needs luajit or lua5.1).
-import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
-import { images, detect } from "../web/js/symmetry.js";
+// Checks the experimental web companion (experimental/web/) both standalone in Node and against the game's Lua engine when luajit or lua5.1 is installed (pass --require-lua in CI to require Lua, or --no-lua to simulate a Node-only host). Run from the repository root:
+//   node tests/test_web.mjs
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { images, inside, detect, wantsPrediction, whatSymmetryNote, placementCell } from "../experimental/web/js/symmetry.js";
 
-let passed = 0, failed = 0;
+const WEB = "experimental/web";
+const REQUIRE_LUA = process.argv.includes("--require-lua");
+const NO_LUA = process.argv.includes("--no-lua") || process.env.CRYSTALMINER_NO_LUA === "1";
+
+let passed = 0, failed = 0, skipped = 0;
 function run(name, fn) {
   try { fn(); passed++; console.log("  ok    " + name); }
   catch (e) { failed++; console.log("  FAIL  " + name + "\n        " + e.message); }
 }
+async function runAsync(name, fn) {
+  try { await fn(); passed++; console.log("  ok    " + name); }
+  catch (e) { failed++; console.log("  FAIL  " + name + "\n        " + e.message); }
+}
+function skip(name, why) {
+  skipped++;
+  console.log("  skip  " + name + " (" + why + ")");
+}
 function eq(a, b, msg) { if (a !== b) throw new Error((msg || "") + ": expected " + b + ", got " + a); }
 
-function lua(args) {
-  for (const bin of ["luajit", "lua5.1"]) {
-    try { return execFileSync(bin, args, { encoding: "utf8", maxBuffer: 64 << 20 }); } catch (e) { if (e.code !== "ENOENT") throw e; }
+function findBin(candidates) {
+  for (const bin of candidates) {
+    const res = spawnSync(bin, ["-v"], { encoding: "utf8" });
+    if (!res.error) return bin;
   }
-  throw new Error("luajit or lua5.1 is needed");
+  return null;
 }
 
-console.log("web");
-const data = JSON.parse(readFileSync("web/data/crystalminer.json", "utf8"));
-const ref = JSON.parse(lua(["tests/web_vectors.lua"]));
+const LUA_BIN = NO_LUA ? null : findBin(["luajit", "lua5.1"]);
+if (REQUIRE_LUA && !LUA_BIN) {
+  console.error("Error: luajit or lua5.1 is required (--require-lua)");
+  process.exit(1);
+}
+function lua(args) {
+  if (!LUA_BIN) throw new Error("luajit or lua5.1 is not available");
+  return execFileSync(LUA_BIN, args, { encoding: "utf8", maxBuffer: 64 << 20, stdio: ["ignore", "pipe", "pipe"] });
+}
+
+const PHP_BIN = findBin(["php"]);
+
+console.log("experimental/web");
+const data = JSON.parse(readFileSync(WEB + "/data/crystalminer.json", "utf8"));
+const ref = LUA_BIN ? JSON.parse(lua(["tests/web_vectors.lua"])) : null;
 const byId = new Map(data.regions.map((r) => [r.id, r]));
 
-run("every world copies blocks exactly as the Lua engine does", () => {
-  for (const c of ref.images) {
-    const r = byId.get(c.id).region;
-    const got = images(r, ...c.at).map((p) => p.join(",")).sort();
-    eq(got.join(" "), c.images.join(" "), c.id + " at " + c.at);
-  }
-});
+if (ref) {
+  run("every world copies blocks exactly as the Lua engine does", () => {
+    for (const c of ref.images) {
+      const r = byId.get(c.id).region;
+      const got = images(r, ...c.at).map((p) => p.join(",")).sort();
+      eq(got.join(" "), c.images.join(" "), c.id + " at " + c.at);
+    }
+  });
 
-run("/whatsymmetry finds the same point group as the Lua engine", () => {
-  for (const c of ref.detect) {
-    const blocks = new Map(c.blocks.map((e) => { const [k, v] = e.split("="); return [k, v]; }));
-    const d = detect(blocks, data.detect);
-    eq(d.entry ? d.entry.symbol : "?", c.symbol, c.blocks.join(" "));
-    eq(d.ops.length, c.order, c.blocks.join(" "));
-  }
-});
+  run("/whatsymmetry finds the same point group as the Lua engine", () => {
+    for (const c of ref.detect) {
+      const blocks = new Map(c.blocks.map((e) => { const [k, v] = e.split("="); return [k, v]; }));
+      const d = detect(blocks, data.detect);
+      eq(d.entry ? d.entry.symbol : "?", c.symbol, c.blocks.join(" "));
+      eq(d.ops.length, c.order, c.blocks.join(" "));
+    }
+  });
+
+  run("the exported data is up to date without dirtying tracked files", () => {
+    const tmp = mkdtempSync(join(tmpdir(), "crystalminer-web-"));
+    try {
+      for (const sub of ["data", "api", "textures"]) mkdirSync(join(tmp, sub), { recursive: true });
+      lua(["tools/export_web.lua", tmp]);
+      const expectedJson = readFileSync(WEB + "/data/crystalminer.json", "utf8");
+      const expectedPrompt = readFileSync(WEB + "/api/prompt.txt", "utf8");
+      eq(readFileSync(join(tmp, "data/crystalminer.json"), "utf8") === expectedJson, true, WEB + "/data/crystalminer.json is out of date (run luajit tools/export_web.lua)");
+      eq(readFileSync(join(tmp, "api/prompt.txt"), "utf8") === expectedPrompt, true, WEB + "/api/prompt.txt is out of date (run luajit tools/export_web.lua)");
+      const trackedTex = readdirSync(WEB + "/textures").filter((f) => f.endsWith(".png")).sort();
+      const freshTex = readdirSync(join(tmp, "textures")).filter((f) => f.endsWith(".png")).sort();
+      eq(freshTex.join(" "), trackedTex.join(" "), "exported texture list matches " + WEB + "/textures");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  run("the Mystery Lab does not say its symmetry, apart from its quiz", () => {
+    const lab = byId.get("mystery_lab");
+    eq(lab.symbol, "?");
+    const hidden = lua(["-e", 'package.path="mods/crystalminer/?.lua;"..package.path; for _, a in ipairs(require("content").regions) do if a.hidden then io.write(a.hidden) end end']).trim();
+    eq(hidden.length > 0, true, "the Mystery Lab has a hidden symbol in content.lua");
+    const { quiz, ...rest } = lab;
+    eq(JSON.stringify(rest).includes('"' + hidden + '"'), false, "the Mystery Lab names " + hidden);
+  });
+} else {
+  skip("Lua reference vector & export freshness checks", "install luajit or lua5.1, or pass --require-lua in CI");
+  run("the Mystery Lab hides its symbol in the committed JSON bundle", () => {
+    const lab = byId.get("mystery_lab");
+    eq(lab.symbol, "?");
+    eq(lab.hidden, true);
+    eq(lab.dots.length, 0);
+  });
+}
 
 run("every Free Lab group copies a block into as many places as its order (or fewer, on an element)", () => {
   const lab = byId.get("free_lab");
@@ -47,26 +111,8 @@ run("every Free Lab group copies a block into as many places as its order (or fe
   }
 });
 
-run("the exported data is up to date (run luajit tools/export_web.lua after changing content.lua)", () => {
-  const before = readFileSync("web/data/crystalminer.json", "utf8");
-  const prompt = readFileSync("web/api/prompt.txt", "utf8");
-  lua(["tools/export_web.lua"]);
-  eq(readFileSync("web/data/crystalminer.json", "utf8") === before, true, "web/data/crystalminer.json changed");
-  eq(readFileSync("web/api/prompt.txt", "utf8") === prompt, true, "web/api/prompt.txt changed");
-});
-
-// The symbol is named in the catalogue of all 32 point groups like any other, and its quiz has to carry the answer, as every quiz in the browser does; what must not happen is the world itself saying it.
-run("the Mystery Lab does not say its symmetry, apart from its quiz", () => {
-  const lab = byId.get("mystery_lab");
-  eq(lab.symbol, "?");
-  const hidden = lua(["-e", 'package.path="mods/crystalminer/?.lua;"..package.path; for _, a in ipairs(require("content").regions) do if a.hidden then io.write(a.hidden) end end']).trim();
-  eq(hidden.length > 0, true, "the Mystery Lab has a hidden symbol in content.lua");
-  const { quiz, ...rest } = lab;
-  eq(JSON.stringify(rest).includes('"' + hidden + '"'), false, "the Mystery Lab names " + hidden);
-});
-
 // The browser's lessons follow the game's rules (lessons.lua). There is no localStorage in Node, so progress lasts the test only.
-const { Lessons } = await import("../web/js/lessons.js");
+const { Lessons } = await import("../experimental/web/js/lessons.js");
 
 run("answering every tier-0 question opens tier 1, and tiers stop at the top", () => {
   const L = new Lessons(data);
@@ -104,8 +150,11 @@ run("every quiz answer points at one of its options", () => {
       for (const q of qs) eq(Number.isInteger(q.answer) && q.answer >= 0 && q.answer < q.options.length, true, a.id + " tier " + t + ": " + q.q);
 });
 
-// Movement, with a stand-in for voxels.js: the ground everywhere (y <= 0) and the blocks in `walls`.
-const { Player } = await import("../web/js/player.js");
+// Movement, raycast, and placement across all 23 worlds (including all 13 floating worlds).
+const { Player, raycastBlocks, faceDisplayPose } = await import("../experimental/web/js/player.js");
+const { inBox, applyLever, verdict } = await import("../experimental/web/js/pad.js");
+const { webSteps } = await import("../experimental/web/js/ui.js");
+
 function world(walls = []) {
   const set = new Set(walls.map((p) => p.join(",")));
   return { solid: (x, y, z) => y <= 0 || set.has([x, y, z].join(",")) };
@@ -114,7 +163,7 @@ function simulate(p, keys, seconds, w) { for (let t = 0; t < seconds; t += 1 / 6
 
 run("walking: W goes the way the player faces, on the ground, at walking speed", () => {
   const p = new Player();
-  p.place([0, 1, 6], Math.PI);        // facing south, as in the Portal Hall
+  p.place([0, 1, 6], Math.PI);
   simulate(p, { KeyW: true }, 1, world());
   eq(Math.abs(p.pos[1] - 0.5) < 1e-9, true, "stays on the ground (y " + p.pos[1] + ")");
   eq(p.pos[2] < 6 - 4 && p.pos[2] > 6 - 5, true, "moved about 4.4 south (z " + p.pos[2].toFixed(2) + ")");
@@ -127,7 +176,7 @@ run("walking: W goes the way the player faces, on the ground, at walking speed",
 
 run("the mouse turns the player, and looking up is limited", () => {
   const p = new Player();
-  p.turn(-628, 0);                   // mouse to the left turns left, by 1.57 rad
+  p.turn(-628, 0);
   eq(Math.abs(p.yaw - 1.57) < 1e-9, true, "yaw " + p.yaw);
   p.turn(0, -100000);
   eq(p.pitch <= 1.55 && p.pitch > 1.5, true, "pitch " + p.pitch);
@@ -152,8 +201,124 @@ run("walls stop the player, jumping and flying lift it", () => {
   eq(f.pos[1] > 7, true, "flew up (y " + f.pos[1].toFixed(2) + ")");
 });
 
-// The museum as the game builds it (web/data/museum.json, from tools/export_museum.sh).
-const museum = JSON.parse(readFileSync("web/data/museum.json", "utf8"));
+// Build initial voxels of a world exactly as experimental/web/js/worlds.js buildWorld does (TEST = false, empty build).
+function initWorldBlocks(area) {
+  const blocks = new Map();
+  const r = area.region;
+  const [sx, sy, sz] = r.size;
+  const gy = r.ground;
+  const tier = Math.min(area.tier, 4);
+  for (let x = -1; x <= sx; x++) {
+    for (let z = -1; z <= sz; z++) {
+      const edge = x === -1 || x === sx || z === -1 || z === sz;
+      let kind = "floor";
+      if (edge) kind = "border_" + tier;
+      else if (r.cell && (Math.floor(x / r.cell[0]) + Math.floor(z / r.cell[2])) % 2 === 1) kind = "floor_alt";
+      blocks.set(x + ",0," + z, kind);
+    }
+  }
+  if (gy > 1) {
+    for (let x = -1; x <= sx; x++) {
+      for (let y = gy - 1; y <= gy + sy; y++) {
+        for (let z = -1; z <= sz; z++) {
+          const edges = (x === -1 || x === sx) + (y === gy - 1 || y === gy + sy) + (z === -1 || z === sz);
+          if (edges >= 2) blocks.set(x + "," + y + "," + z, "frame");
+        }
+      }
+    }
+  }
+  const cx = Math.floor(sx / 2);
+  blocks.set(cx + ",1,-9", "teleporter");
+  return { blocks, cx };
+}
+
+run("[P4-1] all 23 symmetry worlds (including all 13 floating ground >= 2 worlds) allow placing, copying, and removing blocks", () => {
+  eq(data.regions.length, 23, "total worlds");
+  let floatingCount = 0, groundCount = 0;
+  for (const area of data.regions) {
+    const r = area.region;
+    const { blocks, cx } = initWorldBlocks(area);
+    const built = new Map();
+    const p = new Player();
+    p.place([cx, 1, -6], 0);
+    const vox = { solid: (x, y, z) => (y <= 0 && !blocks.has(x + "," + y + "," + z)) || blocks.has(x + "," + y + "," + z) };
+    // Walk north from spawn [cx, 1, -6] to z ~ -1.6, facing into the region.
+    simulate(p, { KeyW: true }, 1, vox);
+    if (r.ground >= 2) {
+      floatingCount++;
+      p.flying = true;
+      while (p.eye()[1] < r.ground + 0.4) p.update(1 / 60, { Space: true }, vox);
+      p.pitch = 0;
+    } else {
+      groundCount++;
+      p.pitch = -0.6;
+    }
+    const eye = p.eye(), dir = p.look();
+    const hit = raycastBlocks(blocks, eye, dir, 7, true);
+    if (r.ground >= 2) eq(hit, null, area.id + ": horizontal ray through empty floating wireframe misses solid voxels");
+    const cell = placementCell({ hit, eye, dir, region: r, padBuild: null, blocks });
+    eq(!!(cell && cell.ok), true, area.id + ": placementCell succeeds");
+    if (r.ground >= 2) eq(cell.inAir, true, area.id + ": floating world uses place_in_air");
+    eq(inside(r, ...cell.pos), true, area.id + ": target " + cell.pos + " is inside region");
+    const imgs = images(r, ...cell.pos);
+    let placed = 0;
+    for (const [ix, iy, iz] of imgs) {
+      if (p.occupies(ix, iy, iz)) continue;
+      const k = ix + "," + iy + "," + iz;
+      blocks.set(k, "red");
+      built.set(k, "red");
+      placed++;
+    }
+    eq(placed > 0, true, area.id + ": placed at least 1 block");
+    // Occupied cell cannot be overwritten by place_in_air.
+    const dup = placementCell({ hit: null, eye, dir, region: r, padBuild: null, blocks });
+    eq(dup, null, area.id + ": occupied cell rejected by place_in_air");
+    // Looking slightly downward through a floating region toward distant y = 0 floor (distance > 3) also places in air when unoccupied.
+    if (r.ground >= 2) {
+      for (const k of built.keys()) blocks.delete(k);
+      built.clear();
+      const high = new Player();
+      high.place([cx, r.ground + 2, -1], 0);
+      high.flying = true;
+      high.pitch = -0.45;
+      const hHit = raycastBlocks(blocks, high.eye(), high.look(), 7, true);
+      const hCell = placementCell({ hit: hHit, eye: high.eye(), dir: high.look(), region: r, padBuild: null, blocks });
+      eq(!!(hCell && hCell.ok && inside(r, ...hCell.pos)), true, area.id + ": downward-angled ray through floating box places inside region");
+      for (const [ix, iy, iz] of images(r, ...hCell.pos)) {
+        const k = ix + "," + iy + "," + iz;
+        blocks.set(k, "cyan");
+        built.set(k, "cyan");
+      }
+      // Raycast the placed block and remove it + all symmetric images.
+      const aim = [hCell.pos[0] - high.eye()[0], hCell.pos[1] - high.eye()[1], hCell.pos[2] - high.eye()[2]];
+      const len = Math.hypot(...aim);
+      const digHit = raycastBlocks(blocks, high.eye(), aim.map((v) => v / len), 7, true);
+      eq(!!(digHit && built.has(digHit.x + "," + digHit.y + "," + digHit.z)), true, area.id + ": raycast hits placed floating block");
+      for (const [ix, iy, iz] of images(r, digHit.x, digHit.y, digHit.z)) {
+        const k = ix + "," + iy + "," + iz;
+        blocks.delete(k);
+        built.delete(k);
+      }
+      eq(built.size, 0, area.id + ": all symmetric copies removed");
+    } else {
+      const aim = [cell.pos[0] - eye[0], cell.pos[1] - eye[1], cell.pos[2] - eye[2]];
+      const len = Math.hypot(...aim);
+      const digHit = raycastBlocks(blocks, eye, aim.map((v) => v / len), 7, true);
+      eq(!!(digHit && built.has(digHit.x + "," + digHit.y + "," + digHit.z)), true, area.id + ": raycast hits placed block");
+      for (const [ix, iy, iz] of images(r, digHit.x, digHit.y, digHit.z)) {
+        const k = ix + "," + iy + "," + iz;
+        blocks.delete(k);
+        built.delete(k);
+      }
+      eq(built.size, 0, area.id + ": all symmetric copies removed");
+    }
+  }
+  eq(floatingCount, 13, "13 floating worlds verified");
+  eq(groundCount, 10, "10 ground worlds verified");
+});
+
+// The museum as the game builds it (experimental/web/data/museum.json, from tools/export_museum.sh).
+const museum = JSON.parse(readFileSync(WEB + "/data/museum.json", "utf8"));
 const blockAt = new Map();
 for (let i = 0; i < museum.nodes.length; i += 5) blockAt.set(museum.nodes.slice(i, i + 3).join(","), museum.palette[museum.nodes[i + 3]]);
 
@@ -161,7 +326,6 @@ run("the museum: a clean build, players start on the foyer floor, every room is 
   eq(museum.checks.missing + museum.checks.emerge_late + museum.checks.emerge_gave_up, 0, "map blocks missing or written late");
   const [x, y, z] = museum.spawn.pos;
   eq(blockAt.has([x, y - 1, z].join(",")), true, "a floor under the spawn");
-  // The foyer's red carpet runs through the spawn: a slab a sixteenth high, stood on, not in the way.
   const at = blockAt.get([x, y, z].join(","));
   eq(!at || at === "crystalminer:carpet", true, "room to stand at the spawn (" + at + ")");
   eq(blockAt.has([x, y + 1, z].join(",")), false, "head room at the spawn");
@@ -189,10 +353,30 @@ run("every clue crystal asks about an exhibit, every door has two halves, the le
   for (const l of museum.pad.levers) eq(blockAt.get([l.x, 1, l.z].join(",")), "crystalminer:lever_" + l.letter, "lever " + l.letter);
 });
 
-run("every texture the museum draws is in web/textures/game, and every kind of block has a definition", () => {
-  const have = new Set(readdirSync("web/textures/game"));
-  const need = new Set();
-  const take = (s) => { for (const m of String(s || "").matchAll(/[\w-]+\.png/g)) need.add(m[0]); };
+run("[P5-7], [P5-9] web textures have 0 missing and 0 unreferenced PNGs, and guide has_pic avoids Mystery Lab 404s", () => {
+  const colours = ["white", "light_grey", "grey", "black", "brown", "red", "orange", "yellow", "lime", "green", "cyan", "light_blue", "blue", "purple", "magenta", "pink"];
+  const wantTop = new Set([
+    "floor.png", "floor_alt.png", "frame.png", "ground.png", "teleporter.png",
+    "tutor_avatar.png", "tutor_icon.png", "tutor_user.png",
+    "border_0.png", "border_1.png", "border_2.png", "border_3.png", "border_4.png",
+    "guide_symmetry_gate.png", "guide_tryit_pad.png",
+    ...colours.map((c) => c + ".png"),
+    ...data.regions.filter((r) => !r.hidden).map((r) => "guide_" + r.id + ".png"),
+  ]);
+  const haveTop = new Set(readdirSync(WEB + "/textures").filter((f) => f.endsWith(".png")));
+  eq([...wantTop].filter((n) => !haveTop.has(n)).length, 0, "missing top textures");
+  eq([...haveTop].filter((n) => !wantTop.has(n)).length, 0, "unreferenced top textures");
+  eq(data.gate.guide.has_pic, true, "gate has_pic");
+  eq(data.museum.guides.tryit_pad.has_pic, true, "tryit_pad has_pic");
+  for (const r of data.regions) eq(r.guide.has_pic, !r.hidden, r.id + " has_pic");
+
+  const haveGame = new Set(readdirSync(WEB + "/textures/game").filter((f) => f.endsWith(".png")));
+  const needGame = new Set([
+    "crystalminer_sign_back.png", "crystalminer_sign_rule.png",
+    "crystalminer_sign_bar_1.png", "crystalminer_sign_bar_2.png",
+    "crystalminer_sign_bar_3.png", "crystalminer_sign_bar_4.png",
+  ]);
+  const take = (s) => { for (const m of String(s || "").matchAll(/[\w-]+\.png/g)) needGame.add(m[0]); };
   for (const name of museum.palette) {
     const d = museum.defs[name];
     eq(!!d && !d.unknown, true, "a definition for " + name);
@@ -202,16 +386,30 @@ run("every texture the museum draws is in web/textures/game, and every kind of b
   museum.pictures.forEach((p) => take(p.texture));
   museum.npcs.forEach((n) => (n.textures || []).forEach(take));
   data.museum.structures.forEach((s) => take(s.plaque.texture));
-  const missing = [...need].filter((n) => !have.has(n));
-  eq(missing.length, 0, "missing: " + missing.slice(0, 5).join(" "));
+  const letData = data.museum.lettering;
+  for (const [fn, f] of Object.entries(letData.formats)) {
+    for (let h = f.minh; h <= f.maxh; h += 32) needGame.add("crystalminer_sign_" + fn + "_" + h + ".png");
+    for (const gs of [f.title, f.meta, ...f.body]) {
+      for (const c of Object.keys(letData.metrics[gs].xoff)) needGame.add("crystalminer_" + gs + "_" + c + ".png");
+    }
+  }
+  const missingGame = [...needGame].filter((n) => !haveGame.has(n));
+  const unrefGame = [...haveGame].filter((n) => !needGame.has(n));
+  eq(missingGame.length, 0, "missing game textures: " + missingGame.slice(0, 5).join(" "));
+  eq(unrefGame.length, 0, "unreferenced game textures: " + unrefGame.slice(0, 5).join(" "));
 });
 
-const { applyLever } = await import("../web/js/pad.js");
-run("the Try-it Pad: T slides a shape, M mirrors it, and a mirror image matches only a symmetric shape", () => {
+run("the Try-it Pad: T slides, M mirrors, mid-air placement works inside YOUR SHAPE, and -4 achiral shapes are explained", () => {
   const pad = { build: museum.pad.build, result: museum.pad.result, detect: data.detect };
   const lever = (L) => museum.pad.levers.find((l) => l.letter === L);
   const B = pad.build, R = pad.result;
-  // An L with a post: no symmetry of its own (gate.lua's motif).
+  // Mid-air placement inside YOUR SHAPE vs outside.
+  const padMap = new Map();
+  const insideAir = placementCell({ hit: null, eye: [B.x + 2, B.y + 2, B.z + 5], dir: [0, 0, -1], region: null, padBuild: B, blocks: padMap, inPadBox: inBox });
+  eq(!!(insideAir && insideAir.ok && inBox(insideAir.pos, B)), true, "place_in_air inside Try-it Pad build box");
+  const outsideAir = placementCell({ hit: null, eye: [0, 2, 0], dir: [0, 0, 1], region: null, padBuild: B, blocks: padMap, inPadBox: inBox });
+  eq(outsideAir, null, "place_in_air outside Try-it Pad is ignored");
+
   const chiral = new Map([[0, 0, 0], [1, 0, 0], [2, 0, 0], [2, 0, 1], [0, 1, 0], [0, 2, 0]].map(([dx, dy, dz]) => [[B.x + 1 + dx, B.y + dy, B.z + 1 + dz].join(","), "red"]));
   const t = applyLever(lever("T"), chiral, pad);
   eq(t.matches, true);
@@ -221,108 +419,211 @@ run("the Try-it Pad: T slides a shape, M mirrors it, and a mirror image matches 
   eq(applyLever(lever("I"), chiral, pad).matches, false, "nor does its inverse");
   const one = new Map([[[B.x + 2, B.y + 2, B.z + 2].join(","), "blue"]]);
   eq(applyLever(lever("M"), one, pad).matches, true, "one block is its own mirror image");
-  // M is w = (-1, 1, 1) about the box centre: east and west swap, the rest stays.
   const m = applyLever(lever("M"), chiral, pad);
   eq(m.copy.map((c) => [c[0] - R.x, c[1] - R.y, c[2] - R.z].join(",")).sort().join(" "),
     [...chiral.keys()].map((k) => { const [x, y, z] = k.split(",").map(Number); return [4 - (x - B.x), y - B.y, z - B.z].join(","); }).sort().join(" "), "M mirrors east and west");
+
+  // [P3-5] An 8-block -4 (S_4) orbit about (B.x+2, B.y+2, B.z+2) generated by (x,y,z) -> (-z, -y, x) on {(2,1,1), (1,2,0)}: point group -4 (no mirror, no inversion), yet achiral!
+  const s4Offsets = [[2, 1, 1], [-1, -1, 2], [-2, 1, -1], [1, -1, -2], [1, 2, 0], [0, -2, 1], [-1, 2, 0], [0, -2, -1]];
+  const s4 = new Map(s4Offsets.map(([dx, dy, dz]) => [[B.x + 2 + dx, B.y + 2 + dy, B.z + 2 + dz].join(","), "purple"]));
+  eq(detect(s4, data.detect).entry.symbol, "-4", "8-block motif has pure -4 point symmetry");
+  const s4Res = applyLever(lever("M"), s4, pad);
+  eq(s4Res.matches, true, "-4 shape is achiral and matches its mirror twin");
+  const msg = verdict(lever("M"), true, s4Res.matches);
+  eq(msg.includes("rotoinversion") && msg.includes("-4"), true, "verdict explains improper symmetry including -4: " + msg);
 });
 
-// The crystal exhibits' live pipeline, against exhibit_live.lua on the same records.
-const Live = await import("../web/js/exhibit_live.js");
+run("[P4-18], [P3-7], [P4-21] prediction rules, periodic whatSymmetry notes, Gate display camera poses, and webSteps translations", () => {
+  eq(wantsPrediction(byId.get("free_lab"), byId.get("free_lab").region, {}), false, "Free Lab skips prediction");
+  eq(wantsPrediction(byId.get("mystery_lab"), byId.get("mystery_lab").region, {}), false, "Mystery Lab skips prediction");
+  eq(wantsPrediction(byId.get("impossible_room"), byId.get("impossible_room").region, {}), false, "1-op non-periodic world skips prediction");
+  eq(wantsPrediction(byId.get("translation_hall"), byId.get("translation_hall").region, {}), true, "1-op periodic lattice world asks prediction");
+  eq(wantsPrediction(byId.get("mirror_plaza"), byId.get("mirror_plaza").region, {}), true, "Mirror Plaza asks prediction on first block");
+  eq(wantsPrediction(byId.get("mirror_plaza"), byId.get("mirror_plaza").region, { mirror_plaza: true }), false, "already-predicted world skips prediction");
+
+  eq(whatSymmetryNote(byId.get("mirror_plaza").region), "", "point-group world needs no periodic caveat");
+  eq(whatSymmetryNote(byId.get("pinwheel_tiles").region).includes("1-block-flat"), true, "2D tile world warns about horizontal mirror");
+  eq(whatSymmetryNote(byId.get("screw_hall").region).includes("translations, screws and glides"), true, "3D space-group world warns about finite cluster");
+
+  const expectedX = { A: 21, B: 7, C: -7, D: -21 };
+  for (const letter of ["A", "B", "C", "D"]) {
+    const pose = faceDisplayPose(data.gate, letter);
+    eq(!!pose, true, "pose for Display " + letter);
+    eq(pose.pos.join(","), expectedX[letter] + ",1,-11", "stand position in front of Display " + letter);
+    eq(Math.abs(pose.yaw - Math.PI) < 1e-9, true, "facing south toward Display " + letter);
+    eq(pose.pitch < -0.2 && pose.pitch > -0.4, true, "looking slightly down so Display " + letter + " sits above quiz card");
+  }
+
+  // Every exported guide step and tier explanation translates Luanti slash commands cleanly while keeping 4/mmm, 2/m, 1/2 intact.
+  const lines = [];
+  for (const a of [data.gate, { guide: data.museum.guides.tryit_pad }, ...data.regions]) {
+    if (a.guide && a.guide.steps) lines.push(...a.guide.steps);
+    for (const arr of Object.values(a.explain || {})) lines.push(...arr);
+  }
+  for (const line of lines) {
+    const out = webSteps(line);
+    const leftover = out.match(/(?<![A-Za-z0-9])\/(?:quiz|explain|whatsymmetry|symmetry|challenge|clearlab|step|byhand|tour|ask|goto|elements|stereogram|hunt|showcase)\b/);
+    eq(leftover, null, "untranslated command in: " + out);
+  }
+  eq(webSteps("Point group 4/mmm has 2/m and a 1/4 turn").includes("4/mmm") && webSteps("2/m").includes("2/m"), true, "crystallographic notation preserved");
+});
+
+// The crystal exhibits' live pipeline, both standalone and against exhibit_live.lua.
+const Live = await import("../experimental/web/js/exhibit_live.js");
 const ELEMENTS = data.museum.elements;
 
-run("live exhibits: the same atoms, bonds and unit cell as the Lua pipeline, on the game's sample records", () => {
-  ref.live.records.forEach((rec, i) => {
-    const want = ref.live.prepared[i], got = Live.prepare(rec, ELEMENTS);
-    const name = rec.name || rec.id;
-    if (want.error) { eq(got.error, want.error, name); return; }
-    eq(got.error, undefined, name + " was rejected: " + got.error);
-    for (const k of ["atoms", "lo", "hi", "cell", "bonds"]) eq(JSON.stringify(got[k]), JSON.stringify(want[k]), name + " " + k);
-    eq(got.formula, want.formula, name + " formula");
-  });
-});
+run("[P3-3], [P3-4], [P2-3] exhibit_live.js formats Pauling/Hill display formulas, rejects malformed parens, and validates JSON schemas", () => {
+  const mkSites = (pairs) => ({ sites: pairs.flatMap(([el, n]) => Array.from({ length: n }, () => ({ species: [{ element: el, occu: 1 }] }))) });
+  eq(Live.displayFormula(mkSites([["O", 3], ["Sr", 1], ["Ti", 1]])), "SrTiO3", "SrTiO3 Pauling order");
+  eq(Live.displayFormula(mkSites([["Ti", 1], ["Ca", 1], ["O", 3]])), "CaTiO3", "CaTiO3 Pauling order");
+  eq(Live.displayFormula(mkSites([["O", 32], ["Mg", 4], ["Mn", 16]])), "MgMn4O8", "MgMn4O8 GCD + Pauling order");
+  eq(Live.displayFormula(mkSites([["O", 4], ["Sr", 4]])), "SrO", "SrO omits 1 subscripts");
+  eq(Live.displayFormula(mkSites([["O", 3], ["C", 1], ["Ca", 1]])), "CaCO3", "inorganic carbonate keeps Ca before C before O");
+  eq(Live.displayFormula(mkSites([["H", 4], ["C", 1]])), "CH4", "CH4 Hill order");
+  eq(Live.displayFormula(mkSites([["O", 11], ["H", 22], ["C", 12]])), "C12H22O11", "sucrose Hill order");
 
-run("live exhibits: rejects what the game rejects, with the same reasons", () => {
-  for (const r of ref.live.rejected) eq(Live.prepare(r.record, ELEMENTS).error || "accepted", r.error, r.record.name);
-});
+  eq(Live.nameFingerprint("(Fe2O3"), null, "unclosed leading paren rejected");
+  eq(Live.nameFingerprint("BaTi(SiO3"), null, "unclosed inner paren rejected");
+  eq(Live.nameFingerprint("Fe2O3)"), null, "stray closing paren rejected");
+  eq(Live.nameFingerprint("Fe()O3"), null, "empty paren group rejected");
+  eq(Live.nameFingerprint("Fe0O3"), null, "zero multiplier rejected");
+  eq(Live.nameFingerprint(""), null, "empty string rejected");
+  eq(Live.nameFingerprint("Ca(TiS2)4").formula, "Ca1S8Ti4", "parenthesized multiplier in nameFingerprint");
+  eq(Live.fingerprintFormula("Ca(TiS2)4").formula, "Ca1S8Ti4", "parenthesized multiplier in fingerprintFormula");
+  eq(Live.fingerprintFormula("alpha-SrTiO3").formula, "O3Sr1Ti1", "prefix skipped without repeating matches");
+  eq(Live.fingerprintFormula("").anonymous, "-0", "empty formula fingerprint");
 
-run("live exhibits: the same fingerprints for records, names and formulas", () => {
-  ref.live.records.forEach((rec, i) => {
-    const fp = Live.fingerprint(rec);
-    eq(fp.formula + " " + fp.anonymous, ref.live.fingerprints[i].join(" "), rec.name);
+  const badLat = { id: "abc", lattice: { a: NaN, b: 5, c: 5, alpha: 90, beta: 90, gamma: 90, matrix: [[5, 0, 0], [0, 5, 0], [0, 0, 5]] }, sites: [] };
+  eq(!!Live.prepare(badLat, ELEMENTS).error, true, "NaN lattice length rejected cleanly");
+  const degen = { id: "abc", lattice: { a: 5, b: 5, c: 5, alpha: 90, beta: 90, gamma: 90, matrix: [[5, 0, 0], [5, 0, 0], [0, 0, 5]] }, sites: [] };
+  eq(Live.prepare(degen, ELEMENTS).error, "degenerate lattice matrix", "singular lattice matrix rejected");
+
+  // Oversized lattice.matrix with small a/b/c must reject before lineVoxels rasterization (< 50 ms).
+  const mkOversized = (matrix) => ({
+    id: "oversized", name: "Oversized", md5: "oversized",
+    lattice: { a: 4, b: 4, c: 4, alpha: 90, beta: 90, gamma: 90, matrix },
+    sites: [
+      { abc: [0.25, 0.25, 0.25], species: [{ element: "Sr", occu: 1 }] },
+      { abc: [0.75, 0.75, 0.75], species: [{ element: "O", occu: 1 }] },
+    ],
   });
-  for (const [name, formula, anonymous] of ref.live.names) {
-    const fp = name.startsWith("formula:") ? Live.fingerprintFormula(name.slice(8)) : Live.nameFingerprint(name);
-    eq(fp ? fp.formula + " " + fp.anonymous : "none", formula === false ? "none" : formula + " " + anonymous, name);
+  for (const scale of [5000, 1e7, 1e150]) {
+    const t0 = performance.now();
+    const res = Live.prepare(mkOversized([[scale, 0, 0], [0, scale, 0], [0, 0, scale]]), ELEMENTS);
+    const dt = performance.now() - t0;
+    eq(res.error === "horizontal footprint is too large" || res.error === "degenerate lattice matrix", true, "oversized matrix " + scale + " rejected: " + res.error);
+    eq(dt < 50, true, "oversized matrix " + scale + " rejected fast before lineVoxels (" + dt.toFixed(2) + " ms)");
   }
+  const tTall = performance.now();
+  const tallRes = Live.prepare(mkOversized([[4, 0, 0], [0, 4, 0], [0, 0, 1e7]]), ELEMENTS);
+  eq(tallRes.error, "cell is too tall", "tall oversized matrix rejected");
+  eq(performance.now() - tTall < 50, true, "tall oversized matrix rejected fast before lineVoxels");
 });
 
-run("live exhibits: a prepared record has the shape of a baked one, and the baked ones round-trip", () => {
-  const rec = ref.live.records[1];
-  const room = Live.forRoom(Live.prepare(rec, ELEMENTS));
-  const baked = data.museum.structures.find((s) => s.id === rec.id);
-  eq(!!baked, true, "the baked SrTiO3");
-  eq(JSON.stringify(room.atoms), JSON.stringify(baked.atoms), "atoms from the model's origin");
-  eq(JSON.stringify(room.dots.map((d) => d.slice(0, 3))), JSON.stringify(baked.dots.map((d) => d.slice(0, 3))), "marker positions");
-  // The panel's text follows plaque_text; a live record's formula is the game's reduced one (O3Sr1Ti1), where the baked record spells it SrTiO3.
-  eq(room.plaque.text.split("\n")[0], baked.plaque.text.split("\n")[0], "the panel's title");
-  eq(room.plaque.text.split("\n").slice(2).join("\n"), baked.plaque.text.split("\n").slice(2).join("\n"), "the panel's cell, atoms and source");
-});
+if (ref) {
+  run("live exhibits: the same atoms, bonds and unit cell as the Lua pipeline, on the game's sample records", () => {
+    ref.live.records.forEach((rec, i) => {
+      const want = ref.live.prepared[i], got = Live.prepare(rec, ELEMENTS);
+      const name = rec.name || rec.id;
+      if (want.error) { eq(got.error, want.error, name); return; }
+      eq(got.error, undefined, name + " was rejected: " + got.error);
+      for (const k of ["atoms", "lo", "hi", "cell", "bonds"]) eq(JSON.stringify(got[k]), JSON.stringify(want[k]), name + " " + k);
+      if (ref.live.has_display_formula) eq(got.formula, want.formula, name + " formula");
+    });
+  });
 
-// A live panel is lettered in the browser: the same [combine recipe as SG.texture, for the baked panels and for texts with quotes, minus signs, letters outside ASCII and too much text.
-const { texture: signTexture } = await import("../web/js/sign_layout.js");
+  run("live exhibits: rejects what the game rejects, with the same reasons", () => {
+    for (const r of ref.live.rejected) eq(Live.prepare(r.record, ELEMENTS).error || "accepted", r.error, r.record.name);
+  });
+
+  run("live exhibits: the same fingerprints for records, names and formulas", () => {
+    ref.live.records.forEach((rec, i) => {
+      const fp = Live.fingerprint(rec);
+      eq(fp.formula + " " + fp.anonymous, ref.live.fingerprints[i].join(" "), rec.name);
+    });
+    if (ref.live.has_display_formula) {
+      for (const [name, formula, anonymous] of ref.live.names) {
+        const fp = name.startsWith("formula:") ? Live.fingerprintFormula(name.slice(8)) : Live.nameFingerprint(name);
+        eq(fp ? fp.formula + " " + fp.anonymous : "none", formula === false ? "none" : formula + " " + anonymous, name);
+      }
+    }
+  });
+
+  run("live exhibits: a prepared record has the shape of a baked one, and the baked ones round-trip", () => {
+    const rec = ref.live.records[1];
+    const room = Live.forRoom(Live.prepare(rec, ELEMENTS));
+    const baked = data.museum.structures.find((s) => s.id === rec.id);
+    eq(!!baked, true, "the baked SrTiO3");
+    eq(JSON.stringify(room.atoms), JSON.stringify(baked.atoms), "atoms from the model's origin");
+    eq(JSON.stringify(room.dots.map((d) => d.slice(0, 3))), JSON.stringify(baked.dots.map((d) => d.slice(0, 3))), "marker positions");
+    eq(room.plaque.text.split("\n")[0], baked.plaque.text.split("\n")[0], "the panel's title");
+    eq(room.plaque.text.split("\n")[1], "## SrTiO3", "the panel's display formula");
+    eq(room.plaque.text.split("\n").slice(2).join("\n"), baked.plaque.text.split("\n").slice(2).join("\n"), "the panel's cell, atoms and source");
+  });
+}
+
+const { texture: signTexture } = await import("../experimental/web/js/sign_layout.js");
 run("live exhibits: a panel's lettering is the game's, letter for letter", () => {
   for (const s of data.museum.structures) eq(signTexture(data.museum.lettering, "panel", s.plaque.text).texture, s.plaque.texture, s.name);
-  for (const s of ref.live.signs) {
-    const got = signTexture(data.museum.lettering, "panel", s.text);
-    eq(got.texture, s.texture, s.text.slice(0, 30));
-    eq(got.fits + " " + got.w + "x" + got.h, s.fits + " " + s.w + "x" + s.h, "fit and size of " + s.text.slice(0, 30));
+  if (ref) {
+    for (const s of ref.live.signs) {
+      const got = signTexture(data.museum.lettering, "panel", s.text);
+      eq(got.texture, s.texture, s.text.slice(0, 30));
+      eq(got.fits + " " + got.w + "x" + got.h, s.fits + " " + s.w + "x" + s.h, "fit and size of " + s.text.slice(0, 30));
+    }
+    const live = Live.forRoom(Live.prepare(ref.live.records[0], ELEMENTS));
+    eq(signTexture(data.museum.lettering, "panel", live.plaque.text).fits, true, "a live panel fits");
   }
-  const live = Live.forRoom(Live.prepare(ref.live.records[0], ELEMENTS));
-  eq(signTexture(data.museum.lettering, "panel", live.plaque.text).fits, true, "a live panel fits");
 });
 
-// Gallery 2's holograms, against hologram_logic.lua.
-const HL = await import("../web/js/hologram_logic.js");
+const HL = await import("../experimental/web/js/hologram_logic.js");
 const HOLO = data.museum.hologram;
-run("holograms: the same points as the Lua, for every level of detail, and the same plaque", () => {
-  let thinned = false;
-  for (const h of ref.live.holograms) {
-    const got = HL.points(HOLO, ELEMENTS, h.grid, [-47, 4, 30], h.tier);
-    eq(got.length, h.points.length, "points at tier " + h.tier);
-    got.forEach((p, i) => {
-      const w = h.points[i];
-      for (let a = 0; a < 3; a++) if (Math.abs(p.pos[a] - w[a]) > 1e-9) throw new Error("point " + i + " axis " + a + ": " + p.pos[a] + " vs " + w[a]);
-      eq([p.colour, p.kind, p.size.toFixed(6), p.spread.toFixed(6), p.amount, p.exptime].join(" "), [w[3], w[4], w[5].toFixed(6), w[6].toFixed(6), w[7], w[8]].join(" "), "point " + i);
-    });
-    const raw = h.grid.atoms.length + h.grid.bonds.length + h.grid.cell.length;
-    if (h.tier === 1 && raw > HOLO.max_points) thinned = true;
-    eq(HL.plaqueText(HOLO, 3, Object.assign({ grid: h.grid }, h.record)), h.plaque, "plaque");
-    eq(signTexture(data.museum.lettering, "plaque", h.plaque).fits, true, "the plaque fits: " + h.plaque.split("\n")[0]);
-  }
-  eq(thinned, true, "a sample big enough to be thinned");
-  for (const [d, ...tiers] of ref.live.lod) eq([HL.lod(d), HL.lod(d, 1), HL.lod(d, 2), HL.lod(d, 3)].join(","), tiers.join(","), "level of detail at " + d);
-  for (const [p, off, on] of ref.live.visible) eq(HL.visible(HOLO, p, false) + " " + HL.visible(HOLO, p, true), off + " " + on, "visible at " + p);
+run("holograms: level of detail, visibility rules, plaques, and Lua point parity", () => {
   const plaques = museum.signs.filter((s) => s.holo).map((s) => s.holo).sort().join(",");
   eq(plaques, "1,2,3,4,5,6", "a plaque for each pedestal in the museum");
-});
-
-const Fetch = await import("../web/js/exhibit_fetch.js");
-run("the loading notice says what the game's says", () => {
-  for (const c of ref.live.notice) {
-    if (c[0] === "lines") eq(Fetch.noticeLines(c[1], c[2], c[3] || undefined).join(" | "), c[4] + " | " + c[5], c[1] + " at " + c[2]);
-    else if (c[0] === "success") eq(Fetch.noticeSuccess(c[1], 4).join(" | "), c[2] + " | " + c[3], "ready");
-    else eq(Fetch.noticeFailure(c[1] || undefined).join(" | "), c[2] + " | " + c[3], "failure");
+  for (const s of data.museum.structures) {
+    const pts = HL.points(HOLO, ELEMENTS, s.grid, [-47, 4, 30], 1);
+    eq(pts.length > 0 && pts.length <= HOLO.max_points, true, s.name + " hologram points");
+    const pl = HL.plaqueText(HOLO, 1, s);
+    eq(signTexture(data.museum.lettering, "plaque", pl).fits, true, s.name + " hologram plaque fits");
   }
-  eq(Fetch.NOTICE.SUCCESS_SECONDS + " " + Fetch.NOTICE.FAILURE_SECONDS, ref.live.notice_seconds.join(" "), "how long it stays");
+  if (ref) {
+    let thinned = false;
+    for (const h of ref.live.holograms) {
+      const got = HL.points(HOLO, ELEMENTS, h.grid, [-47, 4, 30], h.tier);
+      eq(got.length, h.points.length, "points at tier " + h.tier);
+      got.forEach((p, i) => {
+        const w = h.points[i];
+        for (let a = 0; a < 3; a++) if (Math.abs(p.pos[a] - w[a]) > 1e-9) throw new Error("point " + i + " axis " + a + ": " + p.pos[a] + " vs " + w[a]);
+        eq([p.colour, p.kind, p.size.toFixed(6), p.spread.toFixed(6), p.amount, p.exptime].join(" "), [w[3], w[4], w[5].toFixed(6), w[6].toFixed(6), w[7], w[8]].join(" "), "point " + i);
+      });
+      const raw = h.grid.atoms.length + h.grid.bonds.length + h.grid.cell.length;
+      if (h.tier === 1 && raw > HOLO.max_points) thinned = true;
+      eq(HL.plaqueText(HOLO, 3, Object.assign({ grid: h.grid }, h.record)), h.plaque, "plaque");
+      eq(signTexture(data.museum.lettering, "plaque", h.plaque).fits, true, "the plaque fits: " + h.plaque.split("\n")[0]);
+    }
+    eq(thinned, true, "a sample big enough to be thinned");
+    for (const [d, ...tiers] of ref.live.lod) eq([HL.lod(d), HL.lod(d, 1), HL.lod(d, 2), HL.lod(d, 3)].join(","), tiers.join(","), "level of detail at " + d);
+    for (const [p, off, on] of ref.live.visible) eq(HL.visible(HOLO, p, false) + " " + HL.visible(HOLO, p, true), off + " " + on, "visible at " + p);
+  }
 });
 
-// The loader (exhibit_fetch.js, as exhibit_dynamic.lua's request_structure) against a fake api/mp.php serving the sample records.
-const { loadStructure } = await import("../web/js/exhibit_fetch.js");
-async function runAsync(name, fn) {
-  try { await fn(); passed++; console.log("  ok    " + name); }
-  catch (e) { failed++; console.log("  FAIL  " + name + "\n        " + e.message); }
-}
+const Fetch = await import("../experimental/web/js/exhibit_fetch.js");
+run("the loading notice says what the game's says", () => {
+  eq(Fetch.noticeLines("searching", 0).join(" | "), "Loading a random crystal structure | Searching the Materials Project. 0 s", "searching notice");
+  eq(Fetch.noticeSuccess("SrTiO3", 4).join(" | "), "Structure ready: SrTiO3 | Entering exhibit room 4", "success notice");
+  if (ref) {
+    for (const c of ref.live.notice) {
+      if (c[0] === "lines") eq(Fetch.noticeLines(c[1], c[2], c[3] || undefined).join(" | "), c[4] + " | " + c[5], c[1] + " at " + c[2]);
+      else if (c[0] === "success") eq(Fetch.noticeSuccess(c[1], 4).join(" | "), c[2] + " | " + c[3], "ready");
+      else eq(Fetch.noticeFailure(c[1] || undefined).join(" | "), c[2] + " | " + c[3], "failure");
+    }
+    eq(Fetch.NOTICE.SUCCESS_SECONDS + " " + Fetch.NOTICE.FAILURE_SECONDS, ref.live.notice_seconds.join(" "), "how long it stays");
+  }
+});
+
+// The loader (exhibit_fetch.js) against a fake api/mp.php serving sample records (usable both with and without Lua!).
+const { loadStructure } = await import("../experimental/web/js/exhibit_fetch.js");
 function fakeApi(answer) {
   const asked = [];
   const fetchFn = async (url) => {
@@ -334,10 +635,11 @@ function fakeApi(answer) {
   };
   return { fetchFn, asked };
 }
-const RECORDS = ref.live.records;
-const serve = (q) => q.has("element") ? [200, { data: RECORDS.map((r) => ({ id: r.id, name: r.name })) }]
-  : [200, RECORDS.find((r) => r.id === q.get("id"))];
-const accepted = new Set(RECORDS.filter((r) => !Live.prepare(r, ELEMENTS).error).map((r) => r.id));
+const SAMPLE_RECORDS = ref ? ref.live.records : ["MgMn4O8-0", "SrTiO3", "CaTiO3"].map((n) => JSON.parse(readFileSync("data/mpcontribs/" + n + ".json", "utf8")));
+const serve = (q) => q.has("element") ? [200, { data: SAMPLE_RECORDS.map((r) => ({ id: r.id, name: r.name })) }]
+  : [200, SAMPLE_RECORDS.find((r) => r.id === q.get("id"))];
+const accepted = new Set(SAMPLE_RECORDS.filter((r) => !Live.prepare(r, ELEMENTS).error).map((r) => r.id));
+
 await runAsync("live loader: finds a structure the pipeline accepts, in the shape of a baked one", async () => {
   const api = fakeApi(serve);
   const stages = [];
@@ -349,16 +651,17 @@ await runAsync("live loader: finds a structure the pipeline accepts, in the shap
   eq(stages[0] + " / " + stages[stages.length - 1], "searching: Searching list 1 of up to 30 / building: Building the exhibit room...", "the notice's stages");
   eq(stages.some((x) => x.startsWith("checking: Checking record 1 of up to 60")), true, "checking a record");
 });
+
 await runAsync("live loader: never shows what is already on show, or what is like it", async () => {
   const api = fakeApi(serve);
-  const got = await loadStructure({ elements: ELEMENTS, fetchFn: api.fetchFn, shown: new Set(RECORDS.map((r) => r.md5)) });
-  // As in the game, a duplicate or a similar structure counts as plainly "rejected" in the message.
+  const got = await loadStructure({ elements: ELEMENTS, fetchFn: api.fetchFn, shown: new Set(SAMPLE_RECORDS.map((r) => r.md5)) });
   eq(!got.structure && got.error.startsWith("No suitable structure found"), true, "every record already on show: " + got.error);
   eq(api.asked.filter((q) => q.startsWith("id=")).length <= 3, true, "each record checked once");
-  const fps = RECORDS.map((r) => Live.fingerprint(r));
+  const fps = SAMPLE_RECORDS.map((r) => Live.fingerprint(r));
   const none = await loadStructure({ elements: ELEMENTS, fetchFn: fakeApi(serve).fetchFn, excluded: fps });
   eq(!!none.error, true, "every record is like one on show");
 });
+
 await runAsync("live loader: gives up after three network errors, and at once when the site refuses", async () => {
   const offline = fakeApi(() => [0]);
   const got = await loadStructure({ elements: ELEMENTS, fetchFn: offline.fetchFn });
@@ -372,5 +675,177 @@ await runAsync("live loader: gives up after three network errors, and at once wh
   eq(limited.asked.length + " " + stop.stop + " " + stop.error, "1 true That is a lot of crystal structures for one hour.", "a refusal");
 });
 
-console.log(passed + " passed, " + failed + " failed");
+// PHP endpoint syntax & security checks ([P4-6], [P4-7], [P4-16], [P4-17]) when php CLI is installed.
+if (PHP_BIN) {
+  function runPhp(code, { env = {}, input = "" } = {}) {
+    const res = spawnSync(PHP_BIN, ["-d", "error_log=/dev/null", "-r", code], {
+      encoding: "utf8",
+      input,
+      env: { ...process.env, ...env },
+    });
+    if (res.stderr && res.stderr.trim() !== "") throw new Error("PHP error: " + res.stderr.trim());
+    return res;
+  }
+
+  run("PHP API syntax check (php -l experimental/web/api/*.php)", () => {
+    for (const f of ["common.php", "chat.php", "mp.php", "config.example.php"]) {
+      const res = spawnSync(PHP_BIN, ["-l", WEB + "/api/" + f], { encoding: "utf8" });
+      eq(res.status, 0, f + ": " + res.stderr + res.stdout);
+    }
+  });
+
+  run("[P4-7] PHP same_site_only rejects Sec-Fetch-Site: cross-site, missing POST Origin, and accepts IPv6 [::1]:8080", () => {
+    const apiCommon = resolve(WEB + "/api/common.php");
+    const callSameSite = (srv) => {
+      const srvJson = JSON.stringify(JSON.stringify(srv));
+      const code = `register_shutdown_function(function(){ echo "\\nCODE=" . http_response_code(); }); $_SERVER = json_decode(${srvJson}, true); require ${JSON.stringify(apiCommon)}; same_site_only(); echo "ALLOWED";`;
+      return runPhp(code).stdout;
+    };
+    eq(callSameSite({ REQUEST_METHOD: "GET", HTTP_HOST: "127.0.0.1:8080", HTTP_SEC_FETCH_SITE: "cross-site" }).includes("CODE=403"), true, "Sec-Fetch-Site: cross-site rejected");
+    eq(callSameSite({ REQUEST_METHOD: "POST", HTTP_HOST: "127.0.0.1:8080" }).includes("CODE=403"), true, "POST without Origin/Referer rejected");
+    eq(callSameSite({ REQUEST_METHOD: "POST", HTTP_HOST: "127.0.0.1:8080", HTTP_ORIGIN: "https://evil.example" }).includes("CODE=403"), true, "mismatched Origin rejected");
+    eq(callSameSite({ REQUEST_METHOD: "POST", HTTP_HOST: "[::1]:8080", HTTP_ORIGIN: "http://[::1]:8080", HTTP_SEC_FETCH_SITE: "same-origin" }).includes("ALLOWED"), true, "bracketed IPv6 [::1]:8080 accepted");
+    eq(callSameSite({ REQUEST_METHOD: "GET", HTTP_HOST: "[::1]:8080", HTTP_SEC_FETCH_SITE: "same-origin" }).includes("ALLOWED"), true, "same-origin GET accepted");
+  });
+
+  run("[P4-6] PHP rate limiter fails closed (503) on unwritable cache, masks IPv6 to /64, and evicts stale counters", () => {
+    const apiCommon = resolve(WEB + "/api/common.php");
+    const failClosed = runPhp(
+      `register_shutdown_function(function(){ echo "\\nCODE=" . http_response_code(); }); require ${JSON.stringify(apiCommon)}; per_visitor_hour('v', 10, 'limit');`,
+      { env: { CRYSTALMINER_CACHE_DIR: "/dev/null/unwritable-cache" } },
+    ).stdout;
+    eq(failClosed.includes("CODE=503"), true, "unwritable cache fails closed with 503: " + failClosed);
+
+    const hashes = JSON.parse(runPhp(`
+      require ${JSON.stringify(apiCommon)};
+      $ips = ['2001:db8:abcd:12:1111:2222:3333:4444', '2001:db8:abcd:0012:aaaa:bbbb:cccc:dddd', '2001:db8:abcd:13::1', '203.0.113.9', '::ffff:203.0.113.9'];
+      $out = [];
+      foreach ($ips as $ip) { $_SERVER['REMOTE_ADDR'] = $ip; $out[] = visitor(); }
+      echo json_encode($out);
+    `).stdout);
+    eq(hashes[0], hashes[1], "same /64 IPv6 subnet shares visitor bucket");
+    eq(hashes[0] !== hashes[2], true, "distinct /64 IPv6 subnets get distinct buckets");
+    eq(hashes[3], hashes[4], "IPv4-mapped IPv6 matches native IPv4 bucket");
+    eq(hashes[3] !== hashes[0], true, "IPv4 and IPv6 buckets do not collide");
+
+    const tmp = mkdtempSync(join(tmpdir(), "crystalminer-php-cache-"));
+    try {
+      const staleVisitor = join(tmp, "v_" + "a".repeat(64) + ".php");
+      const freshVisitor = join(tmp, "mpv_" + "b".repeat(64) + ".php");
+      const staleDay = join(tmp, "day_2025-01-01.php");
+      const mpStructure = join(tmp, "mp_" + "c".repeat(64) + ".php");
+      for (const f of [staleVisitor, freshVisitor, staleDay, mpStructure]) writeFileSync(f, "<?php exit; ?>\n{}");
+      const old = new Date(Date.now() - 3 * 86400 * 1000);
+      utimesSync(staleVisitor, old, old);
+      utimesSync(staleDay, old, old);
+      utimesSync(mpStructure, old, old);
+      runPhp(`require ${JSON.stringify(apiCommon)}; maybe_cleanup_counters(${JSON.stringify(tmp)}, true);`);
+      eq(existsSync(staleVisitor), false, "expired v_* counter evicted");
+      eq(existsSync(staleDay), false, "expired day_* counter evicted");
+      eq(existsSync(freshVisitor), true, "fresh mpv_* counter retained");
+      eq(existsSync(mpStructure), true, "30-day mp_* structure cache retained");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  run("[P4-16], [P4-17] PHP mp.php strict \\A...\\z validation, webroot .env guard, and chat.php refusal/<think>/503 hardening", () => {
+    const apiCommon = resolve(WEB + "/api/common.php");
+    const apiMp = resolve(WEB + "/api/mp.php");
+    const apiChat = resolve(WEB + "/api/chat.php");
+    const tmp = mkdtempSync(join(tmpdir(), "crystalminer-php-api-"));
+    try {
+      // mp.php rejects trailing newline %0A before touching counters or cURL.
+      const runMp = (query) => {
+        const qJson = JSON.stringify(JSON.stringify(query));
+        return runPhp(
+          `register_shutdown_function(function(){ echo "\\nCODE=" . http_response_code(); }); $_SERVER = ['REQUEST_METHOD' => 'GET', 'HTTP_HOST' => '127.0.0.1:8080', 'HTTP_SEC_FETCH_SITE' => 'same-origin']; $_GET = json_decode(${qJson}, true); require ${JSON.stringify(apiMp)};`,
+          { env: { CRYSTALMINER_CACHE_DIR: tmp, MP_API: "test-mp-key-not-called", CRYSTALMINER_LIVE_EXHIBITS: "1" } },
+        ).stdout;
+      };
+      eq(runMp({ element: "Ti\n" }).includes("CODE=400"), true, "mp.php rejects ?element=Ti\\n");
+      eq(runMp({ id: "602ec159388c44668e267444\n" }).includes("CODE=400"), true, "mp.php rejects ?id=<24hex>\\n");
+
+      // Webroot .env guard: when DOCUMENT_ROOT contains a directory, settings() ignores .env inside DOCUMENT_ROOT.
+      const fakeDocroot = join(tmp, "docroot");
+      mkdirSync(fakeDocroot, { recursive: true });
+      writeFileSync(join(fakeDocroot, ".env"), "TEST_WEBROOT_SECRET=leaked\n");
+      const insideCheck = runPhp(
+        `$_SERVER['DOCUMENT_ROOT'] = ${JSON.stringify(fakeDocroot)}; require ${JSON.stringify(apiCommon)}; echo is_webroot_dir(${JSON.stringify(fakeDocroot)}) ? 'BLOCKED' : 'OPEN';`,
+      ).stdout;
+      eq(insideCheck.trim(), "BLOCKED", "DOCUMENT_ROOT directory flagged as webroot");
+
+      // chat.php returns generic 503 without leaking env variable names or internal config details when unconfigured.
+      const unconfigured = runPhp(
+        `register_shutdown_function(function(){ echo "\\nCODE=" . http_response_code(); });
+         $_SERVER = ['REQUEST_METHOD' => 'POST', 'HTTP_HOST' => '127.0.0.1:8080', 'HTTP_ORIGIN' => 'http://127.0.0.1:8080', 'DOCUMENT_ROOT' => ${JSON.stringify(resolve("."))}];
+         require ${JSON.stringify(apiChat)};`,
+        {
+          env: { CRYSTALMINER_CACHE_DIR: tmp, CRYSTALMINER_TUTOR_MODEL: "openai/gpt-4o-mini", OPENAI_API_KEY: "", CRYSTALMINER_TUTOR_API_KEY: "" },
+          input: JSON.stringify({ question: "What is a mirror plane?", tier: 1, place: "Mirror Plaza" }),
+        },
+      ).stdout;
+      eq(unconfigured.includes("CODE=503"), true, "unconfigured chat.php returns 503");
+      eq(unconfigured.includes("OPENAI_API_KEY"), false, "503 response does not leak internal env var details");
+
+      // Non-string JSON fields must return HTTP 400 (or sanitize safely) with zero PHP warnings under display_errors=1.
+      const runChatWarn = (payload) => spawnSync(PHP_BIN, ["-d", "error_log=/dev/null", "-d", "display_errors=1", "-d", "error_reporting=32767", "-r",
+        `register_shutdown_function(function(){ echo "\\nCODE=" . http_response_code(); });
+         $_SERVER = ['REQUEST_METHOD' => 'POST', 'HTTP_HOST' => '127.0.0.1:8080', 'HTTP_ORIGIN' => 'http://127.0.0.1:8080', 'DOCUMENT_ROOT' => ${JSON.stringify(resolve("."))}];
+         require ${JSON.stringify(apiChat)};`], {
+        encoding: "utf8",
+        input: JSON.stringify(payload),
+        env: { ...process.env, CRYSTALMINER_CACHE_DIR: tmp, CRYSTALMINER_TUTOR_MODEL: "openai/gpt-4o-mini", OPENAI_API_KEY: "", CRYSTALMINER_TUTOR_API_KEY: "" },
+      });
+      const badTypes = runChatWarn({
+        question: ["not-a-string"],
+        place: ["bad"],
+        tier: ["bad"],
+        history: [{ role: "user", text: ["arr"] }, { role: "assistant", text: ["arr"] }],
+      });
+      eq(badTypes.stderr.trim(), "", "non-string question produces zero stderr warnings");
+      eq(badTypes.stdout.includes("Warning") || badTypes.stdout.includes("Notice"), false, "non-string question produces zero stdout PHP warnings: " + badTypes.stdout);
+      eq(badTypes.stdout.includes("CODE=400"), true, "non-string question rejected with HTTP 400: " + badTypes.stdout);
+      const badPlace = runChatWarn({
+        question: "What is a mirror?",
+        place: ["bad"],
+        tier: ["bad"],
+        history: [{ role: "user", text: ["arr"] }, { role: "assistant", text: ["arr"] }],
+      });
+      eq(badPlace.stderr.trim(), "", "non-string place/history produces zero stderr warnings");
+      eq(badPlace.stdout.includes("Warning") || badPlace.stdout.includes("Notice"), false, "non-string place/history produces zero stdout PHP warnings: " + badPlace.stdout);
+      eq(badPlace.stdout.includes("CODE=503"), true, "valid question with non-string place reaches config cleanly without warnings: " + badPlace.stdout);
+
+      // Extract extract_chat_answer from chat.php and verify refusal, content_filter, and unclosed <think> handling.
+      const chatSrc = readFileSync(apiChat, "utf8");
+      const fnMatch = chatSrc.match(/function extract_chat_answer[\s\S]*?\n\}/);
+      eq(!!fnMatch, true, "extract_chat_answer helper present");
+      const answerCases = JSON.parse(runPhp(`
+        ${fnMatch[0]}
+        echo json_encode([
+          'anth_refusal' => extract_chat_answer(true, ['stop_reason' => 'refusal', 'content' => []]),
+          'anth_ok' => extract_chat_answer(true, ['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => 'Prism: Mirror symmetry!']]]),
+          'oai_filter' => extract_chat_answer(false, ['choices' => [['finish_reason' => 'content_filter', 'message' => ['content' => '']]]]),
+          'oai_refusal' => extract_chat_answer(false, ['choices' => [['finish_reason' => 'stop', 'message' => ['content' => '', 'refusal' => 'policy']]]]),
+          'oai_unclosed_think' => extract_chat_answer(false, ['choices' => [['finish_reason' => 'stop', 'message' => ['content' => '<think>secret internal reasoning without closing tag']]]]),
+          'oai_closed_think' => extract_chat_answer(false, ['choices' => [['finish_reason' => 'stop', 'message' => ['content' => '<think>internal</think>Tutor: Four copies.']]]]),
+        ]);
+      `).stdout);
+      eq(answerCases.anth_refusal.error.includes("can't answer"), true, "Anthropic refusal handled");
+      eq(answerCases.anth_ok.answer, "Mirror symmetry!", "Anthropic text extracted and Prism: prefix stripped");
+      eq(answerCases.oai_filter.error.includes("can't answer"), true, "OpenAI content_filter handled");
+      eq(answerCases.oai_refusal.error.includes("can't answer"), true, "OpenAI message.refusal handled");
+      eq(!!answerCases.oai_unclosed_think.error && !JSON.stringify(answerCases.oai_unclosed_think).includes("secret"), true, "unclosed <think> stripped without leaking reasoning");
+      eq(answerCases.oai_closed_think.answer, "Four copies.", "closed <think> stripped and Tutor: prefix stripped");
+      eq(chatSrc.includes("'effort' => 'low'") && chatSrc.includes("'cache_control' => ['type' => 'ephemeral']"), true, "Anthropic effort: low and ephemeral cache_control set");
+      eq(chatSrc.includes("$clean($q['text'] ?? '', 300)") && chatSrc.includes("$clean($a['text'] ?? '', 900)"), true, "client history capped at 300 user / 900 assistant chars");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+} else {
+  skip("PHP API syntax and security suite", "php CLI not found on PATH");
+}
+
+console.log(passed + " passed, " + failed + " failed" + (skipped ? ", " + skipped + " skipped" : ""));
 if (failed > 0) process.exit(1);

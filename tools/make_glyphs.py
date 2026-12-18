@@ -21,13 +21,18 @@ bar, one per allowed height (heights are multiples of 32 px, 0.25 node at 128 px
 72 x 4 rule under board titles; 8 x 32 bar tiles in the tier colours for portal plaques.
 """
 import os
+import sys
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+from font_util import pop_font_dir_arg, resolve_font
+
 MOD = os.path.join(HERE, "..", "mods", "crystalminer")
 OUT = os.path.join(MOD, "textures")
-FD = "/usr/share/fonts/truetype/dejavu/"
-FONTS = {"r": FD + "DejaVuSans.ttf", "b": FD + "DejaVuSans-Bold.ttf", "c": FD + "DejaVuSansCondensed-Bold.ttf"}
+FONT_FILES = {"r": "DejaVuSans.ttf", "b": "DejaVuSans-Bold.ttf", "c": "DejaVuSansCondensed-Bold.ttf"}
+FONT_DIR = None
 
 # Palette "Paper".
 PAPER, EDGE = (245, 240, 230), (189, 176, 154)              # #F5F0E6, #BDB09A
@@ -58,7 +63,7 @@ EDGE_W, BAR = 3, {"board": ("top", 10), "panel": ("left", 8), "plaque": ("left",
 
 def glyph(font, size, ch_code, ink):
     """(image or None, advance, x offset): the glyph cropped to its ink, full font height."""
-    f = ImageFont.truetype(FONTS[font], size)
+    f = ImageFont.truetype(resolve_font(FONT_FILES[font], FONT_DIR), size)
     asc, desc = f.getmetrics()
     h = asc + desc
     if ch_code in (45, 8722):
@@ -129,4 +134,5 @@ def main():
 
 
 if __name__ == "__main__":
+    FONT_DIR = pop_font_dir_arg()
     main()

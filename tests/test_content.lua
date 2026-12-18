@@ -110,4 +110,37 @@ T.run("explanations grow with tier", function()
 	T.eq(#L.explanation(m, 0), 0)
 end)
 
+T.run("scientific accuracy checks on glossary, history, controls and assessment items", function()
+	-- P3-5: achiral glossary definition includes improper symmetry / rotoinversion (-4).
+	local chiral_entry
+	for _, g in ipairs(content.glossary) do
+		if g:find("^Chiral:") then chiral_entry = g end
+	end
+	T.ok(chiral_entry ~= nil, "chiral glossary entry present")
+	T.ok(chiral_entry:find("improper", 1, true) and chiral_entry:find("-4", 1, true),
+		"achiral definition includes improper symmetry and -4 rotoinversion")
+	-- P3-10: 1982 history panel notes 10-fold diffraction spots from 5-fold symmetry (Friedel's law).
+	local h1982
+	for _, h in ipairs(content.lobby.history) do
+		if h.year == "1982" then h1982 = h end
+	end
+	T.ok(h1982 and h1982.text:find("5-fold", 1, true) and h1982.text:find("10-fold", 1, true)
+		and h1982.text:find("Friedel", 1, true), "1982 panel explains 5-fold / 10-fold diffraction (Friedel's law)")
+	-- P4-20: onboarding controls include K (fly), J (fast), I (progress), and left-click/punch.
+	local intro_text = table.concat(content.intro, " ")
+	for _, text in ipairs({ intro_text, content.lobby.welcome }) do
+		T.ok(text:find("K to fly", 1, true) and text:find("J", 1, true)
+			and text:find("I", 1, true) and text:find("punch", 1, true), "controls hint present")
+	end
+	-- All 11 assessment items have unique ids, valid answers, and "I don't know yet" last.
+	local seen = {}
+	T.eq(#content.assessment.items, 11, "11 assessment items")
+	for _, it in ipairs(content.assessment.items) do
+		T.ok(not seen[it.id], "unique assessment id " .. it.id)
+		seen[it.id] = true
+		T.ok(it.answer >= 0 and it.answer < #it.options - 1, it.id .. " answer is a substantive option")
+		T.eq(it.options[#it.options], "I don't know yet", it.id .. " last option")
+	end
+end)
+
 T.finish()

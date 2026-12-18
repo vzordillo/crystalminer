@@ -2,7 +2,10 @@
 -- Exercises the registered callbacks the way the engine calls them, writes the results to
 -- <world>/crystalminer_selftest.txt and shuts the server down.
 
+local deps = ...
 local cm = crystalminer
+local storage = (type(deps) == "table" and deps.storage) or cm.storage
+local http_spy = type(deps) == "table" and deps.http_spy or nil
 local S, L, content = cm.S, cm.L, cm.content
 local results, failures = {}, 0
 
@@ -128,7 +131,7 @@ local function run()
 	check("wrong answer does not count", not cm.progress("student").answered[qs[1].id])
 	for _, q in ipairs(qs) do cm.answer("student", q.id, q.answer) end
 	check("gate quiz unlocks tier 1", cm.progress("student").tier == 1, tostring(cm.progress("student").tier))
-	local saved = core.deserialize(cm.storage:get_string("progress:student"))
+	local saved = core.deserialize(storage:get_string("progress:student"), true)
 	check("progress is saved to mod storage", saved and saved.tier == 1)
 
 	-- Gate displays: every display has its original and its copy in place.
@@ -214,7 +217,7 @@ local function run()
 	cm.showcase("clear")
 	n = count_in(tm, "crystalminer:green")
 	check("showcase clear empties the region", n == 0, tostring(n))
-	check("showcase clear forgets that an example was built", cm.storage:get_string("showcase:twin_mirrors") == "")
+	check("showcase clear forgets that an example was built", storage:get_string("showcase:twin_mirrors") == "")
 
 	-- Learning: a full pre-test is recorded and exported without the player's name.
 	for _, it in ipairs(content.assessment.items) do
@@ -297,10 +300,10 @@ local function run()
 	local exhibit_command = core.registered_chatcommands.exhibit
 	check("random exhibits expose entry flow and list-only command", cm.exhibit_enter and exhibit_command
 		and exhibit_command.params == "list")
-	check("exhibit migration stamp is current", cm.storage:get_string("exhibit_version") == cm.exhibit_version,
-		cm.storage:get_string("exhibit_version"))
-	check("world version is 22", cm.WORLD_VERSION == "22" and cm.storage:get_string("world_version") == "22",
-		cm.WORLD_VERSION .. "/" .. cm.storage:get_string("world_version"))
+	check("exhibit migration stamp is current", storage:get_string("exhibit_version") == cm.exhibit_version,
+		storage:get_string("exhibit_version"))
+	check("world version is 22", cm.WORLD_VERSION == "22" and storage:get_string("world_version") == "22",
+		cm.WORLD_VERSION .. "/" .. storage:get_string("world_version"))
 	for _, room in ipairs(cm.exhibit_rooms or {}) do
 		local entry = cm.exhibit_dynamic_records and cm.exhibit_dynamic_records[room.number]
 		local floor = core.get_node({ x = room.min[1] + 1, y = 0, z = room.min[3] + 1 }).name
@@ -446,16 +449,31 @@ local function run()
 	check("tutor: Prism floats behind it", core.get_node({ x = desk.x, y = 5, z = desk.z - 2 }).name == "crystalminer:tutor_prism")
 	local tu, Tm = cm.tutor, cm.tutor.T
 	local saved_on, saved_send, sent = tu.on, Tm.send, nil
+	local saved_bcast = core.settings:get_bool("crystalminer.billboard_broadcast", false)
+	check("tutor: disabled by default for offline play", saved_on == false
+		and core.settings:get_bool("crystalminer.tutor_enabled", false) == false, tostring(saved_on))
+	check("billboard: public broadcast is off by default", saved_bcast == false, tostring(saved_bcast))
 	tu.on = true
 	Tm.send = function(_, _, body, _, _, cb) sent = body cb("A **mirror** reflects.", nil) end
+	cm.tutor_ask("chatter_private", "Is my question private?")
+	check("billboard: with broadcast off, student /ask is not posted to the public wall",
+		cm.billboard_state().mode == "idle" and cm.billboard_state().q == nil, cm.billboard_state().mode)
+	core.settings:set_bool("crystalminer.billboard_broadcast", true)
+	cm.billboard_asked(nil)
+	check("billboard: raw free-text prompt is withheld while thinking",
+		cm.billboard_state().mode == "thinking" and cm.billboard_state().q == nil)
+	sent = nil
 	cm.tutor_ask("chatter", "What is a mirror?")
 	local c = cm.tutor_chats["chatter"]
 	check("tutor: a question and its answer are kept", c and #c.msgs == 2 and c.msgs[1].role == "user"
 		and c.msgs[2].role == "assistant" and not c.waiting, c and tostring(#c.msgs))
 	check("tutor: the question went out with the chat prompt", sent ~= nil, "nothing sent")
 	local bst = cm.billboard_state()
-	check("billboard: shows the latest question and answer", bst.mode == "answer" and bst.q == "What is a mirror?"
-		and bst.a == "A **mirror** reflects.", bst.mode)
+	check("billboard: when broadcast is enabled, shows the latest question and answer",
+		bst.mode == "answer" and bst.q == "What is a mirror?" and bst.a == "A **mirror** reflects.", bst.mode)
+	local btex = cm.BILLBOARD.texture(cm.BILLBOARD.rows(bst, content.tutor.board), content.tutor.board)
+	check("billboard: renders in a single 768x448 texture update",
+		cm.BILLBOARD.TEX_W == 768 and cm.BILLBOARD.TEX_H == 448 and btex:find("%^%[resize:768x448$") ~= nil)
 	local boards, facing = 0, true
 	for _, obj in ipairs(core.get_objects_inside_radius({ x = 40, y = 9.5, z = -49.48 }, 1.5)) do
 		local e = obj:get_luaentity()
@@ -474,21 +492,29 @@ local function run()
 		and fs:find("scroll_container_end[]", 1, true), fs:sub(1, 200))
 	cm.tutor_ask("chatter", "Again?")
 	check("tutor: too soon again shows a friendly wait", c.notice and c.notice:find("ask again"), tostring(c.notice))
+	local clear_bb = core.registered_chatcommands.clearbillboard
+	local ok_cbb = clear_bb and clear_bb.privs and clear_bb.privs.teacher == true and clear_bb.func("teacher_test", "")
+	check("billboard: teacher /clearbillboard resets the wall and clears saved state",
+		ok_cbb == true and cm.billboard_state().mode == "idle" and storage:get_string("billboard") == "")
+	core.settings:set_bool("crystalminer.billboard_broadcast", saved_bcast)
 	tu.on = false
 	cm.tutor_ask("sleepy", "Hello?")
 	check("tutor: switched off, it says so instead of sending",
 		cm.tutor_chats["sleepy"].notice == content.tutor.off and #cm.tutor_chats["sleepy"].msgs == 0)
 	tu.on, Tm.send = saved_on, saved_send
 
-	-- Tour: a visitor on the tour may build at a tour stop above their tier, and not elsewhere.
-	cm.tour_state["visitor"] = { i = 3 }
+	-- Tour: a visitor on the tour may build only at their active tour stop, and leaving ends the tour.
+	cm.tour_state["visitor"] = { i = 4 }
 	local kal = live("kaleidoscope").region
-	check("tour: a visitor may build in the Kaleidoscope during the tour",
+	check("tour: a visitor at stop 4 may build in the Kaleidoscope",
 		core.is_protected({ x = kal.min[1] + 1, y = kal.min[2] + 1, z = kal.min[3] + 1 }, "visitor") == false)
+	check("tour: stop 4 does not unlock another tour stop (Mirror Plaza, stop 3)",
+		core.is_protected({ x = m.min[1] + 1, y = m.min[2] + 1, z = m.min[3] + 1 }, "visitor") == true)
 	local sh = live("screw_hall").region
-	check("tour: but not in regions the tour does not visit",
+	check("tour: and does not unlock regions the tour does not visit",
 		core.is_protected({ x = sh.min[1] + 1, y = sh.min[2] + 1, z = sh.min[3] + 1 }, "visitor") == true)
-	cm.tour_state["visitor"] = nil
+	for _, f in ipairs(cm.on_area) do f("visitor", "mirror_plaza", live("mirror_plaza")) end
+	check("tour: leaving the active tour stop ends the tour", cm.tour_state["visitor"] == nil)
 
 	-- Teacher view lists the student who answered questions.
 	local listed = false
@@ -523,7 +549,7 @@ local function run()
 		rp.tier = 4
 		cm.save_progress(who)
 		cm.current_area[who] = content.gate.id
-		local stored = cm.storage:get_string("progress:" .. who)
+		local stored = storage:get_string("progress:" .. who)
 		local rec = core.serialize(cm.record(who))
 		cm.show_quiz(who)
 		local st = pending[who]
@@ -552,7 +578,7 @@ local function run()
 		check("review: answering leaves the tier and the answered questions unchanged",
 			rp.tier == 4 and next(rp.answered) == nil and cm.progress(who).tier == 4, tostring(rp.tier))
 		check("review: nothing stored changes (progress, learning record)",
-			cm.storage:get_string("progress:" .. who) == stored and core.serialize(cm.record(who)) == rec)
+			storage:get_string("progress:" .. who) == stored and core.serialize(cm.record(who)) == rec)
 		check("review: answer() still refuses a question below the tier", cm.answer(who, first, L.question(content, first).answer) == false
 			and next(rp.answered) == nil and rp.tier == 4)
 
@@ -882,6 +908,1017 @@ local function run()
 		local off = cm.node_sounds("hard")
 		core.settings:set_bool("crystalminer.sounds", true)
 		check("sounds: switched off, a node gets no sounds", next(off) == nil)
+	end
+
+	-- JOSE / ASTRA Phase 3 runtime acceptance, security, classroom concurrency, and persistence checks.
+	do
+		local function ensure_auth(who, privs)
+			local auth = core.get_auth_handler()
+			if not core.player_exists(who) then
+				auth.create_auth(who, core.get_password_hash(who, ""))
+			end
+			if privs then core.set_player_privs(who, privs) end
+		end
+
+		local function make_mock_player(who, pos, look_dir)
+			local st_p = {
+				pos = { x = pos.x, y = pos.y, z = pos.z },
+				look_dir = look_dir or { x = 0, y = 0, z = 1 },
+				huds = {},
+				next_hud = 0,
+				inv_items = {},
+				armor = {},
+				hud_flags = { hotbar = true, healthbar = true, crosshair = true, wielditem = true, breathbar = true, minimap = false },
+			}
+			local inv_obj = {
+				set_size = function(_, list, sz) st_p.inv_size = { list, sz } end,
+				contains_item = function(_, _, item)
+					local base = tostring(item):match("^%S+")
+					return st_p.inv_items[base] == true
+				end,
+				add_item = function(_, _, item)
+					local base = tostring(item):match("^%S+")
+					if base then st_p.inv_items[base] = true end
+				end,
+			}
+			return {
+				state = st_p,
+				is_player = function() return true end,
+				get_player_name = function() return who end,
+				get_pos = function() return { x = st_p.pos.x, y = st_p.pos.y, z = st_p.pos.z } end,
+				set_pos = function(_, np) st_p.pos = { x = np.x, y = np.y, z = np.z } end,
+				get_properties = function() return { eye_height = 1.625, hp_max = 20, breath_max = 10 } end,
+				get_look_dir = function() return st_p.look_dir end,
+				set_look_horizontal = function(_, h) st_p.look_h = h end,
+				set_look_vertical = function(_, v) st_p.look_v = v end,
+				get_hp = function() return 20 end,
+				get_breath = function() return 10 end,
+				get_armor_groups = function() return st_p.armor end,
+				set_armor_groups = function(_, g) st_p.armor = g or {} end,
+				hud_get_flags = function() return st_p.hud_flags end,
+				hud_set_flags = function(_, fl)
+					for k, v in pairs(fl or {}) do st_p.hud_flags[k] = v end
+				end,
+				get_inventory = function() return inv_obj end,
+				set_inventory_formspec = function(_, ifs) st_p.inv_fs = ifs end,
+				hud_add = function(_, def)
+					st_p.next_hud = st_p.next_hud + 1
+					st_p.huds[st_p.next_hud] = def
+					return st_p.next_hud
+				end,
+				hud_change = function(_, id, k, v)
+					if st_p.huds[id] then st_p.huds[id][k] = v end
+				end,
+				hud_remove = function(_, id) st_p.huds[id] = nil end,
+			}
+		end
+
+		local function with_players(pmap, fn)
+			local old_get = core.get_player_by_name
+			local old_conn = core.get_connected_players
+			local old_info = core.get_player_information
+			local old_chat = core.chat_send_player
+			local old_show = core.show_formspec
+			local old_close = core.close_formspec
+			local ctx = { chats = {}, forms = {}, shows = 0, closes = 0 }
+			core.get_player_by_name = function(who) return pmap[who] or old_get(who) end
+			core.get_player_information = function(who)
+				if pmap[who] then return { protocol_version = 45, formspec_version = 4 } end
+				return old_info and old_info(who) or nil
+			end
+			core.get_connected_players = function()
+				local list = old_conn()
+				local out = {}
+				for i, pl in ipairs(list) do out[i] = pl end
+				for _, pl in pairs(pmap) do out[#out + 1] = pl end
+				return out
+			end
+			core.chat_send_player = function(who, msg)
+				ctx.chats[who] = ctx.chats[who] or {}
+				ctx.chats[who][#ctx.chats[who] + 1] = core.strip_colors and core.strip_colors(msg) or msg
+				return old_chat(who, msg)
+			end
+			core.show_formspec = function(who, formname, fs_str)
+				ctx.shows = ctx.shows + 1
+				ctx.forms[who] = { name = formname, fs = fs_str }
+				return old_show(who, formname, fs_str)
+			end
+			core.close_formspec = function(who, formname)
+				ctx.closes = ctx.closes + 1
+				if ctx.forms[who] and (formname == "" or ctx.forms[who].name == formname) then
+					ctx.forms[who] = nil
+				end
+				return old_close(who, formname)
+			end
+			local ok_run, err_run = pcall(fn, ctx)
+			core.get_player_by_name = old_get
+			core.get_connected_players = old_conn
+			core.get_player_information = old_info
+			core.chat_send_player = old_chat
+			core.show_formspec = old_show
+			core.close_formspec = old_close
+			if not ok_run then error(err_run) end
+		end
+
+		local function submit_form(player_obj, formname, fields)
+			for _, f in ipairs(core.registered_on_player_receive_fields) do
+				local ok_cb, handled = pcall(f, player_obj, formname, fields)
+				if not ok_cb then return false, handled end
+				if handled then return true end
+			end
+			return true
+		end
+
+		local function place_as(placer, pos, nodename)
+			local node = { name = nodename }
+			local old = core.get_node(pos)
+			core.set_node(pos, node)
+			for _, cb in ipairs(core.registered_on_placenodes) do
+				cb(pos, node, placer, old, ItemStack(nodename), nil)
+			end
+		end
+
+		local function dig_as(digger, pos)
+			local old = core.get_node(pos)
+			core.remove_node(pos)
+			for _, cb in ipairs(core.registered_on_dignodes) do
+				cb(pos, old, digger)
+			end
+		end
+
+		local function clear_region_box(reg)
+			cm.load_region(reg)
+			cm.fill_fast(reg.min[1], reg.min[1] + reg.size[1] - 1,
+				reg.min[2], reg.min[2] + reg.size[2] - 1,
+				reg.min[3], reg.min[3] + reg.size[3] - 1, "air")
+		end
+
+		-- [P1-1] Security isolation & F04 full 9-step offline introductory workflow HTTP spy verification.
+		check("[P1-1] private http and storage are not exposed on _G.crystalminer",
+			cm.http == nil and cm.http_spy == nil and cm.storage == nil and cm.tutor.http == nil
+			and cm.exhibit_http == nil and storage ~= nil
+			and type(deps) == "table" and deps.http == nil and type(http_spy) == "table")
+		check("[P1-1] tutor_cfg and api_key are not exposed on _G.crystalminer.tutor",
+			(cm.tutor.cfg == nil or cm.tutor.cfg.api_key == nil)
+			and cm.tutor.cfg == nil and cm.tutor.api_key == nil
+			and (type(deps) ~= "table" or deps.tutor_cfg == nil))
+		check("[P1-1] cm.load enforces pure-module allowlist",
+			not pcall(cm.load, "init") and not pcall(cm.load, "selftest") and not pcall(cm.load, "tutor_window"))
+
+		do
+			local function format_http_log(spy)
+				if not spy then return "missing http_spy" end
+				local entries = {}
+				for _, e in ipairs(spy.log()) do
+					entries[#entries + 1] = tostring(e.fn) .. ":" .. tostring(e.url)
+				end
+				return "count=" .. tostring(spy.count())
+					.. (#entries > 0 and (" [" .. table.concat(entries, ", ") .. "]") or "")
+			end
+
+			ensure_auth("offline_pilot", { interact = true, shout = true })
+			ensure_auth("offline_f04_teacher", { interact = true, shout = true, teacher = true })
+			local saved_scope = core.settings:get("crystalminer.assessment_scope")
+			core.settings:set("crystalminer.assessment_scope", "intro")
+			local e1 = cm.exhibit_dynamic_records[1]
+			local saved_e1_rec, saved_e1_state = e1.record, e1.state
+			local ic = live("inversion_core").region
+			local old_after = core.after
+			local f04_timers = {}
+			core.after = function(_, fn, ...)
+				local args, nargs = { ... }, select("#", ...)
+				f04_timers[#f04_timers + 1] = function() fn(unpack(args, 1, nargs)) end
+			end
+			local function flush_f04_timers()
+				local batch = f04_timers
+				f04_timers = {}
+				for _, job in ipairs(batch) do job() end
+			end
+
+			local pilot_obj = make_mock_player("offline_pilot", { x = 0, y = 1, z = -44 })
+			local teacher_obj = make_mock_player("offline_f04_teacher", { x = 0, y = 1, z = -44 })
+			local ok_wf, err_wf = pcall(function()
+				with_players({ offline_pilot = pilot_obj, offline_f04_teacher = teacher_obj }, function(ctx)
+					local items = content.assessment.items
+					local intro_items = cm.A.items_for(items, "intro")
+
+					-- Step 1: Initial world generation (emerge_area + museum + 23 worlds + Gallery 2/3 builds).
+					local em_st = cm.emerge_stats or {}
+					local step1_ok = (em_st.gave_up or 0) == 0 and (em_st.late or 0) == 0
+						and storage:get_string("world_version") == cm.WORLD_VERSION
+						and #cm.regions == 23 and #(cm.museum_layout or {}) == 6 and #(cm.exhibit_rooms or {}) == 6
+						and http_spy ~= nil and http_spy.count() == 0
+
+					-- Step 2: Player arrival (on_newplayer, on_joinplayer, welcome, pre-test due check).
+					local due_before_join = cm.pretest_due("offline_pilot") == true
+					for _, cb in ipairs(core.registered_on_newplayers) do cb(pilot_obj) end
+					for _, cb in ipairs(core.registered_on_joinplayers) do cb(pilot_obj) end
+					flush_f04_timers() -- 1s welcome + cm.on_join
+					flush_f04_timers() -- 2s automatic pre_intro offer
+					local join_chat = table.concat(ctx.chats["offline_pilot"] or {}, " ")
+					local step2_ok = due_before_join
+						and pilot_obj.state.pos.z == cm.SPAWN.z
+						and join_chat:find("crystalminer", 1, true) ~= nil
+						and ctx.forms["offline_pilot"] ~= nil and ctx.forms["offline_pilot"].name == "crystalminer:test"
+						and cm.pretest_due("offline_pilot") == false
+					-- Answer 5-item pre_intro on arrival (1/5).
+					submit_form(pilot_obj, "crystalminer:test", { start = "Start" })
+					for idx, it in ipairs(intro_items) do
+						local ch = idx == 1 and it.answer or (#it.options - 1)
+						submit_form(pilot_obj, "crystalminer:test", { ["opt_" .. ch] = "x" })
+					end
+
+					-- Step 3: Exhibits (Portal Hall exhibit room entry/loading + Gallery 2 hologram inspection).
+					local ep1 = cm.exhibit_portals[1].pos
+					core.registered_nodes["crystalminer:teleporter"].on_punch(
+						ep1, { name = "crystalminer:teleporter" }, pilot_obj)
+					local holo_c1 = cm.hologram_centres[1]
+					pilot_obj:set_pos({ x = holo_c1.x, y = 1, z = holo_c1.z })
+					cm.hologram_step_player(pilot_obj)
+					local holo_seen = cm.hologram_viewers["offline_pilot"]
+						and cm.hologram_viewers["offline_pilot"][1] ~= nil
+					pilot_obj:set_pos({ x = 0, y = 1, z = -44 })
+					cm.hologram_step_player(pilot_obj)
+					local step3_ok = e1.state == "ready" and e1.record ~= nil
+						and cm.exhibit_in_flight() == 0 and holo_seen == true
+
+					-- Step 4: Museum navigation (Foyer -> Gallery 1 -> Gallery 3 clue crystal).
+					local nav_foyer = core.registered_chatcommands.spawn.func("offline_pilot", "")
+					local nav_g1 = cm.teleport("offline_pilot", "symmetry_gate")
+					local nav_g3 = cm.teleport("offline_pilot", "crystal_museum")
+					local cpos = cm.museum_layout[1].clue
+					core.registered_nodes["crystalminer:clue"].on_punch(
+						cpos, { name = "crystalminer:clue" }, pilot_obj)
+					local clue_opened = ctx.forms["offline_pilot"]
+						and ctx.forms["offline_pilot"].name == "crystalminer:clue"
+					submit_form(pilot_obj, "crystalminer:clue",
+						{ ["c_" .. cm.museum_layout[1].ex.clue.answer] = "x" })
+					local step4_ok = nav_foyer and nav_g1 and nav_g3 and clue_opened
+						and cm.discoveries("offline_pilot") == 1
+
+					-- Step 5: Quiz completion (Symmetry Gate Q1-Q5 -> Tier 1 unlock).
+					cm.teleport("offline_pilot", "symmetry_gate")
+					cm.current_area["offline_pilot"] = content.gate.id
+					core.registered_chatcommands.quiz.func("offline_pilot", "")
+					for _, q in ipairs(L.questions(content.gate, 0)) do
+						submit_form(pilot_obj, "crystalminer:quiz", { ["opt_" .. q.answer] = "x" })
+					end
+					local step5_ok = cm.progress("offline_pilot").tier == 1
+
+					-- Step 6 & Step 7: Building & Predictions (Try-it Pad lever prediction + Mirror Plaza,
+					-- Fourfold Tower, and floating Inversion Core multiplicity predictions, placements & removals).
+					cm.teleport("offline_pilot", "tryit_pad")
+					for dx = 0, 4 do for dy = 0, 4 do for dz = 0, 4 do
+						core.set_node({ x = b.x + dx, y = b.y + dy, z = b.z + dz }, { name = "air" })
+						core.set_node({ x = rr.x + dx, y = rr.y + dy, z = rr.z + dz }, { name = "air" })
+					end end end
+					for _, o in ipairs({ { 0, 0, 0 }, { 1, 0, 0 }, { 2, 0, 0 }, { 2, 0, 1 }, { 0, 1, 0 }, { 0, 2, 0 } }) do
+						core.set_node({ x = b.x + 1 + o[1], y = b.y + o[2], z = b.z + 1 + o[3] }, { name = "crystalminer:red" })
+					end
+					ctx.chats["offline_pilot"] = {}
+					core.registered_nodes["crystalminer:lever_M"].on_punch(
+						{ x = 0, y = 0, z = 0 }, { name = "crystalminer:lever_M" }, pilot_obj)
+					local pad_form_ok = ctx.forms["offline_pilot"]
+						and ctx.forms["offline_pilot"].name == "crystalminer:predict"
+					submit_form(pilot_obj, "crystalminer:predict", { no = "x" })
+					local pad_reds = 0
+					for dx = 0, 4 do for dy = 0, 4 do for dz = 0, 4 do
+						if core.get_node({ x = rr.x + dx, y = rr.y + dy, z = rr.z + dz }).name == "crystalminer:red" then
+							pad_reds = pad_reds + 1
+						end
+						core.set_node({ x = b.x + dx, y = b.y + dy, z = b.z + dz }, { name = "air" })
+						core.set_node({ x = rr.x + dx, y = rr.y + dy, z = rr.z + dz }, { name = "air" })
+					end end end
+					local pad_ok = pad_form_ok and pad_reds == 6
+						and table.concat(ctx.chats["offline_pilot"] or {}, " "):find("Your guess was right.", 1, true) ~= nil
+
+					-- Mirror Plaza (m): off-mirror placement -> prediction (2) -> copy -> dig removal.
+					cm.teleport("offline_pilot", "mirror_plaza")
+					clear_region_box(m)
+					local mp_pos = { x = m.min[1] + 3, y = m.min[2], z = m.min[3] + 5 }
+					place_as(pilot_obj, mp_pos, "crystalminer:red")
+					local mp_held = count_in(m, "crystalminer:red") == 1
+						and ctx.forms["offline_pilot"] and ctx.forms["offline_pilot"].name == "crystalminer:predict_count"
+					submit_form(pilot_obj, "crystalminer:predict_count", { n_2 = "2" })
+					local mp_copied = count_in(m, "crystalminer:red") == 2
+					dig_as(pilot_obj, mp_pos)
+					local mp_cleared = count_in(m, "crystalminer:red") == 0
+
+					-- Fourfold Tower (4): off-axis placement -> prediction (4) -> 4 copies -> dig removal.
+					cm.teleport("offline_pilot", "fourfold_tower")
+					clear_region_box(ft)
+					local ft_pos = { x = ft.min[1] + 3, y = ft.min[2], z = ft.min[3] + 5 }
+					place_as(pilot_obj, ft_pos, "crystalminer:yellow")
+					local ft_held = count_in(ft, "crystalminer:yellow") == 1
+						and ctx.forms["offline_pilot"] and ctx.forms["offline_pilot"].name == "crystalminer:predict_count"
+					submit_form(pilot_obj, "crystalminer:predict_count", { n_4 = "4" })
+					local ft_copied = count_in(ft, "crystalminer:yellow") == 4
+					dig_as(pilot_obj, ft_pos)
+					local ft_cleared = count_in(ft, "crystalminer:yellow") == 0
+
+					-- Inversion Core (-1, floating 3D world): place_in_air -> prediction (2) -> pair -> dig removal.
+					cm.teleport("offline_pilot", "inversion_core")
+					clear_region_box(ic)
+					local ic_pos = { x = ic.min[1] + 3, y = ic.min[2] + 4, z = ic.min[3] + 5 }
+					pilot_obj:set_pos({ x = ic_pos.x, y = ic_pos.y - 1.625, z = ic_pos.z - 3 })
+					pilot_obj.state.look_dir = { x = 0, y = 0, z = 1 }
+					cm.place_in_air(ItemStack("crystalminer:cyan"), pilot_obj)
+					local ic_held = count_in(ic, "crystalminer:cyan") == 1
+						and ctx.forms["offline_pilot"] and ctx.forms["offline_pilot"].name == "crystalminer:predict_count"
+					submit_form(pilot_obj, "crystalminer:predict_count", { n_2 = "2" })
+					local ic_copied = count_in(ic, "crystalminer:cyan") == 2
+					dig_as(pilot_obj, ic_pos)
+					local ic_cleared = count_in(ic, "crystalminer:cyan") == 0
+
+					local step6_ok = pad_ok and mp_copied and mp_cleared and ft_copied and ft_cleared
+						and ic_copied and ic_cleared
+					local step7_ok = mp_held and ft_held and ic_held
+						and #(cm.record("offline_pilot").predictions or {}) == 3
+
+					-- Step 8: Assessment completion (pre_intro 1/5 -> post_intro 5/5).
+					local ok_post = core.registered_chatcommands.posttest.func("offline_pilot", "intro")
+					submit_form(pilot_obj, "crystalminer:test", { start = "Start" })
+					for _, it in ipairs(intro_items) do
+						submit_form(pilot_obj, "crystalminer:test", { ["opt_" .. it.answer] = "x" })
+					end
+					local p_rec = cm.record("offline_pilot")
+					local step8_ok = ok_post == true
+						and cm.A.complete(p_rec, "pre_intro", intro_items) == true
+						and cm.A.score(p_rec, "pre_intro", intro_items) == 1
+						and cm.A.complete(p_rec, "post_intro", intro_items) == true
+						and cm.A.score(p_rec, "post_intro", intro_items) == 5
+
+					-- Step 9: CSV export (/exportdata) with zero player-name leaks.
+					local ok_exp = core.registered_chatcommands.exportdata.func("offline_f04_teacher", "offline_f04")
+					local csv_texts = {}
+					for _, kind in ipairs({ "tests", "predictions", "discoveries" }) do
+						local pth = core.get_worldpath() .. "/crystalminer_" .. kind .. "_offline_f04.csv"
+						local fh = io.open(pth, "r")
+						csv_texts[kind] = fh and fh:read("*a") or ""
+						if fh then fh:close() end
+						os.remove(pth)
+					end
+					local pid = p_rec.id
+					local joined_csv = csv_texts.tests .. csv_texts.predictions .. csv_texts.discoveries
+					local step9_ok = ok_exp == true
+						and csv_texts.tests:find(pid .. ",pre_intro,", 1, true) ~= nil
+						and csv_texts.tests:find(pid .. ",post_intro,", 1, true) ~= nil
+						and csv_texts.predictions:find(pid .. ",mirror_plaza,2,2,", 1, true) ~= nil
+						and csv_texts.predictions:find(pid .. ",fourfold_tower,4,4,", 1, true) ~= nil
+						and csv_texts.predictions:find(pid .. ",inversion_core,2,2,", 1, true) ~= nil
+						and csv_texts.discoveries:find(pid .. ",copper", 1, true) ~= nil
+						and not joined_csv:find("offline_pilot", 1, true)
+
+					local all_steps_ok = step1_ok and step2_ok and step3_ok and step4_ok and step5_ok
+						and step6_ok and step7_ok and step8_ok and step9_ok
+					check("F04 offline workflow: all 9 introductory steps complete with zero outbound HTTP attempts",
+						all_steps_ok and http_spy ~= nil and http_spy.count() == 0
+						and core.settings:get_bool("crystalminer.live_exhibits", false) == false
+						and cm.tutor.on == false and cm.exhibit_in_flight() == 0,
+						string.format("steps=%s,%s,%s,%s,%s,%s,%s,%s,%s %s",
+							tostring(step1_ok), tostring(step2_ok), tostring(step3_ok),
+							tostring(step4_ok), tostring(step5_ok), tostring(step6_ok),
+							tostring(step7_ok), tostring(step8_ok), tostring(step9_ok),
+							format_http_log(http_spy)))
+
+					-- Negative sanity check: confirm http_spy is live and catches attempted outbound calls.
+					local saved_live = core.settings:get_bool("crystalminer.live_exhibits", false)
+					local saved_mp_key = core.settings:get("crystalminer.mp_api_key")
+					core.settings:set_bool("crystalminer.live_exhibits", true)
+					core.settings:set("crystalminer.mp_api_key", "selftest_spy_probe")
+					pcall(cm.exhibit_reload, "offline_f04_teacher", 1)
+					local caught_n = http_spy and http_spy.count() or 0
+					local caught_log = http_spy and http_spy.log() or {}
+					core.settings:set_bool("crystalminer.live_exhibits", saved_live)
+					core.settings:set("crystalminer.mp_api_key", saved_mp_key or "")
+					if http_spy then http_spy.reset() end
+					check("F04 HTTP spy sanity: live spy intercepts attempted outbound fetch and resets cleanly",
+						caught_n > 0 and caught_log[1] ~= nil and caught_log[1].fn == "fetch"
+						and tostring(caught_log[1].url):find("https://contribs-api.materialsproject.org/structures/", 1, true) == 1
+						and http_spy.count() == 0,
+						"caught=" .. tostring(caught_n))
+
+					-- Clean up offline_pilot record and session state so downstream /class & summary counts stay exact.
+					core.registered_chatcommands.cleardata.func("offline_f04_teacher", "offline_pilot confirm")
+					for _, cb in ipairs(core.registered_on_leaveplayers) do pcall(cb, pilot_obj) end
+					cm.current_area["offline_pilot"] = nil
+				end)
+			end)
+			core.after = old_after
+			e1.record, e1.state = saved_e1_rec, saved_e1_state
+			core.settings:set("crystalminer.assessment_scope", saved_scope or "full")
+			clear_region_box(m)
+			clear_region_box(ft)
+			clear_region_box(ic)
+			if not ok_wf then error(err_wf) end
+		end
+
+		-- [P1-3] Single allowlist core.is_protected and teacher privilege gates.
+		ensure_auth("allowlist_student", { interact = true, shout = true })
+		ensure_auth("priv_teacher", { interact = true, shout = true, teacher = true })
+		cm.progress("allowlist_student").tier = 1
+		local mp_plaza = cm.D.plaza(m)
+		local ex_room1 = cm.exhibit_rooms[1]
+		check("[P1-3] allowlist blocks non-teacher edits in PAD_RESULT",
+			core.is_protected({ x = cm.PAD_RESULT.x + 1, y = cm.PAD_RESULT.y + 1, z = cm.PAD_RESULT.z + 1 }, "allowlist_student") == true)
+		check("[P1-3] allowlist blocks non-teacher edits on world arrival plazas",
+			core.is_protected({ x = mp_plaza.arrive.x, y = 1, z = mp_plaza.arrive.z }, "allowlist_student") == true)
+		check("[P1-3] allowlist blocks non-teacher edits on museum walls and roof (y >= 21)",
+			core.is_protected({ x = cm.lobby.X0, y = 5, z = 0 }, "allowlist_student") == true
+			and core.is_protected({ x = 0, y = 21, z = 0 }, "allowlist_student") == true)
+		check("[P1-3] allowlist blocks non-teacher edits outside the museum (z < -50)",
+			core.is_protected({ x = 0, y = 1, z = -55 }, "allowlist_student") == true)
+		check("[P1-3] allowlist blocks non-teacher edits in Gallery 2 and Gallery 3 exhibit rooms",
+			core.is_protected({ x = copper.x0, y = copper.y0, z = copper.z0 }, "allowlist_student") == true
+			and core.is_protected({ x = ex_room1.min[1] + 2, y = 2, z = ex_room1.min[3] + 2 }, "allowlist_student") == true)
+		check("[P1-3] allowlist blocks non-teacher edits in locked higher-tier worlds",
+			core.is_protected({ x = kal.min[1] + 1, y = kal.min[2] + 1, z = kal.min[3] + 1 }, "allowlist_student") == true)
+		check("[P1-3] allowlist permits non-teacher edits in PAD_BUILD and unlocked region interiors",
+			core.is_protected({ x = cm.PAD_BUILD.x + 1, y = cm.PAD_BUILD.y + 1, z = cm.PAD_BUILD.z + 1 }, "allowlist_student") == false
+			and core.is_protected({ x = m.min[1] + 2, y = m.min[2], z = m.min[3] + 5 }, "allowlist_student") == false)
+		check("[P1-3] teacher privilege bypasses protection cleanly",
+			core.is_protected({ x = cm.PAD_RESULT.x + 1, y = cm.PAD_RESULT.y + 1, z = cm.PAD_RESULT.z + 1 }, "priv_teacher") == false
+			and core.is_protected({ x = 0, y = 21, z = 0 }, "priv_teacher") == false
+			and core.is_protected({ x = 0, y = 1, z = -55 }, "priv_teacher") == false
+			and core.is_protected({ x = kal.min[1] + 1, y = kal.min[2] + 1, z = kal.min[3] + 1 }, "priv_teacher") == false)
+
+		local teacher_cmds = { "settier", "showcase", "class", "exportdata", "cleardata", "clearbillboard", "exhibit" }
+		local privs_gated = true
+		for _, cname in ipairs(teacher_cmds) do
+			local cdef = core.registered_chatcommands[cname]
+			if not (cdef and cdef.privs and cdef.privs.teacher == true
+				and not core.check_player_privs("allowlist_student", cdef.privs)
+				and core.check_player_privs("priv_teacher", cdef.privs)) then
+				privs_gated = false
+			end
+		end
+		check("teacher permissions: all 7 teacher commands require the teacher privilege", privs_gated)
+
+		-- [P2-7] In-place quiz transition & [P4-23] face_display per-player camera offsets.
+		with_players({
+			cam_alice = make_mock_player("cam_alice", { x = 0, y = 1, z = -20 }),
+			cam_bob = make_mock_player("cam_bob", { x = 0, y = 1, z = -20 }),
+		}, function(ctx)
+			cm.current_area["cam_alice"] = content.gate.id
+			cm.current_area["cam_bob"] = content.gate.id
+			cm.show_quiz("cam_alice")
+			cm.show_quiz("cam_bob")
+			local pa, pb = core.get_player_by_name("cam_alice").state.pos, core.get_player_by_name("cam_bob").state.pos
+			check("[P4-23] face_display offsets concurrent Tier-0 students horizontally",
+				pa.z == pb.z and pa.x ~= pb.x and math.abs(pa.x - pb.x) <= 4, pa.x .. " vs " .. pb.x)
+
+			ctx.closes = 0
+			local gate_qs = L.questions(content.gate, 0)
+			local inplace_ok = true
+			local alice_obj = core.get_player_by_name("cam_alice")
+			for qi = 1, #gate_qs - 1 do
+				submit_form(alice_obj, "crystalminer:quiz", { ["opt_" .. gate_qs[qi].answer] = "x" })
+				if ctx.closes ~= 0 or not cm.pending_question["cam_alice"]
+					or cm.pending_question["cam_alice"].id ~= gate_qs[qi + 1].id then
+					inplace_ok = false
+				end
+			end
+			check("[P2-7] answering multi-question quiz replaces formspec in-place with zero close_formspec calls",
+				inplace_ok and ctx.closes == 0, "closes=" .. tostring(ctx.closes))
+			submit_form(alice_obj, "crystalminer:quiz", { ["opt_" .. gate_qs[#gate_qs].answer] = "x" })
+			check("[P2-7] answering the final quiz question closes the formspec and unlocks tier 1",
+				ctx.closes == 1 and cm.pending_question["cam_alice"] == nil and cm.progress("cam_alice").tier == 1)
+			cm.pending_question["cam_bob"] = nil
+			cm.current_area["cam_alice"], cm.current_area["cam_bob"] = nil, nil
+		end)
+
+		-- [P3-1] /symmetry -2 -> m (NOT 2), alias normalization, invalid symbol rejection, and offline hint.
+		local lab_pos = { x = lab.region.min[1] + 2, y = lab.region.min[2] + 1, z = lab.region.min[3] + 2 }
+		with_players({ sym_p = make_mock_player("sym_p", lab_pos) }, function(ctx)
+			cm.progress("sym_p").tier = 4
+			local sym_cmd = core.registered_chatcommands.symmetry.func
+			sym_cmd("sym_p", "-2")
+			local has_mirror = false
+			for _, op in ipairs(lab.region.group.ops) do if S.det(op) < 0 then has_mirror = true end end
+			check("[P3-1] /symmetry -2 resolves to mirror group m (det < 0), not 2-fold rotation",
+				lab.symbol == "m" and #lab.region.group.ops == 2 and has_mirror, tostring(lab.symbol))
+			local rejected = true
+			for _, bad in ipairs({ "-32", "-422", "-622" }) do
+				sym_cmd("sym_p", bad)
+				if lab.symbol ~= "m" then rejected = false end
+			end
+			check("[P3-1] /symmetry rejects invalid Hermann-Mauguin symbols (-32, -422, -622)", rejected, tostring(lab.symbol))
+			sym_cmd("sym_p", "4/m -3 2/m")
+			check("[P3-1] /symmetry accepts full ITVolA Hermann-Mauguin alias '4/m -3 2/m' -> m-3m",
+				lab.symbol == "m-3m" and #lab.region.group.ops == 48, tostring(lab.symbol))
+			ctx.chats["sym_p"] = {}
+			sym_cmd("sym_p", "a fourfold windmill")
+			local offline_msg = table.concat(ctx.chats["sym_p"] or {}, " ")
+			check("offline-by-default: natural-language /symmetry gives a local Hermann-Mauguin hint when tutor is off",
+				offline_msg:find("AI tutor is off", 1, true) ~= nil and offline_msg:find("Hermann-Mauguin", 1, true) ~= nil)
+			sym_cmd("sym_p", "1")
+		end)
+
+		-- [P3-5] Try-it Pad -4-only achiral verdict & [P3-7] /whatsymmetry periodic/flat-tile clarification.
+		with_players({
+			pad_p35 = make_mock_player("pad_p35", { x = cm.PAD_BUILD.x, y = 1, z = cm.LEVER_Z + 1 }),
+			ws_p37 = make_mock_player("ws_p37", { x = t.min[1] + 2, y = t.min[2], z = t.min[3] + 2 }),
+		}, function(ctx)
+			for dx = 0, 4 do for dy = 0, 4 do for dz = 0, 4 do
+				core.set_node({ x = b.x + dx, y = b.y + dy, z = b.z + dz }, { name = "air" })
+			end end end
+			-- 8-block shape with exact -4 symmetry (achiral with neither mirror plane nor inversion centre).
+			local function add_bar4_orbit(ox, oy, oz)
+				for _ = 1, 4 do
+					core.set_node({ x = b.x + 2 + ox, y = b.y + 2 + oy, z = b.z + 2 + oz }, { name = "crystalminer:cyan" })
+					ox, oy, oz = oy, -ox, -oz
+				end
+			end
+			add_bar4_orbit(1, 2, 1)
+			add_bar4_orbit(1, 1, 2)
+			local m_def = core.registered_nodes["crystalminer:lever_M"]
+			local pad_obj = core.get_player_by_name("pad_p35")
+			m_def.on_punch({ x = 0, y = 0, z = 0 }, { name = "crystalminer:lever_M" }, pad_obj)
+			submit_form(pad_obj, "crystalminer:predict", { yes = "x" })
+			local verdict = table.concat(ctx.chats["pad_p35"] or {}, " ")
+			check("[P3-5] Try-it Pad matches -4-only achiral shape and mentions improper symmetry / rotoinversion -4",
+				verdict:find("Your guess was right.", 1, true) ~= nil
+				and verdict:find("improper symmetry", 1, true) ~= nil
+				and verdict:find("rotoinversion", 1, true) ~= nil
+				and verdict:find("-4", 1, true) ~= nil, verdict)
+
+			local ws_cmd = core.registered_chatcommands.whatsymmetry.func
+			place({ x = t.min[1] + 1, y = t.min[2] + 1, z = t.min[3] + 2 }, "crystalminer:blue")
+			ctx.chats["ws_p37"] = {}
+			ws_cmd("ws_p37", "")
+			local ws_3d = table.concat(ctx.chats["ws_p37"] or {}, " ")
+			check("[P3-7] /whatsymmetry in 3D periodic world clarifies finite-cluster 3D point group",
+				ws_3d:find("3D point group of the finite block cluster", 1, true) ~= nil
+				and ws_3d:find("ignoring periodic lattice translations", 1, true) ~= nil
+				and ws_3d:find("1-block-flat", 1, true) == nil, ws_3d)
+
+			place({ x = w.min[1] + 1, y = w.min[2], z = w.min[3] + 2 }, "crystalminer:purple")
+			core.get_player_by_name("ws_p37"):set_pos({ x = w.min[1] + 2, y = 1, z = w.min[3] + 2 })
+			ctx.chats["ws_p37"] = {}
+			ws_cmd("ws_p37", "")
+			local ws_2d = table.concat(ctx.chats["ws_p37"] or {}, " ")
+			check("[P3-7] /whatsymmetry in 1-block-flat plane-group world adds flat-layer symmetry note",
+				ws_2d:find("3D point group of the finite block cluster", 1, true) ~= nil
+				and ws_2d:find("1-block-flat tile layer as horizontally symmetric", 1, true) ~= nil, ws_2d)
+		end)
+
+		-- [P4-2] /byhand cross-region dig isolation + multi-player dig safety & [P4-13] /step relocation & cleanup.
+		with_players({
+			bh_a = make_mock_player("bh_a", { x = ft.min[1] + 2, y = ft.min[2], z = ft.min[3] + 2 }),
+			bh_b = make_mock_player("bh_b", { x = ft.min[1] + 4, y = ft.min[2], z = ft.min[3] + 2 }),
+			step_p = make_mock_player("step_p", { x = m.min[1] + 2, y = m.min[2], z = m.min[3] + 7 }),
+			trapped_p = make_mock_player("trapped_p", { x = m.min[1] + 22, y = m.min[2], z = m.min[3] + 7 }),
+		}, function()
+			clear_region_box(ft)
+			clear_region_box(m)
+			for _, who in ipairs({ "bh_a", "bh_b", "step_p" }) do
+				cm.progress(who).tier = 4
+				core.registered_chatcommands.predict.func(who, "off")
+			end
+			local bh_a_obj = core.get_player_by_name("bh_a")
+			local bh_b_obj = core.get_player_by_name("bh_b")
+			core.registered_chatcommands.byhand.func("bh_a", "")
+			local ft_seed = { x = ft.min[1] + 2, y = ft.min[2], z = ft.min[3] + 5 }
+			place_as(bh_a_obj, ft_seed, "crystalminer:yellow")
+			check("[P4-2] /byhand places seed without automatic copies",
+				cm.byhand["bh_a"] and cm.byhand["bh_a"].total == 3 and count_in(ft, "crystalminer:yellow") == 1)
+
+			local mp_seed = { x = m.min[1] + 3, y = m.min[2], z = m.min[3] + 6 }
+			place(mp_seed, "crystalminer:red")
+			dig_as(bh_a_obj, mp_seed)
+			check("[P4-2] /byhand player digging in another region still erases symmetric copies there",
+				count_in(m, "crystalminer:red") == 0 and cm.byhand["bh_a"] ~= nil and cm.byhand["bh_a"].seed ~= nil)
+
+			local first_copy
+			for _, exp in pairs(cm.byhand["bh_a"].expected) do
+				first_copy = exp.pos
+				break
+			end
+			place_as(bh_a_obj, first_copy, "crystalminer:yellow")
+			local found_after_place = cm.byhand["bh_a"] and cm.byhand["bh_a"].found
+			dig_as(bh_b_obj, first_copy)
+			check("[P4-2] another player digging a /byhand orbit cleanly updates/ends the affected session",
+				found_after_place == 1 and cm.byhand["bh_a"] == nil and count_in(ft, "crystalminer:yellow") == 0)
+
+			local step_obj = core.get_player_by_name("step_p")
+			local trapped_obj = core.get_player_by_name("trapped_p")
+			core.registered_chatcommands.step.func("step_p", "on")
+			local step_seed = { x = m.min[1] + 2, y = m.min[2], z = m.min[3] + 7 }
+			local step_copy = { x = m.min[1] + 22, y = m.min[2], z = m.min[3] + 7 }
+			place_as(step_obj, step_seed, "crystalminer:cyan")
+			local before_flush = core.get_node(step_copy).name
+			for _, f in ipairs(cm.on_area) do f("step_p", "", nil) end
+			check("[P4-13] leaving region flushes pending /step copies and relocates trapped players upward",
+				before_flush == "air" and core.get_node(step_copy).name == "crystalminer:cyan"
+				and trapped_obj.state.pos.y > m.min[2],
+				before_flush .. " -> " .. core.get_node(step_copy).name .. " y=" .. tostring(trapped_obj.state.pos.y))
+			core.registered_chatcommands.step.func("step_p", "off")
+			clear_region_box(ft)
+			clear_region_box(m)
+		end)
+
+		-- [P4-4] /settier typo guard, lowering soft-lock prevention, and on_levelled hook.
+		do
+			local settier_fn = core.registered_chatcommands.settier.func
+			local ok_typo = settier_fn("priv_teacher", "2 nonexistent_ghost_typo")
+			local ghost_listed = false
+			for _, row in ipairs(cm.class_rows()) do
+				if row.name == "nonexistent_ghost_typo" then ghost_listed = true end
+			end
+			check("[P4-4] /settier rejects nonexistent player typos without creating phantom /class rows",
+				ok_typo == false and not ghost_listed)
+
+			ensure_auth("tier_learner", { interact = true, shout = true })
+			for _, q in ipairs(L.questions_for_tier(content, 0)) do cm.answer("tier_learner", q.id, q.answer) end
+			for _, q in ipairs(L.questions_for_tier(content, 1)) do cm.answer("tier_learner", q.id, q.answer) end
+			local reached_t2 = cm.progress("tier_learner").tier == 2
+			local ok_low = settier_fn("priv_teacher", "1 tier_learner")
+			local p_low = cm.progress("tier_learner")
+			local t1_qs = L.questions_for_tier(content, 1)
+			local t0_kept = p_low.answered[L.questions_for_tier(content, 0)[1].id] == true
+			local rem_after_low = L.remaining(content, p_low)
+			for _, q in ipairs(t1_qs) do cm.answer("tier_learner", q.id, q.answer) end
+			check("[P4-4] /settier lowering clears answered IDs >= new tier so student can progress again (no soft-lock)",
+				reached_t2 and ok_low == true and t0_kept and rem_after_low == #t1_qs
+				and cm.progress("tier_learner").tier == 2, tostring(rem_after_low) .. "/" .. tostring(#t1_qs))
+
+			local levelled_who = nil
+			local spy = function(who) levelled_who = who end
+			table.insert(cm.on_levelled, spy)
+			local ok_high = settier_fn("priv_teacher", "3 tier_learner")
+			for i = #cm.on_levelled, 1, -1 do
+				if cm.on_levelled[i] == spy then table.remove(cm.on_levelled, i) end
+			end
+			check("[P4-4] /settier raising tier fires cm.on_levelled",
+				ok_high == true and levelled_who == "tier_learner" and cm.progress("tier_learner").tier == 3)
+		end
+
+		-- [P4-8] Classroom concurrency: Try-it Pad snapshot, Free Lab proximity, and /challenge ownership.
+		with_players({
+			snap_s1 = make_mock_player("snap_s1", { x = b.x, y = 1, z = cm.LEVER_Z + 1 }),
+			far_s = make_mock_player("far_s", { x = 0, y = 1, z = 0 }),
+			priv_teacher = make_mock_player("priv_teacher", { x = 0, y = 1, z = 0 }),
+			ch_owner = make_mock_player("ch_owner", lab_pos),
+			ch_bystander = make_mock_player("ch_bystander", lab_pos),
+		}, function(ctx)
+			-- 1. Try-it Pad build snapshot isolation.
+			for dx = 0, 4 do for dy = 0, 4 do for dz = 0, 4 do
+				core.set_node({ x = b.x + dx, y = b.y + dy, z = b.z + dz }, { name = "air" })
+			end end end
+			for _, o in ipairs({ { 0, 0, 0 }, { 1, 0, 0 }, { 2, 0, 0 }, { 2, 0, 1 }, { 0, 1, 0 }, { 0, 2, 0 } }) do
+				core.set_node({ x = b.x + 1 + o[1], y = b.y + o[2], z = b.z + 1 + o[3] }, { name = "crystalminer:red" })
+			end
+			local s1_obj = core.get_player_by_name("snap_s1")
+			core.registered_nodes["crystalminer:lever_M"].on_punch({ x = 0, y = 0, z = 0 }, { name = "crystalminer:lever_M" }, s1_obj)
+			-- Concurrent classmate wipes PAD_BUILD and places 1 symmetric center block before s1 answers.
+			for dx = 0, 4 do for dy = 0, 4 do for dz = 0, 4 do
+				core.set_node({ x = b.x + dx, y = b.y + dy, z = b.z + dz }, { name = "air" })
+			end end end
+			core.set_node({ x = b.x + 2, y = b.y + 2, z = b.z + 2 }, { name = "crystalminer:blue" })
+			submit_form(s1_obj, "crystalminer:predict", { no = "x" })
+			local snap_msg = table.concat(ctx.chats["snap_s1"] or {}, " ")
+			local snap_reds = 0
+			for dx = 0, 4 do for dy = 0, 4 do for dz = 0, 4 do
+				if core.get_node({ x = rr.x + dx, y = rr.y + dy, z = rr.z + dz }).name == "crystalminer:red" then
+					snap_reds = snap_reds + 1
+				end
+			end end end
+			check("[P4-8] Try-it Pad snapshots build on lever click so classmate edits cannot skew prediction",
+				snap_msg:find("Your guess was right.", 1, true) ~= nil and snap_reds == 6, tostring(snap_reds))
+
+			-- 2. Free Lab proximity check for non-teachers vs teacher exemption.
+			cm.progress("far_s").tier = 4
+			cm.progress("priv_teacher").tier = 4
+			local sym_fn = core.registered_chatcommands.symmetry.func
+			local clr_fn = core.registered_chatcommands.clearlab.func
+			local far_sym_ok = sym_fn("far_s", "4mm")
+			local far_clr_ok = clr_fn("far_s", "")
+			local t_sym_ok = sym_fn("priv_teacher", "2/m")
+			local t_clr_ok = clr_fn("priv_teacher", "")
+			core.get_player_by_name("far_s"):set_pos(lab_pos)
+			local near_sym_ok = sym_fn("far_s", "2/m")
+			local near_clr_ok = clr_fn("far_s", "")
+			check("[P4-8] Free Lab /symmetry and /clearlab require proximity for students while teachers can run remotely",
+				far_sym_ok == false and far_clr_ok == false and t_sym_ok == true and t_clr_ok == true
+				and near_sym_ok == true and near_clr_ok == true)
+
+			-- 3. /challenge block-placer ownership.
+			for _, who in ipairs({ "ch_owner", "ch_bystander" }) do
+				cm.progress(who).tier = 4
+				cm.progress(who).challenge = 1
+				core.registered_chatcommands.predict.func(who, "off")
+			end
+			sym_fn("ch_owner", "2/m")
+			clr_fn("ch_owner", "")
+			local owner_obj = core.get_player_by_name("ch_owner")
+			place_as(owner_obj, { x = lab.region.min[1] + 1, y = lab.region.min[2] + 2, z = lab.region.min[3] + 3 }, "crystalminer:orange")
+			place_as(owner_obj, { x = lab.region.min[1] + 2, y = lab.region.min[2] + 4, z = lab.region.min[3] + 3 }, "crystalminer:orange")
+			ctx.chats["ch_bystander"] = {}
+			core.registered_chatcommands.whatsymmetry.func("ch_bystander", "")
+			local by_msg = table.concat(ctx.chats["ch_bystander"] or {}, " ")
+			ctx.chats["ch_owner"] = {}
+			core.registered_chatcommands.whatsymmetry.func("ch_owner", "")
+			local own_msg = table.concat(ctx.chats["ch_owner"] or {}, " ")
+			check("[P4-8] /challenge grants credit only to the builder, preventing bystander credit theft",
+				by_msg:find("Another player placed the blocks here", 1, true) ~= nil
+				and cm.progress("ch_bystander").challenge == 1
+				and own_msg:find("Challenge complete", 1, true) ~= nil
+				and cm.progress("ch_owner").challenge == 2, by_msg .. " | " .. own_msg)
+			clr_fn("ch_owner", "")
+			sym_fn("ch_owner", "1")
+		end)
+
+		-- [P4-9] & ASTRA 5A/5B/5C: Assessment validation, pretest setting, intro/full scopes, /exportdata, /cleardata.
+		with_players({
+			pred_s = make_mock_player("pred_s", { x = m.min[1] + 4, y = m.min[2], z = m.min[3] + 8 }),
+			intro_learner = make_mock_player("intro_learner", { x = 0, y = 1, z = -20 }),
+		}, function(ctx)
+			local items = content.assessment.items
+			local b_rec = cm.record("bounds_s")
+			check("[P4-9] A.answer rejects negative, out-of-range, and fractional choice indices",
+				cm.A.answer(b_rec, "pre", items, items[1].id, -1, 1) == false
+				and cm.A.answer(b_rec, "pre", items, items[1].id, #items[1].options, 1) == false
+				and cm.A.answer(b_rec, "pre", items, items[1].id, 0.5, 1) == false)
+
+			-- Prediction-before-observation gameplay + spoof rejection.
+			clear_region_box(m)
+			cm.progress("pred_s").tier = 1
+			local pred_obj = core.get_player_by_name("pred_s")
+			local pred_seed = { x = m.min[1] + 4, y = m.min[2], z = m.min[3] + 8 }
+			local pred_mirror = { x = m.min[1] + 20, y = m.min[2], z = m.min[3] + 8 }
+			place_as(pred_obj, pred_seed, "crystalminer:red")
+			local held_back = core.get_node(pred_mirror).name == "air"
+				and ctx.forms["pred_s"] and ctx.forms["pred_s"].name == "crystalminer:predict_count"
+			submit_form(pred_obj, "crystalminer:predict_count", { n_9999 = "9999" })
+			local spoof_blocked = core.get_node(pred_mirror).name == "air" and #(cm.record("pred_s").predictions) == 0
+			submit_form(pred_obj, "crystalminer:predict_count", { n_2 = "2" })
+			local pred_rec = cm.record("pred_s").predictions[1]
+			check("[P4-9] predict_count holds copies until answered, rejects spoofed options, and records valid guess",
+				held_back and spoof_blocked and core.get_node(pred_mirror).name == "crystalminer:red"
+				and pred_rec and pred_rec.guess == 2 and pred_rec.actual == 2)
+			clear_region_box(m)
+
+			-- ASTRA 5A: crystalminer.pretest = false suppresses both pre-test and automatic post-test;
+			-- missing baseline pre-test also suppresses automatic post-test.
+			local saved_pre_setting = core.settings:get_bool("crystalminer.pretest", true)
+			local top_rec = cm.record("astra5a_top")
+			for _, it in ipairs(items) do cm.A.answer(top_rec, "pre", items, it.id, it.answer, 1) end
+			core.settings:set_bool("crystalminer.pretest", false)
+			local due_when_off = cm.pretest_due("astra5a_new")
+			local post_when_off = cm.learning.should_offer_posttest(
+				top_rec, items, L.max_tier(content), L.max_tier(content), false,
+				core.settings:get_bool("crystalminer.pretest", true), "full")
+			core.settings:set_bool("crystalminer.pretest", saved_pre_setting)
+			local post_without_pre = cm.learning.should_offer_posttest(
+				cm.record("astra5a_nopre"), items, L.max_tier(content), L.max_tier(content), false, true, "full")
+			check("ASTRA 5A: crystalminer.pretest=false and missing baseline pre-test suppress automatic post-test",
+				due_when_off == false and post_when_off == false and post_without_pre == false)
+
+			-- ASTRA 5B: 5-item intro assessment workflow (/pretest intro -> Gate -> /posttest intro at tier 1).
+			local intro_obj = core.get_player_by_name("intro_learner")
+			local pre_cmd = core.registered_chatcommands.pretest.func
+			local post_cmd = core.registered_chatcommands.posttest.func
+			local intro_items = cm.A.items_for(items, "intro")
+			local ok_pre_intro = pre_cmd("intro_learner", "intro")
+			submit_form(intro_obj, "crystalminer:test", { start = "Start" })
+			for idx, it in ipairs(intro_items) do
+				local ch = idx == 1 and it.answer or (#it.options - 1) -- 1/5 on pre_intro
+				submit_form(intro_obj, "crystalminer:test", { ["opt_" .. ch] = "x" })
+			end
+			local blocked_post_t0 = post_cmd("intro_learner", "intro") == false
+			for _, q in ipairs(L.questions(content.gate, 0)) do cm.answer("intro_learner", q.id, q.answer) end
+			local blocked_pre_t1 = pre_cmd("intro_learner", "full") == false
+			local blocked_full_post_t1 = post_cmd("intro_learner", "full") == false
+			local ok_post_intro = post_cmd("intro_learner", "intro")
+			submit_form(intro_obj, "crystalminer:test", { start = "Start" })
+			for _, it in ipairs(intro_items) do
+				submit_form(intro_obj, "crystalminer:test", { ["opt_" .. it.answer] = "x" }) -- 5/5 on post_intro
+			end
+			local s_intro = cm.A.summary(cm.all_records(), items, "intro")
+			check("ASTRA 5B: 5-item intro pre/post workflow completes at tier 1 with Hake <g> = 1.0 and guards full scope",
+				#intro_items == 5 and ok_pre_intro == true and blocked_post_t0 and blocked_pre_t1
+				and blocked_full_post_t1 and ok_post_intro == true
+				and s_intro.items == 5 and s_intro.n_paired == 1 and s_intro.hake_gain == 1)
+
+			-- ASTRA 5C, [P2-5], [P4-22]: /exportdata [tag], unwritable dir handling, CSV safety, and /cleardata.
+			local exp_cmd = core.registered_chatcommands.exportdata.func
+			local bad_tag_ok = exp_cmd("priv_teacher", "../escape")
+			local unwritable_res, unwritable_err = cm.export(core.get_worldpath() .. "/nonexistent_subdir_xyz", "t1")
+			local ok_tag = exp_cmd("priv_teacher", "pilot_a")
+			local tf = io.open(core.get_worldpath() .. "/crystalminer_tests_pilot_a.csv")
+			local tcsv = tf and tf:read("*a") or ""
+			if tf then tf:close() end
+			local pf = io.open(core.get_worldpath() .. "/crystalminer_predictions_pilot_a.csv")
+			local pcsv = pf and pf:read("*a") or ""
+			if pf then pf:close() end
+			local df = io.open(core.get_worldpath() .. "/crystalminer_discoveries_pilot_a.csv")
+			local dcsv = df and df:read("*a") or ""
+			if df then df:close() end
+			local all_csv = tcsv .. pcsv .. dcsv
+			local no_names = not all_csv:find("intro_learner", 1, true)
+				and not all_csv:find("pred_s", 1, true) and not all_csv:find("student", 1, true)
+			check("ASTRA 5C & [P2-5]: /exportdata [tag] validates tags, handles unwritable dirs safely, and writes name-free CSVs",
+				bad_tag_ok == false and unwritable_res == nil and tostring(unwritable_err):find("Could not write", 1, true) ~= nil
+				and ok_tag == true and no_names
+				and tcsv:find("participant,phase,item,tag,choice,correct,time,scope\n", 1, true) ~= nil
+				and tcsv:find(",pre_intro,", 1, true) ~= nil and tcsv:find(",intro\n", 1, true) ~= nil
+				and tcsv:find(",pre,", 1, true) ~= nil and tcsv:find(",full\n", 1, true) ~= nil
+				and cm.A.csv_field("=1+1") == "'=1+1" and cm.A.csv_field("@cmd") == "'@cmd")
+
+			local clr_data_cmd = core.registered_chatcommands.cleardata.func
+			local no_confirm_ok = clr_data_cmd("priv_teacher", "intro_learner")
+			local confirm_ok = clr_data_cmd("priv_teacher", "intro_learner confirm")
+			check("ASTRA 5C: /cleardata requires confirm and deletes only the targeted pseudonymous record",
+				no_confirm_ok == false and confirm_ok == true
+				and storage:get_string("assess:intro_learner") == ""
+				and storage:get_string("assess:pred_s") ~= "")
+
+			-- F05: Automatic post-test scheduling defers while a window/assessment is open and presents once when free.
+			do
+				local saved_f05_scope = core.settings:get("crystalminer.assessment_scope")
+				core.settings:set("crystalminer.assessment_scope", "intro")
+				local old_after_f05 = core.after
+				local f05_timers = {}
+				core.after = function(_, fn, ...)
+					local args, nargs = { ... }, select("#", ...)
+					f05_timers[#f05_timers + 1] = function() fn(unpack(args, 1, nargs)) end
+				end
+				local function run_f05_timers()
+					local batch = f05_timers
+					f05_timers = {}
+					for _, job in ipairs(batch) do job() end
+				end
+				local f05_p1 = make_mock_player("f05_learner", { x = 0, y = 1, z = -20 })
+				local f05_p2 = make_mock_player("f05_testing_learner", { x = 0, y = 1, z = -20 })
+				local ok_f05, err_f05 = pcall(function()
+					with_players({ f05_learner = f05_p1, f05_testing_learner = f05_p2 }, function(ctx2)
+						for _, it in ipairs(intro_items) do
+							cm.A.answer(cm.record("f05_learner"), "pre_intro", intro_items, it.id, it.answer, 1)
+						end
+						cm.note_window("f05_learner", "crystalminer:guide", "formspec_version[4]size[1,1]")
+						for _, q in ipairs(L.questions_for_tier(content, 0)) do cm.answer("f05_learner", q.id, q.answer) end
+						f05_timers = {}
+						for _, q in ipairs(L.questions_for_tier(content, 1)) do cm.answer("f05_learner", q.id, q.answer) end
+						ctx2.shows = 0
+						ctx2.forms["f05_learner"] = nil
+						run_f05_timers() -- 4s post-test callback fires while crystalminer:guide is open
+						local deferred_while_busy = ctx2.shows == 0 and ctx2.forms["f05_learner"] == nil
+							and #f05_timers >= 1
+						local pending_before_dup = #f05_timers
+						for _, fn in ipairs(cm.on_levelled) do fn("f05_learner") end
+						local no_dup_schedule = #f05_timers == pending_before_dup
+						cm.note_window_closed("f05_learner", "crystalminer:guide")
+						run_f05_timers() -- 2s retry callback fires now that window is closed
+						local shown_once = ctx2.shows == 1 and ctx2.forms["f05_learner"] ~= nil
+							and ctx2.forms["f05_learner"].name == "crystalminer:test"
+						submit_form(f05_p1, "crystalminer:test", { later = "x" })
+						ctx2.shows = 0
+						for _, fn in ipairs(cm.on_levelled) do fn("f05_learner") end
+						run_f05_timers()
+						local never_shown_twice = ctx2.shows == 0
+
+						-- Also verify active testing[name] deferral when F05 learning.lua update is merged.
+						local testing_defer_ok = true
+						if cm.A.intro_baseline_phase ~= nil or cm.learning.format_dashboard_cells ~= nil then
+							for _, it in ipairs(intro_items) do
+								cm.A.answer(cm.record("f05_testing_learner"), "pre_intro", intro_items, it.id, it.answer, 1)
+							end
+							for _, q in ipairs(L.questions_for_tier(content, 0)) do cm.answer("f05_testing_learner", q.id, q.answer) end
+							f05_timers = {}
+							for _, q in ipairs(L.questions_for_tier(content, 1)) do cm.answer("f05_testing_learner", q.id, q.answer) end
+							cm.offer_test("f05_testing_learner", "pre", "full")
+							cm.note_window_closed("f05_testing_learner", "crystalminer:test")
+							ctx2.shows = 0
+							ctx2.forms["f05_testing_learner"] = nil
+							run_f05_timers() -- fires while testing["f05_testing_learner"] is active
+							local held_by_testing = ctx2.shows == 0 and #f05_timers >= 1
+							submit_form(f05_p2, "crystalminer:test", { later = "x" })
+							ctx2.shows = 0
+							run_f05_timers()
+							local shown_after_testing = ctx2.shows == 1
+								and ctx2.forms["f05_testing_learner"] ~= nil
+								and ctx2.forms["f05_testing_learner"].name == "crystalminer:test"
+							submit_form(f05_p2, "crystalminer:test", { later = "x" })
+							testing_defer_ok = held_by_testing and shown_after_testing
+						end
+
+						check("F05 lifecycle: automatic post-test defers while busy and presents exactly once when free",
+							deferred_while_busy and no_dup_schedule and shown_once
+							and never_shown_twice and testing_defer_ok,
+							string.format("defer=%s dup=%s once=%s no2=%s test=%s",
+								tostring(deferred_while_busy), tostring(no_dup_schedule),
+								tostring(shown_once), tostring(never_shown_twice), tostring(testing_defer_ok)))
+
+						clr_data_cmd("priv_teacher", "f05_learner confirm")
+						clr_data_cmd("priv_teacher", "f05_testing_learner confirm")
+						for _, cb in ipairs(core.registered_on_leaveplayers) do
+							pcall(cb, f05_p1)
+							pcall(cb, f05_p2)
+						end
+					end)
+				end)
+				core.after = old_after_f05
+				core.settings:set("crystalminer.assessment_scope", saved_f05_scope or "full")
+				if not ok_f05 then error(err_f05) end
+			end
+		end)
+
+		-- [P4-10] NPC immortality + on_punch & [P4-19] core.item_drop preserves stack.
+		with_players({ npc_puncher = make_mock_player("npc_puncher", { x = -6, y = 1, z = -44 }) }, function(ctx)
+			local all_immortal, sample_visitor = true, nil
+			for _, ent in pairs(core.luaentities) do
+				if (ent.name == "crystalminer:guide_npc" or ent.name == "crystalminer:museum_visitor") and ent.object:get_pos() then
+					local ag = ent.object:get_armor_groups() or {}
+					if ag.immortal ~= 1 then all_immortal = false end
+					if ent.name == "crystalminer:museum_visitor" and not sample_visitor then sample_visitor = ent end
+				end
+			end
+			local puncher_obj = core.get_player_by_name("npc_puncher")
+			local punched_res = sample_visitor and sample_visitor:on_punch(puncher_obj)
+			local v_chat = table.concat(ctx.chats["npc_puncher"] or {}, " ")
+			check("[P4-10] NPCs have immortal=1 armor and visitor on_punch speaks without removing the NPC",
+				all_immortal and sample_visitor ~= nil and punched_res == true
+				and sample_visitor.object:get_pos() ~= nil and v_chat:find("[Visitor]:", 1, true) ~= nil, v_chat)
+
+			local drop_pos = { x = 0, y = 1, z = -40 }
+			local kept = core.item_drop(ItemStack("crystalminer:red 99"), puncher_obj, drop_pos)
+			local dropped_items = 0
+			for _, obj in ipairs(core.get_objects_inside_radius(drop_pos, 2)) do
+				local ent = obj:get_luaentity()
+				if ent and ent.name == "__builtin:item" then dropped_items = dropped_items + 1 end
+			end
+			check("[P4-19] core.item_drop returns player itemstack unchanged with zero dropped floor items",
+				kept:get_name() == "crystalminer:red" and kept:get_count() == 99 and dropped_items == 0,
+				kept:to_string() .. " dropped=" .. tostring(dropped_items))
+		end)
+
+		-- World buildability across all 23 symmetry worlds (incl. place_in_air across all 13 floating worlds)
+		-- and disconnect/reload persistence round-trip through mod_storage.
+		with_players({
+			air_builder = make_mock_player("air_builder", { x = 0, y = 1, z = 0 }, { x = 0, y = 0, z = 1 }),
+			persist_learner = make_mock_player("persist_learner", { x = 0, y = 1, z = -20 }),
+		}, function()
+			cm.progress("air_builder").tier = 4
+			core.registered_chatcommands.predict.func("air_builder", "off")
+			local air_obj = core.get_player_by_name("air_builder")
+			local build_failures = {}
+			local floating_checked = 0
+			for _, lv in ipairs(cm.regions) do
+				if lv.area.free then cm.apply_symmetry("air_builder", lv, "1") end
+				local reg = lv.region
+				clear_region_box(reg)
+				local bp = {
+					x = reg.min[1] + math.min(1, reg.size[1] - 1),
+					y = reg.min[2] + math.min(2, reg.size[2] - 1),
+					z = reg.min[3] + math.min(3, reg.size[3] - 1),
+				}
+				local expect_n = #S.images(reg, bp.x, bp.y, bp.z)
+				place(bp, "crystalminer:pink")
+				local placed_n = count_in(reg, "crystalminer:pink")
+				dig(bp)
+				local dug_n = count_in(reg, "crystalminer:pink")
+				if placed_n ~= expect_n or dug_n ~= 0 then
+					build_failures[#build_failures + 1] = lv.area.id .. ":" .. placed_n .. "/" .. expect_n .. ",dug=" .. dug_n
+				end
+				if reg.min[2] >= 2 then
+					floating_checked = floating_checked + 1
+					air_obj:set_pos({ x = bp.x, y = bp.y - 1.625, z = bp.z - 3 })
+					cm.place_in_air(ItemStack("crystalminer:light_blue"), air_obj)
+					local air_n = count_in(reg, "crystalminer:light_blue")
+					dig(bp)
+					local air_dug = count_in(reg, "crystalminer:light_blue")
+					if air_n ~= expect_n or air_dug ~= 0 then
+						build_failures[#build_failures + 1] = lv.area.id .. "(air):" .. air_n .. "/" .. expect_n
+					end
+				end
+			end
+			check("world buildability: all 23 worlds place/remove exact orbits and all 13 floating worlds support place_in_air",
+				#cm.regions == 23 and floating_checked == 13 and #build_failures == 0,
+				table.concat(build_failures, "; "))
+
+			-- Persistence round-trip across simulated player disconnect / cache eviction.
+			local pl_obj = core.get_player_by_name("persist_learner")
+			local intro_items = cm.A.items_for(content.assessment.items, "intro")
+			core.registered_chatcommands.pretest.func("persist_learner", "intro")
+			submit_form(pl_obj, "crystalminer:test", { start = "Start" })
+			for _, it in ipairs(intro_items) do
+				submit_form(pl_obj, "crystalminer:test", { ["opt_" .. it.answer] = "x" })
+			end
+			for _, q in ipairs(L.questions(content.gate, 0)) do cm.answer("persist_learner", q.id, q.answer) end
+			cm.answer_clue("persist_learner", "copper", 2)
+			local orig_pid = cm.record("persist_learner").id
+			for _, cb in ipairs(core.registered_on_leaveplayers) do pcall(cb, pl_obj) end
+			local reloaded_prog = cm.progress("persist_learner")
+			local reloaded_rec = cm.record("persist_learner")
+			check("persistence: progress, discoveries, and pseudonymous assessment records survive disconnect/reload",
+				storage:get_string("progress:persist_learner") ~= ""
+				and storage:get_string("assess:persist_learner") ~= ""
+				and reloaded_prog.tier == 1
+				and cm.discoveries("persist_learner") == 1
+				and reloaded_rec.id == orig_pid
+				and cm.A.complete(reloaded_rec, "pre_intro", intro_items) == true
+				and cm.A.score(reloaded_rec, "pre_intro", intro_items) == 5)
+		end)
 	end
 
 	local out = io.open(core.get_worldpath() .. "/crystalminer_selftest.txt", "w")

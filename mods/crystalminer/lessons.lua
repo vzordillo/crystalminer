@@ -117,6 +117,29 @@ function L.record_correct(content, progress, id)
 	return false
 end
 
+--- Sets a player's tier cleanly (used by /settier). When lowering the tier, clears answered
+--- question ids belonging to tiers >= new_tier so quiz progression cannot soft-lock.
+--- Returns true, old_tier on success, or false, err if new_tier is out of range.
+function L.set_tier(content, progress, new_tier)
+	local max_tier = L.max_tier(content)
+	if type(new_tier) ~= "number" or new_tier ~= new_tier or math.floor(new_tier) ~= new_tier
+		or new_tier < 0 or new_tier > max_tier then
+		return false, "Tier must be an integer from 0 to " .. max_tier .. "."
+	end
+	local old_tier = progress.tier or 0
+	progress.answered = progress.answered or {}
+	if new_tier < old_tier then
+		for id in pairs(progress.answered) do
+			local _, qtier = id:match("^(.-)%.(%d+)%.%d+$")
+			if qtier and tonumber(qtier) >= new_tier then
+				progress.answered[id] = nil
+			end
+		end
+	end
+	progress.tier = new_tier
+	return true, old_tier
+end
+
 --- The seed blocks of a region's showcase as { dx, dy, dz, colour }, offsets from the region's
 -- minimum corner. Pixel art rows run top to bottom; "." is empty.
 function L.showcase_blocks(area)

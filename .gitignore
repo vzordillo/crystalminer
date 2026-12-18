@@ -1,24 +1,41 @@
-# Luanti world data if a world is created inside the repo
+# Luanti world data, local server configs, and SQLite databases (may hold API keys or student records)
 worlds/
+minetest.conf
+luanti.conf
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
 # Luanti runtime files
 debug.txt
 *.log
 
 # Data exported by /exportdata (participants' answers; keep them out of the repository)
 crystalminer_*.csv
+tests.csv
+tests_*.csv
+predictions.csv
+predictions_*.csv
+discoveries.csv
+discoveries_*.csv
 
-# Python caches (tools/*.py)
+# Python caches and local virtual environments (tools/*.py)
 __pycache__/
 *.py[cod]
+.venv/
+venv/
 
-# Operating system and editor files
+# Operating system, editor, and local agent files
 .DS_Store
+._*
 Thumbs.db
 desktop.ini
 *.swp
 *~
 .vscode/
 .idea/
+.gemini/
+.claude/
 
 # Scratch output while developing (contact sheets, previews, archives)
 .sheets/
@@ -26,7 +43,19 @@ desktop.ini
 *.tgz
 *.zip
 
+# Secrets, keys, and local environment files
 *.env
-# The web version: rate-limit files and keys on a test server
+.env.*
+!.env.example
+*.pem
+*.key
+
+# The experimental web companion: rate-limit cache and local secret configs
 web/api/cache/
+web/api/config.php
+experimental/web/api/cache/
+experimental/web/api/config.php
 crystalminer-config.php
+
+# Local manuscript drafts and evaluation materials
+/paper/

@@ -1,0 +1,40 @@
+cff-version: 1.2.0
+message: "If you use crystalminer in teaching, outreach, or research, please cite it using the metadata below."
+title: "crystalminer: An Open-Source Voxel Learning Environment for Crystallographic Symmetry"
+type: software
+license: LGPL-2.1-or-later
+repository-code: "https://github.com/vzordillo/crystalminer"
+authors:
+  # TODO: supply author ORCID (https://orcid.org/0000-0000-0000-0000) and institutional affiliation before publication
+  - family-names: Ordillo
+    given-names: Viejay
+  # TODO: confirm co-author list, full names (for @aritraroy24), ORCIDs, and institutional affiliations before publication
+  - family-names: Tamayo
+    given-names: Lenard
+  - family-names: Magpantay
+    given-names: Davis
+  - name: "aritraroy24"
+    alias: aritraroy24
+  - family-names: Odevilas
+    given-names: Rev
+  - family-names: Placides
+    given-names: Yuan
+keywords:
+  - crystallography
+  - symmetry
+  - point groups
+  - plane groups
+  - space groups
+  - chemistry education
+  - materials science education
+  - voxel game
+  - Luanti
+abstract: >-
+  crystalminer is an open-source, offline-first 3D voxel game built on Luanti
+  for learning crystallographic symmetry through construction, prediction, and
+  observation. Learners build inside 23 symmetry worlds where an exact
+  doubled-integer affine crystallographic engine transforms placed blocks under
+  point-group, plane-group, and space-group operations, progressing across five
+  curriculum tiers supported by International Tables 3D symmetry markers,
+  stereographic projections, step-by-step and manual construction modes, atomic
+  crystal models, instructor controls, and paired pseudonymous pre/post-tests.

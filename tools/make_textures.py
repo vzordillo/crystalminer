@@ -83,6 +83,17 @@ def square(u, v):
     return 0.12 <= u <= 0.88 and 0.12 <= v <= 0.88
 
 
+def hexagon(u, v):
+    return abs(v - 0.5) <= 0.38 and abs(u - 0.5) + abs(v - 0.5) * 0.5 <= 0.45
+
+
+def inner_triangle(u, v, r=0.26):
+    # Centered upward equilateral triangle cutout for -6 (3/m) axis symbols.
+    top = 0.5 - r
+    bot = 0.5 + 0.5 * r
+    return top <= v <= bot and abs(u - 0.5) <= (v - top) / (3 ** 0.5)
+
+
 def ring():
     """Inversion-centre marker: white disc with a dark rim, readable against sky and floor."""
     px = []
@@ -231,6 +242,8 @@ def main():
     png(os.path.join(OUT, "crystalminer_sym_-4.png"), shape(square, lambda u, v: lens(u, v, 0.28, 0.13)))
     png(os.path.join(OUT, "crystalminer_sym_-3.png"),
         shape(triangle, lambda u, v: ((u - 0.5) ** 2 + (v - 0.62) ** 2) <= 0.1 ** 2))
+    png(os.path.join(OUT, "crystalminer_sym_6.png"), shape(hexagon))
+    png(os.path.join(OUT, "crystalminer_sym_-6.png"), shape(hexagon, inner_triangle))
     # Textures for the International Tables-style diagram drawn by stereo.lua: background disc
     # (128 px), dots and rings for the copies of a general point (9 px), axis symbols (13 px), and
     # small marks tracing mirror planes (3 px).
@@ -259,7 +272,6 @@ def main():
     png(os.path.join(OUT, "crystalminer_st_mirror.png"), sized(3, lambda u, v: True, (110, 200, 255, 255)), 3)
     png(os.path.join(OUT, "crystalminer_st_rim.png"), sized(3, lambda u, v: True, (110, 200, 255, 255)), 3)
     red, green, gold, purple = (255, 90, 90, 255), (110, 220, 110, 255), (255, 215, 0, 255), (190, 120, 255, 255)
-    hexagon = lambda u, v: abs(v - .5) <= .38 and abs(u - .5) + abs(v - .5) * .5 <= .45
     png(os.path.join(OUT, "crystalminer_st_2.png"), sized(13, lens, gold), 13)
     png(os.path.join(OUT, "crystalminer_st_3.png"), sized(13, triangle, green), 13)
     png(os.path.join(OUT, "crystalminer_st_4.png"), sized(13, square, red), 13)
@@ -269,7 +281,7 @@ def main():
     png(os.path.join(OUT, "crystalminer_st_m3.png"),
         sized(13, lambda u, v: triangle(u, v) and not ((u - .5) ** 2 + (v - .62) ** 2 <= .012), green), 13)
     png(os.path.join(OUT, "crystalminer_st_m6.png"),
-        sized(13, lambda u, v: hexagon(u, v) and not ((u - .5) ** 2 + (v - .5) ** 2 <= .012), purple), 13)
+        sized(13, lambda u, v: hexagon(u, v) and not inner_triangle(u, v), purple), 13)
     png(os.path.join(OUT, "crystalminer_hud_bg.png"), [(15, 18, 30, 200)] * 256)
     # Clue crystal (gold, translucent) and teleporter pad (a glowing ring on dark stone).
     png(os.path.join(OUT, "crystalminer_clue.png"), framed((255, 200, 40), 0.8, 240, 170))

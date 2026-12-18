@@ -1,11 +1,13 @@
 -- Furniture and sculptures for the museum: carpets, benches, plants, plinths, an information desk,
 -- a plan of the building, and the sculptures of sculptures.lua.
 
+local deps = ...
 local cm = crystalminer
+local storage = type(deps) == "table" and deps.storage or cm.storage
 local SG = cm.SG
 local GROUND = cm.GROUND_Y
-local SC = dofile(core.get_modpath(core.get_current_modname()) .. "/sculptures.lua")
-local LAYOUT = dofile(core.get_modpath(core.get_current_modname()) .. "/gallery2_layout.lua")
+local SC = cm.load and cm.load("sculptures") or dofile(core.get_modpath(core.get_current_modname()) .. "/sculptures.lua")
+local LAYOUT = cm.load and cm.load("gallery2_layout") or dofile(core.get_modpath(core.get_current_modname()) .. "/gallery2_layout.lua")
 cm.SCULPTURES = SC
 cm.gallery2_layout = LAYOUT
 
@@ -126,13 +128,13 @@ local function migrate_gallery2()
 	end
 	carpet(LAYOUT.carpet.x0, LAYOUT.carpet.x1, LAYOUT.carpet.z0, LAYOUT.carpet.z1)
 	for _, b in ipairs(LAYOUT.benches) do bench(b.x0, b.x1, b.z0, b.z1, b.face) end
-	cm.storage:set_string("gallery2_layout", "1")
+	if storage then storage:set_string("gallery2_layout", "1") end
 end
 
 table.insert(cm.on_build, function()
 	furnish()
-	cm.storage:set_string("gallery2_layout", "1")
+	if storage then storage:set_string("gallery2_layout", "1") end
 end)
 cm.when_ready(function()
-	if cm.storage:get_string("gallery2_layout") ~= "1" then migrate_gallery2() end
+	if storage and storage:get_string("gallery2_layout") ~= "1" then migrate_gallery2() end
 end)

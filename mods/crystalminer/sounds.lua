@@ -68,7 +68,7 @@ local function add_jump_later()
 		if core.features and core.features.dynamic_add_media_table then
 			ok, res = pcall(core.dynamic_add_media, { filepath = JUMP }, function() end)
 		else
-			ok, res = pcall(core.dynamic_add_media, JUMP)
+			ok, res = pcall(core.dynamic_add_media, JUMP, function() end)
 		end
 		cm.jump_sound.added = (ok and res) and "after start" or false
 		if not cm.jump_sound.added then

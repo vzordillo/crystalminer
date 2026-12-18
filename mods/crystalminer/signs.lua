@@ -18,7 +18,8 @@ local SG = {}
 
 local M
 if core then
-	M = dofile(core.get_modpath("crystalminer") .. "/sign_metrics.lua")
+	M = (crystalminer and crystalminer.load and crystalminer.load("sign_metrics"))
+		or dofile(core.get_modpath("crystalminer") .. "/sign_metrics.lua")
 else
 	M = require("sign_metrics")
 end
@@ -42,16 +43,42 @@ SG.FORMATS = {
 
 local KNOWN = M.r20.adv
 
---- UTF-8 string to a list of code points; unknown characters become "?".
+--- UTF-8 string to a list of code points; unknown or malformed bytes become "?".
 function SG.codepoints(s)
-	local out, i = {}, 1
-	while i <= #s do
+	if type(s) ~= "string" then return {} end
+	local out, i, len = {}, 1, #s
+	while i <= len do
 		local b = s:byte(i)
 		local c, n
-		if b < 0x80 then c, n = b, 1
-		elseif b < 0xE0 then c, n = (b % 0x20) * 64 + (s:byte(i + 1) % 64), 2
-		elseif b < 0xF0 then c, n = (b % 0x10) * 4096 + (s:byte(i + 1) % 64) * 64 + (s:byte(i + 2) % 64), 3
-		else c, n = 63, 4 end
+		if b < 0x80 then
+			c, n = b, 1
+		elseif b < 0xC0 then
+			c, n = 63, 1
+		elseif b < 0xE0 then
+			local b2 = s:byte(i + 1)
+			if b2 and b2 >= 0x80 and b2 < 0xC0 then
+				c, n = (b % 0x20) * 64 + (b2 % 64), 2
+			else
+				c, n = 63, 1
+			end
+		elseif b < 0xF0 then
+			local b2, b3 = s:byte(i + 1), s:byte(i + 2)
+			if b2 and b2 >= 0x80 and b2 < 0xC0 and b3 and b3 >= 0x80 and b3 < 0xC0 then
+				c, n = (b % 0x10) * 4096 + (b2 % 64) * 64 + (b3 % 64), 3
+			else
+				c, n = 63, 1
+			end
+		elseif b < 0xF8 then
+			local b2, b3, b4 = s:byte(i + 1), s:byte(i + 2), s:byte(i + 3)
+			if b2 and b2 >= 0x80 and b2 < 0xC0 and b3 and b3 >= 0x80 and b3 < 0xC0
+				and b4 and b4 >= 0x80 and b4 < 0xC0 then
+				c, n = 63, 4
+			else
+				c, n = 63, 1
+			end
+		else
+			c, n = 63, 1
+		end
 		out[#out + 1] = KNOWN[c] and c or 63
 		i = i + n
 	end
@@ -251,23 +278,31 @@ if not core then return SG end
 
 ---------------------------------------------------------------------------- the entity
 
+crystalminer.sign_validators = crystalminer.sign_validators or {}
+
 core.register_entity("crystalminer:sign", {
 	initial_properties = {
 		visual = "upright_sprite", textures = { "crystalminer_blank.png", "crystalminer_blank.png" },
 		physical = false, pointable = false, static_save = true, visual_size = { x = 1, y = 1 },
 	},
 	on_activate = function(self, staticdata)
-		local d = staticdata ~= "" and core.deserialize(staticdata) or nil
+		local d = (type(staticdata) == "string" and staticdata ~= "") and core.deserialize(staticdata, true) or nil
 		-- A sign from an earlier build of the world removes itself: signs far from players are
 		-- stored, not active, so a rebuild cannot find them to replace them.
-		local known = d and (SG.FORMATS[d.format] or d.picture)
+		local known = type(d) == "table" and (SG.FORMATS[d.format] or (type(d.picture) == "string" and type(d.w) == "number" and type(d.h) == "number"))
 		if not known or d.v ~= crystalminer.WORLD_VERSION then
 			self.object:remove()
 			return
 		end
-		if d.opts and d.opts.holo_pedestal then
+		if type(d.opts) == "table" and d.opts.holo_pedestal then
 			local generation = crystalminer.hologram_generations and crystalminer.hologram_generations[d.opts.holo_pedestal]
 			if generation ~= d.opts.holo_gen then self.object:remove(); return end
+		end
+		for _, validator in ipairs(crystalminer.sign_validators or {}) do
+			if validator(self, d) == false then
+				self.object:remove()
+				return
+			end
 		end
 		self.data = d
 		if d.picture then
@@ -275,7 +310,7 @@ core.register_entity("crystalminer:sign", {
 				visual_size = { x = d.w, y = d.h } })
 			return
 		end
-		local tex, _, w, h = SG.texture(d.format, d.text, d.opts)
+		local tex, _, w, h = SG.texture(d.format, type(d.text) == "string" and d.text or "", type(d.opts) == "table" and d.opts or nil)
 		self.object:set_properties({ textures = { tex, "crystalminer_sign_back.png" },
 			visual_size = { x = w / SG.PX, y = h / SG.PX } })
 	end,

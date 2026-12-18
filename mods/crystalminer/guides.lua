@@ -128,9 +128,9 @@ G.translation_hall = {
 
 G.twin_mirrors = {
 	title = "Twin Mirrors",
-	example = "A water molecule (H2O) has the symmetry of this square: point group mm2 (chemists write C2v).",
+	example = "A water molecule (H2O) has the symmetry of this plaza: point group mm2 (chemists write C2v).",
 	count = 4,
-	what = "Two invisible mirrors cross in the middle of this square: one runs north to south, the other east to west.",
+	what = "Two invisible mirrors cross in the middle of this plaza: one runs north to south, the other east to west.",
 	steps = {
 		"Find the two sheets of light-blue dots that cross in the middle.",
 		"Place one block in one of the four quarters, away from both sheets.",

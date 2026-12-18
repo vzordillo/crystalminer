@@ -1,8 +1,12 @@
 -- Prism, the AI tutor: a chat window, the conversation each player has with Prism, and the desk in Visitor information where Prism lives (a floating crystal above a screen; right-click either). /ask opens the window from anywhere. The model is reached through tutor.lua, with the settings read in init.lua (cm.tutor); every word of the window is in content.lua (content.tutor).
 
+local deps = ...
+local http = type(deps) == "table" and deps.http or nil
+local tutor_cfg = type(deps) == "table" and deps.tutor_cfg or nil
+
 local cm = crystalminer
 local TC = cm.content.tutor
-local tutor = cm.tutor   -- { T, http, cfg, on, limits, now }
+local tutor = cm.tutor   -- { T, on, provider, service, model, limits, now } (http and tutor_cfg stay private)
 local T = tutor.T
 local GROUND = cm.GROUND_Y
 
@@ -36,10 +40,10 @@ local function place_of(name)
 end
 
 local function service()
-	local cfg = tutor.cfg
-	if not cfg then return nil end
-	if cfg.provider == "anthropic" then return "Claude (" .. cfg.model .. ")" end
-	return (cfg.service or "an open model") .. " (" .. cfg.model .. ")"
+	if not tutor.on then return nil end
+	if not tutor.model or tutor.model == "" then return nil end
+	if tutor.provider == "anthropic" then return "Claude (" .. tutor.model .. ")" end
+	return (tutor.service or "an open model") .. " (" .. tutor.model .. ")"
 end
 
 ---------------------------------------------------------------------------- the window
@@ -118,7 +122,10 @@ function cm.tutor_formspec(name)
 	local p = cm.progress(name)
 	-- The conversation: a welcome, the messages, then what is happening now.
 	local items = { { role = "assistant", text = string.format(TC.welcome, name) } }
-	if not tutor.on then items[#items + 1] = { role = "error", text = TC.off } end
+	if not tutor.on then
+		items[#items + 1] = { role = "error", text = TC.off }
+		items[#items + 1] = { role = "note", text = "Offline help: type /explain for the guide where you are, /guide for all commands, or check the Words to Know board in Visitor Information." }
+	end
 	for _, m in ipairs(c.msgs) do items[#items + 1] = m end
 	if c.waiting then items[#items + 1] = { role = "note", text = TC.thinking, italic = true } end
 	if c.notice then items[#items + 1] = { role = "error", text = c.notice } end
@@ -182,7 +189,7 @@ end
 ---------------------------------------------------------------------------- asking
 
 --- Sends a question from the window. Replies arrive later and redraw the window if it is still open.
-function cm.tutor_ask(name, text)
+function cm.tutor_ask(name, text, is_suggested)
 	local c = chat(name)
 	text = (text or ""):gsub("^%s+", ""):gsub("%s+$", "")
 	if text == "" then return show(name) end
@@ -206,22 +213,34 @@ function cm.tutor_ask(name, text)
 	push(c, "user", text)
 	c.waiting = true
 	show(name)
-	if cm.billboard_asked then cm.billboard_asked(text) end
+	-- Never broadcast raw unmoderated free-text prompts to the public wall before an answer arrives.
+	if cm.billboard_asked then cm.billboard_asked(is_suggested and text or nil) end
 	local place = place_of(name)
-	T.send_chat(tutor.http, tutor.cfg, history, text, cm.progress(name).tier, place,
+	T.send_chat(http, tutor_cfg, history, text, cm.progress(name).tier, place,
 		core.write_json, core.parse_json, function(answer, err)
 			T.finish(tutor.limits, name)
-			c.waiting = false
-			if answer then push(c, "assistant", T.strip_label(answer)) else push(c, "error", err) end
-			-- The billboard in Visitor information shows it too (billboard.lua).
-			if answer and cm.billboard_answered then cm.billboard_answered(text, T.strip_label(answer))
-			elseif not answer and cm.billboard_failed then cm.billboard_failed() end
+			local cleaned = answer and T.strip_label(answer) or nil
+			-- Re-resolve chat(name) so a player who reconnected mid-request still receives the reply,
+			-- and a player who stayed offline does not re-create a leaked entry.
+			local cur = chats[name]
+			if cur then
+				cur.waiting = false
+				if cleaned then push(cur, "assistant", cleaned) else push(cur, "error", err) end
+			elseif core.get_player_by_name(name) then
+				cur = chat(name)
+				push(cur, "user", text)
+				cur.waiting = false
+				if cleaned then push(cur, "assistant", cleaned) else push(cur, "error", err) end
+			end
+			-- The billboard in Visitor information (opt-in via crystalminer.billboard_broadcast).
+			if cleaned and cm.billboard_answered then cm.billboard_answered(text, cleaned)
+			elseif not cleaned and cm.billboard_failed then cm.billboard_failed() end
 			if not core.get_player_by_name(name) then return end
 			if cm.window_open(name) == FORM then
 				show(name)
 			else
 				cm.say(name, core.colorize("#D080FF", TC.name .. ": ")
-					.. (answer and "I've answered your question. Type /ask to read it." or err))
+					.. (cleaned and "I've answered your question. Type /ask to read it." or err))
 			end
 		end)
 end
@@ -243,7 +262,7 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	end
 	for i = 1, 3 do
 		if fields["q" .. i] and c.suggested and c.suggested[i] then
-			cm.tutor_ask(name, c.suggested[i])
+			cm.tutor_ask(name, c.suggested[i], true)
 			return true
 		end
 	end

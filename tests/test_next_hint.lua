@@ -4,6 +4,7 @@ local L = require("lessons")
 local content = require("content")
 local GD = require("guides")
 local H = require("next_hint")
+local Tour = require("tour")
 local T = require("testlib")
 
 print("next_hint")
@@ -90,6 +91,43 @@ T.run("the guide window's title, summary and steps fit without scrolling (estima
 			T.ok(n <= lines_max, id .. ": about " .. n .. " lines")
 		end
 	end
+end)
+
+T.run("next hint recovers cleanly after L.set_tier lowers a player's tier", function()
+	local p = progress(2)
+	p.visited = { [content.tryit.id] = true }
+	T.ok(L.set_tier(content, p, 1))
+	T.eq(H.text(content, L, p, ""), H.PORTAL .. "Mirror Plaza")
+	T.ok(L.set_tier(content, p, 0))
+	T.eq(H.text(content, L, p, ""), H.GATE_GO)
+end)
+
+T.run("tour unlock_override only unlocks the active stop and ends when leaving it", function()
+	local stops = content.tour
+	-- Stop 1 is symmetry_gate, stop 3 is mirror_plaza, stop 4 is kaleidoscope, stop 6 is crystal_museum.
+	T.eq(stops[3].at, "mirror_plaza")
+	T.eq(stops[4].at, "kaleidoscope")
+	T.eq(stops[6].at, "crystal_museum")
+
+	-- Active stop 1 cannot unlock kaleidoscope or mirror_plaza.
+	T.eq(Tour.can_build(stops, { i = 1 }, "kaleidoscope"), false)
+	T.eq(Tour.can_build(stops, { i = 1 }, "mirror_plaza"), false)
+	-- Active stop 3 unlocks mirror_plaza only (not kaleidoscope or screw_hall).
+	T.eq(Tour.can_build(stops, { i = 3 }, "mirror_plaza"), true)
+	T.eq(Tour.can_build(stops, { i = 3 }, "kaleidoscope"), false)
+	T.eq(Tour.can_build(stops, { i = 3 }, "screw_hall"), false)
+	-- Active stop 4 unlocks kaleidoscope only.
+	T.eq(Tour.can_build(stops, { i = 4 }, "kaleidoscope"), true)
+	T.eq(Tour.can_build(stops, { i = 4 }, "mirror_plaza"), false)
+	T.eq(Tour.can_build(stops, nil, "kaleidoscope"), false)
+
+	-- Leaving the active stop ends the tour; staying at it (or "" in crystal_museum) keeps it.
+	T.eq(Tour.should_end_on_area(stops, { i = 3 }, "mirror_plaza"), false)
+	T.eq(Tour.should_end_on_area(stops, { i = 3 }, "kaleidoscope"), true)
+	T.eq(Tour.should_end_on_area(stops, { i = 3 }, ""), true)
+	T.eq(Tour.should_end_on_area(stops, { i = 6 }, "crystal_museum"), false)
+	T.eq(Tour.should_end_on_area(stops, { i = 6 }, ""), false)
+	T.eq(Tour.should_end_on_area(stops, { i = 6 }, "symmetry_gate"), true)
 end)
 
 T.finish()

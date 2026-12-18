@@ -1,18 +1,62 @@
 #!/usr/bin/env python3
-"""Convert the checked-in MPContribs samples to compact game-grid data."""
+"""Convert checked-in MPContribs samples in data/mpcontribs/ to compact game-grid data."""
 
 import json
 import math
 import os
+import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SAMPLES = ["MgMn4O8-0", "SrTiO3", "CaTiO3"]
+DEFAULT_ORDER = ("MgMn4O8-0", "SrTiO3", "CaTiO3")
 BLOCK_ANGSTROM = 0.7
 ANIONS = {"O", "S", "Se", "Te", "F", "Cl", "Br", "I", "N"}
-COVALENT_RADII = {
-	"O": 0.66, "Mn": 1.39, "Mg": 1.41, "Ac": 2.15, "Se": 1.20, "S": 1.05,
-	"Sr": 1.95, "Ca": 1.76, "Ti": 1.60,
+
+# Pauling electronegativities matching mods/crystalminer/exhibit_live.lua for
+# consistent display-formula ordering (cations before anions; Hill order when
+# both C and H are present).
+PAULING = {
+	"H": 2.20, "Li": 0.98, "Be": 1.57, "B": 2.04, "C": 2.55, "N": 3.04, "O": 3.44, "F": 3.98,
+	"Na": 0.93, "Mg": 1.31, "Al": 1.61, "Si": 1.90, "P": 2.19, "S": 2.58, "Cl": 3.16,
+	"K": 0.82, "Ca": 1.00, "Sc": 1.36, "Ti": 1.54, "V": 1.63, "Cr": 1.66, "Mn": 1.55,
+	"Fe": 1.83, "Co": 1.88, "Ni": 1.91, "Cu": 1.90, "Zn": 1.65, "Ga": 1.81, "Ge": 2.01,
+	"As": 2.18, "Se": 2.55, "Br": 2.96, "Kr": 3.00, "Rb": 0.82, "Sr": 0.95, "Y": 1.22,
+	"Zr": 1.33, "Nb": 1.60, "Mo": 2.16, "Tc": 1.90, "Ru": 2.20, "Rh": 2.28, "Pd": 2.20,
+	"Ag": 1.93, "Cd": 1.69, "In": 1.78, "Sn": 1.96, "Sb": 2.05, "Te": 2.10, "I": 2.66,
+	"Xe": 2.60, "Cs": 0.79, "Ba": 0.89, "La": 1.10, "Ce": 1.12, "Pr": 1.13, "Nd": 1.14,
+	"Pm": 1.13, "Sm": 1.17, "Eu": 1.20, "Gd": 1.20, "Tb": 1.20, "Dy": 1.22, "Ho": 1.23,
+	"Er": 1.24, "Tm": 1.25, "Yb": 1.10, "Lu": 1.27, "Hf": 1.30, "Ta": 1.50, "W": 2.36,
+	"Re": 1.90, "Os": 2.20, "Ir": 2.20, "Pt": 2.28, "Au": 2.54, "Hg": 2.00, "Tl": 1.62,
+	"Pb": 2.33, "Bi": 2.02, "Po": 2.00, "At": 2.20, "Rn": 2.20, "Fr": 0.70, "Ra": 0.90,
+	"Ac": 1.10, "Th": 1.30, "Pa": 1.50, "U": 1.38, "Np": 1.36, "Pu": 1.28, "Am": 1.30,
+	"Cm": 1.30,
 }
+
+
+def load_covalent_radii():
+	"""Parse Cordero covalent radii from mods/crystalminer/exhibit_elements.lua."""
+	path = os.path.join(ROOT, "mods", "crystalminer", "exhibit_elements.lua")
+	with open(path, encoding="utf-8") as source:
+		text = source.read()
+	radii = {
+		match.group(1): float(match.group(2))
+		for match in re.finditer(r"\b([A-Z][a-z]?)\s*=\s*\{[^}]*\bradius\s*=\s*([0-9.]+)", text)
+	}
+	if not radii:
+		raise RuntimeError("no covalent radii parsed from " + path)
+	return radii
+
+
+def discover_samples():
+	"""Discover data/mpcontribs/*.json dynamically, keeping canonical fallback order first."""
+	sample_dir = os.path.join(ROOT, "data", "mpcontribs")
+	found = {
+		name[:-5]
+		for name in os.listdir(sample_dir)
+		if name.endswith(".json") and not name.startswith(".")
+	}
+	ordered = [name for name in DEFAULT_ORDER if name in found]
+	ordered.extend(sorted(found - set(DEFAULT_ORDER)))
+	return ordered
 
 
 def max_fractional_gaps(record):
@@ -20,8 +64,11 @@ def max_fractional_gaps(record):
 	gaps = []
 	for axis, length in enumerate(lengths):
 		values = sorted(site["abc"][axis] % 1.0 for site in record["sites"])
-		largest = max((values[(index + 1) % len(values)] - values[index]) % 1.0
-					  for index in range(len(values)))
+		largest = max(
+			(values[index + 1] - values[index]) if index + 1 < len(values)
+			else (values[0] - values[index] + 1.0)
+			for index in range(len(values))
+		)
 		gaps.append(largest * length)
 	return gaps
 
@@ -46,7 +93,7 @@ def line_voxels(start, end):
 	return voxels
 
 
-def convert(record):
+def convert(record, radii):
 	matrix = record["lattice"]["matrix"]
 	points = []
 	for site in record["sites"]:
@@ -89,26 +136,39 @@ def convert(record):
 		return all(lo[axis] <= point[axis] <= hi[axis] for axis in range(3))
 
 	bonds = {}
-	for metal_point, metal_site in zip(points, record["sites"]):
-		metal = metal_site["species"][0]["element"]
-		if metal in ANIONS:
-			continue
-		for anion_point, anion_site in zip(points, record["sites"]):
-			anion = anion_site["species"][0]["element"]
-			if anion not in ANIONS:
-				continue
-			bond_limit = 1.25 * (COVALENT_RADII.get(metal, 1.5) + COVALENT_RADII.get(anion, 1.5))
-			for s1 in (-1, 0, 1):
-				for s2 in (-1, 0, 1):
-					for s3 in (-1, 0, 1):
-						shift = (s1, s2, s3)
-						image = [anion_point[axis] + sum(shift[row] * matrix[row][axis] for row in range(3))
-								 for axis in range(3)]
-						distance = math.sqrt(sum((image[axis] - metal_point[axis]) ** 2 for axis in range(3)))
-						if distance < bond_limit:
-							for voxel in line_voxels(rounded_grid(metal_point, minimum), rounded_grid(image, minimum)):
-								if inside(voxel) and voxel not in atom_voxels and (voxel not in bonds or metal < bonds[voxel]):
-									bonds[voxel] = metal
+	sites = record["sites"]
+	anion_count = sum(1 for site in sites if site["species"][0]["element"] in ANIONS)
+
+	def add_bond(metal_i, neighbour_i, metal):
+		metal_point = points[metal_i]
+		neighbour_point = points[neighbour_i]
+		neighbour = sites[neighbour_i]["species"][0]["element"]
+		bond_limit = 1.25 * (radii.get(metal, 1.5) + radii.get(neighbour, 1.5))
+		for s1 in (-1, 0, 1):
+			for s2 in (-1, 0, 1):
+				for s3 in (-1, 0, 1):
+					shift = (s1, s2, s3)
+					image = [neighbour_point[axis] + sum(shift[row] * matrix[row][axis] for row in range(3))
+							 for axis in range(3)]
+					distance = math.sqrt(sum((image[axis] - metal_point[axis]) ** 2 for axis in range(3)))
+					if distance < bond_limit:
+						for voxel in line_voxels(rounded_grid(metal_point, minimum), rounded_grid(image, minimum)):
+							if inside(voxel) and voxel not in atom_voxels and (voxel not in bonds or metal < bonds[voxel]):
+								bonds[voxel] = metal
+
+	for i, site in enumerate(sites):
+		metal = site["species"][0]["element"]
+		if metal not in ANIONS:
+			for j, other in enumerate(sites):
+				if other["species"][0]["element"] in ANIONS:
+					add_bond(i, j, metal)
+
+	if anion_count == 0:
+		for i, site in enumerate(sites):
+			element_i = site["species"][0]["element"]
+			for j in range(i + 1, len(sites)):
+				if element_i != sites[j]["species"][0]["element"]:
+					add_bond(i, j, element_i)
 
 	cell = {point for point in cell if inside(point) and point not in atom_voxels and point not in bonds}
 	return atoms, box, lo, hi, sorted(cell), sorted((x, y, z, metal) for (x, y, z), metal in bonds.items())
@@ -120,26 +180,32 @@ def lua_string(value):
 
 def formula(record):
 	counts = {}
-	order = []
 	for site in record["sites"]:
 		element = site["species"][0]["element"]
-		if element not in counts:
-			order.append(element)
 		counts[element] = counts.get(element, 0) + 1
 	divisor = 0
 	for count in counts.values():
 		divisor = math.gcd(divisor, count)
-	return "".join(element + (str(counts[element] // divisor) if counts[element] // divisor != 1 else "") for element in order)
+	if "C" in counts and "H" in counts:
+		order = ["C", "H"] + sorted(el for el in counts if el not in ("C", "H"))
+	else:
+		order = sorted(counts, key=lambda el: (PAULING.get(el, 99.0), el))
+	parts = []
+	for element in order:
+		reduced = counts[element] // divisor
+		parts.append(element + ("" if reduced == 1 else str(reduced)))
+	return "".join(parts)
 
 
 def main():
+	radii = load_covalent_radii()
 	records = []
-	for sample in SAMPLES:
+	for sample in discover_samples():
 		path = os.path.join(ROOT, "data", "mpcontribs", sample + ".json")
 		with open(path, encoding="utf-8") as source:
 			record = json.load(source)
 		check_bulk(record)
-		atoms, box, lo, hi, cell, bonds = convert(record)
+		atoms, box, lo, hi, cell, bonds = convert(record, radii)
 		records.append((record, atoms, box, lo, hi, cell, bonds))
 
 	out = [

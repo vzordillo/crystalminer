@@ -1,25 +1,14 @@
 -- The visitor tour: about ten minutes through the ideas that matter most, for open days, museums
 -- and anyone without a teacher. /tour starts it, /tour next and /tour back move between stops, and
--- /tour end stops it. During the tour, visitors may build in the regions the tour visits.
+-- /tour end stops it. During the tour, visitors may build only in the stop they are currently
+-- visiting; leaving that stop ends the tour automatically.
+--
+-- Pure helpers (T.can_build, T.should_end_on_area, T.wrap) run without Luanti so unit tests can
+-- check them directly.
 
-local cm = crystalminer
-local STOPS = cm.content.tour
+local T = {}
 
-local state = {}   -- per player: { i = stop index, hud = { bg, text } }
-local stop_regions = {}
-for _, s in ipairs(STOPS) do stop_regions[s.at] = true end
-
-local function clear_hud(name)
-	local st = state[name]
-	local player = core.get_player_by_name(name)
-	if st and st.hud and player then
-		player:hud_remove(st.hud.bg)
-		player:hud_remove(st.hud.text)
-	end
-	if st then st.hud = nil end
-end
-
-local function wrap(text, width)
+function T.wrap(text, width)
 	local lines, line = {}, ""
 	for word in text:gmatch("%S+") do
 		if #line + #word + 1 > width and line ~= "" then
@@ -32,14 +21,66 @@ local function wrap(text, width)
 	if line ~= "" then lines[#lines + 1] = line end
 	return table.concat(lines, "\n")
 end
-cm.wrap = wrap
+
+--- Whether a player with tour state `st` may build in region `area_id`: only at their active stop.
+function T.can_build(stops, st, area_id)
+	if not st or not stops or not area_id then return false end
+	local stop = stops[st.i]
+	return stop ~= nil and stop.at == area_id
+end
+
+--- Whether moving into `new_area_id` means the player has left their current tour stop.
+--- Note: init.lua's area_id_at() returns "" inside crystal_museum, so "" does not end the
+--- crystal_museum stop, whereas entering any other area does.
+function T.should_end_on_area(stops, st, new_area_id)
+	if not st or not stops then return false end
+	local stop = stops[st.i]
+	if not stop then return true end
+	if new_area_id == stop.at then return false end
+	if stop.at == "crystal_museum" and (new_area_id == "" or new_area_id == nil) then return false end
+	return true
+end
+
+if not (rawget(_G, "core") and rawget(_G, "crystalminer")) then return T end
+
+---------------------------------------------------------------------------- in the game
+
+local cm = crystalminer
+local STOPS = cm.content.tour
+cm.tour = T
+cm.wrap = T.wrap
+
+local state = {}         -- per player: { i = stop index, hud = { bg, text } }
+local teleporting = {}   -- per player: true while show_stop is teleporting them
+
+local function clear_hud(name)
+	local st = state[name]
+	local player = core.get_player_by_name(name)
+	if st and st.hud and player then
+		player:hud_remove(st.hud.bg)
+		player:hud_remove(st.hud.text)
+	end
+	if st then st.hud = nil end
+end
+
+local function end_tour(name, quiet)
+	clear_hud(name)
+	state[name] = nil
+	teleporting[name] = nil
+	if cm.update_hint then cm.update_hint(name) end
+	if not quiet and cm.say then
+		cm.say(name, "Left the tour stop; tour ended. Type /tour to start again.", "#A0A0A0")
+	end
+end
 
 local function show_stop(name)
 	local st = state[name]
 	local player = core.get_player_by_name(name)
 	if not st or not player then return end
 	local stop = STOPS[st.i]
+	teleporting[name] = true
 	cm.teleport(name, stop.at)
+	teleporting[name] = nil
 	clear_hud(name)
 	local nav = st.i < #STOPS and "/tour next: go on    /tour back: go back    /tour end: stop"
 		or "Last stop. /tour back: go back    /tour end: finish the tour"
@@ -51,13 +92,22 @@ local function show_stop(name)
 		text = player:hud_add({
 			hud_elem_type = "text", type = "text", position = { x = 0.5, y = 0.8 }, alignment = { x = 0, y = 0 },
 			number = 0xFFFFFF, z_index = 81,
-			text = "Tour, stop " .. st.i .. " of " .. #STOPS .. ": " .. stop.title .. "\n\n" .. wrap(stop.text, 70) .. "\n\n" .. nav,
+			text = "Tour, stop " .. st.i .. " of " .. #STOPS .. ": " .. stop.title .. "\n\n" .. T.wrap(stop.text, 70) .. "\n\n" .. nav,
 		}),
 	}
+	if cm.update_hint then cm.update_hint(name) end
 end
 
 table.insert(cm.unlock_override, function(name, live)
-	return state[name] ~= nil and stop_regions[live.area.id] == true
+	return live ~= nil and live.area ~= nil and T.can_build(STOPS, state[name], live.area.id)
+end)
+
+table.insert(cm.on_area, function(name, id)
+	if teleporting[name] then return end
+	local st = state[name]
+	if st and T.should_end_on_area(STOPS, st, id) then
+		end_tour(name)
+	end
 end)
 
 core.register_chatcommand("tour", {
@@ -80,8 +130,7 @@ core.register_chatcommand("tour", {
 		elseif param == "back" then
 			st.i = math.max(1, st.i - 1)
 		elseif param == "end" then
-			clear_hud(name)
-			state[name] = nil
+			end_tour(name, true)
 			return true, "Tour finished. Keep exploring: press I for your progress board, or type /guide."
 		else
 			return false, "Usage: /tour, /tour next, /tour back or /tour end"
@@ -91,5 +140,10 @@ core.register_chatcommand("tour", {
 	end,
 })
 
-core.register_on_leaveplayer(function(player) state[player:get_player_name()] = nil end)
+core.register_on_leaveplayer(function(player)
+	local name = player:get_player_name()
+	state[name], teleporting[name] = nil, nil
+end)
 cm.tour_state = state
+
+return T

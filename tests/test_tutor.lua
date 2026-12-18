@@ -90,16 +90,20 @@ T.run("cooldown per player and cap on requests in flight", function()
 	T.ok(not ok and msg:find("15 s"), msg)
 	T.ok(Tutor.try_start(lim, "ann", 120))
 	Tutor.finish(lim, "ann")
-	-- server cap
-	T.ok(Tutor.try_start(lim, "a", 200)); T.ok(Tutor.try_start(lim, "b", 200)); T.ok(Tutor.try_start(lim, "c", 200))
-	ok, msg = Tutor.try_start(lim, "d", 200)
+	-- server cap (default 6, overridable via new_limiter)
+	for i = 1, 6 do T.ok(Tutor.try_start(lim, "p" .. i, 200)) end
+	ok, msg = Tutor.try_start(lim, "p7", 200)
 	T.ok(not ok and msg:find("other players"))
-	T.eq(lim.last.d, nil)
-	Tutor.finish(lim, "b")
-	T.ok(Tutor.try_start(lim, "d", 201))
+	T.eq(lim.last.p7, nil)
+	Tutor.finish(lim, "p2")
+	T.ok(Tutor.try_start(lim, "p7", 201))
 	-- finishing twice does not free an extra slot
-	Tutor.finish(lim, "b")
-	T.eq(lim.in_flight, 3)
+	Tutor.finish(lim, "p2")
+	T.eq(lim.in_flight, 6)
+	-- custom cap
+	local lim2 = Tutor.new_limiter(5, 2)
+	T.ok(Tutor.try_start(lim2, "a", 10)); T.ok(Tutor.try_start(lim2, "b", 10))
+	T.ok(not Tutor.try_start(lim2, "c", 10))
 end)
 
 T.run("send reports an encode failure instead of hanging", function()
@@ -432,14 +436,16 @@ T.run("the symbol is extracted defensively and only engine-known symbols pass", 
 	end
 end)
 
-T.run("limits are unchanged for both providers", function()
-	T.eq(Tutor.COOLDOWN, 20); T.eq(Tutor.MAX_IN_FLIGHT, 3); T.eq(Tutor.MAX_CHARS, 300); T.eq(Tutor.MAX_TOKENS, 4096)
+T.run("limits are configurable and bounded for both providers", function()
+	T.eq(Tutor.COOLDOWN, 20); T.eq(Tutor.MAX_IN_FLIGHT, 6); T.eq(Tutor.MAX_CHARS, 300); T.eq(Tutor.MAX_TOKENS, 4096)
 	local cfg = Tutor.config(settings({ ["crystalminer.tutor_provider"] = "openai_compatible",
-		["crystalminer.tutor_model"] = "m", ["crystalminer.tutor_max_tokens"] = "999999" }), no_env)
-	T.eq(cfg.ask_tokens, 4096)
+		["crystalminer.tutor_model"] = "m", ["crystalminer.tutor_max_tokens"] = "999999",
+		["crystalminer.tutor_max_in_flight"] = "12" }), no_env)
+	T.eq(cfg.ask_tokens, 4096); T.eq(cfg.max_in_flight, 12)
 	cfg = Tutor.config(settings({ ["crystalminer.tutor_provider"] = "openai_compatible",
-		["crystalminer.tutor_model"] = "m", ["crystalminer.tutor_timeout"] = "1" }), no_env)
-	T.eq(cfg.timeout, 5)
+		["crystalminer.tutor_model"] = "m", ["crystalminer.tutor_timeout"] = "1",
+		["crystalminer.tutor_max_in_flight"] = "999" }), no_env)
+	T.eq(cfg.timeout, 5); T.eq(cfg.max_in_flight, 64)
 end)
 
 T.run("deepseek preset: hosted URL, model and the DEEPSEEK_API_KEY variable", function()
@@ -493,13 +499,15 @@ T.run("chat request: answered turns only, alternating, the newest last, with the
 	T.eq(b.messages[2].role, "user"); T.eq(b.messages[2].content, "q" .. (20 - Tutor.CHAT_HISTORY / 2 + 1))
 end)
 
-T.run("chat prompt: the museum's galleries, the same rules, no hidden answer", function()
+T.run("chat prompt: galleries, real-world examples, sculptures, same rules, no hidden answer", function()
 	local p = Tutor.chat_system_prompt()
 	T.ok(p:find(content.tutor.name, 1, true))
 	T.ok(p:find("Use only the reference below", 1, true))
 	T.ok(p:find("Do not give away quiz answers", 1, true))
 	T.ok(p:find(content.museum.exhibits[1].facts[1], 1, true), "museum facts")
 	T.ok(p:find(content.lobby.history[1].who, 1, true), "history")
+	T.ok(p:find("H2O", 1, true) and p:find("Kyanite", 1, true) and p:find("Escher", 1, true), "guides real-world examples")
+	T.ok(p:find("Fluorite", 1, true) and p:find("Pyrite", 1, true) and p:find("Halite", 1, true), "museum sculptures")
 	for _, a in ipairs(content.regions) do
 		if a.hidden then T.ok(not p:find(a.hidden, 1, true), "hidden answer leaked: " .. a.hidden) end
 	end
@@ -716,6 +724,57 @@ T.run("a key pasted into the wrong setting is not logged", function()
 	-- Ordinary model names are logged as they are.
 	cfg = Tutor.config(settings({ ["crystalminer.tutor_model"] = "openrouter/meta-llama/llama-4-maverick" }), env({ OPENROUTER_API_KEY = "k" }))
 	T.ok(Tutor.describe(cfg):find("meta-llama/llama-4-maverick", 1, true), Tutor.describe(cfg))
+end)
+
+T.run("tutor_enabled defaults to false (offline by default)", function()
+	T.eq(Tutor.is_enabled(settings({})), false)
+	T.eq(Tutor.is_enabled(settings({ ["crystalminer.tutor_enabled"] = "false" })), false)
+	T.eq(Tutor.is_enabled(settings({ ["crystalminer.tutor_enabled"] = false })), false)
+	T.eq(Tutor.is_enabled(settings({ ["crystalminer.tutor_enabled"] = "true" })), true)
+	T.eq(Tutor.is_enabled(settings({ ["crystalminer.tutor_enabled"] = true })), true)
+end)
+
+T.run("send checks res.code and passes return_error=true to decode", function()
+	local decode_args, got_err
+	local cfg = { provider = "anthropic", api_key = "sk-secret-1234", timeout = 90 }
+	Tutor.send({ fetch = function(_, cb) cb({ succeeded = true, code = 502, data = "<html>Bad Gateway</html>" }) end },
+		cfg, {}, function() return "{}" end, function(s, nullv, ret_err)
+			decode_args = { s, nullv, ret_err }
+			return nil, "parse failed"
+		end, function(_, err) got_err = err end)
+	T.eq(decode_args[1], "<html>Bad Gateway</html>")
+	T.eq(decode_args[3], true, "decode receives return_error=true")
+	T.ok(got_err and got_err:find("502", 1, true), tostring(got_err))
+	-- Non-error JSON body with HTTP 401 still surfaces HTTP error message
+	Tutor.send({ fetch = function(_, cb) cb({ succeeded = true, code = 401, data = "{}" }) end },
+		cfg, {}, function() return "{}" end, json_decode, function(_, err) got_err = err end)
+	T.ok(got_err and got_err:find("API key", 1, true), tostring(got_err))
+end)
+
+T.run("retry wall-clock budget bounds send_symmetry and send_chat retries", function()
+	local cfg = Tutor.config(settings(OC), no_env)
+	local now, saved_clock = 1000, Tutor.clock
+	Tutor.clock = function() return now end
+	local timeouts = {}
+	local bad500 = { succeeded = true, code = 500, data = '{"error":{"message":"bad format"}}' }
+	Tutor.send_symmetry({ fetch = function(r, cb)
+		timeouts[#timeouts + 1] = r.timeout
+		now = now + 50   -- attempt 1 takes 50s of 90s budget; attempt 2 takes 50s (exceeds budget)
+		cb(bad500)
+	end }, cfg, "a fourfold axis", function() return "{}" end, json_decode, function() end)
+	T.eq(#timeouts, 2, "stopped before 3rd retry after budget exhausted")
+	T.eq(timeouts[1], 60)
+	T.eq(timeouts[2], 40, "2nd retry timeout capped to remaining budget")
+	-- send_chat stops before fallback when attempt 1 already exceeded retry budget
+	local chat_calls = 0
+	now = 2000
+	Tutor.send_chat({ fetch = function(_, cb)
+		chat_calls = chat_calls + 1
+		now = now + 95
+		cb({ succeeded = true, code = 400, data = '{"error":{"message":"maximum context length is 4096"}}' })
+	end }, cfg, {}, "Q", 1, "the museum", function() return "{}" end, json_decode, function() end)
+	T.eq(chat_calls, 1, "send_chat did not retry past wall-clock budget")
+	Tutor.clock = saved_clock
 end)
 
 T.finish()

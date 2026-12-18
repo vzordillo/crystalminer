@@ -1,35 +1,122 @@
 -- crystalminer: learn symmetry by building in regions that copy everything you place.
 
 local modpath = core.get_modpath("crystalminer")
-local S = dofile(modpath .. "/symmetry.lua")
-local L = dofile(modpath .. "/lessons.lua")
-local content = dofile(modpath .. "/content.lua")
-local E = loadfile(modpath .. "/elements.lua")(S)
-local G = loadfile(modpath .. "/gate.lua")(S)
-local D = dofile(modpath .. "/decor.lua")
-local Tutor = loadfile(modpath .. "/tutor.lua")(S, content)
+
+-- Memoized loader for pure domain modules (never receives private http/storage handles).
+-- Accepts module names with or without a trailing ".lua" suffix so all callers share one cache key.
+local PURE_MODULES = {
+	assess = true, content = true, decor = true, elements = true,
+	exhibit_colours = true, exhibit_data = true, exhibit_elements = true,
+	exhibit_live = true, exhibit_structures = true, gallery2_layout = true,
+	gate = true, guides = true, hologram_logic = true, lessons = true,
+	pixel_font = true, sculptures = true, sign_metrics = true, stereo = true,
+	structures = true, symmetry = true, tutor = true,
+}
+local module_cache = {}
+local function load_pure(name, ...)
+	assert(type(name) == "string", "invalid module name: " .. tostring(name))
+	local key = name:gsub("%.lua$", "")
+	assert(key:match("^[%w_%-]+$") and PURE_MODULES[key], "invalid module name: " .. tostring(name))
+	if module_cache[key] == nil then
+		local chunk = assert(loadfile(modpath .. "/" .. key .. ".lua"))
+		module_cache[key] = chunk(...)
+	end
+	return module_cache[key]
+end
+
+local S = load_pure("symmetry")
+local L = load_pure("lessons")
+local content = load_pure("content")
+local E = load_pure("elements", S)
+local G = load_pure("gate", S)
+local D = load_pure("decor")
+local guides = load_pure("guides")
+local sculptures = load_pure("sculptures")
+local Tutor = load_pure("tutor", S, content, guides, sculptures)
 
 -- Must be requested at load time; only granted if the server lists crystalminer in secure.http_mods.
-local http = core.request_http_api and core.request_http_api()
-
+-- Kept strictly local here (never exposed on _G.crystalminer) and passed only to internal feature files.
+local raw_http = core.request_http_api and core.request_http_api()
+local selftest_enabled = core.settings:get_bool("crystalminer.selftest", false)
+local http = raw_http
+local http_spy
+if selftest_enabled then
+	local http_attempts = {}
+	local function spy_now()
+		return core.get_us_time and (core.get_us_time() / 1e6) or os.time()
+	end
+	local function record_http(fn_name, req)
+		local url = type(req) == "table" and type(req.url) == "string" and req.url or ""
+		http_attempts[#http_attempts + 1] = { fn = fn_name, url = url, time = spy_now() }
+	end
+	http = {
+		fetch = function(req, cb)
+			record_http("fetch", req)
+			if type(cb) == "function" then
+				cb({ succeeded = false, timeout = false, code = 0, data = "" })
+			end
+		end,
+		fetch_async = function(req)
+			record_http("fetch_async", req)
+			return 0
+		end,
+		fetch_async_get = function(req)
+			record_http("fetch_async_get", req)
+			return { completed = true, succeeded = false, timeout = false, code = 0, data = "" }
+		end,
+	}
+	http_spy = {
+		count = function() return #http_attempts end,
+		log = function()
+			local out = {}
+			for i, e in ipairs(http_attempts) do
+				out[i] = { fn = e.fn, url = e.url, time = e.time }
+			end
+			return out
+		end,
+		reset = function()
+			http_attempts = {}
+		end,
+	}
+end
 local storage = core.get_mod_storage()
+local private_deps = { http = http, storage = storage }
+local function load_mod(file)
+	return assert(loadfile(modpath .. "/" .. file))(private_deps)
+end
+
 -- Raise this when the built world changes; existing worlds are then rebuilt on start.
 local WORLD_VERSION = "22"
 local GROUND_Y = 0
 local SPAWN = content.lobby.spawn
 local LABEL_RANGE = 30
 
-crystalminer = { S = S, L = L, G = G, content = content, storage = storage, http = http }
+crystalminer = { S = S, L = L, G = G, content = content, load = load_pure }
 local cm = crystalminer
-dofile(modpath .. "/sounds.lua") -- before the nodes: they take their sounds from cm.node_sounds
+load_mod("sounds.lua") -- before the nodes: they take their sounds from cm.node_sounds
 
--- Hooks the feature modules (learning.lua, museum.lua, reach.lua) fill in. Each is optional.
+-- Hooks the feature modules (learning.lua, museum.lua, modes.lua) fill in. Each is optional.
 --   cm.on_place(name, pos, node) -> true when the module handles the copies itself
 --   cm.on_dig(name, pos) ; cm.on_join(name) ; cm.on_levelled(name) ; cm.on_area(name, id, live)
 --   cm.unlock_override(name, live) -> true lets a player build in a region above their tier
 --   cm.on_build() runs after the world is built; cm.on_teleport(name, id, player) -> true when the
 --   module knows the destination id. cm.extra_boxes: areas a module builds on, { min, size }; they
 --   are generated with the map and kept clear of scenery. cm.labels: nearby labels, { key, text, pos }.
+local hook_prios = {}
+local function add_hook(list_name, fn, priority)
+	local list = cm[list_name]
+	assert(list, "unknown hook " .. tostring(list_name))
+	local prio = tonumber(priority) or 0
+	hook_prios[fn] = prio
+	local idx = #list + 1
+	for i, existing in ipairs(list) do
+		if prio > (hook_prios[existing] or 0) then
+			idx = i
+			break
+		end
+	end
+	table.insert(list, idx, fn)
+end
 local function hook(list_name, ...)
 	for _, f in ipairs(cm[list_name] or {}) do
 		local r = f(...)
@@ -37,6 +124,7 @@ local function hook(list_name, ...)
 	end
 end
 cm.hook = hook
+cm.add_hook = add_hook
 for _, h in ipairs({ "on_place", "on_dig", "on_join", "on_levelled", "on_area", "unlock_override", "on_build",
 	"on_teleport", "before_build", "on_clear" }) do cm[h] = {} end
 cm.extra_boxes = {}
@@ -172,6 +260,8 @@ core.set_mapgen_setting("mg_name", "singlenode", true)
 
 local c_ground = core.get_content_id("crystalminer:ground")
 local c_dirt = core.get_content_id("crystalminer:dirt")
+local c_air = core.get_content_id("air")
+local c_ignore = core.get_content_id("ignore")
 
 core.register_on_generated(function(minp, maxp)
 	if minp.y > GROUND_Y then return end
@@ -202,7 +292,7 @@ local regions = {}
 -- poles of one general direction under every operation, seen from above with north up.
 -- Drawn as in International Tables (stereo.lua): copies of a general point as dots (above) and
 -- rings (below), axis symbols, and mirror planes as lines.
-local P = dofile(modpath .. "/stereo.lua")
+local P = load_pure("stereo")
 local function stereogram_texture(region)
 	return P.texture(P.marks(S, S.crystal_ops(region.group)), 128)
 end
@@ -311,8 +401,14 @@ end
 
 --- Applies a lever to the build: clears the result box and draws the image. Returns whether the
 -- build was empty and whether the result can be matched to the build by a proper motion.
-local function apply_lever(lever)
-	local keys, list = pad_build()
+-- snapshot (optional): { keys = ..., list = ... } captured when the lever was punched.
+local function apply_lever(lever, snapshot)
+	local keys, list
+	if snapshot then
+		keys, list = snapshot.keys, snapshot.list
+	else
+		keys, list = pad_build()
+	end
 	for dx = 0, PAD_SIZE - 1 do
 		for dy = 0, PAD_SIZE - 1 do
 			for dz = 0, PAD_SIZE - 1 do
@@ -345,14 +441,15 @@ crystalminer.LEVER_Z = LEVER_Z
 local pending_lever = {}
 
 local function show_prediction(name, lever)
-	-- Ask only once there is something to apply the lever to.
-	local _, list = pad_build()
+	-- Ask only once there is something to apply the lever to; snapshot the build so concurrent
+	-- classmates editing PAD_BUILD cannot skew this student's prediction check.
+	local keys, list = pad_build()
 	if #list == 0 then
 		crystalminer.say(name, "First build a shape in the glass box on the left, marked YOUR SHAPE: pick a block with keys 1 to 8 "
 			.. "and right-click inside the box. Then hit a lever again.", "#FFFF60")
 		return
 	end
-	pending_lever[name] = lever
+	pending_lever[name] = { lever = lever, keys = keys, list = list }
 	core.show_formspec(name, "crystalminer:predict", "formspec_version[4]size[12,5]position[0.5,0.97]anchor[0.5,1]"
 		.. "bgcolor[#1E2433E6;false]"
 		.. "textarea[0.4,0.4;11.2,2.4;;;" .. core.formspec_escape("Lever " .. lever.letter .. " " .. lever.does
@@ -376,10 +473,34 @@ end
 
 ---------------------------------------------------------------------------- progress
 
+local player_index
+
+local function ensure_player_index()
+	if player_index then return player_index end
+	local raw = storage:get_string("progress_index")
+	local parsed = raw ~= "" and core.deserialize(raw, true) or nil
+	if type(parsed) == "table" then
+		player_index = parsed
+		return player_index
+	end
+	-- One-time migration for worlds saved before progress_index existed.
+	player_index = {}
+	for key in pairs(storage:to_table().fields) do
+		local who = key:match("^progress:(.+)$")
+		if who then player_index[who] = true end
+	end
+	storage:set_string("progress_index", core.serialize(player_index))
+	return player_index
+end
+
 local function load_progress(name)
 	local s = storage:get_string("progress:" .. name)
-	local p = s ~= "" and core.deserialize(s) or nil
-	return p or L.new_progress()
+	local p = s ~= "" and core.deserialize(s, true) or nil
+	if type(p) ~= "table" then return L.new_progress() end
+	p.tier = tonumber(p.tier) or 0
+	if type(p.answered) ~= "table" then p.answered = {} end
+	p.challenge = tonumber(p.challenge) or 1
+	return p
 end
 
 local progress_cache = {}
@@ -391,22 +512,38 @@ end
 
 local function save_progress(name)
 	storage:set_string("progress:" .. name, core.serialize(progress(name)))
+	local idx = ensure_player_index()
+	if not idx[name] then
+		idx[name] = true
+		storage:set_string("progress_index", core.serialize(idx))
+	end
 end
 
 crystalminer.progress = progress
 
 ---------------------------------------------------------------------------- building
 
+local function is_teacher(name)
+	return core.check_player_privs(name, { teacher = true })
+		or core.check_player_privs(name, { protection_bypass = true })
+end
+cm.is_teacher = is_teacher
+
 local function unlocked(name, live)
 	return progress(name).tier >= live.area.tier or hook("unlock_override", name, live) == true
 end
 
--- Regions above a player's tier are protected: they can look but not build.
+-- Single allowlist: non-teachers may edit ONLY inside an unlocked symmetry region or PAD_BUILD.
+-- Explicitly protects PAD_RESULT, world arrival plazas/signs/portals, museum walls/roof/exterior,
+-- exhibit rooms, and surrounding flat terrain.
 local old_is_protected = core.is_protected
 function core.is_protected(pos, name)
+	if not name or name == "" then return old_is_protected(pos, name) end
+	if is_teacher(name) then return old_is_protected(pos, name) end
+	if in_box(pos, PAD_BUILD) then return old_is_protected(pos, name) end
 	local live = region_at(pos)
-	if live and name ~= "" and not unlocked(name, live) then return true end
-	return old_is_protected(pos, name)
+	if live and unlocked(name, live) then return old_is_protected(pos, name) end
+	return true
 end
 
 core.register_on_protection_violation(function(pos, name)
@@ -414,34 +551,69 @@ core.register_on_protection_violation(function(pos, name)
 	if live then
 		core.chat_send_player(name, core.colorize("#FF6060", "Locked: reach tier " .. live.area.tier
 			.. " to build in " .. live.area.name .. ". Type /quiz to progress."))
+	elseif in_box(pos, PAD_RESULT) then
+		core.chat_send_player(name, core.colorize("#FFFF60", "Build in the box on the left marked YOUR SHAPE; COPY shows the lever's result."))
 	end
 end)
 
---- Moves any player whose body a new copy would trap up to the first free space above.
+local function is_solid_node(name)
+	if name == "air" or name == "ignore" then return false end
+	local def = core.registered_nodes[name]
+	return not def or def.walkable ~= false
+end
+
+--- Moves any player whose body a new copy (or newly built world geometry) would trap up to the first
+--- free space above, falling back to SPAWN if the column is solid.
 local function free_trapped_players(changed)
 	for _, player in ipairs(core.get_connected_players()) do
 		local p = vector.round(player:get_pos())
-		local hit = changed[p.x .. "," .. p.y .. "," .. p.z] or changed[p.x .. "," .. (p.y + 1) .. "," .. p.z]
+		local hit
+		if changed then
+			hit = changed[p.x .. "," .. p.y .. "," .. p.z] or changed[p.x .. "," .. (p.y + 1) .. "," .. p.z]
+		else
+			hit = is_solid_node(core.get_node(p).name) or is_solid_node(core.get_node({ x = p.x, y = p.y + 1, z = p.z }).name)
+		end
 		if hit then
+			local moved = false
 			for y = p.y + 1, p.y + 40 do
 				local a = core.get_node({ x = p.x, y = y, z = p.z }).name
 				local b = core.get_node({ x = p.x, y = y + 1, z = p.z }).name
-				if a == "air" and b == "air" then
+				if not is_solid_node(a) and not is_solid_node(b) then
 					player:set_pos({ x = player:get_pos().x, y = y, z = player:get_pos().z })
+					moved = true
 					break
 				end
 			end
+			if not moved then player:set_pos(SPAWN) end
 		end
 	end
 end
+cm.free_trapped_players = free_trapped_players
 
-local function copy_to_images(pos, node)
+-- Recent block placer ownership per region (for /challenge credit in shared classrooms).
+local block_owners = {}
+local function note_block_owner(live, pos, placer_name)
+	if not live then return end
+	local id = live.area.id
+	local map = block_owners[id]
+	if not map then
+		if not placer_name then return end
+		map = {}
+		block_owners[id] = map
+	end
+	map[pos.x .. "," .. pos.y .. "," .. pos.z] = placer_name
+end
+
+local function copy_to_images(pos, node, placer_name)
 	local live = region_at(pos)
 	if not live then return end
+	local owner = node.name ~= "air" and placer_name or nil
+	note_block_owner(live, pos, owner)
 	local changed = {}
 	for _, im in ipairs(S.images(live.region, pos.x, pos.y, pos.z)) do
 		if im.x ~= pos.x or im.y ~= pos.y or im.z ~= pos.z then
 			core.set_node({ x = im.x, y = im.y, z = im.z }, node)
+			note_block_owner(live, im, owner)
 			changed[im.x .. "," .. im.y .. "," .. im.z] = true
 		end
 	end
@@ -451,8 +623,9 @@ crystalminer.copy_to_images = copy_to_images
 
 core.register_on_placenode(function(pos, newnode, placer)
 	local name = placer and placer:is_player() and placer:get_player_name()
+	if name then note_block_owner(region_at(pos), pos, name) end
 	if name and hook("on_place", name, pos, { name = newnode.name }) then return true end
-	copy_to_images(pos, { name = newnode.name })
+	copy_to_images(pos, { name = newnode.name }, name)
 	if name and crystalminer.sound then crystalminer.sound("crystalminer_copy", name) end
 	-- Blocks are free: do not take the item from the stack.
 	return true
@@ -460,6 +633,7 @@ end)
 
 core.register_on_dignode(function(pos, _, digger)
 	local name = digger and digger:is_player() and digger:get_player_name()
+	note_block_owner(region_at(pos), pos, nil)
 	if name and hook("on_dig", name, pos) then return end
 	copy_to_images(pos, { name = "air" })
 end)
@@ -479,17 +653,25 @@ place_in_air = function(itemstack, user)
 	end
 	local node = { name = itemstack:get_name() }
 	core.set_node(p, node)
+	note_block_owner(region_at(p), p, name)
 	if hook("on_place", name, p, node) then return end
-	copy_to_images(p, node)
+	copy_to_images(p, node, name)
 	if crystalminer.sound then crystalminer.sound("crystalminer_copy", name) end
 end
 crystalminer.place_in_air = place_in_air
 
--- Blocks are free, so digging does not put them into the inventory.
+-- Blocks are free, so digging does not put them into the inventory, and pressing Q cannot drop
+-- infinite blocks onto museum or world floors.
 local old_handle_node_drops = core.handle_node_drops
 function core.handle_node_drops(pos, drops, digger)
 	if digger and digger:is_player() then return end
 	return old_handle_node_drops(pos, drops, digger)
+end
+
+local old_item_drop = core.item_drop
+function core.item_drop(itemstack, dropper, pos)
+	if dropper and dropper:is_player() then return itemstack end
+	return old_item_drop(itemstack, dropper, pos)
 end
 
 ---------------------------------------------------------------------------- world construction
@@ -522,8 +704,18 @@ local function frame_edges(x0, x1, y0, y1, z0, z1)
 	end
 end
 
+--- Loads a region's map blocks, so set_node works there even when no player is nearby.
+local function load_region(r)
+	core.load_area({ x = r.min[1], y = r.min[2], z = r.min[3] },
+		{ x = r.min[1] + r.size[1] - 1, y = r.min[2] + r.size[2] - 1, z = r.min[3] + r.size[3] - 1 })
+end
+
 local function build_region(live)
 	local r = live.region
+	load_region({
+		min = { r.min[1] - 1, GROUND_Y, r.min[3] - 1 },
+		size = { r.size[1] + 2, math.max(1, r.min[2] + r.size[2] - GROUND_Y + 1), r.size[3] + 2 },
+	})
 	local border = "crystalminer:border_" .. math.min(live.area.tier, 4)
 	for x = r.min[1] - 1, r.min[1] + r.size[1] do
 		for z = r.min[3] - 1, r.min[3] + r.size[3] do
@@ -600,6 +792,21 @@ end
 
 local world_ready = false
 local on_world_ready = {}
+local building_hud = {}
+
+local function clear_building_hud(name)
+	local id = building_hud[name]
+	if not id then return end
+	building_hud[name] = nil
+	local player = core.get_player_by_name(name)
+	if player then player:hud_remove(id) end
+end
+
+local function flush_world_ready()
+	local cbs = on_world_ready
+	on_world_ready = {}
+	for _, f in ipairs(cbs) do f() end
+end
 
 --- Fills a box with one node quickly, through a VoxelManip.
 local function fill_fast(x0, x1, y0, y1, z0, z1, name)
@@ -634,7 +841,11 @@ local function build_world(decor)
 	for _, f in ipairs(cm.on_build) do f() end
 	storage:set_string("world_version", WORLD_VERSION)
 	world_ready = true
-	for _, f in ipairs(on_world_ready) do f() end
+	free_trapped_players()
+	for _, player in ipairs(core.get_connected_players()) do
+		clear_building_hud(player:get_player_name())
+	end
+	flush_world_ready()
 end
 
 -- Evidence for the self-test: a map chunk inside the built area that is generated after the build
@@ -655,7 +866,7 @@ end)
 core.after(0, function()
 	if storage:get_string("world_version") == WORLD_VERSION then
 		world_ready = true
-		for _, f in ipairs(on_world_ready) do f() end
+		flush_world_ready()
 		return
 	end
 	-- Generate the parts of the map the world uses (the museum and each region's world, which lie
@@ -1040,9 +1251,21 @@ core.register_on_joinplayer(function(player)
 	end
 	refresh_board(name)
 	player:set_look_horizontal(0)
-	core.after(1, function()
-		welcome(name)
-		hook("on_join", name)
+	if not world_ready then
+		building_hud[name] = player:hud_add({
+			hud_elem_type = "text", type = "text",
+			position = { x = 0.5, y = 0.35 }, alignment = { x = 0, y = 0 },
+			text = "Building the museum... please wait a moment.",
+			number = 0xFFD700, size = { x = 2 }, z_index = 120,
+		})
+	end
+	cm.when_ready(function()
+		clear_building_hud(name)
+		core.after(1, function()
+			if not core.get_player_by_name(name) then return end
+			welcome(name)
+			hook("on_join", name)
+		end)
 	end)
 end)
 
@@ -1052,6 +1275,7 @@ core.register_on_leaveplayer(function(player)
 	sync_markers(name, nil)
 	shown_labels[name], current_area[name], element_filter[name] = nil, nil, nil
 	stereo_hud[name], stereo_off[name] = nil, nil
+	pending_lever[name], building_hud[name] = nil, nil
 end)
 
 ---------------------------------------------------------------------------- quiz
@@ -1092,6 +1316,12 @@ local function quiz_formspec(q, state)
 end
 crystalminer.quiz_formspec = quiz_formspec
 
+local function player_offset_x(name)
+	local h = 0
+	for i = 1, #name do h = (h * 31 + name:byte(i)) % 5 end
+	return h - 2   -- deterministic offset in {-2, -1, 0, 1, 2}
+end
+
 --- For questions about a Gate display, stand the player in front of it, facing it.
 local function face_display(name, letter)
 	local player = core.get_player_by_name(name)
@@ -1099,8 +1329,8 @@ local function face_display(name, letter)
 	for _, d in ipairs(G.displays(content.gate.at)) do
 		if d.letter == letter then
 			-- Far enough back, and looking slightly down, that the display sits in the upper half of
-			-- the screen, above the quiz window.
-			local stand = { x = d.look_at.x, y = GROUND_Y + 1, z = d.look_at.z + 14 }
+			-- the screen, above the quiz window. Per-player horizontal offset avoids camera stacking.
+			local stand = { x = d.look_at.x + player_offset_x(name), y = GROUND_Y + 1, z = d.look_at.z + 14 }
 			player:set_pos(stand)
 			local dx, dy, dz = d.look_at.x - stand.x, GROUND_Y - 2 - (stand.y + 1.6), d.look_at.z - stand.z
 			player:set_look_horizontal(math.atan2(-dx, dz))
@@ -1125,6 +1355,7 @@ local review_turn = {}
 
 --- /quiz. no_review: only questions that count (used right after a correct answer, so the player
 --- is then told where the remaining questions are rather than handed a review).
+--- Returns true if a quiz formspec was opened, false otherwise.
 local function show_quiz(name, no_review)
 	local p = progress(name)
 	local here = current_area[name] or ""
@@ -1133,7 +1364,7 @@ local function show_quiz(name, no_review)
 		for _, q in ipairs(L.questions(area, p.tier)) do
 			if not p.answered[q.id] then
 				ask_question(name, q)
-				return
+				return true
 			end
 		end
 	end
@@ -1148,7 +1379,7 @@ local function show_quiz(name, no_review)
 		if q then
 			turns[here_area.id] = k + 1
 			ask_question(name, q, { id = q.id, wrong = {}, review = true })
-			return
+			return true
 		end
 	end
 	local open = {}
@@ -1162,10 +1393,11 @@ local function show_quiz(name, no_review)
 	end
 	if #open == 0 then
 		say(name, "No questions left at your tier.", "#60FF60")
-		return
+		return false
 	end
 	say(name, "Questions for tier " .. p.tier .. " are waiting in (press I for your progress board):", "#FFFF60")
 	for _, a in ipairs(open) do say(name, "  " .. a.name .. "   (/goto " .. a.id .. ")") end
+	return false
 end
 crystalminer.show_quiz = show_quiz
 
@@ -1232,11 +1464,12 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		return false
 	end
 	if formname == "crystalminer:predict" then
-		local lever = pending_lever[name]
+		local entry = pending_lever[name]
 		pending_lever[name] = nil
-		if not lever or not (fields.yes or fields.no) then return true end
+		if not entry or not (fields.yes or fields.no) then return true end
+		local lever = entry.lever
 		core.close_formspec(name, formname)
-		local empty, matches = apply_lever(lever)
+		local empty, matches = apply_lever(lever, entry)
 		if empty then
 			say(name, "First build a shape in the box marked YOUR SHAPE.", "#FFFF60")
 			return true
@@ -1248,8 +1481,9 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 			say(name, "The copy could be turned back to match: " .. (lever.op == "translation" and "sliding" or "turning")
 				.. " only moves a shape, it never changes it.")
 		elseif matches then
-			say(name, "The copy matches this time, because your shape is symmetric itself: it has its own mirror "
-				.. "or centre point, so its mirror twin is the same shape. Now try a lopsided shape with lever "
+			say(name, "The copy matches this time, because your shape is symmetric itself: it has an improper "
+				.. "symmetry operation (a mirror plane, an inversion centre, or a rotoinversion such as -4), "
+				.. "so its mirror twin is the same shape. Now try a lopsided shape with lever "
 				.. lever.letter .. ".")
 		else
 			say(name, "The copy is your shape's mirror twin, like your left hand and your right hand: no turning can "
@@ -1274,9 +1508,11 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 			if correct then
 				crystalminer.sound("crystalminer_right", name)
 				pending_question[name] = nil
-				core.close_formspec(name, "crystalminer:quiz")
-				-- After a review, the player asks for the next one with /quiz (no endless chain).
-				if not state.review then core.after(0.2, function() show_quiz(name, true) end) end
+				-- Replace "crystalminer:quiz" in-place when another question is open so no delayed
+				-- close_formspec quit packet races with the next question; close only if finished.
+				if state.review or not show_quiz(name, true) then
+					core.close_formspec(name, "crystalminer:quiz")
+				end
 			elseif q then
 				crystalminer.sound("crystalminer_wrong", name)
 				state.wrong[choice] = true
@@ -1326,7 +1562,14 @@ cmd("guide", {
 	end,
 })
 
-cmd("quiz", { description = "Answer questions to unlock the next tier", func = function(name) show_quiz(name) return true end })
+cmd("quiz", {
+	description = "Answer questions to unlock the next tier",
+	func = function(name)
+		if not world_ready then return false, "The museum is still building. Please wait a moment." end
+		show_quiz(name)
+		return true
+	end,
+})
 
 cmd("explain", {
 	description = "Repeat the explanation for this region",
@@ -1359,6 +1602,7 @@ cmd("regions", {
 })
 
 teleport = function(name, id)
+	if not world_ready then return false, "The museum is still building. Please wait a moment." end
 	local player = core.get_player_by_name(name)
 	if not player then return false, "Not in game." end
 	update_stereogram(player, nil)
@@ -1451,9 +1695,38 @@ cmd("settier", {
 		t = tonumber(t)
 		if not t or t > L.max_tier(content) then return false, "Usage: /settier <0-" .. L.max_tier(content) .. "> [player]" end
 		who = (who and who ~= "") and who or name
-		progress(who).tier = t
+		local online = core.get_player_by_name(who)
+		if not online and not (core.player_exists and core.player_exists(who)) then
+			return false, "No player named '" .. who .. "' exists on this server."
+		end
+		local p = progress(who)
+		local old_tier = p.tier or 0
+		if L.set_tier then
+			local ok, prev = L.set_tier(content, p, t)
+			if not ok then return false, "Usage: /settier <0-" .. L.max_tier(content) .. "> [player]" end
+			old_tier = prev
+		else
+			if t < old_tier then
+				for tier_i = t, L.max_tier(content) do
+					for _, q in ipairs(L.questions_for_tier(content, tier_i)) do
+						p.answered[q.id] = nil
+					end
+				end
+			end
+			p.tier = t
+		end
 		save_progress(who)
 		refresh_board(who)
+		refresh_labels(who)
+		if t > old_tier then
+			hook("on_levelled", who)
+		end
+		if online then
+			local pos = online:get_pos()
+			local _, live = area_id_at(pos)
+			update_stereogram(online, live)
+			sync_markers(who, region_near(pos) or (crystalminer.exhibit_live_at and crystalminer.exhibit_live_at(pos)))
+		end
 		return true, who .. " is now tier " .. t .. "."
 	end,
 })
@@ -1461,23 +1734,20 @@ cmd("settier", {
 ---------------------------------------------------------------------------- showcase (example builds for demonstrations)
 
 --- Places a region's showcase seed; the region's symmetry makes every copy. Returns blocks placed.
---- Loads a region's map blocks, so set_node works there even when no player is nearby.
-local function load_region(r)
-	core.load_area({ x = r.min[1], y = r.min[2], z = r.min[3] },
-		{ x = r.min[1] + r.size[1] - 1, y = r.min[2] + r.size[2] - 1, z = r.min[3] + r.size[3] - 1 })
-end
-
 local function place_showcase(live)
 	local r = live.region
 	load_region(r)
-	local n = 0
+	local n, changed = 0, {}
 	for _, b in ipairs(L.showcase_blocks(live.area)) do
 		local pos = { x = r.min[1] + b[1], y = r.min[2] + b[2], z = r.min[3] + b[3] }
 		local node = { name = "crystalminer:" .. b[4] }
 		core.set_node(pos, node)
+		changed[pos.x .. "," .. pos.y .. "," .. pos.z] = true
 		copy_to_images(pos, node)
 		n = n + 1
 	end
+	free_trapped_players(changed)
+	block_owners[live.area.id] = nil
 	storage:set_string("showcase:" .. live.area.id, "1")
 	return n
 end
@@ -1485,11 +1755,8 @@ end
 local function clear_region(live)
 	local r = live.region
 	load_region(r)
-	for x = r.min[1], r.min[1] + r.size[1] - 1 do
-		for y = r.min[2], r.min[2] + r.size[2] - 1 do
-			for z = r.min[3], r.min[3] + r.size[3] - 1 do core.set_node({ x = x, y = y, z = z }, { name = "air" }) end
-		end
-	end
+	fill_fast(r.min[1], r.min[1] + r.size[1] - 1, r.min[2], r.min[2] + r.size[2] - 1, r.min[3], r.min[3] + r.size[3] - 1, "air")
+	block_owners[live.area.id] = nil
 	storage:set_string("showcase:" .. live.area.id, "")
 end
 
@@ -1532,9 +1799,8 @@ local function class_rows()
 		rows[#rows + 1] = { name = who, tier = p.tier or 0, answered = n, left = L.remaining(content, p),
 			online = core.get_player_by_name(who) ~= nil }
 	end
-	for key, value in pairs(storage:to_table().fields) do
-		local who = key:match("^progress:(.+)$")
-		if who then add(who, progress_cache[who] or core.deserialize(value) or L.new_progress()) end
+	for who in pairs(ensure_player_index()) do
+		add(who, progress_cache[who] or load_progress(who))
 	end
 	for who, p in pairs(progress_cache) do add(who, p) end
 	table.sort(rows, function(a, b) return a.name < b.name end)
@@ -1561,44 +1827,91 @@ cmd("class", {
 
 ---------------------------------------------------------------------------- symmetry analysis and the Free Lab
 
---- Exact point symmetry of everything built in a region: group, catalog entry (nil if empty).
+--- Exact point symmetry of everything built in a region: group, catalog entry, and active coords (nil if empty).
 local function analyse(live)
 	local r = live.region
-	local nodes, any = {}, false
-	for x = r.min[1], r.min[1] + r.size[1] - 1 do
-		for y = r.min[2], r.min[2] + r.size[2] - 1 do
-			for z = r.min[3], r.min[3] + r.size[3] - 1 do
-				local n = core.get_node({ x = x, y = y, z = z }).name
-				if n ~= "air" and n ~= "ignore" then
-					nodes[(2 * x + 1) .. "," .. (2 * y + 1) .. "," .. (2 * z + 1)] = n
-					any = true
+	local x0, y0, z0 = r.min[1], r.min[2], r.min[3]
+	local x1, y1, z1 = x0 + r.size[1] - 1, y0 + r.size[2] - 1, z0 + r.size[3] - 1
+	local vm = core.get_voxel_manip()
+	local emin, emax = vm:read_from_map({ x = x0, y = y0, z = z0 }, { x = x1, y = y1, z = z1 })
+	local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
+	local data = vm:get_data()
+	local id_name = {}
+	local nodes, coords, any = {}, {}, false
+	for z = z0, z1 do
+		local kz = 2 * z + 1
+		for y = y0, y1 do
+			local ky = 2 * y + 1
+			local vi = area:index(x0, y, z)
+			for x = x0, x1 do
+				local cid = data[vi]
+				if cid ~= c_air and cid ~= c_ignore then
+					local n = id_name[cid]
+					if not n then
+						n = core.get_name_from_content_id(cid)
+						id_name[cid] = n
+					end
+					if n ~= "air" and n ~= "ignore" then
+						nodes[(2 * x + 1) .. "," .. ky .. "," .. kz] = n
+						coords[#coords + 1] = x .. "," .. y .. "," .. z
+						any = true
+					end
 				end
+				vi = vi + 1
 			end
 		end
 	end
 	if not any then return nil end
-	return S.detect(nodes)
+	local g, entry = S.detect(nodes)
+	return g, entry, coords
 end
 crystalminer.analyse = analyse
+
+local function build_owned_by(live, name, coords)
+	if is_teacher(name) then return true end
+	local owners = block_owners[live.area.id]
+	if not owners then return true end
+	local owns_any, has_other = false, false
+	for _, k in ipairs(coords or {}) do
+		local owner = owners[k]
+		if owner == name then
+			owns_any = true
+		elseif owner ~= nil then
+			has_other = true
+		end
+	end
+	return owns_any or not has_other
+end
 
 local function whatsymmetry(name)
 	local player = core.get_player_by_name(name)
 	local live = player and region_near(player:get_pos())
 	if not live then return false, "Stand in or next to a region first." end
-	local g, entry = analyse(live)
+	local g, entry, coords = analyse(live)
 	if not g then return true, "Nothing built here yet." end
 	local symbol = entry and entry.symbol or "?"
 	say(name, "Your build has point symmetry " .. symbol .. " (" .. #g.ops .. " operation" .. (#g.ops == 1 and "" or "s") .. ").", "#FFD700")
 	say(name, S.describe(g))
+	if live.region.cell then
+		local flat = live.region.cell[2] == 1
+		say(name, "Note: /whatsymmetry reports the 3D point group of the finite block cluster (ignoring periodic "
+			.. "lattice translations, screws, and glides"
+			.. (flat and ", and treating a 1-block-flat tile layer as horizontally symmetric" or "")
+			.. ").", "#A0A0A0")
+	end
 	local cs = live.area.challenges
 	local p = progress(name)
 	if cs and cs[p.challenge] then
 		local c = cs[p.challenge]
 		if c.target == symbol then
-			say(name, "Challenge complete: " .. c.text, "#60FF60")
-			p.challenge = p.challenge + 1
-			save_progress(name)
-			say(name, "Type /challenge for the next one.", "#A0A0A0")
+			if not build_owned_by(live, name, coords) then
+				say(name, "Another player placed the blocks here. Build your own shape in the Free Lab to claim /challenge credit.", "#FFFF60")
+			else
+				say(name, "Challenge complete: " .. c.text, "#60FF60")
+				p.challenge = p.challenge + 1
+				save_progress(name)
+				say(name, "Type /challenge for the next one.", "#A0A0A0")
+			end
 		else
 			say(name, "Your challenge wants " .. c.target .. ".", "#FFFF60")
 		end
@@ -1618,6 +1931,15 @@ local function free_lab(name)
 		end
 	end
 	return nil, "There is no Free Lab in this world."
+end
+
+local function require_near_free_lab(name, live)
+	if is_teacher(name) then return true end
+	local player = core.get_player_by_name(name)
+	if not player or region_near(player:get_pos()) ~= live then
+		return false, "Go to the Free Lab first (/goto free_lab) before changing or clearing it."
+	end
+	return true
 end
 
 local function apply_symmetry(name, live, symbol, reason)
@@ -1650,18 +1972,35 @@ local function apply_symmetry(name, live, symbol, reason)
 end
 crystalminer.apply_symmetry = apply_symmetry
 
--- Provider, URL, model and key settings are read in tutor.lua (Tutor.config). Keys are never logged.
-local tutor_cfg, tutor_off = Tutor.config(function(k) return core.settings:get(k) end, os.getenv)
-local tutor_on = http ~= nil and tutor_off == nil
+-- Provider, URL, model and key settings are read in tutor.lua (Tutor.config) only when enabled.
+-- Offline by default: zero outbound HTTP requests and zero API key reads unless crystalminer.tutor_enabled = true.
+local tutor_enabled = core.settings:get_bool("crystalminer.tutor_enabled", false)
+local tutor_cfg, tutor_off = nil, "disabled by default (set crystalminer.tutor_enabled = true to enable)"
+if tutor_enabled then
+	tutor_cfg, tutor_off = Tutor.config(function(k) return core.settings:get(k) end, os.getenv)
+end
+local tutor_on = tutor_enabled and http ~= nil and tutor_off == nil
+local max_in_flight = tonumber(core.settings:get("crystalminer.tutor_max_in_flight"))
+	or (tutor_cfg and tutor_cfg.max_in_flight) or Tutor.MAX_IN_FLIGHT
 -- Claude is paid per request, so it keeps the longer wait between questions; a conversation with a cheap hosted or a local model can go faster.
-local tutor_limits = Tutor.new_limiter(tutor_cfg and tutor_cfg.provider == "openai_compatible" and 5 or nil)
+local tutor_limits = Tutor.new_limiter(tutor_cfg and tutor_cfg.provider == "openai_compatible" and 5 or nil, max_in_flight)
 local function now_s() return core.get_us_time() / 1e6 end
--- For the chat window (tutor_window.lua).
-cm.tutor = { T = Tutor, http = http, cfg = tutor_cfg, on = tutor_on, limits = tutor_limits, now = now_s }
+-- Pass tutor_cfg privately via private_deps (never expose cfg or api_key on _G.crystalminer.tutor).
+private_deps.tutor_cfg = tutor_cfg
+-- Public non-secret metadata and helpers for the chat window (tutor_window.lua). http and tutor_cfg stay private.
+cm.tutor = {
+	T = Tutor,
+	on = tutor_on,
+	provider = tutor_cfg and tutor_cfg.provider or nil,
+	service = tutor_cfg and tutor_cfg.service or nil,
+	model = tutor_cfg and tutor_cfg.model or nil,
+	limits = tutor_limits,
+	now = now_s,
+}
 
-if tutor_cfg then core.log("action", "[crystalminer] Tutor: " .. Tutor.describe(tutor_cfg)) end
+if tutor_enabled and tutor_cfg then core.log("action", "[crystalminer] Tutor: " .. Tutor.describe(tutor_cfg)) end
 if not tutor_on then
-	core.log("action", "[crystalminer] Tutor off: " .. (http and tutor_off or "add crystalminer to secure.http_mods"))
+	core.log("action", "[crystalminer] Tutor off: " .. ((not tutor_enabled or http) and tutor_off or "add crystalminer to secure.http_mods"))
 end
 
 cmd("symmetry", {
@@ -1670,11 +2009,18 @@ cmd("symmetry", {
 	func = function(name, param)
 		local live, err = free_lab(name)
 		if not live then return false, err end
+		local near_ok, near_err = require_near_free_lab(name, live)
+		if not near_ok then return false, near_err end
 		param = param:trim()
 		if param == "" then return false, "Usage: /symmetry <description or symbol>" end
-		-- A symbol works without the tutor.
-		if S.point_group(param) or param:lower() == "none" or not tutor_on then
+		-- A symbol works offline without the tutor.
+		if S.point_group(param) or param:lower() == "none" then
 			apply_symmetry(name, live, param, nil)
+			return true
+		end
+		if not tutor_on then
+			say(name, "'" .. param .. "' is not a point-group symbol (and the AI tutor is off). "
+				.. "Try a Hermann-Mauguin symbol directly, like /symmetry 4mm, /symmetry m-3m, or /symmetry -4.", "#FFFF60")
 			return true
 		end
 		local too_long = Tutor.check_length(param)
@@ -1684,6 +2030,7 @@ cmd("symmetry", {
 		say(name, "Working out which symmetry you mean...", "#A0A0A0")
 		Tutor.send_symmetry(http, tutor_cfg, param, core.write_json, core.parse_json, function(text, err2)
 			Tutor.finish(tutor_limits, name)
+			if not core.get_player_by_name(name) then return end
 			if not text then
 				say(name, err2 or "The tutor could not read that. Try a point-group symbol, like /symmetry 4mm.", "#FF6060")
 				return
@@ -1728,15 +2075,27 @@ cmd("clearlab", {
 	func = function(name)
 		local live, err = free_lab(name)
 		if not live then return false, err end
+		local near_ok, near_err = require_near_free_lab(name, live)
+		if not near_ok then return false, near_err end
 		local r = live.region
-		for x = r.min[1], r.min[1] + r.size[1] - 1 do
-			for y = r.min[2], r.min[2] + r.size[2] - 1 do
-				for z = r.min[3], r.min[3] + r.size[3] - 1 do core.set_node({ x = x, y = y, z = z }, { name = "air" }) end
-			end
-		end
+		load_region(r)
+		fill_fast(r.min[1], r.min[1] + r.size[1] - 1, r.min[2], r.min[2] + r.size[2] - 1, r.min[3], r.min[3] + r.size[3] - 1, "air")
+		block_owners[live.area.id] = nil
 		return true, "The Free Lab is empty."
 	end,
 })
+
+-- Final per-player state cleanup registered after all mods load (so guide_window/learning finish
+-- saving progress before progress_cache is evicted).
+core.register_on_mods_loaded(function()
+	core.register_on_leaveplayer(function(player)
+		local name = player:get_player_name()
+		pending_question[name] = nil
+		review_turn[name] = nil
+		tutor_limits.last[name] = nil
+		progress_cache[name] = nil
+	end)
+end)
 
 ---------------------------------------------------------------------------- feature modules
 
@@ -1746,30 +2105,31 @@ cm.current_area, cm.GROUND_Y, cm.SPAWN, cm.E, cm.D = current_area, GROUND_Y, SPA
 cm.fill, cm.scenery, cm.load_region = fill, scenery, load_region
 
 cm.teleport, cm.update_labels = teleport, update_labels
-cm.in_pad = function(pos) return in_box(pos, PAD_BUILD) or in_box(pos, PAD_RESULT) end
+cm.in_pad = function(pos) return in_box(pos, PAD_BUILD) end
 cm.WORLD_VERSION = WORLD_VERSION
-cm.GUIDES = dofile(modpath .. "/guides.lua")
-cm.SG = dofile(modpath .. "/signs.lua")
-dofile(modpath .. "/npc.lua")
-dofile(modpath .. "/doors.lua")
-dofile(modpath .. "/lobby.lua")
-dofile(modpath .. "/worlds.lua")
-dofile(modpath .. "/guide_window.lua")
-dofile(modpath .. "/next_hint.lua")
-dofile(modpath .. "/learning.lua")
-dofile(modpath .. "/modes.lua")
-dofile(modpath .. "/museum.lua")
-dofile(modpath .. "/exhibits.lua")
-dofile(modpath .. "/exhibit_notice.lua")
-dofile(modpath .. "/exhibit_dynamic.lua")
-dofile(modpath .. "/hologram.lua")
-dofile(modpath .. "/tour.lua")
-dofile(modpath .. "/furniture.lua")
-dofile(modpath .. "/tutor_window.lua") -- after furniture.lua: Prism sits on its information desk
-dofile(modpath .. "/billboard.lua")
+cm.GUIDES = guides
+cm.SG = load_mod("signs.lua")
+load_mod("npc.lua")
+load_mod("doors.lua")
+load_mod("lobby.lua")
+load_mod("worlds.lua")
+load_mod("guide_window.lua")
+load_mod("next_hint.lua")
+load_mod("learning.lua")
+load_mod("modes.lua")
+load_mod("museum.lua")
+load_mod("exhibits.lua")
+load_mod("exhibit_notice.lua")
+load_mod("exhibit_dynamic.lua")
+load_mod("hologram.lua")
+load_mod("tour.lua")
+load_mod("furniture.lua")
+load_mod("tutor_window.lua") -- after furniture.lua: Prism sits on its information desk
+load_mod("billboard.lua")
 
 ---------------------------------------------------------------------------- self-test (used by tests/run_server_test.sh)
 
-if core.settings:get_bool("crystalminer.selftest", false) then
-	dofile(modpath .. "/selftest.lua")
+if selftest_enabled then
+	local selftest_deps = { storage = storage, http_spy = http_spy }
+	assert(loadfile(modpath .. "/selftest.lua"))(selftest_deps)
 end

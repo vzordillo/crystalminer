@@ -1,9 +1,12 @@
--- Exports what the web version (web/) needs, computed by the game's own engine, so the science is defined once, in Lua, and tested there. Run from the repository root:
---   luajit tools/export_web.lua
--- It writes web/data/crystalminer.json (worlds, symmetry operations, markers, lessons, guides, Prism's words) and web/api/prompt.txt (Prism's grounding text, read only by the server, never sent to the browser).
+-- Exports what the experimental web companion (experimental/web/) needs, computed by the game's own engine, so the science is defined once, in Lua, and tested there. Run from the repository root:
+--   luajit tools/export_web.lua [output-dir]
+-- Without an output-dir argument it writes into experimental/web/: data/crystalminer.json (worlds, symmetry operations, markers, lessons, guides, Prism's words), api/prompt.txt (Prism's grounding text, read only by the server, never sent to the browser), and textures/*.png.
 --
 -- Each world is exported in its own coordinates: x and z from the corner of its build space, y as in the game (the ground is at y = 0). Operations stay in the engine's doubled coordinates (a node at x has its centre at 2x + 1), with the origin moved to match.
 package.path = "mods/crystalminer/?.lua;" .. package.path
+local unpack = table.unpack or unpack
+local OUT = ((arg and arg[1]) or "experimental/web"):gsub("[/\\]+$", "")
+assert(OUT ~= "", "output directory must not be empty")
 local S = require("symmetry")
 local L = require("lessons")
 local content = require("content")
@@ -13,6 +16,9 @@ local GD = require("guides")
 local Tutor = loadfile("mods/crystalminer/tutor.lua")(S, content)
 
 ---------------------------------------------------------------------------- JSON
+
+local OBJECT_MT = {}
+local function as_object(t) return setmetatable(t or {}, OBJECT_MT) end
 
 -- A table is an array only if its keys are exactly 1..n; tier tables ({ [0] = ..., [3] = ... }) become objects.
 local function is_array(t)
@@ -26,15 +32,16 @@ local function json(v)
 	local t = type(v)
 	if t == "number" then
 		if v == math.floor(v) and math.abs(v) < 1e15 then return string.format("%d", v) end
-		return (string.format("%.4f", v):gsub("0+$", ""))
+		local s = string.format("%.4f", v):gsub("0+$", ""):gsub("%.$", "")
+		return (s == "-0") and "0" or s
 	end
 	if t == "string" then
 		return '"' .. v:gsub('\\', '\\\\'):gsub('"', '\\"'):gsub("\n", "\\n"):gsub("\r", ""):gsub("\t", "\\t") .. '"'
 	end
 	if t == "boolean" then return tostring(v) end
 	if t == "table" then
-		if next(v) == nil then return "[]" end
-		if is_array(v) then
+		if next(v) == nil then return getmetatable(v) == OBJECT_MT and "{}" or "[]" end
+		if getmetatable(v) ~= OBJECT_MT and is_array(v) then
 			local o = {}
 			for i, x in ipairs(v) do o[i] = json(x) end
 			return "[" .. table.concat(o, ",") .. "]"
@@ -85,7 +92,7 @@ end
 
 --- Quiz questions by tier, with the ids the game uses ("area.tier.index").
 local function quiz(area)
-	local out = {}
+	local out = as_object({})
 	for t in pairs(area.quiz or {}) do
 		local qs = {}
 		for _, q in ipairs(L.questions(area, t)) do
@@ -97,15 +104,22 @@ local function quiz(area)
 end
 
 local function explain(area)
-	local out = {}
+	local out = as_object({})
 	for t, lines in pairs(area.explain or {}) do out[tostring(t)] = lines end
 	return out
+end
+
+local function has_guide_pic(id)
+	local f = io.open("mods/crystalminer/textures/crystalminer_guide_" .. id .. ".png", "rb")
+	if not f then return false end
+	f:close()
+	return true
 end
 
 local function guide(id)
 	local g = GD[id]
 	if not g then return nil end
-	return { title = g.title, what = g.what, steps = g.steps, see = g.see, example = g.example, word = g.word, count = g.count }
+	return { title = g.title, what = g.what, steps = g.steps, see = g.see, example = g.example, word = g.word, count = g.count, has_pic = has_guide_pic(id) }
 end
 
 ---------------------------------------------------------------------------- worlds
@@ -150,6 +164,7 @@ for _, d in ipairs(G.displays(gate.at)) do
 		letter = d.letter, operation = d.operation, colour = d.colour,
 		original = rel(d.original), copy = rel(d.copy),
 		floor = { d.floor[1] - box.min[1], d.floor[2] - box.min[1], d.floor[3] - box.min[3], d.floor[4] - box.min[3] },
+		look_at = { d.look_at.x, d.look_at.y, d.look_at.z },
 	}
 end
 
@@ -168,7 +183,7 @@ end
 ---------------------------------------------------------------------------- the museum's exhibits
 
 -- Gallery 3's clue crystals (museum.lua): the question each one asks, by exhibit id.
-local clues = {}
+local clues = as_object({})
 for _, e in ipairs(content.museum.exhibits) do
 	if e.clue then clues[e.id] = { name = e.name, q = e.clue.q, options = e.clue.options, answer = e.clue.answer, why = e.clue.why } end
 end
@@ -184,7 +199,7 @@ end
 -- As exhibit_dynamic.lua's plaque_text.
 local function plaque_text(r)
 	local l = r.lattice
-	return string.format("# %s\n## %s\ncell a %.2f b %.2f c %.2f A\nangles %.2f %.2f %.2f deg\n%d atoms\nMaterials Project record %s\nSource: MPContribs\nAtoms: Jmol colours. White lines: bonds. Orange: unit cell.",
+	return string.format("# %s\n## %s\ncell a %.2f b %.2f c %.2f A\nangles %.2f %.2f %.2f deg\n%d atoms\nMaterials Project record %s\nSource: MPContribs (CC BY 4.0)\nAtoms: Jmol colours. White lines: bonds. Orange: unit cell.",
 		display_name(r), r.formula or "", l.a, l.b, l.c, l.alpha, l.beta, l.gamma, r.sites, r.id:sub(1, 8))
 end
 local structures = {}
@@ -201,19 +216,19 @@ for _, r in ipairs(dofile("mods/crystalminer/exhibit_data.lua")) do
 		grid = { lo = r.lo, hi = r.hi, atoms = r.atoms, bonds = r.bonds, cell = r.cell },
 		atoms = atoms, dots = dots, plaque = { text = text, texture = tex, w = w, h = h } }
 end
--- Colours for drawing, and the radii the live pipeline (web/js/exhibit_live.js) needs for bonds.
-local element_colours, element_data = {}, {}
+-- Colours for drawing, and the radii the live pipeline (experimental/web/js/exhibit_live.js) needs for bonds.
+local element_colours, element_data = as_object({}), as_object({})
 for el, e in pairs(elements) do element_colours[el] = e.hex; element_data[el] = { hex = e.hex, radius = e.radius } end
 
--- The panel and plaque formats and their glyph metrics, so the browser can letter what only it knows (a live structure's panel, a hologram's plaque) as SG.texture would (web/js/sign_layout.js).
-local lettering = { formats = {}, metrics = {} }
+-- The panel and plaque formats and their glyph metrics, so the browser can letter what only it knows (a live structure's panel, a hologram's plaque) as SG.texture would (experimental/web/js/sign_layout.js).
+local lettering = { formats = as_object({}), metrics = as_object({}) }
 for _, name in ipairs({ "panel", "plaque" }) do
 	local f = SG.FORMATS[name]
 	lettering.formats[name] = f
 	for _, set in ipairs({ f.title, f.meta, unpack(f.body) }) do lettering.metrics[set] = SG.METRICS[set] end
 end
 
--- Gallery 2's holograms (hologram.lua, hologram_logic.lua): where the six pedestals are and how a structure becomes dust clouds, for web/js/hologram.js.
+-- Gallery 2's holograms (hologram.lua, hologram_logic.lua): where the six pedestals are and how a structure becomes dust clouds, for experimental/web/js/hologram.js.
 local layout = dofile("mods/crystalminer/gallery2_layout.lua")
 local H = loadfile("mods/crystalminer/hologram_logic.lua")(elements, layout)
 local hologram = { centres = layout.pedestals.centres, gallery = H.GALLERY, show_margin = H.SHOW_MARGIN, hide_margin = H.HIDE_MARGIN,
@@ -235,17 +250,30 @@ local data = {
 		here = T.here, suggestions = T.suggestions, board = T.board, max_chars = Tutor.MAX_CHARS, history = Tutor.CHAT_HISTORY },
 }
 
+local function ensure_parent(path)
+	local dir = path:match("^(.*)[/\\][^/\\]+$")
+	if not dir or dir:find('["`$]') then return end
+	if package.config:sub(1, 1) == "\\" then
+		os.execute('if not exist "' .. dir:gsub("/", "\\") .. '" mkdir "' .. dir:gsub("/", "\\") .. '"')
+	else
+		os.execute('mkdir -p "' .. dir .. '"')
+	end
+end
+
 local function write(path, text)
-	local f = assert(io.open(path, "wb"))
+	local f = io.open(path, "wb")
+	if not f then
+		ensure_parent(path)
+		f = assert(io.open(path, "wb"))
+	end
 	f:write(text)
 	f:close()
 end
-write("web/data/crystalminer.json", json(data) .. "\n")
-write("web/api/prompt.txt", Tutor.chat_system_prompt() .. "\n")
+write(OUT .. "/data/crystalminer.json", json(data) .. "\n")
+write(OUT .. "/api/prompt.txt", Tutor.chat_system_prompt() .. "\n")
 
--- The textures the web version draws, copied so that web/ can be uploaded on its own.
-local TEXTURES = { "floor", "floor_alt", "frame", "plaza", "stone_brick", "pillar", "brick", "ground", "marble", "planks",
-	"carpet", "teleporter", "glass", "tutor_avatar", "tutor_icon", "tutor_user", "tutor_prism_face", "tutor_prism", "tutor_screen" }
+-- The textures the web companion draws directly, copied so experimental/web/ can be deployed on its own.
+local TEXTURES = { "floor", "floor_alt", "frame", "ground", "teleporter", "tutor_avatar", "tutor_icon", "tutor_user" }
 for i = 0, 4 do TEXTURES[#TEXTURES + 1] = "border_" .. i end
 for _, c in ipairs({ "white", "light_grey", "grey", "black", "brown", "red", "orange", "yellow", "lime", "green", "cyan",
 	"light_blue", "blue", "purple", "magenta", "pink" }) do TEXTURES[#TEXTURES + 1] = c end
@@ -256,9 +284,9 @@ local copied = 0
 for _, name in ipairs(TEXTURES) do
 	local f = io.open("mods/crystalminer/textures/crystalminer_" .. name .. ".png", "rb")
 	if f then
-		write("web/textures/" .. name .. ".png", f:read("*a"))
+		write(OUT .. "/textures/" .. name .. ".png", f:read("*a"))
 		f:close()
 		copied = copied + 1
 	end
 end
-io.stderr:write(string.format("web/data/crystalminer.json: %d worlds; web/api/prompt.txt: %d characters; %d textures\n", #regions, #Tutor.chat_system_prompt(), copied))
+io.stderr:write(string.format("%s/data/crystalminer.json: %d worlds; %s/api/prompt.txt: %d characters; %d textures\n", OUT, #regions, OUT, #Tutor.chat_system_prompt(), copied))

@@ -74,16 +74,22 @@ local function render(state, player)
 		if state.ok then title, status = N.success(state.structure, state.room)
 		else title, status = N.failure(state.reason) end
 	end
-	local def = {
-		hud_elem_type = "text", position = { x = 0.5, y = 0.2 }, alignment = { x = 0, y = 0 },
-		number = 0xFFE680, size = { x = 2 }, z_index = 100, text = title,
-	}
-	local status_def = {
-		hud_elem_type = "text", position = { x = 0.5, y = 0.24 }, alignment = { x = 0, y = 0 },
-		number = 0xFFFFFF, size = { x = 1.5 }, z_index = 100, text = status,
-	}
-	if not state.title then state.title = player:hud_add(def) else player:hud_change(state.title, "text", title) end
-	if not state.status then state.status = player:hud_add(status_def) else player:hud_change(state.status, "text", status) end
+	if not state.title then
+		state.title = player:hud_add({
+			hud_elem_type = "text", type = "text", position = { x = 0.5, y = 0.2 }, alignment = { x = 0, y = 0 },
+			number = 0xFFE680, size = { x = 2 }, z_index = 100, text = title,
+		})
+	else
+		player:hud_change(state.title, "text", title)
+	end
+	if not state.status then
+		state.status = player:hud_add({
+			hud_elem_type = "text", type = "text", position = { x = 0.5, y = 0.24 }, alignment = { x = 0, y = 0 },
+			number = 0xFFFFFF, size = { x = 1.5 }, z_index = 100, text = status,
+		})
+	else
+		player:hud_change(state.status, "text", status)
+	end
 	return true
 end
 
@@ -105,6 +111,7 @@ local function tick(state)
 end
 
 function N.begin(name, room)
+	if active[name] then remove(active[name]) end
 	local state = { name = name, room = room, stage = "searching", started = now() }
 	active[name] = state
 	render(state)

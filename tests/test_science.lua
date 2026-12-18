@@ -125,12 +125,48 @@ end)
 
 T.run("p4g has mirrors and glides, but no mirror passes through a 4-fold point", function()
 	local m, g, four = elements("p4g")
-	T.ok(#m > 0 and g > 0 and #four > 0)
+	T.eq(#m, 2, "p4g has exactly 2 mirrors by fixed-point test")
+	T.eq(g, 2, "p4g has exactly 2 glides by fixed-point test")
+	T.ok(#four > 0)
 	for _, p in ipairs(four) do
 		for _, f in ipairs(m) do
 			for _, q in ipairs(f) do T.ok(q ~= p, "4-fold point " .. p .. " on a mirror") end
 		end
 	end
+	-- S.describe_op agrees with the fixed-point classification on all 17 plane groups (including p4g op #5).
+	local EXPECT_MG = {
+		p1 = { 0, 0 }, p2 = { 0, 0 }, pm = { 1, 0 }, pg = { 0, 1 }, cm = { 1, 1 },
+		pmm = { 2, 0 }, pmg = { 1, 1 }, pgg = { 0, 2 }, cmm = { 2, 2 },
+		p4 = { 0, 0 }, p4m = { 4, 0 }, p4g = { 2, 2 },
+		p3 = { 0, 0 }, p3m1 = { 3, 0 }, p31m = { 3, 0 }, p6 = { 0, 0 }, p6m = { 6, 0 },
+	}
+	for _, e in ipairs(S.plane_catalog) do
+		local pg = S.plane_group(e.symbol, 6, 6)
+		local dm, dg = 0, 0
+		for _, o in ipairs(pg.ops) do
+			if S.kind(o) == "m" then
+				local desc = S.describe_op(o, pg.periods)
+				if desc:find("^a glide:") then dg = dg + 1
+				elseif desc:find("^a reflection in ") then dm = dm + 1 end
+			end
+		end
+		T.eq(dm, EXPECT_MG[e.symbol][1], e.symbol .. " describe_op mirrors")
+		T.eq(dg, EXPECT_MG[e.symbol][2], e.symbol .. " describe_op glides")
+	end
+	-- Specifically verify Weave Tiles (p4g) op #5 (y+1/2, x+1/2, z) describes as a diagonal mirror.
+	local weave = S.region({
+		min = { 0, 1, 0 }, cell = { 6, 1, 6 }, counts = { 2, 1, 2 },
+		generators = { "-y,x,z", "-x+1/2,y+1/2,z" },
+	})
+	local found_op5 = false
+	for _, o in ipairs(weave.group.ops) do
+		if S.key(o) == "0,0,1,0,1,0,1,0,0|6,0,6" then
+			found_op5 = true
+			T.eq(S.describe_op(o, weave.group.periods), "a reflection in a diagonal plane",
+				"Weave Tiles p4g op #5 describes as diagonal mirror")
+		end
+	end
+	T.ok(found_op5, "Weave Tiles p4g contains op #5")
 end)
 
 T.run("screw and glide facts in the text: 4_1 four times is one cell, its mirror image is 4_3, a glide twice is a cell", function()
@@ -174,6 +210,69 @@ T.run("a shape matches its mirror image exactly when it has an improper symmetry
 	for _, m in ipairs(G.MOTIF) do L_shape[(2 * m[1] + 1) .. "," .. (2 * m[2] + 1) .. "," .. (2 * m[3] + 1)] = "a" end
 	T.ok(not has_improper(L_shape), "the chiral motif")
 	T.ok(has_improper({ ["1,1,1"] = "a", ["3,1,1"] = "a", ["1,3,1"] = "a" }), "a flat L is achiral (it lies in a mirror plane)")
+	-- An 8-block -4 (S_4) shape is achiral despite having neither a mirror plane nor an inversion centre:
+	-- orbit of (1,0,1) and (2,1,1) under -4 = (y,-x,-z) in doubled coords about (0,0,0).
+	local s4 = {}
+	for _, p in ipairs({
+		{ 1, 0, 1 }, { 0, -1, -1 }, { -1, 0, 1 }, { 0, 1, -1 },
+		{ 2, 1, 1 }, { 1, -2, -1 }, { -2, -1, 1 }, { -1, 2, -1 },
+	}) do
+		s4[(2 * p[1] + 1) .. "," .. (2 * p[2] + 1) .. "," .. (2 * p[3] + 1)] = "a"
+	end
+	local g4, e4 = S.detect(s4)
+	T.eq(e4.symbol, "-4", "8-block S_4 shape has exact symmetry -4")
+	T.ok(not S.signature(g4)["m"] and not S.signature(g4)["-1"], "-4 shape has no mirror and no inversion")
+	T.ok(has_improper(s4), "-4 shape is still achiral via improper rotoinversion")
+end)
+
+T.run("stereogram projects all 32 point groups cleanly, including all 7 hexagonal groups", function()
+	local P = require("stereo")
+	for _, e in ipairs(S.catalog) do
+		local ms = P.marks(S, e.group.ops)
+		local pts, axes, rim = 0, {}, false
+		for _, m in ipairs(ms) do
+			T.ok(m.u * m.u + m.v * m.v <= 1.0001, e.symbol .. " mark inside unit disc")
+			if m.kind == "above" or m.kind == "below" then pts = pts + 1
+			elseif m.kind == "axis" then axes[#axes + 1] = m
+			elseif m.kind == "rim" then rim = true end
+		end
+		T.eq(pts, #e.group.ops, e.symbol .. " general point count")
+		local tex = P.texture(ms, 128)
+		T.ok(not tex:find("nan", 1, true), e.symbol .. " texture has no NaN")
+		if e.symbol == "-62m" then
+			T.ok(rim, "-62m has horizontal mirror rim")
+			-- Central -6 plus 3 horizontal 2-fold axes (6 rim poles at 0, 60, 120, 180, 240, 300 deg).
+			local n_m6, n_2 = 0, 0
+			for _, a in ipairs(axes) do
+				if a.symbol == "m6" then n_m6 = n_m6 + 1
+				elseif a.symbol == "2" then n_2 = n_2 + 1 end
+			end
+			T.eq(n_m6, 1, "-62m central -6 pole")
+			T.eq(n_2, 6, "-62m 6 equatorial 2-fold poles")
+		elseif e.symbol == "6mm" or e.symbol == "6/mmm" then
+			local has_6 = false
+			for _, a in ipairs(axes) do if a.symbol == "6" then has_6 = true end end
+			T.ok(has_6, e.symbol .. " has 6-fold pole")
+		end
+	end
+end)
+
+T.run("ITVolA hexagonal plane groups p3m1 vs p31m distinguish <100> vs <210> mirrors", function()
+	local function m_normals(sym)
+		local g = S.plane_group(sym)
+		local out = {}
+		for _, o in ipairs(g.ops) do
+			if S.kind(o) == "m" then
+				local v = S.fixed_dir(o, -1)
+				out[v[1] .. "," .. v[2] .. "," .. v[3]] = true
+			end
+		end
+		return out
+	end
+	local a = m_normals("p3m1")
+	T.ok(a["1,0,0"] and a["0,1,0"] and a["1,1,0"], "p3m1 mirrors normal to <100>")
+	local b = m_normals("p31m")
+	T.ok(b["1,-1,0"] and b["2,1,0"] and b["1,2,0"], "p31m mirrors normal to <210>")
 end)
 
 T.run("turns are named with the right sense: the Fourfold Tower's generator turns east to north", function()

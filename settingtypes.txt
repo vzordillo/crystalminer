@@ -1,7 +1,12 @@
-# The model behind the AI tutor (Prism's chat, /ask and /symmetry with a description), named as in LiteLLM: provider/model.
+# Enable the optional AI tutor (Prism's chat, /ask, and natural-language /symmetry descriptions).
+# Off by default so crystalminer runs fully offline with zero outbound HTTP requests.
+# Enabling also requires listing crystalminer in secure.http_mods and configuring a provider below.
+crystalminer.tutor_enabled (Tutor: enable AI tutor) bool false
+
+# The model behind the AI tutor (used only when crystalminer.tutor_enabled = true), named as in LiteLLM: provider/model.
 # deepseek/deepseek-flash (the default) or deepseek/deepseek-v4-pro: DeepSeek, key in DEEPSEEK_API_KEY.
 # anthropic/claude-opus-5-5: Claude, key in ANTHROPIC_API_KEY or the Anthropic API key below.
-# openai/..., gemini/..., groq/..., mistral/..., openrouter/<org>/<model>, together_ai/..., xai/..., fireworks_ai/..., perplexity/..., cerebras/...: hosted services, each with the key variable LiteLLM uses (OPENAI_API_KEY, GEMINI_API_KEY, GROQ_API_KEY, MISTRAL_API_KEY, OPENROUTER_API_KEY, TOGETHERAI_API_KEY, XAI_API_KEY, FIREWORKS_AI_API_KEY, PERPLEXITYAI_API_KEY, CEREBRAS_API_KEY).
+# openai/..., gemini/..., groq/..., mistral/..., openrouter/<org>/<model>, together_ai/..., xai/..., fireworks_ai/..., perplexity/..., cerebras/...: hosted services, each with the key variable LiteLLM uses (OPENAI_API_KEY, GEMINI_API_KEY, GROQ_API_KEY, MISTRAL_API_KEY, OPENROUTER_API_KEY, TOGETHERAI_API_KEY, XAI_API_KEY, FIREWORKS_AI_KEY, PERPLEXITYAI_API_KEY, CEREBRAS_API_KEY).
 # ollama/llama3.2, lm_studio/..., hosted_vllm/...: a server on this computer or your network, no key needed.
 # litellm_proxy/<model>: any model a LiteLLM proxy serves (Bedrock, Vertex AI, Azure and the rest), at LITELLM_PROXY_API_BASE (default http://localhost:4000) with LITELLM_PROXY_API_KEY.
 # Empty: the environment variable CRYSTALMINER_TUTOR_MODEL, else deepseek/deepseek-flash. The server must also list crystalminer in secure.http_mods.
@@ -22,23 +27,40 @@ crystalminer.tutor_api_key (Tutor: API key) string
 # OpenAI-compatible provider: seconds to wait for an answer. Local models on a slow CPU may need more.
 crystalminer.tutor_timeout (Tutor: timeout in seconds) int 60 5 600
 
-# Materials Project MPContribs key for teacher-created live exhibits. The key is never shown or logged.
-# The server must also list crystalminer in secure.http_mods. CRYSTALMINER_MP_API_KEY is used when empty.
+# OpenAI-compatible provider: longest answer in tokens. When not set, /ask uses 400 and /symmetry 200.
+# Models that think before answering need more, for example 2000; a cut-off answer is not shown.
+crystalminer.tutor_max_tokens (Tutor: maximum answer length in tokens) int 400 16 4096
+
+# Maximum number of concurrent AI tutor HTTP requests in flight across the whole server.
+crystalminer.tutor_max_in_flight (Tutor: max concurrent requests) int 6 1 64
+
+# Broadcast answered Prism tutor questions onto the public Visitor Information billboard wall.
+# Off by default so student /ask conversations stay private in their own chat window; unmoderated
+# prompts are never shown while thinking. Teachers can clear the billboard with /clearbillboard.
+crystalminer.billboard_broadcast (Billboard: broadcast answered /ask questions) bool false
+
+# Fetch live crystal structures from the Materials Project MPContribs API for the Portal Hall crystal exhibit rooms.
+# Off by default so the Portal Hall crystal exhibit rooms (and their Gallery 2 preview holograms) serve built-in offline crystal structures with zero outbound HTTP requests.
+# Enabling also requires listing crystalminer in secure.http_mods and setting an MPContribs API key.
+crystalminer.live_exhibits (Live exhibits: fetch from MPContribs) bool false
+
+# Materials Project MPContribs key for live crystal exhibits (used when crystalminer.live_exhibits = true).
+# The key is never shown or logged. CRYSTALMINER_MP_API_KEY, MP_API_KEY, or MP_API is used when empty.
 crystalminer.mp_api_key (Live exhibit API key) string
 
 # MPContribs API base URL for live exhibits.
 crystalminer.mp_api_url (Live exhibit API URL) string https://contribs-api.materialsproject.org
 
-# OpenAI-compatible provider: longest answer in tokens. When not set, /ask uses 400 and /symmetry 200.
-# Models that think before answering need more, for example 2000; a cut-off answer is not shown.
-crystalminer.tutor_max_tokens (Tutor: maximum answer length in tokens) int 400 16 4096
+# Offer the pre- and post-test to measure learning gains. Records are stored pseudonymously
+# (keyed by player name in mod storage) and exported without player names via /exportdata.
+crystalminer.pretest (Offer the pre- and post-test) bool true
+
+# Default assessment scope: full (11-item full-curriculum test, post-test at tier 4) or intro
+# (5-item 45-minute introductory lesson test, manual /posttest intro from tier 1, auto-offer at tier 2).
+crystalminer.assessment_scope (Assessment scope: full or intro) enum full full,intro
 
 # Runs the automated checks in selftest.lua, then shuts the server down. For developers.
 crystalminer.selftest (Run self-test and shut down) bool false
-
-# Offer the short test of 11 questions when a new player joins (and again at the top tier), to
-# measure what the game teaches. Answers are stored without names; /exportdata saves them.
-crystalminer.pretest (Offer the pre- and post-test) bool true
 
 # Keep it daytime, so colours and symbols stay easy to see.
 crystalminer.always_day (Always daytime) bool true

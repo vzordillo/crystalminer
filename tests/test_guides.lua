@@ -122,4 +122,10 @@ T.run("the sculptures' symmetry is what their plaques say", function()
 	end
 end)
 
+T.run("twin_mirrors calls its mm2 space a plaza rather than a geometric square", function()
+	T.ok(not GD.twin_mirrors.example:find("this square", 1, true), "twin_mirrors example avoids 'this square'")
+	T.ok(not GD.twin_mirrors.what:find("this square", 1, true), "twin_mirrors what avoids 'this square'")
+	T.ok(GD.twin_mirrors.example:find("this plaza", 1, true) ~= nil, "twin_mirrors example uses 'this plaza'")
+end)
+
 T.finish()

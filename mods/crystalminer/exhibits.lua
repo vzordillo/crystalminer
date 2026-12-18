@@ -1,10 +1,20 @@
 -- Static shells and portals for the six random crystal exhibits.
 
+local deps = ...
 local cm = crystalminer
 local modpath = core.get_modpath("crystalminer")
-local data = dofile(modpath .. "/exhibit_data.lua")
-local elements = dofile(modpath .. "/exhibit_elements.lua")
-local structures = dofile(modpath .. "/exhibit_structures.lua")
+local storage = (type(deps) == "table" and deps.storage) or cm.storage
+local function load_shared(file)
+	if cm.load then return cm.load(file) end
+	return dofile(modpath .. "/" .. file)
+end
+
+local data = cm.exhibit_data or load_shared("exhibit_data.lua")
+local elements = cm.exhibit_elements or load_shared("exhibit_elements.lua")
+local structures = load_shared("exhibit_structures.lua")
+cm.exhibit_data = data
+cm.exhibit_elements = elements
+
 local EXHIBIT_VERSION = "7"
 cm.exhibit_version = EXHIBIT_VERSION
 local exhibit_ready, callbacks = false, {}
@@ -20,8 +30,7 @@ cm.when_exhibits_ready = function(f)
 	if exhibit_ready then f() else callbacks[#callbacks + 1] = f end
 end
 
-local element_colours = dofile(modpath .. "/exhibit_colours.lua")
-cm.exhibit_atom_node = function(element) return structures.atom_node(element, element_colours) end
+cm.exhibit_atom_node = function(element) return structures.atom_node(element, elements) end
 
 for _, colour in ipairs({ "red", "purple", "lime", "orange", "light_blue", "grey" }) do
 	cm.scenery("atom_" .. colour, "Rounded exhibit atom", "crystalminer_" .. colour .. ".png", {
@@ -38,6 +47,17 @@ for element in pairs(elements) do
 	})
 end
 
+cm.scenery("exhibit_refresh", "Load another crystal structure", "crystalminer_border_4.png", {
+	light_source = 8,
+	on_punch = function(pos, _, puncher)
+		if not puncher or not puncher:is_player() then return end
+		local slot = core.get_meta(pos):get_int("slot")
+		if slot >= 1 and cm.exhibit_reload then
+			cm.exhibit_reload(puncher:get_player_name(), slot)
+		end
+	end,
+})
+
 local ROOMS = {
 	{ id = "exhibit_1", number = 1, portal = { x = -59, z = 65 }, wall_x = -58, face = "e", min = { -280, -1, -20 }, size = { 35, 32, 35 } },
 	{ id = "exhibit_2", number = 2, portal = { x = 59, z = 65 }, wall_x = 58, face = "w", min = { 230, -1, -20 }, size = { 35, 32, 35 } },
@@ -46,7 +66,7 @@ local ROOMS = {
 	{ id = "exhibit_5", number = 5, portal = { x = -59, z = 85 }, wall_x = -58, face = "e", min = { -330, -1, -20 }, size = { 35, 32, 35 } },
 	{ id = "exhibit_6", number = 6, portal = { x = 59, z = 85 }, wall_x = 58, face = "w", min = { 280, -1, -20 }, size = { 35, 32, 35 } },
 }
-cm.exhibit_rooms, cm.exhibit_data = ROOMS, data
+cm.exhibit_rooms = ROOMS
 
 local function room_max(room)
 	return { room.min[1] + room.size[1] - 1, room.min[2] + room.size[2] - 1, room.min[3] + room.size[3] - 1 }
@@ -61,13 +81,17 @@ local function clear_box(box)
 		if entity and entity.name == "crystalminer:sign" and pos.x >= box.min[1] and pos.x <= maxp[1]
 			and pos.y >= box.min[2] and pos.y <= maxp[2] and pos.z >= box.min[3] and pos.z <= maxp[3] then object:remove() end
 	end
-	cm.fill(box.min[1], maxp[1], box.min[2], maxp[2], box.min[3], maxp[3], "air")
+	if cm.fill_fast then
+		cm.fill_fast(box.min[1], maxp[1], box.min[2], maxp[2], box.min[3], maxp[3], "air")
+	else
+		cm.fill(box.min[1], maxp[1], box.min[2], maxp[2], box.min[3], maxp[3], "air")
+	end
 end
 
 -- The plaque over each hall portal carries a generation tag. Signs from earlier versions of these portals
 -- (the first baked rooms said "East room: AcSe3 and Mg") sleep in unloaded blocks, where no code can
 -- find them when a new plaque is placed, and would show through behind it. Any sign at a plaque spot
--- without the current tag removes itself when it wakes up (see the wrapper below).
+-- without the current tag removes itself when it wakes up (see sign validator below).
 local PLAQUE_GEN = "1"
 local function plaque_pos(room)
 	return { x = room.wall_x + (room.face == "e" and 0.52 or -0.52), y = 3, z = room.portal.z }
@@ -79,7 +103,7 @@ local function place_portal_plaque(room)
 		if entity and entity.name == "crystalminer:sign" then object:remove() end
 	end
 	cm.SG.on_wall({ x = room.wall_x, y = 3, z = room.portal.z }, room.face, "plaque",
-		"# Crystal Structures\n## Exhibit " .. room.number .. "\nA random real structure", nil,
+		"# Crystal Structures\n## Exhibit " .. room.number .. "\nReal crystal structure\nMPContribs (CC BY 4.0)", nil,
 		{ exhibit_portal = room.number, exhibit_portal_gen = PLAQUE_GEN })
 end
 
@@ -94,33 +118,85 @@ local function build_side_portal(room)
 	core.set_node({ x = x, y = 1, z = z }, { name = "crystalminer:teleporter" })
 	local meta = core.get_meta({ x = x, y = 1, z = z })
 	meta:set_string("target", room.id)
-	meta:set_string("infotext", "Random crystal exhibit " .. room.number .. " (punch it)")
+	meta:set_string("infotext", "Crystal exhibit " .. room.number .. " (punch it)")
 	place_portal_plaque(room)
 end
 
 local function build_shell(room)
 	local maxp = room_max(room)
 	local x0, x1, z0, z1 = room.min[1], maxp[1], room.min[3], maxp[3]
-	cm.load_region(room)
-	cm.fill(x0, x1, 0, 0, z0, z1, "crystalminer:stone_brick")
-	cm.fill(x0, x1, maxp[2], maxp[2], z0, z1, "crystalminer:roof_glass")
-	for x = x0, x1 do for y = 1, maxp[2] - 1 do
-		core.set_node({ x = x, y = y, z = z0 }, { name = "crystalminer:stone_brick" })
-		core.set_node({ x = x, y = y, z = z1 }, { name = "crystalminer:stone_brick" })
-	end end
-	for z = z0, z1 do for y = 1, maxp[2] - 1 do
-		core.set_node({ x = x0, y = y, z = z }, { name = "crystalminer:stone_brick" })
-		core.set_node({ x = x1, y = y, z = z }, { name = "crystalminer:stone_brick" })
-	end end
-	for _, p in ipairs({ { x = x0 + 2, z = z0 + 2 }, { x = x1 - 2, z = z0 + 2 }, { x = x0 + 2, z = z1 - 2 }, { x = x1 - 2, z = z1 - 2 } }) do
-		core.set_node({ x = p.x, y = maxp[2] - 1, z = p.z }, { name = "crystalminer:lamp" })
-	end
 	local px, pz = math.floor((x0 + x1) / 2), z0 + 1
-	core.set_node({ x = px, y = 0, z = pz }, { name = "crystalminer:border_4" })
-	core.set_node({ x = px, y = 1, z = pz }, { name = "crystalminer:teleporter" })
+	local rx = px + 3
+	cm.load_region(room)
+	if core.get_voxel_manip and core.get_content_id and rawget(_G, "VoxelArea") then
+		local vm = core.get_voxel_manip()
+		local emin, emax = vm:read_from_map({ x = x0, y = 0, z = z0 }, { x = x1, y = maxp[2], z = z1 })
+		local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
+		local vdata = vm:get_data()
+		local c_brick = core.get_content_id("crystalminer:stone_brick")
+		local c_glass = core.get_content_id("crystalminer:roof_glass")
+		local c_lamp = core.get_content_id("crystalminer:lamp")
+		local c_border = core.get_content_id("crystalminer:border_4")
+		local c_portal = core.get_content_id("crystalminer:teleporter")
+		local c_refresh = core.get_content_id("crystalminer:exhibit_refresh")
+		for z = z0, z1 do
+			local vi_floor = area:index(x0, 0, z)
+			local vi_roof = area:index(x0, maxp[2], z)
+			for _ = x0, x1 do
+				vdata[vi_floor] = c_brick
+				vdata[vi_roof] = c_glass
+				vi_floor = vi_floor + 1
+				vi_roof = vi_roof + 1
+			end
+		end
+		for y = 1, maxp[2] - 1 do
+			local vi_s = area:index(x0, y, z0)
+			local vi_n = area:index(x0, y, z1)
+			for _ = x0, x1 do
+				vdata[vi_s] = c_brick
+				vdata[vi_n] = c_brick
+				vi_s = vi_s + 1
+				vi_n = vi_n + 1
+			end
+			for z = z0, z1 do
+				vdata[area:index(x0, y, z)] = c_brick
+				vdata[area:index(x1, y, z)] = c_brick
+			end
+		end
+		for _, p in ipairs({ { x = x0 + 2, z = z0 + 2 }, { x = x1 - 2, z = z0 + 2 }, { x = x0 + 2, z = z1 - 2 }, { x = x1 - 2, z = z1 - 2 } }) do
+			vdata[area:index(p.x, maxp[2] - 1, p.z)] = c_lamp
+		end
+		vdata[area:index(px, 0, pz)] = c_border
+		vdata[area:index(px, 1, pz)] = c_portal
+		vdata[area:index(rx, 0, pz)] = c_border
+		vdata[area:index(rx, 1, pz)] = c_refresh
+		vm:set_data(vdata)
+		vm:write_to_map(true)
+	else
+		cm.fill(x0, x1, 0, 0, z0, z1, "crystalminer:stone_brick")
+		cm.fill(x0, x1, maxp[2], maxp[2], z0, z1, "crystalminer:roof_glass")
+		for x = x0, x1 do for y = 1, maxp[2] - 1 do
+			core.set_node({ x = x, y = y, z = z0 }, { name = "crystalminer:stone_brick" })
+			core.set_node({ x = x, y = y, z = z1 }, { name = "crystalminer:stone_brick" })
+		end end
+		for z = z0, z1 do for y = 1, maxp[2] - 1 do
+			core.set_node({ x = x0, y = y, z = z }, { name = "crystalminer:stone_brick" })
+			core.set_node({ x = x1, y = y, z = z }, { name = "crystalminer:stone_brick" })
+		end end
+		for _, p in ipairs({ { x = x0 + 2, z = z0 + 2 }, { x = x1 - 2, z = z0 + 2 }, { x = x0 + 2, z = z1 - 2 }, { x = x1 - 2, z = z1 - 2 } }) do
+			core.set_node({ x = p.x, y = maxp[2] - 1, z = p.z }, { name = "crystalminer:lamp" })
+		end
+		core.set_node({ x = px, y = 0, z = pz }, { name = "crystalminer:border_4" })
+		core.set_node({ x = px, y = 1, z = pz }, { name = "crystalminer:teleporter" })
+		core.set_node({ x = rx, y = 0, z = pz }, { name = "crystalminer:border_4" })
+		core.set_node({ x = rx, y = 1, z = pz }, { name = "crystalminer:exhibit_refresh" })
+	end
 	local meta = core.get_meta({ x = px, y = 1, z = pz })
 	meta:set_string("target", "portal_hall")
 	meta:set_string("infotext", "Return to the Portal Hall (punch it)")
+	local rmeta = core.get_meta({ x = rx, y = 1, z = pz })
+	rmeta:set_int("slot", room.number or 0)
+	rmeta:set_string("infotext", "Load another crystal structure (punch it)")
 end
 
 cm.exhibit_build_side_portal = function(x, wall_x, face, target, text, z)
@@ -173,28 +249,36 @@ end
 local function build_all()
 	for _, box in ipairs(LEGACY_BOXES) do clear_box(box) end
 	for _, room in ipairs(ROOMS) do build_shell(room); build_side_portal(room) end
-	cm.storage:set_string("exhibit_plaque_version", PLAQUE_GEN)
+	storage:set_string("exhibit_plaque_version", PLAQUE_GEN)
 end
 
 cm.exhibit_portals = {}
 for _, room in ipairs(ROOMS) do cm.exhibit_portals[#cm.exhibit_portals + 1] = { pos = { x = room.portal.x, y = 1, z = room.portal.z }, target = room.id } end
 
-do
+local function validate_portal_plaque(self, sdata)
+	local pos = self.object and self.object:get_pos()
+	if type(sdata) ~= "table" or not pos then return true end
+	for _, room in ipairs(ROOMS) do
+		local p = plaque_pos(room)
+		if math.abs(pos.x - p.x) < 1 and math.abs(pos.y - p.y) < 2 and math.abs(pos.z - p.z) < 3
+			and not (sdata.opts and sdata.opts.exhibit_portal_gen == PLAQUE_GEN) then
+			return false
+		end
+	end
+	return true
+end
+
+if cm.sign_validators then
+	cm.sign_validators[#cm.sign_validators + 1] = validate_portal_plaque
+else
 	local def = core.registered_entities["crystalminer:sign"]
 	local original = def and def.on_activate
 	if original then
 		def.on_activate = function(self, staticdata, ...)
-			local ok, data = pcall(core.deserialize, staticdata or "")
-			local pos = self.object:get_pos()
-			if ok and type(data) == "table" and pos then
-				for _, room in ipairs(ROOMS) do
-					local p = plaque_pos(room)
-					if math.abs(pos.x - p.x) < 1 and math.abs(pos.y - p.y) < 2 and math.abs(pos.z - p.z) < 3
-						and not (data.opts and data.opts.exhibit_portal_gen == PLAQUE_GEN) then
-						self.object:remove()
-						return
-					end
-				end
+			local ok, sdata = pcall(core.deserialize, staticdata or "", true)
+			if ok and type(sdata) == "table" and not validate_portal_plaque(self, sdata) then
+				self.object:remove()
+				return
 			end
 			return original(self, staticdata, ...)
 		end
@@ -203,14 +287,14 @@ end
 
 table.insert(cm.on_build, function()
 	build_all()
-	cm.storage:set_string("exhibit_version", EXHIBIT_VERSION)
+	storage:set_string("exhibit_version", EXHIBIT_VERSION)
 	mark_ready()
 end)
 
 cm.when_ready(function()
-	if cm.storage:get_string("exhibit_version") == EXHIBIT_VERSION then mark_ready(); return end
+	if storage:get_string("exhibit_version") == EXHIBIT_VERSION then mark_ready(); return end
 	emerge_all(function(ok)
-		if ok then build_all(); cm.storage:set_string("exhibit_version", EXHIBIT_VERSION)
+		if ok then build_all(); storage:set_string("exhibit_version", EXHIBIT_VERSION)
 		else core.log("error", "[crystalminer] exhibit rooms could not be generated; they are built at the next start") end
 		mark_ready()
 	end)
@@ -218,22 +302,11 @@ end)
 
 -- Worlds already at this exhibit version only need their six portal plaques placed once, with the tag.
 cm.when_ready(function()
-	if cm.storage:get_string("exhibit_version") ~= EXHIBIT_VERSION then return end -- the migration above builds them
-	if cm.storage:get_string("exhibit_plaque_version") == PLAQUE_GEN then return end
+	if storage:get_string("exhibit_version") ~= EXHIBIT_VERSION then return end -- the migration above builds them
+	if storage:get_string("exhibit_plaque_version") == PLAQUE_GEN then return end
 	for _, room in ipairs(ROOMS) do
 		cm.load_region({ min = { room.wall_x - 1, 1, room.portal.z - 3 }, size = { 3, 5, 7 } })
 		place_portal_plaque(room)
 	end
-	cm.storage:set_string("exhibit_plaque_version", PLAQUE_GEN)
+	storage:set_string("exhibit_plaque_version", PLAQUE_GEN)
 end)
-
-local old_is_protected = core.is_protected
-function core.is_protected(pos, name)
-	for _, room in ipairs(ROOMS) do
-		if pos.x >= room.min[1] and pos.x < room.min[1] + room.size[1]
-			and pos.y >= room.min[2] and pos.y < room.min[2] + room.size[2]
-			and pos.z >= room.min[3] and pos.z < room.min[3] + room.size[3]
-			and name ~= "" and not core.check_player_privs(name, { teacher = true }) then return true end
-	end
-	return old_is_protected(pos, name)
-end

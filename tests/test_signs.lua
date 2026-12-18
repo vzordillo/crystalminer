@@ -149,4 +149,67 @@ T.run("title, meta lines and typography", function()
 	T.ok(tex2:find("crystalminer_b34_84.png", 1, true), "big T on a label")
 end)
 
+T.run("truncated or invalid UTF-8 sequences never crash SG.codepoints", function()
+	for _, bad in ipairs({
+		"\195",                -- truncated 2-byte lead
+		"\226\130",            -- truncated 3-byte sequence
+		"\240\159\152",        -- truncated 4-byte sequence
+		"\128", "\191",        -- stray continuation bytes
+		"\255",                -- invalid high byte
+		"SrTiO3\195",          -- trailing truncated lead
+		"Ca\195Ti\128O\226\1303", -- malformed bytes interleaved with ASCII
+	}) do
+		local cps = SG.codepoints(bad)
+		T.ok(type(cps) == "table" and #cps >= 1)
+	end
+	local cps = SG.codepoints("A\195B\128C")
+	T.eq(#cps, 5)
+	T.eq(cps[1], 65); T.eq(cps[2], 63); T.eq(cps[3], 66); T.eq(cps[4], 63); T.eq(cps[5], 67)
+	-- Valid multi-byte UTF-8 still decodes cleanly (U+00C5 = Å, U+00B7 = ·, U+2212 = −).
+	local valid = SG.codepoints("Å·−")
+	T.eq(valid[1], 197); T.eq(valid[2], 183); T.eq(valid[3], 8722)
+end)
+
+T.run("sign on_activate deserializes once with safe=true and runs cm.sign_validators", function()
+	local entities, deser_calls, safe_flags = {}, 0, {}
+	local cm = { WORLD_VERSION = "22", load = function(n) return require(n) end }
+	local env = setmetatable({ crystalminer = cm, core = {
+		get_modpath = function() return "mods/crystalminer" end,
+		deserialize = function(s, safe)
+			deser_calls = deser_calls + 1
+			safe_flags[#safe_flags + 1] = safe
+			if s == "not_a_table" then return 42 end
+			if s == "valid" then return { format = "label", text = "# T\nslide", v = "22", opts = { tag = "ok" } } end
+			if s == "rejected" then return { format = "label", text = "# T\nslide", v = "22", opts = { tag = "bad" } } end
+			return nil
+		end,
+		serialize = function() return "" end,
+		register_entity = function(name, def) entities[name] = def end,
+	} }, { __index = _G })
+	setfenv(assert(loadfile("mods/crystalminer/signs.lua")), env)()
+	T.ok(type(cm.sign_validators) == "table", "exposes sign_validators")
+	cm.sign_validators[#cm.sign_validators + 1] = function(_, d)
+		return not (d.opts and d.opts.tag == "bad")
+	end
+
+	local function activate(sdata)
+		local removed, props = false, nil
+		local self = { object = {
+			remove = function() removed = true end,
+			set_properties = function(_, p) props = p end,
+		} }
+		entities["crystalminer:sign"].on_activate(self, sdata)
+		return removed, props
+	end
+
+	local r1 = activate("not_a_table")
+	T.ok(r1, "non-table staticdata removes entity")
+	local r2 = activate("rejected")
+	T.ok(r2, "validator returning false removes entity")
+	local r3, p3 = activate("valid")
+	T.ok(not r3 and p3 ~= nil, "valid sign activates")
+	T.eq(deser_calls, 3, "exactly one deserialize call per activation")
+	for _, sf in ipairs(safe_flags) do T.eq(sf, true, "safe=true passed") end
+end)
+
 T.finish()

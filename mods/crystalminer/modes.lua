@@ -9,10 +9,16 @@ local S = cm.S
 local say = cm.say
 
 local step_on, byhand, huds = {}, {}, {}
+local step_seq, step_jobs = {}, {}
+
+local function key(p) return p.x .. "," .. p.y .. "," .. p.z end
 
 local function hud(name, text)
 	local player = core.get_player_by_name(name)
-	if not player then return end
+	if not player then
+		if not text then huds[name] = nil end
+		return
+	end
 	if huds[name] then
 		if text then player:hud_change(huds[name], "text", text) return end
 		player:hud_remove(huds[name])
@@ -26,7 +32,74 @@ local function hud(name, text)
 	})
 end
 
-local function key(p) return p.x .. "," .. p.y .. "," .. p.z end
+--- Moves any connected player whose feet or head overlap newly placed blocks up to the first free space.
+local function relocate_trapped(changed)
+	if cm.free_trapped_players then
+		cm.free_trapped_players(changed)
+		return
+	end
+	for _, player in ipairs(core.get_connected_players and core.get_connected_players() or {}) do
+		local raw = player:get_pos()
+		if raw then
+			local p = vector.round(raw)
+			if changed[key(p)] or changed[key({ x = p.x, y = p.y + 1, z = p.z })] then
+				for y = p.y + 1, p.y + 40 do
+					local a = core.get_node({ x = p.x, y = y, z = p.z }).name
+					local b = core.get_node({ x = p.x, y = y + 1, z = p.z }).name
+					if a == "air" and b == "air" then
+						player:set_pos({ x = raw.x, y = y, z = raw.z })
+						break
+					end
+				end
+			end
+		end
+	end
+end
+
+local function prune_step_jobs(name)
+	local jobs = step_jobs[name]
+	if not jobs then return end
+	local remaining = {}
+	for _, j in ipairs(jobs) do
+		if not j.done then remaining[#remaining + 1] = j end
+	end
+	step_jobs[name] = #remaining > 0 and remaining or nil
+end
+
+--- Completes pending /step copies immediately so leaving a region or disconnecting never leaves
+-- half-copied asymmetric blocks or dangling HUD updates.
+local function flush_step_jobs(name, keep_live)
+	local jobs = step_jobs[name]
+	if not jobs then return end
+	local remaining = {}
+	local cleared_latest = false
+	for _, job in ipairs(jobs) do
+		if not job.done and (keep_live == nil or job.live ~= keep_live) then
+			job.done = true
+			if step_seq[name] == job.seq then cleared_latest = true end
+			if cm.load_region and job.live and job.live.region then cm.load_region(job.live.region) end
+			if core.get_node(job.pos).name == job.node.name then
+				local changed = {}
+				for i = job.placed + 1, #job.ims do
+					local im = job.ims[i]
+					local p = { x = im.x, y = im.y, z = im.z }
+					core.set_node(p, job.node)
+					changed[key(p)] = true
+				end
+				job.placed = #job.ims
+				if next(changed) ~= nil then relocate_trapped(changed) end
+			end
+		elseif not job.done then
+			remaining[#remaining + 1] = job
+		end
+	end
+	step_jobs[name] = #remaining > 0 and remaining or nil
+	if cleared_latest then
+		step_seq[name] = (step_seq[name] or 0) + 1
+		hud(name, nil)
+	end
+end
+cm.flush_step_jobs = flush_step_jobs
 
 --- Images of a node with plain-words descriptions, the seed's own image first.
 local function described_images(live, pos)
@@ -61,17 +134,48 @@ table.insert(cm.on_place, function(name, pos, node)
 	if not live then return false end
 	local ims = described_images(live, pos)
 	local dt = #ims > 12 and 0.25 or 0.7
+	local seq = (step_seq[name] or 0) + 1
+	step_seq[name] = seq
+	local job = { seq = seq, live = live, pos = { x = pos.x, y = pos.y, z = pos.z }, node = { name = node.name },
+		ims = ims, placed = 0, done = false }
+	step_jobs[name] = step_jobs[name] or {}
+	step_jobs[name][#step_jobs[name] + 1] = job
 	hud(name, "Copy 0 of " .. #ims .. ": the block you placed")
 	for i, im in ipairs(ims) do
 		core.after(i * dt, function()
+			if job.done then return end
+			if not core.get_player_by_name(name) then flush_step_jobs(name); return end
 			-- Stop if the seed was removed meanwhile.
-			if core.get_node(pos).name ~= node.name then return end
-			core.set_node({ x = im.x, y = im.y, z = im.z }, node)
-			hud(name, "Copy " .. i .. " of " .. #ims .. ": " .. im.text)
+			if cm.load_region and live.region then cm.load_region(live.region) end
+			if core.get_node(job.pos).name ~= job.node.name then
+				job.done = true
+				prune_step_jobs(name)
+				if step_seq[name] == seq then hud(name, nil) end
+				return
+			end
+			local p = { x = im.x, y = im.y, z = im.z }
+			core.set_node(p, job.node)
+			job.placed = math.max(job.placed, i)
+			relocate_trapped({ [key(p)] = true })
+			if step_seq[name] == seq then
+				hud(name, "Copy " .. i .. " of " .. #ims .. ": " .. im.text)
+			end
+			if i == #ims then
+				job.done = true
+				prune_step_jobs(name)
+			end
 		end)
 	end
-	core.after(#ims * dt + 2.5, function() hud(name, nil) end)
+	core.after(#ims * dt + 2.5, function()
+		job.done = true
+		prune_step_jobs(name)
+		if step_seq[name] == seq then hud(name, nil) end
+	end)
 	return true
+end)
+
+table.insert(cm.on_area, function(name, _, live)
+	if step_jobs[name] then flush_step_jobs(name, live) end
 end)
 
 core.register_chatcommand("step", {
@@ -81,6 +185,7 @@ core.register_chatcommand("step", {
 		param = param:trim()
 		if param == "" then param = step_on[name] and "off" or "on" end
 		step_on[name] = param == "on" or nil
+		if not step_on[name] then flush_step_jobs(name) end
 		return true, step_on[name] and "Step mode on: place a block in a region and watch each copy appear, with its name."
 			or "Step mode off: copies appear all at once."
 	end,
@@ -139,18 +244,44 @@ table.insert(cm.on_place, 1, function(name, pos, node)
 end)
 
 table.insert(cm.on_dig, function(name, pos)
+	local live = cm.region_at(pos)
+	if not live then return false end
 	local st = byhand[name]
-	if not st or not st.seed then return false end
-	if key(pos) == key(st.seed) then
-		finish(name, "You removed the seed, so by-hand mode has ended.", "#A0A0A0")
-		return true
+	local own_byhand = st ~= nil and st.seed ~= nil and live == st.live
+	local affected = { [key(pos)] = true }
+	-- When the digger is not in by-hand mode for this region, copy_to_images will erase the entire orbit.
+	if not own_byhand then
+		for _, im in ipairs(S.images(live.region, pos.x, pos.y, pos.z)) do
+			affected[key(im)] = true
+		end
 	end
-	local e = st.expected[key(pos)]
-	if e and e.done then
-		e.done = false
-		st.found = st.found - 1
-		hud(name, progress_text(st))
+	local owners = {}
+	for owner, ost in pairs(byhand) do
+		if ost.seed and ost.live == live then owners[#owners + 1] = owner end
 	end
+	for _, owner in ipairs(owners) do
+		local ost = byhand[owner]
+		if ost and ost.seed then
+			if affected[key(ost.seed)] then
+				if owner == name then
+					finish(owner, "You removed the seed, so by-hand mode has ended.", "#A0A0A0")
+				else
+					finish(owner, name .. " removed the seed, so by-hand mode has ended.", "#A0A0A0")
+				end
+			else
+				local changed = false
+				for k, e in pairs(ost.expected) do
+					if e.done and affected[k] then
+						e.done = false
+						ost.found = math.max(0, ost.found - 1)
+						changed = true
+					end
+				end
+				if changed then hud(owner, progress_text(ost)) end
+			end
+		end
+	end
+	if not own_byhand then return false end
 	return true
 end)
 
@@ -183,7 +314,8 @@ core.register_chatcommand("byhand", {
 
 core.register_on_leaveplayer(function(player)
 	local name = player:get_player_name()
-	step_on[name], byhand[name], huds[name] = nil, nil, nil
+	flush_step_jobs(name)
+	step_on[name], byhand[name], huds[name], step_seq[name], step_jobs[name] = nil, nil, nil, nil, nil
 end)
 
 cm.byhand, cm.step_on = byhand, step_on

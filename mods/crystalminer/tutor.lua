@@ -4,9 +4,17 @@
 -- The model only explains and translates. /ask answers from the reviewed text in content.lua;
 -- /symmetry only picks a point-group symbol, which the symmetry engine then checks.
 --
--- Loaded with loadfile(...)(symmetry, content).
+-- Loaded with loadfile(...)(symmetry, content[, guides, sculptures]).
 
-local S, content = ...
+local S, content, guides, sculptures = ...
+if not guides then
+	local ok, g = pcall(require, "guides")
+	if ok and type(g) == "table" then guides = g end
+end
+if not sculptures then
+	local ok, sc = pcall(require, "sculptures")
+	if ok and type(sc) == "table" then sculptures = sc end
+end
 
 local T = {}
 
@@ -19,8 +27,10 @@ T.MAX_TOKENS = 4096
 
 -- Cost and abuse limits.
 T.COOLDOWN = 20        -- seconds between requests from one player
-T.MAX_IN_FLIGHT = 3    -- requests waiting for the API at once, across the whole server
+T.MAX_IN_FLIGHT = 6    -- default requests waiting for the API at once, across the whole server
 T.MAX_CHARS = 300      -- longest question or description a player may send
+T.RETRY_BUDGET = 90    -- maximum wall-clock seconds across retry attempts inside one limiter slot
+T.clock = os.time      -- swappable monotonic/wall-clock source (seconds) for tests
 
 --- Number of characters (UTF-8 code points) in s.
 function T.char_count(s)
@@ -37,8 +47,11 @@ function T.check_length(text)
 end
 
 --- cooldown: seconds between requests from one player (default T.COOLDOWN).
-function T.new_limiter(cooldown)
-	return { last = {}, busy = {}, in_flight = 0, cooldown = cooldown }
+-- max_in_flight: server-wide concurrency cap (default T.MAX_IN_FLIGHT).
+function T.new_limiter(cooldown, max_in_flight)
+	local cap = tonumber(max_in_flight)
+	if cap then cap = math.max(1, math.min(64, math.floor(cap))) end
+	return { last = {}, busy = {}, in_flight = 0, cooldown = cooldown, max_in_flight = cap }
 end
 
 --- Reserves a request slot for a player. now is in seconds.
@@ -53,7 +66,8 @@ function T.try_start(lim, name, now)
 		local wait = math.ceil(cooldown - (now - last))
 		return false, "Give the tutor a moment: you can ask again in " .. wait .. " s."
 	end
-	if lim.in_flight >= T.MAX_IN_FLIGHT then
+	local cap = lim.max_in_flight or T.MAX_IN_FLIGHT
+	if lim.in_flight >= cap then
 		return false, "The tutor is helping other players right now. Try again in a few seconds."
 	end
 	lim.busy[name] = true
@@ -168,6 +182,31 @@ function T.chat_system_prompt()
 		lines[#lines + 1] = "Gallery 2, a history of crystallography:"
 		for _, h in ipairs(history) do lines[#lines + 1] = "- " .. h.year .. ", " .. h.who .. ": " .. h.text end
 	end
+	if type(guides) == "table" then
+		local ex_lines = {}
+		for _, a in ipairs(content.regions or {}) do
+			local g = not a.hidden and guides[a.id]
+			if type(g) == "table" and type(g.example) == "string" and g.example ~= "" then
+				ex_lines[#ex_lines + 1] = "- " .. a.name .. " (" .. a.symbol .. "): " .. g.example
+			end
+		end
+		if #ex_lines > 0 then
+			lines[#lines + 1] = ""
+			lines[#lines + 1] = "Real-world examples from the symmetry worlds:"
+			for _, l in ipairs(ex_lines) do lines[#lines + 1] = l end
+		end
+	end
+	if type(sculptures) == "table" and type(sculptures.list) == "table" and #sculptures.list > 0 then
+		lines[#lines + 1] = ""
+		lines[#lines + 1] = "Museum sculptures:"
+		for _, sc in ipairs(sculptures.list) do
+			if type(sc.plaque) == "string" and sc.plaque ~= "" then
+				local title, body = sc.plaque:match("^# ([^\n]+)\n(.+)$")
+				local text = title and (title .. ": " .. body:gsub("\n", " ")) or sc.plaque:gsub("\n", " ")
+				lines[#lines + 1] = "- " .. text
+			end
+		end
+	end
 	return table.concat(lines, "\n")
 end
 
@@ -274,8 +313,13 @@ end
 -- callback(text_or_nil, error_message_or_nil)
 function T.send(http, cfg, body, encode, decode, callback)
 	if type(cfg) == "string" then cfg = { provider = "anthropic", api_key = cfg } end
+	cfg = cfg or {}
 	if cfg.provider == "openai_compatible" then
 		T.openai_fetch(http, cfg, body, encode, decode, function(text, err) callback(text, err) end)
+		return
+	end
+	if not http or not http.fetch then
+		callback(nil, "The tutor could not be reached.")
 		return
 	end
 	local api_key = cfg.api_key
@@ -289,18 +333,29 @@ function T.send(http, cfg, body, encode, decode, callback)
 		method = "POST",
 		extra_headers = T.headers(api_key),
 		data = data,
-		timeout = 90,
+		timeout = cfg.timeout or T.ANTHROPIC_TIMEOUT,
 	}, function(res)
-		if not res.succeeded then
-			callback(nil, "The tutor could not be reached.")
+		if not res or not res.succeeded then
+			callback(nil, res and res.timeout and "The tutor took too long to answer. Try again with a simpler question."
+				or "The tutor could not be reached.")
 			return
 		end
-		local ok, parsed = pcall(decode, res.data)
-		if not ok or parsed == nil then
-			callback(nil, "The tutor sent an unreadable reply.")
+		local code = tonumber(res.code) or 0
+		local okd, parsed = pcall(decode, res.data or "", nil, true)
+		if not okd or type(parsed) ~= "table" then
+			if code >= 400 then
+				callback(nil, T.http_error_message(code))
+			else
+				callback(nil, "The tutor sent an unreadable reply.")
+			end
 			return
 		end
-		callback(T.response_text(parsed))
+		if code >= 400 and parsed.type ~= "error" then
+			callback(nil, T.http_error_message(code))
+			return
+		end
+		local text, err = T.response_text(parsed)
+		callback(text, err and T.redact(err, api_key))
 	end)
 end
 
@@ -377,6 +432,23 @@ local function trim(s)
 	return (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+--- True only when crystalminer.tutor_enabled is explicitly enabled (offline by default).
+function T.is_enabled(get)
+	local v = get("crystalminer.tutor_enabled")
+	if type(v) == "boolean" then return v end
+	if type(v) == "string" then
+		local s = trim(v):lower()
+		return s == "true" or s == "1" or s == "yes"
+	end
+	return false
+end
+
+local function read_max_in_flight(get)
+	local n = tonumber(get("crystalminer.tutor_max_in_flight"))
+	if not n then return T.MAX_IN_FLIGHT end
+	return math.max(1, math.min(64, math.floor(n)))
+end
+
 --- Settings for the Messages API (Claude). model: the model's name, without "anthropic/".
 -- The key is read as before the provider/model setting (the Anthropic key setting, then ANTHROPIC_API_KEY), and only then from the shared Tutor: API key, which may still hold another provider's key from an earlier setup.
 local function anthropic_config(get, getenv, model)
@@ -384,7 +456,8 @@ local function anthropic_config(get, getenv, model)
 	if not key or key == "" then key = getenv("ANTHROPIC_API_KEY") end
 	if not key or key == "" then key = get("crystalminer.tutor_api_key") end
 	local cfg = { provider = "anthropic", prefix = "anthropic", service = T.PROVIDERS.anthropic.name, url = T.URL,
-		model = model ~= "" and model or T.MODEL, api_key = key, timeout = T.ANTHROPIC_TIMEOUT }
+		model = model ~= "" and model or T.MODEL, api_key = key, timeout = T.ANTHROPIC_TIMEOUT,
+		max_in_flight = read_max_in_flight(get) }
 	if key == nil or key == "" then return cfg, "no API key set" end
 	return cfg
 end
@@ -422,6 +495,7 @@ local function openai_config(get, getenv, p, prefix, model)
 		model = model,
 		api_key = key ~= "" and key or nil,
 		timeout = math.max(5, math.min(600, timeout)),
+		max_in_flight = read_max_in_flight(get),
 		ask_tokens = max_tokens or T.OPENAI_ASK_TOKENS,
 		symmetry_tokens = max_tokens or T.OPENAI_SYMMETRY_TOKENS,
 	}
@@ -510,8 +584,21 @@ end
 T.CHAT_HISTORY = 12   -- earlier messages (user and tutor) sent with each chat question
 T.CHAT_TOKENS = 1500  -- chat answers with an OpenAI-compatible model: room for a thinking model
 
+local function cfg_with_timeout(cfg, timeout)
+	local copy = {}
+	for k, v in pairs(cfg) do copy[k] = v end
+	copy.timeout = timeout
+	return copy
+end
+
+local function retry_deadline(cfg)
+	local budget = math.max(cfg and cfg.timeout or T.OPENAI_TIMEOUT, T.RETRY_BUDGET)
+	return T.clock() + budget
+end
+
 --- Request body for one question in the chat window. history: earlier messages of this conversation, oldest first, { role = "user" | "assistant" | anything else, text = ... }. Only questions that were answered are sent, each with its answer, so turns alternate; at most the last T.CHAT_HISTORY messages.
 function T.chat_request(cfg, history, question, tier, place)
+	cfg = cfg or {}
 	local pairs_ = {}
 	history = history or {}
 	for i = 1, #history - 1 do
@@ -536,14 +623,20 @@ function T.chat_request(cfg, history, question, tier, place)
 		temperature = T.OPENAI_TEMPERATURE }
 end
 
---- Sends one chat question (tutor_window.lua). The chat prompt, with the galleries' texts and the conversation, is longer than /ask's; a local server with a small context (4096 tokens, as llama.cpp and Ollama often run) refuses it. Then the question is asked once more the shorter /ask way: the /ask reference, no history, the /ask answer length.
+--- Sends one chat question (tutor_window.lua). The chat prompt, with the galleries' texts and the conversation, is longer than /ask's; a local server with a small context (4096 tokens, as llama.cpp and Ollama often run) refuses it. Then the question is asked once more the shorter /ask way, within the retry wall-clock budget.
 function T.send_chat(http, cfg, history, question, tier, place, encode, decode, callback)
+	cfg = cfg or {}
 	local body = T.chat_request(cfg, history, question, tier, place)
 	if cfg.provider ~= "openai_compatible" then return T.send(http, cfg, body, encode, decode, callback) end
+	local deadline = retry_deadline(cfg)
 	T.send(http, cfg, body, encode, decode, function(text, err)
 		if text == nil and type(err) == "string" and err:find("(error 4", 1, true) and err:lower():find("context", 1, true) then
-			T.send(http, cfg, T.ask_request(cfg, question, tier, place), encode, decode, callback)
-			return
+			local remaining = deadline - T.clock()
+			if remaining >= 5 then
+				local retry_cfg = cfg_with_timeout(cfg, math.min(cfg.timeout or T.OPENAI_TIMEOUT, math.ceil(remaining)))
+				T.send(http, retry_cfg, T.ask_request(cfg, question, tier, place), encode, decode, callback)
+				return
+			end
 		end
 		callback(text, err)
 	end)
@@ -646,6 +739,10 @@ end
 --- One Chat Completions request. done(text, err, retryable): retryable is true when the server
 -- returned an HTTP error that another response_format might avoid.
 function T.openai_fetch(http, cfg, body, encode, decode, done)
+	if not http or not http.fetch then
+		done(nil, "The tutor could not be reached.")
+		return
+	end
 	local ok, data = pcall(encode, body)
 	if not ok or type(data) ~= "string" then
 		done(nil, "The tutor could not send that question.")
@@ -658,8 +755,8 @@ function T.openai_fetch(http, cfg, body, encode, decode, done)
 		data = data,
 		timeout = cfg.timeout or T.OPENAI_TIMEOUT,
 	}, function(res)
-		if not res.succeeded then
-			done(nil, res.timeout and "The tutor took too long to answer. Try again with a simpler question."
+		if not res or not res.succeeded then
+			done(nil, res and res.timeout and "The tutor took too long to answer. Try again with a simpler question."
 				or "The tutor could not be reached.")
 			return
 		end
@@ -680,23 +777,29 @@ function T.openai_fetch(http, cfg, body, encode, decode, done)
 end
 
 --- /symmetry request. For openai_compatible, an HTTP error is retried once with "json_object" and
--- once more without response_format. The retries happen inside the caller's limiter slot.
+-- once more without response_format, bounded by the wall-clock retry budget inside the caller's limiter slot.
 function T.send_symmetry(http, cfg, description, encode, decode, callback)
+	cfg = cfg or {}
 	if cfg.provider ~= "openai_compatible" then
 		T.send(http, cfg, T.symmetry_request(cfg, description), encode, decode, callback)
 		return
 	end
-	local function try(i)
-		T.openai_fetch(http, cfg, T.symmetry_request(cfg, description, T.RESPONSE_FORMATS[i]), encode, decode,
+	local deadline = retry_deadline(cfg)
+	local base_timeout = cfg.timeout or T.OPENAI_TIMEOUT
+	local function try(i, attempt_cfg)
+		T.openai_fetch(http, attempt_cfg, T.symmetry_request(cfg, description, T.RESPONSE_FORMATS[i]), encode, decode,
 			function(text, err, retryable)
 				if text == nil and retryable and T.RESPONSE_FORMATS[i + 1] then
-					try(i + 1)
-				else
-					callback(text, err)
+					local remaining = deadline - T.clock()
+					if remaining >= 5 then
+						try(i + 1, cfg_with_timeout(cfg, math.min(base_timeout, math.ceil(remaining))))
+						return
+					end
 				end
+				callback(text, err)
 			end)
 	end
-	try(1)
+	try(1, cfg)
 end
 
 --- Finds the point-group choice in a model's reply: plain JSON, JSON in ``` fences, or JSON with

@@ -24,7 +24,7 @@ return {
 	intro = {
 		"Welcome to the Museum of Crystals and Symmetry!",
 		"Start in the foyer (type /spawn to go there): read the big board, then walk through the door into Gallery 1.",
-		"Walk with W A S D, look with the mouse. Press T to type a command, such as /tour for a ten-minute guided tour.",
+		"Walk with W A S D, look with the mouse, press K to fly (J for fast), I for progress, and left-click to punch portals or crystals. Press T to type a command, such as /tour.",
 	},
 	glossary = {
 		"Symmetry operation: a move that leaves an object indistinguishable from how it started.",
@@ -43,8 +43,8 @@ return {
 		"Crystallographic restriction: a lattice can only have 1-, 2-, 3-, 4- or 6-fold rotation axes. 5-fold and 7-fold or higher are impossible in a periodic crystal.",
 		"There are exactly 32 crystallographic point groups. 25 of them fit a cubic block grid; the 7 hexagonal ones need a 6-fold or -6 axis, which a square grid does not have.",
 		"Plane group: the symmetry of a repeating pattern on a flat surface, such as a tiled floor. There are exactly 17. 12 of them fit a square block grid; the other 5 need 3-fold or 6-fold rotations.",
-		"Chiral: a shape that cannot be moved to match its own mirror image, like a hand. An achiral shape has a mirror plane or an inversion centre of its own.",
-		"Quasicrystals (discovered by Dan Shechtman, Nobel Prize in Chemistry 2011) show 5-fold symmetry in diffraction because they are ordered but not periodic.",
+		"Chiral: a shape that cannot be moved to match its own mirror image, like a hand. An achiral shape has an improper symmetry operation (a mirror plane, an inversion centre, or a rotoinversion such as -4).",
+		"Quasicrystals (discovered by Dan Shechtman, Nobel Prize in Chemistry 2011) have 5-fold rotational symmetry (producing 10-fold diffraction spots by Friedel's law) because they are ordered but not periodic.",
 	},
 	-- The same short test before and after playing, to measure what the game teaches. Some items
 	-- ask about things the game never shows directly (a 6-fold axis), to test transfer rather
@@ -320,7 +320,7 @@ return {
 		about = "Ask me about symmetry, crystals and this museum. I remember our chat until you start a new one.",
 		disclaimer = "I answer from the museum's own lesson text, but I can still be wrong. If something "
 			.. "looks odd, check it in the game or ask your teacher.",
-		off = "I'm asleep: the AI tutor isn't set up on this server yet. Teachers: see \"The AI tutor\" in the README.",
+		off = "I'm asleep: the AI tutor isn't set up on this server yet. Teachers: see \"Optional networked features\" (\"Prism AI tutor\") in the README.",
 		thinking = "Prism is thinking...",
 		-- Suggested questions, by tier, each at most 23 characters to fit its button; in a world the first is replaced by one about that world.
 		here = "Explain this world",
@@ -332,7 +332,7 @@ return {
 			[4] = { "What is a screw axis?", "Glide plane vs mirror?", "What is a space group?" },
 		},
 		desk = "# ASK PRISM, THE AI TUTOR\nRight-click the screen, or type /ask anywhere",
-		-- The pixel billboard on the east wall of Visitor information (billboard.lua). It shows the latest question to everyone in the room, so it never shows who asked.
+		-- The pixel billboard on the south wall of Visitor information (billboard.lua). It shows the latest question to everyone in the room, so it never shows who asked.
 		board = {
 			title = "PRISM · LIVE",
 			hint = "right-click me or type /ask",
@@ -357,7 +357,7 @@ return {
 			.. "North: Gallery 1, Four kinds of symmetry. Beyond it, Gallery 2, A history of crystallography, "
 			.. "and Gallery 3, Crystals at the atomic scale.\n"
 			.. "Furthest north: the Portal Hall, with a portal to every symmetry world.\n\n"
-			.. "Type /tour for a ten-minute guided tour. Press I for your progress.",
+			.. "Press K to fly (J for fast), I for your progress, left-click to punch portals or crystals, or type /tour for a guided tour.",
 		information = "# How to explore\n"
 			.. "Walk with W A S D and look with the mouse. Press K to fly and J to go fast.\n"
 			.. "Press T or / to type a command, I for your progress board.\n\n"
@@ -427,8 +427,9 @@ return {
 				text = "Nobel Prize in Chemistry for using X-ray crystallography to work out the structures of important "
 					.. "molecules, including penicillin and vitamin B12." },
 			{ year = "1982", who = "Dan Shechtman",
-				text = "Shechtman saw a diffraction pattern with 5-fold symmetry, which no periodic crystal can have. "
-					.. "Quasicrystals are ordered but not periodic. Nobel Prize in Chemistry, 2011." },
+				text = "Shechtman saw a diffraction pattern with 10-fold spots from 5-fold symmetry (by Friedel's law, "
+					.. "diffraction pairs opposite spots), which no periodic crystal can have. Quasicrystals are ordered "
+					.. "but not periodic. Nobel Prize in Chemistry, 2011." },
 			{ year = "2014", who = "International Year of Crystallography",
 				text = "UNESCO's International Year of Crystallography marked a century of X-ray crystallography." },
 		},

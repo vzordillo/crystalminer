@@ -88,12 +88,180 @@ T.run("identify works in any orientation", function()
 	T.eq(S.identify(S.group({ S.parse("x,-z,y"), S.parse("x,-y,z") })).symbol, "4mm")
 end)
 
-T.run("normalize accepts common spellings", function()
-	T.eq(S.normalize("m3m"), "m-3m")
-	T.eq(S.normalize("43m"), "-43m")
+T.run("normalize accepts ITVolA aliases and rejects invalid symbols", function()
+	-- Canonical and whitespace/unicode variants
 	T.eq(S.normalize("4"), "4")
 	T.eq(S.normalize("-4"), "-4")
 	T.eq(S.normalize(" 2 / m "), "2/m")
+	T.eq(S.normalize("−2"), "m")
+	T.eq(S.normalize("‾4"), "-4")
+	T.eq(S.normalize("m−3m"), "m-3m")
+	-- Equivalent rotoinversions (ITVolA: -2 = m, 3/m = -6)
+	T.eq(S.normalize("-2"), "m")
+	T.eq(S.point_group("-2").symbol, "m")
+	T.eq(S.signature(S.point_group("-2").group)["m"], 1, "-2 must be improper mirror, not proper 2")
+	T.eq(S.point_group("3/m").symbol, "-6")
+	-- Setting variants and full Hermann-Mauguin symbols
+	for alias, canonical in pairs({
+		["2mm"] = "mm2", ["m2m"] = "mm2",
+		["-4m2"] = "-42m", ["-6m2"] = "-62m",
+		["321"] = "32", ["312"] = "32",
+		["3m1"] = "3m", ["31m"] = "3m",
+		["-3m1"] = "-3m", ["-31m"] = "-3m", ["-3 2/m"] = "-3m",
+		["2/m 2/m 2/m"] = "mmm",
+		["4/m 2/m 2/m"] = "4/mmm",
+		["6/m 2/m 2/m"] = "6/mmm",
+		["4/m -3 2/m"] = "m-3m",
+		["2/m -3"] = "m-3",
+		-- Valid unambiguous unbarred shorthands
+		["m3"] = "m-3", ["m3m"] = "m-3m", ["43m"] = "-43m",
+		["42m"] = "-42m", ["4m2"] = "-42m", ["62m"] = "-62m", ["6m2"] = "-62m",
+	}) do
+		T.eq(S.normalize(alias), canonical, "normalize " .. alias)
+		T.eq(S.point_group(alias).symbol, canonical, "point_group " .. alias)
+	end
+	-- Invalid symbols must NOT silently map to proper groups
+	for _, invalid in ipairs({ "-32", "-422", "-622", "-222", "-4mm", "-6mm", "-2/m", "5", "5m", "", "nonsense" }) do
+		T.eq(S.point_group(invalid), nil, "reject invalid symbol " .. invalid)
+	end
+	T.eq(S.point_group(nil), nil, "reject nil")
+end)
+
+-- Independent ITVolA Table 10.1.2.2 classification: 11 proper (chiral/Sohncke) point groups,
+-- 11 centrosymmetric Laue classes, and 10 non-centrosymmetric achiral point groups.
+T.run("ITVolA chirality, Laue classes, metric invariance and group axioms across all 32 point groups", function()
+	local CHIRAL = {
+		["1"] = true, ["2"] = true, ["222"] = true, ["4"] = true, ["422"] = true,
+		["3"] = true, ["32"] = true, ["6"] = true, ["622"] = true, ["23"] = true, ["432"] = true,
+	}
+	local LAUE = {
+		["-1"] = true, ["2/m"] = true, ["mmm"] = true, ["4/m"] = true, ["4/mmm"] = true,
+		["-3"] = true, ["-3m"] = true, ["6/m"] = true, ["6/mmm"] = true, ["m-3"] = true, ["m-3m"] = true,
+	}
+	local inv = S.parse("-x,-y,-z")
+	-- 2 * metric tensor (kept exact integer): 2*I for orthonormal, {{2,-1,0},{-1,2,0},{0,0,2}} for hexagonal.
+	local G2_ORTH = { { 2, 0, 0 }, { 0, 2, 0 }, { 0, 0, 2 } }
+	local G2_HEX = { { 2, -1, 0 }, { -1, 2, 0 }, { 0, 0, 2 } }
+	local n_chiral, n_laue, n_noncentro_achiral = 0, 0, 0
+	for _, e in ipairs(S.catalog) do
+		local g = e.group
+		local G2 = e.hexagonal_basis and G2_HEX or G2_ORTH
+		local pos, neg = 0, 0
+		for _, o in ipairs(g.ops) do
+			local d = S.det(o)
+			T.ok(d == 1 or d == -1, e.symbol .. " unimodular")
+			if d == 1 then pos = pos + 1 else neg = neg + 1 end
+			-- Metric preservation: W^T (2G) W == 2G
+			for i = 1, 3 do
+				for j = 1, 3 do
+					local acc = 0
+					for k = 1, 3 do
+						for l = 1, 3 do acc = acc + o.w[(k - 1) * 3 + i] * G2[k][l] * o.w[(l - 1) * 3 + j] end
+					end
+					T.eq(acc, G2[i][j], e.symbol .. " metric (" .. i .. "," .. j .. ")")
+				end
+			end
+			-- Order and inverse closure: o^(n-1) is in G and o^n = I
+			local ord = S.order(o)
+			T.ok(ord == 1 or ord == 2 or ord == 3 or ord == 4 or ord == 6, e.symbol .. " crystallographic order")
+			local p = S.IDENTITY
+			for _ = 1, ord - 1 do p = S.compose(o, p) end
+			T.ok(S.contains(g, p), e.symbol .. " inverse in group")
+			T.eq(S.key(S.compose(o, p)), S.key(S.IDENTITY), e.symbol .. " o^ord = I")
+			-- Every non-identity, non-inversion operation has a non-nil integer fixed direction.
+			local k = S.kind(o)
+			if k ~= "1" and k ~= "-1" then
+				local sgn = (k == "m" or k:sub(1, 1) == "-") and -1 or 1
+				T.ok(S.fixed_direction(o, sgn) ~= nil, e.symbol .. " fixed_direction for " .. k)
+			end
+		end
+		if CHIRAL[e.symbol] then
+			n_chiral = n_chiral + 1
+			T.eq(neg, 0, e.symbol .. " chiral has no improper ops")
+			T.ok(not S.contains(g, inv), e.symbol .. " chiral lacks -1")
+		else
+			T.eq(pos, neg, e.symbol .. " achiral has equal proper and improper ops")
+			if LAUE[e.symbol] then
+				n_laue = n_laue + 1
+				T.ok(S.contains(g, inv), e.symbol .. " Laue class contains -1")
+			else
+				n_noncentro_achiral = n_noncentro_achiral + 1
+				T.ok(not S.contains(g, inv), e.symbol .. " non-centrosymmetric achiral lacks -1")
+			end
+		end
+	end
+	T.eq(n_chiral, 11, "11 chiral point groups")
+	T.eq(n_laue, 11, "11 Laue classes")
+	T.eq(n_noncentro_achiral, 10, "10 non-centrosymmetric achiral point groups")
+end)
+
+-- Independent ITVolA Vol. A No. 189 (P-62m) setting check in the 120-degree hexagonal basis:
+-- secondary <100> = { [100], [010], [110] } carry 2-fold axes; tertiary <210> = { [1-10], [210], [120] }
+-- are normals to the vertical mirror planes.
+T.run("ITVolA hexagonal -62m setting has 2-fold axes along <100> and mirrors normal to <210>", function()
+	local g = S.point_group("-62m").group
+	T.eq(#g.ops, 12)
+	local two_dirs, m_dirs = {}, {}
+	for _, o in ipairs(g.ops) do
+		local k = S.kind(o)
+		if k == "2" then
+			local v = S.fixed_dir(o, 1)
+			two_dirs[v[1] .. "," .. v[2] .. "," .. v[3]] = true
+		elseif k == "m" then
+			local v = S.fixed_dir(o, -1)
+			m_dirs[v[1] .. "," .. v[2] .. "," .. v[3]] = true
+		end
+	end
+	T.ok(two_dirs["1,0,0"] and two_dirs["0,1,0"] and two_dirs["1,1,0"] and count(two_dirs) == 3,
+		"-62m 2-fold axes along <100>")
+	T.ok(m_dirs["0,0,1"] and m_dirs["1,-1,0"] and m_dirs["2,1,0"] and m_dirs["1,2,0"] and count(m_dirs) == 4,
+		"-62m mirror normals along [001] and <210>")
+end)
+
+-- Independent ITVolA subgroup chains (lattice of crystallographic point groups).
+T.run("ITVolA subgroup relations hold for key cubic, tetragonal, trigonal and hexagonal chains", function()
+	local function is_subgroup(sub, sup)
+		local gs, gp = S.point_group(sub).group, S.point_group(sup).group
+		for _, o in ipairs(gs.ops) do
+			if not S.contains(gp, o) then return false end
+		end
+		return true
+	end
+	for _, pair in ipairs({
+		{ "1", "2" }, { "2", "2/m" }, { "2/m", "mmm" }, { "mmm", "4/mmm" }, { "4/mmm", "m-3m" },
+		{ "-4", "-42m" }, { "-42m", "4/mmm" }, { "4mm", "4/mmm" }, { "422", "4/mmm" },
+		{ "3", "-3" }, { "-3", "-3m" }, { "-3m", "m-3m" }, { "32", "-3m" }, { "3m", "-3m" },
+		{ "23", "m-3" }, { "m-3", "m-3m" }, { "23", "-43m" }, { "-43m", "m-3m" }, { "23", "432" }, { "432", "m-3m" },
+		{ "6", "6/m" }, { "6/m", "6/mmm" }, { "622", "6/mmm" }, { "6mm", "6/mmm" },
+		{ "-6", "-62m" }, { "-62m", "6/mmm" },
+	}) do
+		T.ok(is_subgroup(pair[1], pair[2]), pair[1] .. " subgroup of " .. pair[2])
+	end
+end)
+
+-- Independently hand-derived orbit coordinates and Wyckoff multiplicities for -4 and m-3m.
+T.run("independent ITVolA orbit coordinates for -4 and Wyckoff multiplicities for m-3m", function()
+	-- -4 region centred at node (5, 5, 5): generator (x,y,z) -> (y,-x,-z) in crystal axes (X=x, Y=z, Z=y).
+	-- Seed (6, 7, 5) has crystal offset (+1, 0, +2): orbit is (+1,0,+2), (0,-1,-2), (-1,0,+2), (0,+1,-2)
+	-- -> world (6,7,5), (5,3,4), (4,7,5), (5,3,6).
+	local r4 = S.region({ min = { 0, 0, 0 }, size = { 11, 11, 11 }, generators = { "y,-x,-z" } })
+	local s4 = set_of(S.images(r4, 6, 7, 5))
+	T.ok(s4["6,7,5"] and s4["5,3,4"] and s4["4,7,5"] and s4["5,3,6"] and count(s4) == 4, "-4 general orbit")
+	-- On the -4 axis away from centre: site symmetry 2, multiplicity 4/2 = 2 -> (5,7,5) and (5,3,5).
+	local axis = set_of(S.images(r4, 5, 7, 5))
+	T.ok(axis["5,7,5"] and axis["5,3,5"] and count(axis) == 2, "-4 axis special position")
+	-- At the centre: site symmetry -4, multiplicity 1.
+	T.eq(#S.images(r4, 5, 5, 5), 1, "-4 origin special position")
+
+	-- m-3m Wyckoff multiplicities in an 11x11x11 cube centred at (5,5,5).
+	local rc = S.region({ min = { 0, 0, 0 }, size = { 11, 11, 11 }, generators = S.point_group("m-3m").generators })
+	T.eq(#S.images(rc, 6, 7, 8), 48, "m-3m general position (site sym 1)")
+	T.eq(#S.images(rc, 6, 6, 8), 24, "m-3m diagonal mirror (site sym m)")
+	T.eq(#S.images(rc, 5, 6, 8), 24, "m-3m axial mirror (site sym m)")
+	T.eq(#S.images(rc, 5, 7, 7), 12, "m-3m <110> 2-fold axis (site sym mm2)")
+	T.eq(#S.images(rc, 7, 7, 7), 8, "m-3m <111> 3-fold axis (site sym 3m)")
+	T.eq(#S.images(rc, 5, 5, 8), 6, "m-3m <100> 4-fold axis (site sym 4mm)")
+	T.eq(#S.images(rc, 5, 5, 5), 1, "m-3m origin (site sym m-3m)")
 end)
 
 T.run("mirror perpendicular to x reflects east and west", function()
@@ -212,6 +380,34 @@ T.run("the corner check finds every misfit the full check finds", function()
 			T.eq(corner_ok, full_ok(spec), table.concat(gens, ";") .. " " .. table.concat(size, "x"))
 		end
 	end
+end)
+
+T.run("describe_op periodic coset test classifies p4g mirrors and glides exactly", function()
+	-- Weave Tiles (p4g) world-axis op #5: crystal y+1/2,x+1/2,z -> world 0,0,1,0,1,0,1,0,0|6,0,6.
+	local r = S.region({
+		min = { 0, 1, 0 }, cell = { 6, 1, 6 }, counts = { 2, 1, 2 },
+		generators = { "-y,x,z", "-x+1/2,y+1/2,z" },
+	})
+	local mirrors, glides, op5_desc = 0, 0, nil
+	for _, o in ipairs(r.group.ops) do
+		local d = S.describe_op(o, r.group.periods)
+		if S.key(o) == "0,0,1,0,1,0,1,0,0|6,0,6" then op5_desc = d end
+		if S.kind(o) == "m" then
+			if d:find("^a glide:") then glides = glides + 1
+			elseif d:find("^a reflection in ") then mirrors = mirrors + 1 end
+		end
+	end
+	T.eq(op5_desc, "a reflection in a diagonal plane", "p4g op #5 is a diagonal mirror, not a glide")
+	T.eq(mirrors, 2, "p4g has exactly 2 mirrors")
+	T.eq(glides, 2, "p4g has exactly 2 glides")
+
+	-- A genuine diagonal glide (-y+1/2,-x,z -> crystal shift along x-y) still classifies as a glide.
+	local diag_glide = S.conjugate(S.parse("-y+1/2,-x,z", { 12, 12, 2 }), S.CRYSTAL_TO_WORLD)
+	T.ok(S.describe_op(diag_glide, { 12, 2, 12 }):find("^a glide:") ~= nil, "genuine diagonal glide")
+
+	-- A pure 3-fold rotation shifted off the origin (z+1/2,x+1/2,y has t1+t2+t3 = P ≡ 0 mod P) is not a screw.
+	local shifted_3 = S.conjugate(S.parse("z+1/2,x+1/2,y", { 12, 12, 12 }), S.CRYSTAL_TO_WORLD)
+	T.ok(not S.describe_op(shifted_3, { 12, 12, 12 }):find("^a screw:"), "shifted pure 3-fold is not a screw")
 end)
 
 T.finish()

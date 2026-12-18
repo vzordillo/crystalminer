@@ -49,6 +49,20 @@ local function visitor_message_at(pos)
 	return "Have you visited the Workshop yet?"
 end
 
+local function interact_desk(clicker)
+	if not clicker or not clicker:is_player() then return end
+	local name = clicker:get_player_name()
+	core.chat_send_player(name, "[Information desk]: " .. DESK_GREETING)
+	cm.open_tutor(name)
+end
+
+local function interact_visitor(self, clicker)
+	if not clicker or not clicker:is_player() then return end
+	local message = self.slot and VISITOR_POSITIONS[self.slot] and VISITOR_POSITIONS[self.slot].message
+		or visitor_message_at(self.object:get_pos())
+	core.chat_send_player(clicker:get_player_name(), "[Visitor]: " .. message)
+end
+
 core.register_entity(INFO_NAME, {
 	initial_properties = {
 		physical = true,
@@ -61,19 +75,22 @@ core.register_entity(INFO_NAME, {
 			"crystalminer_npc_desk_side.png", "crystalminer_npc_desk_side.png",
 		},
 		visual_size = { x = 1, y = 2, z = 1 },
+		infotext = "Information desk: click or punch to ask Prism",
 	},
 	on_activate = function(self)
 		-- One saved in the map by an earlier version: remove it (this file adds the current one).
-		if not spawning then self.object:remove() end
+		if not spawning then self.object:remove(); return end
+		self.object:set_armor_groups({ immortal = 1 })
 	end,
 	-- The desk NPC greets the visitor and opens Prism's chat (tutor_window.lua), the one window for questions.
-	on_rightclick = function(self, clicker)
-		if not clicker or not clicker:is_player() then return end
-		local name = clicker:get_player_name()
-		core.chat_send_player(name, "[Information desk]: " .. DESK_GREETING)
-		cm.open_tutor(name)
+	on_rightclick = function(_, clicker) interact_desk(clicker) end,
+	on_punch = function(_, puncher)
+		interact_desk(puncher)
+		return true
 	end,
 })
+
+local VISITOR_STEP = 0.25
 
 core.register_entity(VISITOR_NAME, {
 	initial_properties = {
@@ -83,53 +100,73 @@ core.register_entity(VISITOR_NAME, {
 		visual = "cube",
 		textures = {
 			"crystalminer_npc_visitor_side.png", "crystalminer_npc_visitor_side.png",
-            "crystalminer_npc_visitor_face.png", "crystalminer_npc_visitor_side.png",
-            "crystalminer_npc_visitor_side.png", "crystalminer_npc_visitor_side.png",
+			"crystalminer_npc_visitor_face.png", "crystalminer_npc_visitor_side.png",
+			"crystalminer_npc_visitor_side.png", "crystalminer_npc_visitor_side.png",
 		},
 		visual_size = { x = 1, y = 2, z = 1 },
+		infotext = "Museum visitor: click or punch to talk",
 	},
 	on_activate = function(self, staticdata)
 		if not spawning then self.object:remove(); return end
-		local data = core.deserialize(staticdata or "")
+		self.object:set_armor_groups({ immortal = 1 })
+		self.object:set_acceleration({ x = 0, y = 0, z = 0 })
+		local raw = (type(staticdata) == "string" and staticdata ~= "") and core.deserialize(staticdata, true) or nil
+		local data = type(raw) == "table" and raw or nil
 		local pos = self.object:get_pos()
-		self.slot = data and data.slot
-		self.home = data and data.home or { x = pos.x, y = pos.y, z = pos.z }
+		self.slot = data and VISITOR_POSITIONS[data.slot] and data.slot or nil
+		local h = data and type(data.home) == "table" and type(data.home.x) == "number" and type(data.home.y) == "number" and type(data.home.z) == "number" and data.home or nil
+		self.home = h or { x = pos.x, y = pos.y, z = pos.z }
 		self.target = nil
 		self.target_time = 0
+		self.step_timer = VISITOR_STEP
+		self.moving = false
+		self.last_yaw = nil
 		self.message = self.slot and VISITOR_POSITIONS[self.slot].message or visitor_message_at(pos)
 	end,
 	get_staticdata = function(self)
 		return core.serialize({ slot = self.slot, home = self.home })
 	end,
 	on_step = function(self, dtime)
-		self.object:set_acceleration({ x = 0, y = 0, z = 0 })
-		self.target_time = self.target_time - dtime
+		self.step_timer = (self.step_timer or 0) + dtime
+		if self.step_timer < VISITOR_STEP then return end
+		local dt = self.step_timer
+		self.step_timer = 0
+		self.target_time = self.target_time - dt
 		local pos = self.object:get_pos()
+		if not pos then return end
+		local changed = false
 		if not self.target or self.target_time <= 0 or vector.distance(pos, self.target) < 0.4 then
 			choose_visitor_target(self)
+			changed = true
 		end
 
 		local dx = self.target.x - pos.x
 		local dz = self.target.z - pos.z
 		local distance = math.sqrt(dx * dx + dz * dz)
 		if distance < 0.1 then
-			self.object:set_velocity({ x = 0, y = 0, z = 0 })
+			if self.moving then
+				self.object:set_velocity({ x = 0, y = 0, z = 0 })
+				self.moving = false
+			end
 			return
 		end
 
-		self.object:set_velocity({
-			x = dx / distance * VISITOR_WALK_SPEED,
-			y = 0,
-			z = dz / distance * VISITOR_WALK_SPEED,
-		})
-		self.object:set_yaw(math.atan2(-dx, dz))
-	end,
-	on_rightclick = function(self, clicker)
-		if clicker and clicker:is_player() then
-			local message = self.slot and VISITOR_POSITIONS[self.slot].message
-				or visitor_message_at(self.object:get_pos())
-			core.chat_send_player(clicker:get_player_name(), "[Visitor]: " .. message)
+		local yaw = math.atan2(-dx, dz)
+		if changed or not self.moving or not self.last_yaw or math.abs(yaw - self.last_yaw) > 0.05 then
+			self.object:set_velocity({
+				x = dx / distance * VISITOR_WALK_SPEED,
+				y = 0,
+				z = dz / distance * VISITOR_WALK_SPEED,
+			})
+			self.object:set_yaw(yaw)
+			self.moving = true
+			self.last_yaw = yaw
 		end
+	end,
+	on_rightclick = function(self, clicker) interact_visitor(self, clicker) end,
+	on_punch = function(self, puncher)
+		interact_visitor(self, puncher)
+		return true
 	end,
 })
 
