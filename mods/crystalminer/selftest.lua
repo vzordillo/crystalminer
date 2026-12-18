@@ -187,7 +187,7 @@ local function run()
 	local ft = live("fourfold_tower").region
 	local corner = { x = ft.min[1] - 3, y = 5, z = ft.min[3] - 3 }
 	core.load_area(corner)
-	check("fourfold tower has a brick corner tower", core.get_node(corner).name == "crystalminer:brick", core.get_node(corner).name)
+	check("fourfold tower has a limestone corner spire", core.get_node(corner).name == "crystalminer:pillar", core.get_node(corner).name)
 	check("Mirror Plaza is paved", core.get_node({ x = m.min[1] - 3, y = 0, z = m.min[3] + 3 }).name == "crystalminer:plaza")
 
 	-- Lattice floors alternate their tint cell by cell.
@@ -302,13 +302,13 @@ local function run()
 		and exhibit_command.params == "list")
 	check("exhibit migration stamp is current", storage:get_string("exhibit_version") == cm.exhibit_version,
 		storage:get_string("exhibit_version"))
-	check("world version is 22", cm.WORLD_VERSION == "22" and storage:get_string("world_version") == "22",
+	check("world version is 23", cm.WORLD_VERSION == "23" and storage:get_string("world_version") == "23",
 		cm.WORLD_VERSION .. "/" .. storage:get_string("world_version"))
 	for _, room in ipairs(cm.exhibit_rooms or {}) do
 		local entry = cm.exhibit_dynamic_records and cm.exhibit_dynamic_records[room.number]
 		local floor = core.get_node({ x = room.min[1] + 1, y = 0, z = room.min[3] + 1 }).name
 		local roof = core.get_node({ x = room.min[1] + 1, y = room.min[2] + room.size[2] - 1, z = room.min[3] + 1 }).name
-		check("random exhibit " .. room.id .. " shell", floor == "crystalminer:stone_brick" and roof == "crystalminer:roof_glass")
+		check("random exhibit " .. room.id .. " shell", floor == "crystalminer:slate_tile" and roof == "crystalminer:roof_glass")
 		check("random exhibit " .. room.id .. " live lookup", entry and cm.exhibit_live_at({ x = room.min[1] + 1, y = 1, z = room.min[3] + 1 }) == entry.room_data.live)
 	end
 	-- The live loader's status is two reusable text HUD elements, and disconnect cleanup removes both.
@@ -352,7 +352,7 @@ local function run()
 	check("the foyer has its signs", signs >= 2, tostring(signs))
 	local plaques = 0
 	for _, d in ipairs(cm.G.displays(content.gate.at)) do
-		for _, obj in ipairs(core.get_objects_inside_radius({ x = d.look_at.x, y = 7.5, z = -29.5 }, 1)) do
+		for _, obj in ipairs(core.get_objects_inside_radius({ x = d.look_at.x, y = 4.5, z = -29.5 }, 1)) do
 			local e = obj:get_luaentity()
 			if e and e.name == "crystalminer:sign" then plaques = plaques + 1 end
 		end
@@ -371,9 +371,9 @@ local function run()
 		p2(-21, -41) == "crystalminer:door_bottom_open/1" and p2(-21, -40) == "crystalminer:door_bottom_open/3",
 		p2(-21, -41) .. " " .. p2(-21, -40))
 	local function nm(x, y, z) return core.get_node({ x = x, y = y, z = z }).name end
-	check("doorways are 3 high, so a flying visitor fits through",
-		nm(-1, 3, -30) == "air" and nm(0, 3, -30) == "air" and nm(-1, 3, cm.lobby.Z0) == "air"
-		and nm(-1, 4, -30) == "crystalminer:stone_brick", nm(-1, 3, -30) .. " " .. nm(-1, 4, -30))
+	check("doorways are 3 high inside and front door has a glass transom",
+		nm(-1, 3, -30) == "air" and nm(0, 3, -30) == "air" and nm(-1, 3, cm.lobby.Z0) == "crystalminer:roof_glass"
+		and nm(-1, 4, -30) == "crystalminer:stone_brick", nm(-1, 3, -30) .. " " .. nm(-1, 3, cm.lobby.Z0) .. " " .. nm(-1, 4, -30))
 	local stale = core.add_entity({ x = 0, y = 6, z = -20 }, "crystalminer:sign",
 		core.serialize({ format = "label", text = "old", v = "an earlier build" }))
 	check("a sign from an earlier build of the world removes itself", stale == nil or stale:get_pos() == nil)

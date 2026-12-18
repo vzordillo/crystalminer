@@ -16,7 +16,7 @@ const CM = "crystalminer:";
 const short = (name) => name.replace(CM, "");
 
 // Kinds drawn once as one merged mesh each (they never change): cubes and glass. Everything else is instanced, so that doors can open and close.
-const STATIC = new Set(["normal", "glasslike", "allfaces"]);
+const STATIC = new Set(["normal", "glasslike", "allfaces", "allfaces_optional"]);
 
 export class Museum {
   constructor(dump, data) {
@@ -295,7 +295,7 @@ export class Museum {
     // footprint is in the structure's axes (x, y, z up): game x, game z, height.
     const fx = s.footprint[0];
     // The platform the model stands on.
-    const stone = this.kinds.materials6(CM + "stone_brick")[0];
+    const stone = this.kinds.materials6(this.kinds.defs[CM + "slate_grid"] ? CM + "slate_grid" : CM + "stone_brick")[0];
     const plat = new THREE.Mesh(new THREE.BoxGeometry(fx + 2, 1, s.footprint[1] + 2), stone);
     plat.position.set(origin[0] - 1 + (fx + 2) / 2 - 0.5, 1, -(origin[2] - 1 + (s.footprint[1] + 2) / 2 - 0.5));
     g.add(plat);

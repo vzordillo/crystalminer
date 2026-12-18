@@ -79,7 +79,7 @@ end
 ---------------------------------------------------------------------------- the dump
 
 -- From the floor (y = 0) up: the dirt below it is never seen.
-local MUSEUM = { min = { x = -60, y = 0, z = -51 }, max = { x = 60, y = 21, z = 90 } }
+local MUSEUM = { min = { x = -60, y = 0, z = -68 }, max = { x = 60, y = 21, z = 90 } }
 
 local function dump()
 	local L = cm.lobby

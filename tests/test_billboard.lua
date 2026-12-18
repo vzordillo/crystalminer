@@ -106,7 +106,7 @@ T.run("billboard_broadcast defaults off, refuses unmoderated prompts, and /clear
 	local cm = {
 		content = content,
 		GROUND_Y = 0,
-		WORLD_VERSION = "22",
+		WORLD_VERSION = "23",
 		on_build = {},
 		SG = { YAW = { n = 0 }, DIR = { n = { x = 0, z = 1 } } },
 		node_sounds = function() return {} end,
