@@ -108,6 +108,16 @@ T.run("all 14 books maintain crystallographic precision, lowercase crystalminer,
 	T.ok(all:find("32", 1, true) ~= nil and all:find("25", 1, true) ~= nil, "32 point groups / 25 cubic-grid")
 	T.ok(all:find("230", 1, true) ~= nil, "230 space groups")
 	T.ok(all:find("ordered", 1, true) ~= nil and all:find("non-periodic", 1, true) ~= nil, "quasicrystals ordered non-periodic")
+
+	-- Verify italics and bold hypertext rendering (no stray markdown asterisks in rendered pages).
+	local hauy_fs = B.book_formspec("hauy_dropped_calcite", 2)
+	T.ok(hauy_fs:find("<i>molécules intégrantes</i>", 1, true) ~= nil, "hauy_dropped_calcite renders italics")
+	T.ok(hauy_fs:find("*molécules", 1, true) == nil, "no stray asterisk in hauy_dropped_calcite")
+	local shechtman_fs = B.book_formspec("shechtman_impossible_spot", 1)
+	T.ok(shechtman_fs:find("<i>10 Fold???</i>", 1, true) ~= nil, "shechtman_impossible_spot renders italics")
+	T.ok(shechtman_fs:find("*10 Fold", 1, true) == nil, "no stray asterisk in shechtman_impossible_spot")
+	local bragg_fs = B.book_formspec("bragg_dinner_table", 1)
+	T.ok(bragg_fs:find("<b>2 d sin(theta) = n * lambda</b>", 1, true) ~= nil, "bold math formula preserved")
 end)
 
 T.run("non-interference guard blocks all 5 active assessment/prediction/quiz/clue dialogs", function()

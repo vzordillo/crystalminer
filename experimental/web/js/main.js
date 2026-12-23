@@ -300,7 +300,7 @@ function museumUse(hit) {
   // A portal: a world, an exhibit room, or back to the Portal Hall.
   if (meta && meta.target) { const r = museum.room(meta.target); if (r) visitExhibit(r); else go(meta.target); return true; }
   if (meta && meta.exhibit) { clue(meta.exhibit); return true; }
-  if (meta && meta.book_id) { ui.toast(meta.infotext || ("Book: " + meta.book_id)); return true; }
+  if (meta && meta.book_id) { openBook(meta.book_id, meta.infotext); return true; }
   if (name.startsWith(CM + "lever_")) { lever(dump.pad.levers.find((l) => CM + "lever_" + l.letter === name)); return true; }
   if (name === CM + "tutor_screen" || name === CM + "tutor_prism") { openChat(); return true; }
   return false;
@@ -503,6 +503,16 @@ function whatSymmetry() {
 }
 
 function openChat(q) { pause(); chat.open(q); }
+
+function openBook(bookId, fallbackText) {
+  const books = data.museum && Array.isArray(data.museum.books) ? data.museum.books : [];
+  if (books.some((b) => b.id === bookId)) {
+    pause();
+    ui.book(books, bookId, 0);
+  } else {
+    ui.toast(fallbackText || ("Book: " + bookId));
+  }
+}
 
 // ------------------------------------------------------------------ input
 

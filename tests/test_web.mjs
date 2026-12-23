@@ -353,6 +353,23 @@ run("every clue crystal asks about an exhibit, every door has two halves, the le
   for (const l of museum.pad.levers) eq(blockAt.get([l.x, 1, l.z].join(",")), "crystalminer:lever_" + l.letter, "lever " + l.letter);
 });
 
+run("all 14 museum books export cleanly with lectern book_id parity and zero Mystery Lab leaks", () => {
+  const books = data.museum.books || [];
+  eq(books.length, 14, "14 exported books");
+  const byBookId = new Map(books.map((b) => [b.id, b]));
+  for (const b of books) {
+    eq(typeof b.title === "string" && b.title.length > 0, true, b.id + " title");
+    eq(Array.isArray(b.pages) && b.pages.length >= 2, true, b.id + " pages");
+    eq(JSON.stringify(b).toLowerCase().includes("4/m"), false, b.id + " must never leak 4/m");
+  }
+  const lecterns = museum.meta.filter((m) => m.book_id);
+  eq(lecterns.length, 15, "15 museum + campus lecterns");
+  for (const l of lecterns) {
+    eq(byBookId.has(l.book_id), true, "lectern book_id exists: " + l.book_id);
+    eq(blockAt.get(l.pos.join(",")), "crystalminer:lectern", "lectern block at " + l.pos);
+  }
+});
+
 run("[P5-7], [P5-9] web textures have 0 missing and 0 unreferenced PNGs, and guide has_pic avoids Mystery Lab 404s", () => {
   const colours = ["white", "light_grey", "grey", "black", "brown", "red", "orange", "yellow", "lime", "green", "cyan", "light_blue", "blue", "purple", "magenta", "pink"];
   const wantTop = new Set([

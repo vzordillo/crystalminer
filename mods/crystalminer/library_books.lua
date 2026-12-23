@@ -503,7 +503,7 @@ local function format_page_hypertext(page_text)
 		if h2 or h1 then
 			out[#out + 1] = "<style size=19 color=#9FD8FF><b>" .. ht_escape(h2 or h1) .. "</b></style>"
 		else
-			local rich = ht_escape(line):gsub("%*%*(.-)%*%*", "<b>%1</b>")
+			local rich = ht_escape(line):gsub("%*%*(.-)%*%*", "<b>%1</b>"):gsub("%*(%S[^%*]-%S)%*", "<i>%1</i>")
 			out[#out + 1] = rich
 		end
 	end

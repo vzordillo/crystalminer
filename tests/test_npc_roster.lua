@@ -105,7 +105,7 @@ T.run("stationary NPCs have wander_radius=0, exact blueprint coordinates, and ex
 		concierge_aura = { 16, 1, -49, Roster.YAW.n },
 		archivist_clara = { 86, 1, -15, Roster.YAW.w },
 		barista_matteo = { -92, 1, -20, Roster.YAW.e },
-		scout_nova = { -8, 1, 63, Roster.YAW.s },
+		scout_nova = { -8, 1, 63, Roster.YAW.n },
 		shopkeeper_toby = { -14, 1, -48, Roster.YAW.n },
 		docent_steno = { -46, 1, 10, Roster.YAW.e },
 		dr_ada_miller = { 14, 1, 55, Roster.YAW.s },
@@ -179,6 +179,12 @@ T.run("zero Mystery Lab leaks and lowercase crystalminer across all 27 NPCs and 
 			assert_no_mystery_leak(rule.reply, "offline rule " .. pid)
 			assert_lowercase_brand(rule.reply, "offline rule " .. pid)
 		end
+		-- Regression: probing "4/m" must not act as a Mystery Lab side-channel oracle.
+		local r_4m = Support.offline_reply(pid, "What is 4/m?")
+		local r_422 = Support.offline_reply(pid, "What is 422?")
+		T.eq(r_4m, r_422, pid .. " must treat 'What is 4/m?' identically to 'What is 422?'")
+		T.ok(r_4m:lower():find("mystery", 1, true) == nil, pid .. " 4/m probe must not mention mystery")
+		T.ok(r_422:lower():find("mystery", 1, true) == nil, pid .. " 422 probe must not mention mystery")
 	end
 	-- Spot-check deterministic offline knowledge accuracy.
 	T.ok(Support.offline_reply("librarian", "Shelf 231"):find("230", 1, true))

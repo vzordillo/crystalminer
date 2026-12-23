@@ -297,7 +297,7 @@ local RAW_LIST = {
 		name = "Scout Nova",
 		skin = "npc_scout",
 		x = -8, y = 1, z = 63,
-		yaw = Y.s,
+		yaw = Y.n,
 		wander_radius = 0,
 		zone = "portal_hall",
 		infotext = "Scout Nova (Portal Hall): click or punch for expedition tips",

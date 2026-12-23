@@ -13,6 +13,7 @@ local content = require("content")
 local E = loadfile("mods/crystalminer/elements.lua")(S)
 local G = loadfile("mods/crystalminer/gate.lua")(S)
 local GD = require("guides")
+local Books = require("library_books")
 local Tutor = loadfile("mods/crystalminer/tutor.lua")(S, content)
 
 ---------------------------------------------------------------------------- JSON
@@ -236,6 +237,11 @@ local hologram = { centres = layout.pedestals.centres, gallery = H.GALLERY, show
 	look = { atoms = { H.ATOM_SPREAD, H.ATOM_SIZE, H.ATOM_AMOUNT, H.ATOM_EXPTIME }, bonds = { H.BOND_SPREAD, H.BOND_SIZE, H.BOND_AMOUNT, H.BOND_EXPTIME },
 		cells = { H.CELL_SPREAD, H.CELL_SIZE, H.CELL_AMOUNT, H.CELL_EXPTIME } } }
 
+local books = {}
+for i, bk in ipairs(Books.list) do
+	books[i] = { id = bk.id, title = bk.title, subtitle = bk.subtitle, author = bk.author, location = bk.location, pages = bk.pages }
+end
+
 local T = content.tutor
 local data = {
 	generated_by = "tools/export_web.lua",
@@ -245,7 +251,7 @@ local data = {
 	detect = { cube = cube, catalog = catalog },
 	marker_colours = E.COLOURS,
 	museum = { clues = clues, structures = structures, element_colours = element_colours, elements = element_data, lettering = lettering, hologram = hologram, intro = content.museum.intro,
-		guides = { tryit_pad = guide("tryit_pad") }, welcome = content.lobby.welcome, information = content.lobby.information },
+		guides = { tryit_pad = guide("tryit_pad") }, books = books, welcome = content.lobby.welcome, information = content.lobby.information },
 	tutor = { name = T.name, role = T.role, welcome = T.welcome, about = T.about, disclaimer = T.disclaimer, thinking = T.thinking,
 		here = T.here, suggestions = T.suggestions, board = T.board, max_chars = Tutor.MAX_CHARS, history = Tutor.CHAT_HISTORY },
 }

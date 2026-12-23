@@ -98,7 +98,7 @@ SP.PERSONA_META = {
 SP.OFFLINE_RULES = {
 	support = {
 		{
-			keys = { "mystery", "hidden", "secret", "4/m" },
+			keys = { "mystery", "hidden", "secret" },
 			reply = "No spoilers from the Help Desk! In the Mystery Lab, place a lopsided shape off-centre and "
 				.. "count copies, check for rotation axes, mirror planes, and an inversion centre, then run /quiz.",
 		},
@@ -147,7 +147,7 @@ SP.OFFLINE_RULES = {
 	},
 	librarian = {
 		{
-			keys = { "mystery", "hidden", "secret", "4/m" },
+			keys = { "mystery", "hidden", "secret" },
 			reply = "The Mystery Lab file is sealed in the vault! Build an asymmetric motif inside the lab, look for "
 				.. "vertical and horizontal symmetries, and test your deduction with /quiz.",
 		},
@@ -190,7 +190,7 @@ SP.OFFLINE_RULES = {
 	},
 	barista = {
 		{
-			keys = { "mystery", "hidden", "secret", "4/m" },
+			keys = { "mystery", "hidden", "secret" },
 			reply = "My espresso steam fogged up the Mystery Lab notes! Brew an asymmetric shape in the lab, check "
 				.. "where every copy lands, and let /quiz confirm your roast.",
 		},
@@ -227,7 +227,7 @@ SP.OFFLINE_RULES = {
 	},
 	scout = {
 		{
-			keys = { "mystery", "hidden", "secret", "4/m" },
+			keys = { "mystery", "hidden", "secret" },
 			reply = "Scout's honour — zero spoilers for the Mystery Lab! Place a lopsided 3-block shape near the "
 				.. "centre, then further out, and inspect it for rotation axes, mirror planes, and any inversion "
 				.. "centre before running /quiz.",
@@ -269,7 +269,7 @@ SP.OFFLINE_FALLBACK = {
 	barista = "Offline Cafe Lattice: ask me about the 14 Bravais blends, why periodic 5-fold pastries are impossible, "
 		.. "chirality and handedness, screw axes in sugar and quartz, or ask for a symmetry riddle!",
 	scout = "Offline Portal Hall: ask which Tier 1–4 world to explore next, how /step, /byhand, /elements, and "
-		.. "/whatsymmetry work, about the 6 crystal exhibit rooms, or for a spoiler-free Mystery Lab detective tip!",
+		.. "/whatsymmetry work, about the 6 crystal exhibit rooms, or for an expedition tip!",
 }
 
 --- Deterministic offline reply for a persona ("support", "librarian", "barista", "scout").

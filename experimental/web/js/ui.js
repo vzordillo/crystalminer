@@ -169,6 +169,76 @@ export class UI {
     buttons.push(el("button", { onclick: detect }, "What symmetry is my build?"));
     this.open("Free Lab: symmetry " + current, body, { wide: true, buttons });
   }
+
+  // Interactive crystallography book reader (library_books.lua): paginated view + 14-book index, pure DOM text nodes.
+  book(books, bookId, page = 0) {
+    const list = Array.isArray(books) ? books : [];
+    const bk = list.find((b) => b.id === bookId);
+    if (!bk) return this.bookCatalog(list);
+    const pages = Array.isArray(bk.pages) && bk.pages.length ? bk.pages : [""];
+    const p = Math.max(0, Math.min(pages.length - 1, page));
+    const metaLine = [bk.subtitle, bk.author, bk.location ? "(" + bk.location + ")" : ""].filter(Boolean).join(" · ");
+    const body = el("div", { class: "text" },
+      el("p", { class: "note" }, metaLine),
+      ...renderBookPage(pages[p]),
+      el("p", { class: "note" }, "Page " + (p + 1) + " of " + pages.length));
+    const buttons = [];
+    if (p > 0) buttons.push(el("button", { class: "secondary", onclick: () => this.book(list, bk.id, p - 1) }, "< Previous"));
+    buttons.push(el("button", { class: "secondary", onclick: () => this.bookCatalog(list) }, "All " + list.length + " Books"));
+    if (p < pages.length - 1) buttons.push(el("button", { onclick: () => this.book(list, bk.id, p + 1) }, "Next >"));
+    this.open(bk.title, body, { wide: true, buttons });
+  }
+
+  bookCatalog(books) {
+    const list = Array.isArray(books) ? books : [];
+    const body = el("div", {},
+      el("p", { class: "note" }, list.length + " crystallography field guides and stories from the Museum & Royal Library."),
+      el("div", { class: "worlds" }, ...list.map((bk, i) =>
+        el("button", { onclick: () => this.book(list, bk.id, 0), title: bk.subtitle || bk.title }, (i + 1) + ". " + bk.title))));
+    this.open("Library of crystalminer", body, { wide: true });
+  }
+}
+
+function inlineNodes(text) {
+  const out = [];
+  const re = /\*\*(.+?)\*\*|\*(\S[^*]*?\S)\*/g;
+  let last = 0, m;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    if (m[1] !== undefined) out.push(el("strong", {}, m[1]));
+    else if (m[2] !== undefined) out.push(el("em", {}, m[2]));
+    last = re.lastIndex;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+function renderBookPage(pageText) {
+  const blocks = [];
+  let listItems = null;
+  const flushList = () => {
+    if (listItems) { blocks.push(el("ul", {}, ...listItems)); listItems = null; }
+  };
+  for (const para of String(pageText || "").split(/\n\n+/)) {
+    const lines = para.split("\n").map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) continue;
+    for (const line of lines) {
+      const h = line.match(/^#{1,2}\s+(.+)$/);
+      const li = line.match(/^-\s+(.+)$/);
+      if (h) {
+        flushList();
+        blocks.push(el("h3", {}, h[1]));
+      } else if (li) {
+        if (!listItems) listItems = [];
+        listItems.push(el("li", {}, ...inlineNodes(li[1])));
+      } else {
+        flushList();
+        blocks.push(el("p", {}, ...inlineNodes(line)));
+      }
+    }
+    flushList();
+  }
+  return blocks;
 }
 
 // The game's texts name its chat commands; in the browser, keys and panels replace chat commands.
