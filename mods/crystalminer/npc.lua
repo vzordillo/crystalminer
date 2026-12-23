@@ -1,6 +1,7 @@
 -- Museum, campus, and symmetry-world NPCs for crystalminer.
 -- Preserves 1x crystalminer:guide_npc and 8x crystalminer:museum_visitor for selftest.lua parity,
--- and adds 4 AI-connected persona NPCs + 14 deterministic character NPCs from npc_roster.lua.
+-- adds floating nametags, turn-toward-player, centered visual dialogue cards (`crystalminer:npc_dialog`)
+-- for all 14 non-AI characters and 8 museum visitors, and connects 4 AI persona NPCs.
 
 local cm = crystalminer
 local modpath = core.get_modpath("crystalminer")
@@ -21,6 +22,7 @@ local VISITOR_NAME = "crystalminer:museum_visitor"
 local SUPPORT_NAME = "crystalminer:support_npc"
 local PERSONA_NAME = "crystalminer:ai_persona_npc"
 local CHARACTER_NAME = "crystalminer:character_npc"
+local DIALOG_FORM = "crystalminer:npc_dialog"
 
 local MANAGED_ENTITIES = {
 	[INFO_NAME] = true,
@@ -28,6 +30,15 @@ local MANAGED_ENTITIES = {
 	[SUPPORT_NAME] = true,
 	[PERSONA_NAME] = true,
 	[CHARACTER_NAME] = true,
+}
+
+-- Active assessment, prediction, quiz, and clue dialogs that must never be overwritten.
+local PROTECTED_FORMS = {
+	["crystalminer:quiz"] = true,
+	["crystalminer:test"] = true,
+	["crystalminer:predict"] = true,
+	["crystalminer:predict_count"] = true,
+	["crystalminer:clue"] = true,
 }
 
 local WALK_SPEED = 0.6
@@ -39,6 +50,7 @@ local DESK_GREETING = "I can help you find your way around the museum. Ask Prism
 local spawning = false     -- true only while this file adds an NPC; anything else activating is removed
 local live = {}            -- npc id -> ObjectRef
 local line_cursor = {}     -- player_name -> { [npc_id] = next_index }
+local dialog_state = {}    -- player_name -> { npc_id = str, idx = int }
 local world_built = false
 
 local VISITOR_BY_SLOT = {}
@@ -46,19 +58,63 @@ for _, spec in ipairs(R.list) do
 	if spec.slot then VISITOR_BY_SLOT[spec.slot] = spec end
 end
 
-local function next_line(player_name, spec)
+local function esc_ht(t)
+	return core.formspec_escape((tostring(t or ""):gsub("\\", "\\\\"):gsub("<", "\\<")))
+end
+
+local function next_line_with_index(player_name, spec)
 	local lines = spec and spec.lines
-	if not lines or #lines == 0 then return "Welcome to crystalminer!" end
-	if #lines == 1 then return lines[1] end
+	if not lines or #lines == 0 then return "Welcome to crystalminer!", 1 end
+	if #lines == 1 then return lines[1], 1 end
 	local bag = line_cursor[player_name]
 	if not bag then
 		bag = {}
 		line_cursor[player_name] = bag
 	end
 	local idx = bag[spec.id] or 1
+	if idx < 1 or idx > #lines then idx = 1 end
 	local msg = lines[idx] or lines[1]
 	bag[spec.id] = (idx % #lines) + 1
+	return msg, idx
+end
+
+local function next_line(player_name, spec)
+	local msg = next_line_with_index(player_name, spec)
 	return msg
+end
+
+local function can_open_dialog(name)
+	local cur = cm.window_open and cm.window_open(name) or nil
+	if cur and PROTECTED_FORMS[cur] then
+		return false
+	end
+	return true
+end
+
+--- Turns an NPC gently to face the interacting player and pauses wandering briefly.
+local function turn_toward(self, clicker)
+	if not self or not self.object or not self.object.get_pos then return end
+	if not clicker or not clicker.get_pos then return end
+	local npos = self.object:get_pos()
+	local ppos = clicker:get_pos()
+	if not npos or not ppos then return end
+	local dx = ppos.x - npos.x
+	local dz = ppos.z - npos.z
+	if dx * dx + dz * dz < 1e-6 then return end
+	local yaw = math.atan2(dz, dx)
+	-- npc_desk face texture sits on -X (index 4); all other NPC skins face +X (index 3).
+	if self.spec_id == "guide_desk" then
+		yaw = yaw + math.pi
+	end
+	self.object:set_yaw(yaw)
+	self.last_yaw = yaw
+	if self.moving then
+		self.object:set_velocity({ x = 0, y = 0, z = 0 })
+		self.moving = false
+	end
+	if (self.wander_radius or 0) > 0 then
+		self.target_time = 6
+	end
 end
 
 local function choose_wander_target(self)
@@ -142,7 +198,7 @@ local function apply_spec(self, spec, data)
 		and type(data.home.x) == "number" and type(data.home.y) == "number" and type(data.home.z) == "number"
 		and data.home or nil
 	self.spec_id = spec and spec.id or (data and data.id) or nil
-	self.home = h or { x = pos.x, y = pos.y, z = pos.z }
+	self.home = h or (pos and { x = pos.x, y = pos.y, z = pos.z }) or { x = 0, y = 1, z = 0 }
 	self.wander_radius = spec and spec.wander_radius or 0
 	self.spawn_yaw = spec and spec.yaw or 0
 	self.target = nil
@@ -154,15 +210,85 @@ local function apply_spec(self, spec, data)
 		self.object:set_properties({
 			textures = spec.textures,
 			infotext = spec.infotext,
+			nametag = spec.nametag or spec.name,
+			nametag_color = spec.nametag_color or R.NAMETAG_COLORS[spec.kind] or "#F4EFE2",
+			nametag_bgcolor = R.NAMETAG_BGCOLOR,
 		})
 		if spec.yaw then self.object:set_yaw(spec.yaw) end
 	end
 end
 
+---------------------------------------------------------------------------- centered NPC dialogue card
+
+--- Builds the centered `crystalminer:npc_dialog` formspec for a character or visitor NPC.
+function cm.npc_dialog_formspec(spec, line_idx)
+	local lines = (spec and spec.lines) or { "Welcome to crystalminer!" }
+	local total = #lines
+	local idx = math.max(1, math.min(total, tonumber(line_idx) or 1))
+	local text = lines[idx] or lines[1]
+	local title = spec.kind == "visitor" and "Museum Visitor" or (spec.name or "Guide")
+	local accent = spec.nametag_color or R.NAMETAG_COLORS[spec.kind] or "#F4EFE2"
+	local sub = spec.role_label or ""
+	if sub == title then sub = "" end
+	if spec.location and spec.location ~= "" then
+		sub = (sub ~= "" and (sub .. "  ·  ") or "") .. spec.location
+	end
+	local portrait = spec.portrait or R.portrait(spec.skin or "npc_visitor")
+	local is_square = (spec.skin == "npc_visitor" or spec.skin == "npc_desk")
+	local img_elem = is_square
+		and ("image[0.45,2.4;2.0,2.0;" .. core.formspec_escape(portrait) .. "]")
+		or ("image[0.65,1.8;1.6,3.2;" .. core.formspec_escape(portrait) .. "]")
+
+	local fs = {
+		"formspec_version[4]size[14.2,7.1]",
+		"bgcolor[#111827F5;both;#00000060]",
+		"style_type[button;bgcolor=#273449;textcolor=#F1F5F9]",
+		"style[npc_next;bgcolor=#2563EB;textcolor=#FFFFFF]",
+		"style[npc_action;bgcolor=#0F766E;textcolor=#FFFFFF]",
+		"style[npc_close;bgcolor=#334155;textcolor=#F1F5F9]",
+		"box[0.3,0.3;13.6,1.15;#1E293BFF]",
+		"hypertext[0.55,0.42;10.9,0.95;npc_hdr;<global size=15 color=#F8FAFC>"
+			.. "<style size=21 color=" .. accent .. "><b>" .. esc_ht(title) .. "</b></style>\n"
+			.. "<style size=13 color=#CBD5E1>" .. esc_ht(sub) .. "</style>]",
+		"hypertext[11.55,0.58;2.1,0.65;npc_pg;<global halign=right size=14 color=#94A3B8>"
+			.. esc_ht("Tip " .. idx .. " / " .. total) .. "]",
+		"box[0.3,1.65;2.3,3.65;#182234FF]",
+		img_elem,
+		"box[2.8,1.65;11.1,3.65;#0D1424FF]",
+		"hypertext[3.1,1.95;10.5,3.1;npc_speech;<global size=17 color=#F8FAFC>" .. esc_ht(text) .. "]",
+	}
+
+	if spec.action and spec.action.label then
+		fs[#fs + 1] = "button[0.3,5.65;5.6,0.9;npc_action;" .. core.formspec_escape(spec.action.label) .. "]"
+		fs[#fs + 1] = "button[6.15,5.65;4.2,0.9;npc_next;"
+			.. core.formspec_escape("Next (" .. idx .. "/" .. total .. ") >") .. "]"
+		fs[#fs + 1] = "button_exit[10.6,5.65;3.3,0.9;npc_close;Close]"
+	else
+		fs[#fs + 1] = "button[0.3,5.65;7.2,0.9;npc_next;"
+			.. core.formspec_escape("Next (" .. idx .. "/" .. total .. ") >") .. "]"
+		fs[#fs + 1] = "button_exit[7.8,5.65;6.1,0.9;npc_close;Close]"
+	end
+
+	return table.concat(fs)
+end
+
+--- Opens the centered NPC dialogue card for `spec_id`, respecting protected assessment/quiz dialogs.
+function cm.open_npc_dialog(name, spec_id, line_idx)
+	local spec = type(spec_id) == "table" and spec_id or R.by_id(spec_id)
+	if not spec or not can_open_dialog(name) then return false end
+	if not core.get_player_by_name(name) then return false end
+	local lines = spec.lines or { "Welcome to crystalminer!" }
+	local idx = math.max(1, math.min(#lines, tonumber(line_idx) or 1))
+	dialog_state[name] = { npc_id = spec.id, idx = idx }
+	core.show_formspec(name, DIALOG_FORM, cm.npc_dialog_formspec(spec, idx))
+	return true
+end
+
 ---------------------------------------------------------------------------- interactions
 
-local function interact_desk(clicker)
+local function interact_desk(self, clicker)
 	if not clicker or not clicker:is_player() then return end
+	turn_toward(self, clicker)
 	local name = clicker:get_player_name()
 	core.chat_send_player(name, "[Information desk]: " .. DESK_GREETING)
 	if cm.open_tutor then cm.open_tutor(name) end
@@ -170,16 +296,20 @@ end
 
 local function interact_visitor(self, clicker)
 	if not clicker or not clicker:is_player() then return end
+	turn_toward(self, clicker)
 	local name = clicker:get_player_name()
 	local spec = (self.slot and VISITOR_BY_SLOT[self.slot])
 		or (self.spec_id and R.by_id(self.spec_id))
 		or spec_at_pos(self.object:get_pos(), VISITOR_NAME)
-	local message = spec and next_line(name, spec) or "Have you visited the Workshop yet?"
+	local message, idx = next_line_with_index(name, spec)
+	if not spec then message = "Have you visited the Workshop yet?" end
 	core.chat_send_player(name, "[Visitor]: " .. message)
+	if spec then cm.open_npc_dialog(name, spec, idx) end
 end
 
 local function interact_support(self, clicker)
 	if not clicker or not clicker:is_player() then return end
+	turn_toward(self, clicker)
 	local name = clicker:get_player_name()
 	local spec = (self.spec_id and R.by_id(self.spec_id)) or R.by_id("concierge_aura")
 	if cm.open_support then
@@ -191,6 +321,7 @@ end
 
 local function interact_persona(self, clicker)
 	if not clicker or not clicker:is_player() then return end
+	turn_toward(self, clicker)
 	local name = clicker:get_player_name()
 	local spec = (self.spec_id and R.by_id(self.spec_id))
 		or spec_at_pos(self.object:get_pos(), PERSONA_NAME)
@@ -203,11 +334,14 @@ end
 
 local function interact_character(self, clicker)
 	if not clicker or not clicker:is_player() then return end
+	turn_toward(self, clicker)
 	local name = clicker:get_player_name()
 	local spec = (self.spec_id and R.by_id(self.spec_id))
 		or spec_at_pos(self.object:get_pos(), CHARACTER_NAME)
 	if not spec then return end
-	core.chat_send_player(name, "[" .. spec.name .. "]: " .. next_line(name, spec))
+	local message, idx = next_line_with_index(name, spec)
+	core.chat_send_player(name, "[" .. spec.name .. "]: " .. message)
+	cm.open_npc_dialog(name, spec, idx)
 end
 
 ---------------------------------------------------------------------------- entities
@@ -221,14 +355,20 @@ core.register_entity(INFO_NAME, {
 		textures = R.textures("npc_desk"),
 		visual_size = { x = 1, y = 2, z = 1 },
 		infotext = "Information desk: click or punch to ask Prism",
+		nametag = "Information Desk · Prism",
+		nametag_color = R.NAMETAG_COLORS.desk,
+		nametag_bgcolor = R.NAMETAG_BGCOLOR,
 	},
-	on_activate = function(self)
+	on_activate = function(self, staticdata)
 		if not spawning then self.object:remove(); return end
 		self.object:set_armor_groups({ immortal = 1 })
+		local data = parse_static(staticdata)
+		local spec = (data and data.id and R.by_id(data.id)) or R.by_id("guide_desk")
+		apply_spec(self, spec, data)
 	end,
-	on_rightclick = function(_, clicker) interact_desk(clicker) end,
-	on_punch = function(_, puncher)
-		interact_desk(puncher)
+	on_rightclick = function(self, clicker) interact_desk(self, clicker) end,
+	on_punch = function(self, puncher)
+		interact_desk(self, puncher)
 		return true
 	end,
 })
@@ -242,6 +382,9 @@ core.register_entity(VISITOR_NAME, {
 		textures = R.textures("npc_visitor"),
 		visual_size = { x = 1, y = 2, z = 1 },
 		infotext = "Museum visitor: click or punch to talk",
+		nametag = "Museum Visitor",
+		nametag_color = R.NAMETAG_COLORS.visitor,
+		nametag_bgcolor = R.NAMETAG_BGCOLOR,
 	},
 	on_activate = function(self, staticdata)
 		if not spawning then self.object:remove(); return end
@@ -275,6 +418,9 @@ core.register_entity(SUPPORT_NAME, {
 		textures = R.textures("npc_support"),
 		visual_size = { x = 1, y = 2, z = 1 },
 		infotext = "Concierge Aura (Help Desk): click or punch for /support",
+		nametag = "Concierge Aura · Support",
+		nametag_color = R.NAMETAG_COLORS.support,
+		nametag_bgcolor = R.NAMETAG_BGCOLOR,
 	},
 	on_activate = function(self, staticdata)
 		if not spawning then self.object:remove(); return end
@@ -303,6 +449,9 @@ core.register_entity(PERSONA_NAME, {
 		textures = R.textures("npc_librarian"),
 		visual_size = { x = 1, y = 2, z = 1 },
 		infotext = "Museum specialist: click or punch to chat",
+		nametag = "Museum Specialist · AI",
+		nametag_color = R.NAMETAG_COLORS.ai_persona,
+		nametag_bgcolor = R.NAMETAG_BGCOLOR,
 	},
 	on_activate = function(self, staticdata)
 		if not spawning then self.object:remove(); return end
@@ -333,6 +482,9 @@ core.register_entity(CHARACTER_NAME, {
 		textures = R.textures("npc_curator"),
 		visual_size = { x = 1, y = 2, z = 1 },
 		infotext = "Campus character: click or punch to talk",
+		nametag = "Campus Character",
+		nametag_color = R.NAMETAG_COLORS.character,
+		nametag_bgcolor = R.NAMETAG_BGCOLOR,
 	},
 	on_activate = function(self, staticdata)
 		if not spawning then self.object:remove(); return end
@@ -353,6 +505,65 @@ core.register_entity(CHARACTER_NAME, {
 		return true
 	end,
 })
+
+---------------------------------------------------------------------------- dialog field callbacks
+
+core.register_on_player_receive_fields(function(player, formname, fields)
+	if formname ~= DIALOG_FORM then return false end
+	local name = player:get_player_name()
+	local st = dialog_state[name]
+	if fields.quit then
+		dialog_state[name] = nil
+		return true
+	end
+	if not st then return true end
+	local spec = R.by_id(st.npc_id)
+	if not spec then
+		dialog_state[name] = nil
+		return true
+	end
+
+	if fields.npc_next then
+		local lines = spec.lines or { "Welcome to crystalminer!" }
+		local next_idx = ((st.idx or 1) % #lines) + 1
+		local bag = line_cursor[name]
+		if not bag then
+			bag = {}
+			line_cursor[name] = bag
+		end
+		bag[spec.id] = (next_idx % #lines) + 1
+		local prefix = spec.kind == "visitor" and "Visitor" or spec.name
+		core.chat_send_player(name, "[" .. prefix .. "]: " .. (lines[next_idx] or lines[1]))
+		cm.open_npc_dialog(name, spec, next_idx)
+		return true
+	end
+
+	if fields.npc_action and spec.action then
+		local act = spec.action
+		dialog_state[name] = nil
+		local fn = act.fn and cm[act.fn] or nil
+		if act.fn == "start_maze_run" then
+			core.close_formspec(name, DIALOG_FORM)
+			if type(fn) == "function" then
+				fn(name)
+			else
+				core.chat_send_player(name, "Head into the 2-Fold Hedge Maze to start a timed run!")
+			end
+		elseif type(fn) == "function" then
+			if act.arg ~= nil then
+				fn(name, act.arg)
+			else
+				fn(name)
+			end
+		else
+			core.close_formspec(name, DIALOG_FORM)
+			core.chat_send_player(name, "[" .. (spec.name or "Guide") .. "]: That landmark activity is nearby — explore the room!")
+		end
+		return true
+	end
+
+	return true
+end)
 
 ---------------------------------------------------------------------------- lifecycle
 
@@ -421,6 +632,10 @@ for i, spec in ipairs(R.list) do
 		persona = spec.persona,
 		skin = spec.skin,
 		name = spec.name,
+		nametag = spec.nametag,
+		nametag_color = spec.nametag_color,
+		portrait = spec.portrait,
+		action = spec.action,
 		world_id = spec.world_id,
 		zone = spec.zone,
 		wander_radius = spec.wander_radius,
@@ -435,7 +650,9 @@ table.insert(cm.on_build, function() world_built = true; ensure_npcs() end)
 cm.when_ready(function() world_built = true end)
 
 core.register_on_leaveplayer(function(player)
-	line_cursor[player:get_player_name()] = nil
+	local pname = player:get_player_name()
+	line_cursor[pname] = nil
+	dialog_state[pname] = nil
 end)
 
 local npc_timer = 0

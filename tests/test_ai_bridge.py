@@ -6,8 +6,10 @@ import io
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import unittest
 from unittest import mock
@@ -199,7 +201,45 @@ class AiBridgeSecurityTests(unittest.TestCase):
             self.assertEqual(status, 400, f"model={bad_model!r} body={body}")
 
     def test_body_size_limit_returns_413_and_prompt_cap_returns_400(self) -> None:
+        self.assertEqual(ai_bridge.MAX_BODY_BYTES, 131072)
+        self.assertEqual(ai_bridge.MAX_PROMPT_CHARS, 64000)
         bridge = _BridgeHarness(ai_bridge.BridgeConfig(host="127.0.0.1", port=8787))
+
+        # A real 25,000-char Luanti tutor.lua prompt succeeds with HTTP 200.
+        captured_prompts: list[str] = []
+
+        def fake_large_run(argv, **kwargs):  # type: ignore[no-untyped-def]
+            captured_prompts.append(str(kwargs["input"]))
+            return subprocess.CompletedProcess(
+                args=argv, returncode=0, stdout="Large prompt handled.", stderr=""
+            )
+
+        large_payload = json.dumps(
+            {
+                "model": "claude:sonnet",
+                "messages": [
+                    {"role": "system", "content": "S" * 24500},
+                    {"role": "user", "content": "U" * 500},
+                ],
+            }
+        ).encode("utf-8")
+        self.assertGreater(len(large_payload), 25000)
+        self.assertLess(len(large_payload), ai_bridge.MAX_BODY_BYTES)
+        with (
+            mock.patch("ai_bridge.resolve_cli_binary", return_value="/usr/local/bin/claude"),
+            mock.patch("ai_bridge.subprocess.run", side_effect=fake_large_run),
+        ):
+            status, _, data = bridge.request(
+                "POST",
+                "/v1/chat/completions",
+                body=large_payload,
+                headers={"Content-Type": "application/json"},
+            )
+        self.assertEqual(status, 200, f"25k prompt should pass: {data}")
+        self.assertEqual(len(captured_prompts), 1)
+        self.assertGreater(len(captured_prompts[0]), 25000)
+        self.assertEqual(data["choices"][0]["message"]["content"], "Large prompt handled.")
+
         oversized = b"{" + (b" " * (ai_bridge.MAX_BODY_BYTES + 10)) + b"}"
         status, _, _ = bridge.request(
             "POST",
@@ -212,7 +252,7 @@ class AiBridgeSecurityTests(unittest.TestCase):
         too_long_prompt = json.dumps(
             {
                 "model": "claude",
-                "messages": [{"role": "user", "content": "x" * 12050}],
+                "messages": [{"role": "user", "content": "x" * 64050}],
             }
         ).encode("utf-8")
         self.assertLess(len(too_long_prompt), ai_bridge.MAX_BODY_BYTES)
@@ -223,7 +263,7 @@ class AiBridgeSecurityTests(unittest.TestCase):
             headers={"Content-Type": "application/json"},
         )
         self.assertEqual(status, 400)
-        self.assertIn("12000", str(body))
+        self.assertIn("64000", str(body))
 
     def test_bearer_token_enforcement_401_and_200(self) -> None:
         secret = "bridge-secret-token-value"
@@ -285,15 +325,26 @@ class AiBridgeSecurityTests(unittest.TestCase):
             self.assertIs(kwargs["shell"], False)
             self.assertNotIn("CRYSTALMINER_BRIDGE_TOKEN", kwargs["env"])
             recorded_calls.append({"argv": list(argv), "input": kwargs["input"], "cwd": cwd})
+            # For codex with -o <output_path>, simulate writing the clean final reply to file.
+            if "-o" in argv:
+                out_path = argv[argv.index("-o") + 1]
+                self.assertEqual(Path(out_path).parent.resolve(), Path(cwd).resolve())
+                Path(out_path).write_text("A mirror swaps left and right.\n", encoding="utf-8")
+                return subprocess.CompletedProcess(
+                    args=argv, returncode=0, stdout="[codex noisy log banner]\n", stderr=""
+                )
             return subprocess.CompletedProcess(
                 args=argv, returncode=0, stdout="A mirror swaps left and right.\n", stderr=""
             )
 
+        def fake_resolve(backend: str) -> str:
+            return f"/opt/bin/{backend}"
+
         cases = [
             (
                 "claude",
-                [
-                    "claude",
+                lambda _cwd: [
+                    "/opt/bin/claude",
                     "-p",
                     "--tools",
                     "",
@@ -303,9 +354,9 @@ class AiBridgeSecurityTests(unittest.TestCase):
                 ],
             ),
             (
-                "claude:sonnet",
-                [
-                    "claude",
+                "claude:opus",
+                lambda _cwd: [
+                    "/opt/bin/claude",
                     "-p",
                     "--tools",
                     "",
@@ -313,79 +364,209 @@ class AiBridgeSecurityTests(unittest.TestCase):
                     "--output-format",
                     "text",
                     "--model",
-                    "sonnet",
+                    "opus",
                 ],
             ),
             (
                 "codex",
-                [
-                    "codex",
+                lambda cwd: [
+                    "/opt/bin/codex",
                     "exec",
                     "--sandbox",
                     "read-only",
                     "--skip-git-repo-check",
+                    "--ephemeral",
+                    "--color",
+                    "never",
+                    "-o",
+                    os.path.join(cwd, "codex_last_message.txt"),
                     "-",
                 ],
             ),
             (
                 "codex:o4-mini",
-                [
-                    "codex",
+                lambda cwd: [
+                    "/opt/bin/codex",
                     "exec",
                     "--sandbox",
                     "read-only",
                     "--skip-git-repo-check",
+                    "--ephemeral",
+                    "--color",
+                    "never",
+                    "-o",
+                    os.path.join(cwd, "codex_last_message.txt"),
                     "-m",
                     "o4-mini",
                     "-",
                 ],
             ),
-            ("gemini", ["gemini", "-p", ""]),
-            ("gemini:gemini-2.5-flash", ["gemini", "-m", "gemini-2.5-flash", "-p", ""]),
+            (
+                "gemini",
+                lambda _cwd: [
+                    "/opt/bin/gemini",
+                    "--output-format",
+                    "text",
+                    "--approval-mode",
+                    "plan",
+                    "--skip-trust",
+                    "-p",
+                    "",
+                ],
+            ),
+            (
+                "gemini:gemini-2.5-flash",
+                lambda _cwd: [
+                    "/opt/bin/gemini",
+                    "--output-format",
+                    "text",
+                    "--approval-mode",
+                    "plan",
+                    "--skip-trust",
+                    "-m",
+                    "gemini-2.5-flash",
+                    "-p",
+                    "",
+                ],
+            ),
         ]
 
-        with mock.patch.dict(os.environ, {"CRYSTALMINER_BRIDGE_TOKEN": "top-secret"}):
-            with mock.patch("ai_bridge.subprocess.run", side_effect=fake_run):
-                for model_spec, expected_argv in cases:
-                    recorded_calls.clear()
-                    payload = json.dumps(
-                        {
-                            "model": model_spec,
-                            "messages": [
-                                {"role": "system", "content": "Be concise."},
-                                {"role": "user", "content": "What is a mirror plane?"},
-                            ],
-                        }
-                    ).encode("utf-8")
-                    status, _, data = bridge.request(
-                        "POST",
-                        "/v1/chat/completions",
-                        body=payload,
-                        headers={
-                            "Content-Type": "application/json",
-                            "Authorization": "Bearer top-secret",
-                        },
+        with (
+            mock.patch.dict(os.environ, {"CRYSTALMINER_BRIDGE_TOKEN": "top-secret"}),
+            mock.patch("ai_bridge.resolve_cli_binary", side_effect=fake_resolve),
+            mock.patch("ai_bridge.subprocess.run", side_effect=fake_run),
+        ):
+            for model_spec, expected_argv_fn in cases:
+                recorded_calls.clear()
+                payload = json.dumps(
+                    {
+                        "model": model_spec,
+                        "messages": [
+                            {"role": "system", "content": "Be concise."},
+                            {"role": "user", "content": "What is a mirror plane?"},
+                        ],
+                    }
+                ).encode("utf-8")
+                status, _, data = bridge.request(
+                    "POST",
+                    "/v1/chat/completions",
+                    body=payload,
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": "Bearer top-secret",
+                    },
+                )
+                self.assertEqual(status, 200, f"{model_spec}: {data}")
+                self.assertEqual(len(recorded_calls), 1)
+                call = recorded_calls[0]
+                self.assertEqual(call["argv"], expected_argv_fn(str(call["cwd"])))
+                self.assertIn("What is a mirror plane?", str(call["input"]))
+                # Temp directory (and any codex output file inside it) must be cleaned up.
+                self.assertFalse(os.path.exists(str(call["cwd"])))
+                # OpenAI response schema checks.
+                self.assertEqual(data["object"], "chat.completion")
+                self.assertEqual(data["model"], model_spec)
+                self.assertTrue(str(data["id"]).startswith("chatcmpl-"))
+                self.assertIsInstance(data["created"], int)
+                choices = data["choices"]
+                self.assertIsInstance(choices, list)
+                self.assertEqual(choices[0]["finish_reason"], "stop")
+                self.assertEqual(choices[0]["message"]["role"], "assistant")
+                self.assertEqual(
+                    choices[0]["message"]["content"],
+                    "A mirror swaps left and right.",
+                )
+
+    def test_codex_falls_back_to_stdout_when_output_file_empty(self) -> None:
+        bridge = _BridgeHarness(ai_bridge.BridgeConfig(host="127.0.0.1", port=8787))
+
+        def fake_codex_empty_file(argv, **kwargs):  # type: ignore[no-untyped-def]
+            out_path = argv[argv.index("-o") + 1]
+            Path(out_path).write_text("   \n", encoding="utf-8")
+            return subprocess.CompletedProcess(
+                args=argv, returncode=0, stdout="Fallback stdout reply.\n", stderr=""
+            )
+
+        payload = json.dumps(
+            {
+                "model": "codex",
+                "messages": [{"role": "user", "content": "Hi"}],
+            }
+        ).encode("utf-8")
+        with (
+            mock.patch("ai_bridge.resolve_cli_binary", return_value="/opt/bin/codex"),
+            mock.patch("ai_bridge.subprocess.run", side_effect=fake_codex_empty_file),
+        ):
+            status, _, data = bridge.request(
+                "POST",
+                "/v1/chat/completions",
+                body=payload,
+                headers={"Content-Type": "application/json"},
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(data["choices"][0]["message"]["content"], "Fallback stdout reply.")
+
+    def test_resolve_cli_binary_and_health_detected_binaries(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="cm_bin_test_") as tmp:
+            bin_dir = Path(tmp) / "local_bin"
+            bin_dir.mkdir()
+            # Executable claude binary in fallback dir.
+            claude_bin = bin_dir / "claude"
+            claude_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            claude_bin.chmod(stat.S_IRWXU)
+            # Non-executable codex file must be ignored.
+            codex_nonexec = bin_dir / "codex"
+            codex_nonexec.write_text("not executable", encoding="utf-8")
+            codex_nonexec.chmod(stat.S_IRUSR | stat.S_IWUSR)
+            # Directory named gemini must be ignored.
+            (bin_dir / "gemini").mkdir()
+
+            with (
+                mock.patch("ai_bridge.shutil.which", return_value=None),
+                mock.patch.object(ai_bridge, "FALLBACK_BIN_DIRS", (str(bin_dir),)),
+            ):
+                self.assertEqual(ai_bridge.resolve_cli_binary("claude"), str(claude_bin))
+                self.assertIsNone(ai_bridge.resolve_cli_binary("codex"))
+                self.assertIsNone(ai_bridge.resolve_cli_binary("gemini"))
+                self.assertIsNone(ai_bridge.resolve_cli_binary("ollama"))
+                self.assertIsNone(ai_bridge.resolve_cli_binary("bash"))
+
+                bridge = _BridgeHarness(
+                    ai_bridge.BridgeConfig(
+                        host="127.0.0.1",
+                        port=8787,
+                        expected_token="secret-never-in-health",
                     )
-                    self.assertEqual(status, 200, f"{model_spec}: {data}")
-                    self.assertEqual(len(recorded_calls), 1)
-                    call = recorded_calls[0]
-                    self.assertEqual(call["argv"], expected_argv)
-                    self.assertIn("What is a mirror plane?", str(call["input"]))
-                    # Temp directory must be cleaned up after subprocess returns.
-                    self.assertFalse(os.path.exists(str(call["cwd"])))
-                    # OpenAI response schema checks.
-                    self.assertEqual(data["object"], "chat.completion")
-                    self.assertEqual(data["model"], model_spec)
-                    self.assertTrue(str(data["id"]).startswith("chatcmpl-"))
-                    self.assertIsInstance(data["created"], int)
-                    choices = data["choices"]
-                    self.assertIsInstance(choices, list)
-                    self.assertEqual(choices[0]["finish_reason"], "stop")
-                    self.assertEqual(choices[0]["message"]["role"], "assistant")
-                    self.assertEqual(
-                        choices[0]["message"]["content"],
-                        "A mirror swaps left and right.",
-                    )
+                )
+                status, _, health = bridge.request("GET", "/health")
+                self.assertEqual(status, 200)
+                self.assertEqual(
+                    health["detected_binaries"],
+                    {
+                        "claude": True,
+                        "codex": False,
+                        "gemini": False,
+                        "ollama": False,
+                    },
+                )
+                self.assertEqual(health["max_body_bytes"], 131072)
+                self.assertEqual(health["max_prompt_chars"], 64000)
+                # Verify zero path or credential leakage in /health.
+                serialized = json.dumps(health)
+                self.assertNotIn(str(bin_dir), serialized)
+                self.assertNotIn("secret-never-in-health", serialized)
+                for val in health["detected_binaries"].values():
+                    self.assertIsInstance(val, bool)
+
+            # shutil.which hit takes precedence over fallback dirs when executable.
+            which_bin = Path(tmp) / "which_gemini"
+            which_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            which_bin.chmod(stat.S_IRWXU)
+            with (
+                mock.patch("ai_bridge.shutil.which", return_value=str(which_bin)),
+                mock.patch.object(ai_bridge, "FALLBACK_BIN_DIRS", (str(bin_dir),)),
+            ):
+                self.assertEqual(ai_bridge.resolve_cli_binary("gemini"), str(which_bin))
 
     def test_ollama_uses_direct_stdlib_http_without_subprocess(self) -> None:
         bridge = _BridgeHarness(ai_bridge.BridgeConfig(host="127.0.0.1", port=8787))

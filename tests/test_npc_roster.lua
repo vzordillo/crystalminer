@@ -7,6 +7,7 @@ local sculptures = require("sculptures")
 local D = require("decor")
 local Tutor = loadfile("mods/crystalminer/tutor.lua")(S, content, guides, sculptures)
 local Roster = require("npc_roster")
+local Books = require("library_books")
 local Support = assert(loadfile("mods/crystalminer/support.lua"))()
 local T = require("testlib")
 
@@ -59,9 +60,31 @@ T.run("roster has exactly 27 NPCs with unique ids, core parity, and zero Mystery
 		T.ok(type(npc.yaw) == "number", npc.id .. " explicit yaw")
 		T.ok(type(npc.wander_radius) == "number" and npc.wander_radius >= 0, npc.id .. " wander_radius")
 		T.ok(type(npc.lines) == "table" and #npc.lines >= 3, npc.id .. " has >= 3 rotating lines")
+		if npc.kind == "character" then
+			T.ok(#npc.lines >= 4, npc.id .. " character has >= 4 rich dialogue lines")
+			T.ok(type(npc.action) == "table" and type(npc.action.label) == "string" and type(npc.action.fn) == "string",
+				npc.id .. " has contextual landmark action")
+		end
+		if npc.action and npc.action.fn == "open_book" and npc.action.arg ~= "" then
+			T.ok(Books.by_id[npc.action.arg] ~= nil, npc.id .. " valid book_id: " .. tostring(npc.action.arg))
+		end
+		T.ok(type(npc.nametag) == "string" and npc.nametag ~= "", npc.id .. " has nametag")
+		T.ok(type(npc.nametag_color) == "string" and npc.nametag_color:match("^#%x%x%x%x%x%x$") ~= nil,
+			npc.id .. " valid hex nametag_color")
+		T.ok(type(npc.portrait) == "string" and npc.portrait:match("^crystalminer_npc_.+%.png$") ~= nil,
+			npc.id .. " valid portrait texture")
+		local pf = io.open("mods/crystalminer/textures/" .. npc.portrait, "rb")
+		T.ok(pf ~= nil, npc.id .. " portrait PNG exists: " .. npc.portrait)
+		if pf then pf:close() end
 		T.eq(npc.message, npc.lines[1], npc.id .. " backward-compat message")
 		T.eq(#npc.textures, 6, npc.id .. " 6 cube textures")
 	end
+	T.eq(Roster.NAMETAG_BGCOLOR, "#18202BCC", "standard translucent dark nametag bgcolor")
+	T.eq(Roster.by_id("concierge_aura").nametag_color, "#7CE8F0", "Aura teal nametag")
+	T.eq(Roster.by_id("archivist_clara").nametag_color, "#FFD87A", "AI persona gold nametag")
+	T.eq(Roster.by_id("shopkeeper_toby").nametag_color, "#F4EFE2", "character warm-ivory nametag")
+	T.eq(Roster.by_id("visitor_1").nametag_color, "#B8E0B4", "visitor sage nametag")
+	T.eq(Roster.by_id("guide_desk").nametag_color, "#C8A8FF", "desk guide lavender nametag")
 	T.eq(counts["crystalminer:guide_npc"], 1, "1 guide_npc for selftest parity")
 	T.eq(counts["crystalminer:museum_visitor"], 8, "8 museum_visitor for selftest parity")
 	T.eq(counts["crystalminer:support_npc"], 1, "1 support_npc (Concierge Aura)")
@@ -145,12 +168,23 @@ end)
 T.run("zero Mystery Lab leaks and lowercase crystalminer across all 27 NPCs and all 5 AI persona prompts", function()
 	for _, npc in ipairs(Roster.list) do
 		assert_lowercase_brand(npc.name, npc.id .. ".name")
+		assert_lowercase_brand(npc.nametag, npc.id .. ".nametag")
 		assert_lowercase_brand(npc.infotext, npc.id .. ".infotext")
+		assert_no_mystery_leak(npc.nametag, npc.id .. ".nametag")
+		if npc.action and npc.action.label then
+			assert_no_mystery_leak(npc.action.label, npc.id .. ".action")
+			assert_lowercase_brand(npc.action.label, npc.id .. ".action")
+		end
 		for idx, line in ipairs(npc.lines) do
 			assert_no_mystery_leak(line, npc.id .. " line " .. idx)
 			assert_lowercase_brand(line, npc.id .. " line " .. idx)
 		end
 	end
+	-- AI persona landmark actions in support.lua match roster expectations.
+	T.eq(Support.PERSONA_META.librarian.action.fn, "open_book")
+	T.eq(Support.PERSONA_META.librarian.action.arg, "")
+	T.eq(Support.PERSONA_META.barista.action.fn, "open_cafe_menu")
+	T.eq(Support.PERSONA_META.scout.action.fn, "open_bragg_lab")
 
 	local personas = { "prism", "support", "librarian", "barista", "scout" }
 	for _, pid in ipairs(personas) do
@@ -325,6 +359,10 @@ T.run("mocked Luanti runtime: npc.lua spawns 27 immortal NPCs, rotates lines, sw
 	}
 
 	local secret_token = "never-leak-this-secret-token"
+	local action_calls = {}
+	local function rec_action(fn_name)
+		return function(n, arg) action_calls[#action_calls + 1] = { fn = fn_name, name = n, arg = arg } end
+	end
 	local cm_mock = {
 		GROUND_Y = 0,
 		on_clear = {},
@@ -334,6 +372,13 @@ T.run("mocked Luanti runtime: npc.lua spawns 27 immortal NPCs, rotates lines, sw
 		progress = function() return { tier = 2 } end,
 		window_open = function() return active_window end,
 		teleport = function(_, dest) warped[#warped + 1] = dest; return true end,
+		open_book = rec_action("open_book"),
+		open_bragg_lab = rec_action("open_bragg_lab"),
+		open_unit_cell_shop = rec_action("open_unit_cell_shop"),
+		open_diffractometer = rec_action("open_diffractometer"),
+		open_stage_demo = rec_action("open_stage_demo"),
+		open_cafe_menu = rec_action("open_cafe_menu"),
+		start_maze_run = rec_action("start_maze_run"),
 		tutor = {
 			T = Tutor,
 			on = false,
@@ -370,15 +415,25 @@ T.run("mocked Luanti runtime: npc.lua spawns 27 immortal NPCs, rotates lines, sw
 		cm_mock.npc_refresh(true)
 		local alive_n = 0
 		local by_entity = {}
-		local aura_entry, visitor_entry, toby_entry
+		local by_id = {}
+		local aura_entry, visitor_entry, toby_entry, tessa_entry, flora_entry, desk_entry
 		for _, s in ipairs(spawned) do
 			if s.obj._alive then
 				alive_n = alive_n + 1
 				by_entity[s.ent.name] = (by_entity[s.ent.name] or 0) + 1
 				T.eq(s.obj._armor.immortal, 1, s.ent.name .. " immortal=1")
+				T.ok(type(s.obj._props.nametag) == "string" and s.obj._props.nametag ~= "",
+					tostring(s.ent.spec_id) .. " has floating nametag")
+				T.ok(type(s.obj._props.nametag_color) == "string" and s.obj._props.nametag_color:sub(1, 1) == "#",
+					tostring(s.ent.spec_id) .. " has nametag_color")
+				T.eq(s.obj._props.nametag_bgcolor, "#18202BCC", tostring(s.ent.spec_id) .. " nametag_bgcolor")
+				if s.ent.spec_id then by_id[s.ent.spec_id] = s end
 				if s.ent.spec_id == "concierge_aura" then aura_entry = s end
 				if s.ent.name == "crystalminer:museum_visitor" and not visitor_entry then visitor_entry = s end
 				if s.ent.spec_id == "shopkeeper_toby" then toby_entry = s end
+				if s.ent.spec_id == "maze_tessa" then tessa_entry = s end
+				if s.ent.spec_id == "gardener_flora" then flora_entry = s end
+				if s.ent.spec_id == "guide_desk" then desk_entry = s end
 			end
 		end
 		T.eq(alive_n, 27, "27 live NPCs spawned")
@@ -386,22 +441,113 @@ T.run("mocked Luanti runtime: npc.lua spawns 27 immortal NPCs, rotates lines, sw
 		T.eq(by_entity["crystalminer:museum_visitor"], 8, "8 museum_visitor")
 		T.eq(#cm_mock.npc_places, 27, "27 entries in cm.npc_places")
 		T.ok(aura_entry and math.abs(aura_entry.obj._yaw - Roster.YAW.n) < 1e-9, "Aura faces north")
+		T.eq(desk_entry.obj._props.nametag, "Information Desk · Prism", "guide_desk nametag")
 
-		-- Visitor rotating lines keep [Visitor]: prefix across clicks.
+		-- guide_desk turns -X face toward player, and tolerates minimal mock players without get_pos (selftest parity).
+		local minimal_player = { is_player = function() return true end, get_player_name = function() return "desker" end }
+		desk_entry.def.on_rightclick(desk_entry.ent, minimal_player)
+		desk_entry.def.on_rightclick(desk_entry.ent, fake_player)
+		local dpos = desk_entry.obj:get_pos()
+		local ppos_d = fake_player:get_pos()
+		local want_dyaw = math.atan2(ppos_d.z - dpos.z, ppos_d.x - dpos.x) + math.pi
+		T.ok(math.abs(desk_entry.obj._yaw - want_dyaw) < 1e-9, "guide_desk turns -X face toward player")
+
+		-- Visitor rotating lines keep [Visitor]: prefix, turn toward player, AND open centered npc_dialog.
 		chats = {}
 		visitor_entry.def.on_rightclick(visitor_entry.ent, fake_player)
+		local ppos = fake_player:get_pos()
+		local vpos = visitor_entry.obj:get_pos()
+		local want_vyaw = math.atan2(ppos.z - vpos.z, ppos.x - vpos.x)
+		T.ok(math.abs(visitor_entry.obj._yaw - want_vyaw) < 1e-9, "visitor turns toward player on click")
+		T.eq(shown_forms[#shown_forms].form, "crystalminer:npc_dialog", "visitor opens centered dialogue card")
+		T.ok(shown_forms[#shown_forms].fs:find("crystalminer_npc_visitor_face.png", 1, true), "visitor portrait")
+		T.ok(shown_forms[#shown_forms].fs:find("npc_next", 1, true), "visitor Next button")
 		visitor_entry.def.on_punch(visitor_entry.ent, fake_player)
 		T.eq(#chats, 2)
 		T.ok(chats[1][2]:find("[Visitor]:", 1, true), "visitor prefix")
 		T.ok(chats[1][2] ~= chats[2][2], "visitor rotates lines")
 
-		-- Non-AI character NPC rotates lines with zero HTTP.
+		-- Non-AI character NPC emits chat line, turns toward player, opens centered npc_dialog, cycles via Next, and runs landmark action.
 		chats = {}
 		toby_entry.def.on_rightclick(toby_entry.ent, fake_player)
-		toby_entry.def.on_rightclick(toby_entry.ent, fake_player)
+		local tpos = toby_entry.obj:get_pos()
+		local want_tyaw = math.atan2(ppos.z - tpos.z, ppos.x - tpos.x)
+		T.ok(math.abs(toby_entry.obj._yaw - want_tyaw) < 1e-9, "Toby turns toward player")
+		T.eq(shown_forms[#shown_forms].form, "crystalminer:npc_dialog", "Toby opens centered dialogue card")
+		local toby_fs1 = shown_forms[#shown_forms].fs
+		T.ok(toby_fs1:find("crystalminer_npc_shop_front.png", 1, true), "Toby portrait sprite")
+		T.ok(toby_fs1:find("Open Unit Cell Shop", 1, true), "Toby contextual action button")
+		T.ok(toby_fs1:find("Tip 1 / 4", 1, true), "Toby starts on Tip 1 / 4")
+		-- Click Next inside dialog to advance without closing.
+		for _, cb in ipairs(receive_cbs) do cb(fake_player, "crystalminer:npc_dialog", { npc_next = "1" }) end
+		T.eq(shown_forms[#shown_forms].form, "crystalminer:npc_dialog", "Next keeps npc_dialog open")
+		T.ok(shown_forms[#shown_forms].fs:find("Tip 2 / 4", 1, true), "Next advances to Tip 2 / 4")
 		T.ok(chats[1][2]:find("[Shopkeeper Toby]:", 1, true))
-		T.ok(chats[1][2] ~= chats[2][2], "character rotates lines")
-		T.eq(http_calls, 0, "character NPC makes zero HTTP calls")
+		T.ok(chats[1][2] ~= chats[2][2], "Next advances character line")
+		-- Click contextual action button -> invokes cm.open_unit_cell_shop.
+		action_calls = {}
+		for _, cb in ipairs(receive_cbs) do cb(fake_player, "crystalminer:npc_dialog", { npc_action = "1" }) end
+		T.eq(#action_calls, 1)
+		T.eq(action_calls[1].fn, "open_unit_cell_shop")
+		T.eq(action_calls[1].name, "tester")
+
+		-- Verify Maze Tessa's action closes dialog and calls cm.start_maze_run, and Flora calls cm.open_bragg_lab.
+		tessa_entry.def.on_rightclick(tessa_entry.ent, fake_player)
+		T.eq(active_window, "crystalminer:npc_dialog")
+		action_calls = {}
+		for _, cb in ipairs(receive_cbs) do cb(fake_player, "crystalminer:npc_dialog", { npc_action = "1" }) end
+		T.eq(active_window, nil, "start_maze_run closes npc_dialog")
+		T.eq(action_calls[1].fn, "start_maze_run")
+
+		flora_entry.def.on_rightclick(flora_entry.ent, fake_player)
+		action_calls = {}
+		for _, cb in ipairs(receive_cbs) do cb(fake_player, "crystalminer:npc_dialog", { npc_action = "1" }) end
+		T.eq(action_calls[1].fn, "open_bragg_lab")
+
+		-- Verify Astrid, Prof. Symmetry, Sam, and book-opening characters all wire to exact cm functions.
+		local char_checks = {
+			{ "astronomer_astrid", "open_diffractometer", nil },
+			{ "prof_symmetry", "open_stage_demo", nil },
+			{ "phd_student_sam", "open_cafe_menu", nil },
+			{ "docent_steno", "open_book", "timeline_footnotes" },
+			{ "dr_ada_miller", "open_book", "space_groups_guide" },
+			{ "sculptor_renee", "open_book", "field_guide_habits" },
+			{ "reader_owen", "open_book", "" },
+			{ "tourist_barnaby", "open_book", "space_groups_230" },
+			{ "mirror_leo", "open_book", "mirror_inversion_riddles" },
+			{ "architect_hugo", "open_book", "pentagon_tile_tragedy" },
+			{ "mentor_kai", "open_book", "symmetry_cheat_sheet" },
+		}
+		for _, chk in ipairs(char_checks) do
+			local ent_wrap = by_id[chk[1]]
+			T.ok(ent_wrap ~= nil, "spawned " .. chk[1])
+			ent_wrap.def.on_rightclick(ent_wrap.ent, fake_player)
+			T.eq(shown_forms[#shown_forms].form, "crystalminer:npc_dialog", chk[1] .. " dialog")
+			action_calls = {}
+			for _, cb in ipairs(receive_cbs) do cb(fake_player, "crystalminer:npc_dialog", { npc_action = "1" }) end
+			T.eq(#action_calls, 1, chk[1] .. " action invoked")
+			T.eq(action_calls[1].fn, chk[2], chk[1] .. " action fn")
+			T.eq(action_calls[1].arg, chk[3], chk[1] .. " action arg")
+		end
+		T.eq(http_calls, 0, "character NPCs make zero HTTP calls")
+
+		-- AI Persona chat windows expose contextual landmark buttons for Clara, Matteo, and Nova.
+		for _, pchk in ipairs({
+			{ "librarian", "Archivist Clara", "Open 14-Book Library", "open_book", "" },
+			{ "barista", "Barista Matteo", "Open 14 Bravais Espresso Menu", "open_cafe_menu", nil },
+			{ "scout", "Scout Nova", "Open Bragg's Law Lab", "open_bragg_lab", nil },
+		}) do
+			active_window = nil
+			cm_mock.open_persona_chat("tester", pchk[1], pchk[2])
+			T.eq(shown_forms[#shown_forms].form, "crystalminer:persona_chat")
+			T.ok(shown_forms[#shown_forms].fs:find(pchk[3], 1, true), pchk[2] .. " button label")
+			action_calls = {}
+			for _, cb in ipairs(receive_cbs) do cb(fake_player, "crystalminer:persona_chat", { p_action = "1" }) end
+			T.eq(#action_calls, 1, pchk[2] .. " p_action fired")
+			T.eq(action_calls[1].fn, pchk[4], pchk[2] .. " p_action fn")
+			T.eq(action_calls[1].arg, pchk[5], pchk[2] .. " p_action arg")
+		end
+		active_window = nil
 
 		-- /support opens 4 tabs; tab 3 shows offline badge and NEVER leaks secret_token.
 		T.ok(cmds.support ~= nil, "/support command registered")
@@ -422,12 +568,17 @@ T.run("mocked Luanti runtime: npc.lua spawns 27 immortal NPCs, rotates lines, sw
 		T.eq(http_calls, 0, "offline support makes zero HTTP requests")
 		T.ok(shown_forms[#shown_forms].fs:find("Connect AI", 1, true))
 
-		-- Non-interference guard blocks opening over crystalminer:quiz and crystalminer:predict_count.
-		local before_count = #shown_forms
-		active_window = "crystalminer:predict_count"
-		cm_mock.open_support("tester", 1)
-		cm_mock.open_persona_chat("tester", "librarian", "Archivist Clara")
-		T.eq(#shown_forms, before_count, "protected dialogs not overwritten")
+		-- Non-interference guard blocks opening over all 5 protected dialogs (including npc_dialog!).
+		for _, pform in ipairs({ "crystalminer:quiz", "crystalminer:test", "crystalminer:predict",
+			"crystalminer:predict_count", "crystalminer:clue" }) do
+			local before_count = #shown_forms
+			active_window = pform
+			cm_mock.open_support("tester", 1)
+			cm_mock.open_persona_chat("tester", "librarian", "Archivist Clara")
+			toby_entry.def.on_rightclick(toby_entry.ent, fake_player)
+			visitor_entry.def.on_punch(visitor_entry.ent, fake_player)
+			T.eq(#shown_forms, before_count, "protected dialog not overwritten: " .. pform)
+		end
 		active_window = nil
 
 		-- Online Ask Support dispatches through private_deps.http cleanly.

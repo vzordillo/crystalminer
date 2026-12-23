@@ -60,6 +60,7 @@ SP.PERSONA_META = {
 		name = "Archivist Clara",
 		title = "Royal Crystallographic Library (East Campus)",
 		accent = "#FBBF24",
+		action = { label = "Open 14-Book Library", fn = "open_book", arg = "" },
 		suggestions = {
 			"Tell me about Shelf 231",
 			"How did Hauy drop calcite?",
@@ -72,6 +73,7 @@ SP.PERSONA_META = {
 		name = "Barista Matteo",
 		title = "Cafe Lattice (West Bravais Park)",
 		accent = "#FB923C",
+		action = { label = "Open 14 Bravais Espresso Menu", fn = "open_cafe_menu" },
 		suggestions = {
 			"Why no 5-fold pastries?",
 			"What is chirality?",
@@ -84,6 +86,7 @@ SP.PERSONA_META = {
 		name = "Scout Nova",
 		title = "Portal Hall Expedition Guide",
 		accent = "#60A5FA",
+		action = { label = "Open Bragg's Law Lab", fn = "open_bragg_lab" },
 		suggestions = {
 			"Which world should I try?",
 			"Mystery Lab hint please!",
@@ -496,8 +499,8 @@ function cm.support_formspec(name)
 			.. "Use an existing signed-in Claude, Codex, Gemini, or Ollama CLI over a hardened loopback-only bridge "
 			.. "(Python 3 stdlib only, tool-disabled subprocesses in isolated temp dirs):\n"
 			.. "• Start locally: <b>python3 tools/ai_bridge.py</b> (listens on http://127.0.0.1:8787/v1)\n"
-			.. "• Set: <b>crystalminer.tutor_model = local_bridge/claude</b> (or codex, gemini, ollama:llama3.2)\n"
-			.. "• Optional auth: export CRYSTALMINER_BRIDGE_TOKEN on both bridge and Luanti server.\n\n"
+			.. "• Set: <b>crystalminer.tutor_model = local_bridge/claude:sonnet</b> (or claude:opus, codex, gemini, ollama:llama3.2)\n"
+			.. "• Check detected CLIs at <b>http://127.0.0.1:8787/health</b>; optional token via CRYSTALMINER_BRIDGE_TOKEN.\n\n"
 			.. "<style color=#FBBF24><b>3. Hosted API Providers</b></style>\n"
 			.. "• Set crystalminer.tutor_model = deepseek/deepseek-flash, anthropic/claude-opus-5-5, openai/&lt;model&gt;, "
 			.. "gemini/&lt;model&gt;, groq/&lt;model&gt;, mistral/&lt;model&gt;, or openrouter/&lt;org&gt;/&lt;model&gt; and "
@@ -553,16 +556,20 @@ function cm.persona_formspec(name)
 		"bgcolor[#141A26F5;both;#00000050]",
 		"style_type[button;bgcolor=#2B3448;textcolor=#F4F4F8]",
 		"style[p_send;bgcolor=#4F46E5;textcolor=#FFFFFF]",
+		"style[p_action;bgcolor=#0F766E;textcolor=#FFFFFF]",
 		"style[p_close;bgcolor=#334155]",
 		"box[0.3,0.3;16.4,1.15;#1E2433FF]",
-		"hypertext[0.55,0.42;12.8,0.95;phdr;<global size=15 color=#F8FAFC>"
+		"hypertext[0.55,0.42;" .. (meta.action and "9.1" or "12.8") .. ",0.95;phdr;<global size=15 color=#F8FAFC>"
 			.. "<style size=21 color=" .. meta.accent .. "><b>" .. esc(st.npc_name) .. "</b></style>"
 			.. "  <style size=14 color=#CBD5E1>" .. esc(meta.title) .. "</style>\n"
 			.. "<style size=12 color=" .. (online and "#86EFAC" or "#FCD34D") .. ">" .. esc(badge) .. "</style>]",
-		"button_exit[14.3,0.52;2.15,0.7;p_close;Close]",
-		"box[0.3,1.65;16.4,6.45;#0D1220FF]",
-		"hypertext[0.6,1.85;15.8,6.05;p_log;" .. log .. "]",
 	}
+	if meta.action and meta.action.label then
+		fs[#fs + 1] = "button[9.8,0.52;4.3,0.7;p_action;" .. core.formspec_escape(meta.action.label) .. "]"
+	end
+	fs[#fs + 1] = "button_exit[14.3,0.52;2.15,0.7;p_close;Close]"
+	fs[#fs + 1] = "box[0.3,1.65;16.4,6.45;#0D1220FF]"
+	fs[#fs + 1] = "hypertext[0.6,1.85;15.8,6.05;p_log;" .. log .. "]"
 	for i, q in ipairs(meta.suggestions) do
 		local x = 0.3 + (i - 1) * 5.55
 		fs[#fs + 1] = "button[" .. x .. ",8.28;5.3,0.68;pq_" .. i .. ";" .. core.formspec_escape(q) .. "]"
@@ -714,6 +721,21 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	-- SP.PERSONA_FORM
 	local st = get_persona(name)
 	local meta = SP.PERSONA_META[st.persona] or SP.PERSONA_META.librarian
+	if fields.p_action and meta.action then
+		local act = meta.action
+		local fn = act.fn and cm[act.fn] or nil
+		if type(fn) == "function" then
+			if act.arg ~= nil then
+				fn(name, act.arg)
+			else
+				fn(name)
+			end
+		else
+			core.close_formspec(name, SP.PERSONA_FORM)
+			core.chat_send_player(name, "[" .. st.npc_name .. "]: That landmark activity is nearby — explore the room!")
+		end
+		return true
+	end
 	if fields.p_new then
 		if not st.waiting then st.msgs, st.notice = {}, nil end
 		show_persona(name)

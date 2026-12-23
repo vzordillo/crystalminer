@@ -16,7 +16,7 @@ Security invariants:
 - Runs all CLI subprocesses with ``shell=False``, static argv lists, prompts
   piped via ``stdin``, tool-disabled/read-only flags, and an isolated empty
   temporary working directory (``tempfile.TemporaryDirectory``).
-- Enforces body size (32 KiB), prompt length (12,000 chars), subprocess timeout
+- Enforces body size (128 KiB), prompt length (64,000 chars), subprocess timeout
   (default 45 s, max 120 s), concurrency cap (default 2), and optional
   constant-time bearer token verification (``hmac.compare_digest``).
 """
@@ -48,6 +48,11 @@ import uuid
 ALLOWED_BIND_HOSTS: frozenset[str] = frozenset({"127.0.0.1", "localhost", "::1"})
 ALLOWED_BACKENDS: frozenset[str] = frozenset({"claude", "codex", "gemini", "ollama"})
 ORDERED_BACKENDS: tuple[str, ...] = ("claude", "codex", "gemini", "ollama")
+FALLBACK_BIN_DIRS: tuple[str, ...] = (
+    "~/.local/bin",
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+)
 
 # Sub-model must start with an alphanumeric character (forbids leading "-"),
 # length 1..80, restricted to safe model identifier characters.
@@ -64,8 +69,8 @@ MIN_TIMEOUT_SECONDS = 5
 MAX_TIMEOUT_SECONDS = 120
 DEFAULT_MAX_CONCURRENCY = 2
 MAX_CONCURRENCY_LIMIT = 8
-MAX_BODY_BYTES = 32768
-MAX_PROMPT_CHARS = 12000
+MAX_BODY_BYTES = 131072
+MAX_PROMPT_CHARS = 64000
 
 
 class BridgeError(Exception):
@@ -265,12 +270,47 @@ def parse_model_spec(
     return backend, None
 
 
-def build_cli_argv(backend: str, submodel: str | None) -> list[str]:
+def resolve_cli_binary(backend: str) -> str | None:
+    """Resolves an allowlisted backend CLI executable on PATH or standard dirs.
+
+    Checks ``shutil.which(backend)`` first, then falls back to
+    ``~/.local/bin``, ``/opt/homebrew/bin``, and ``/usr/local/bin`` so local
+    CLIs work even when launched from GUI environments with a minimal ``PATH``.
+
+    Args:
+        backend: Allowlisted backend name (``claude``, ``codex``, ``gemini``,
+            or ``ollama``).
+
+    Returns:
+        Absolute or PATH-resolved executable file path, or None if not found.
+    """
+    if backend not in ALLOWED_BACKENDS:
+        return None
+    found = shutil.which(backend)
+    if found and os.path.isfile(found) and os.access(found, os.X_OK):
+        return found
+    for directory in FALLBACK_BIN_DIRS:
+        candidate = os.path.join(os.path.expanduser(directory), backend)
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+def build_cli_argv(
+    backend: str,
+    submodel: str | None,
+    *,
+    binary: str | None = None,
+    output_path: str | None = None,
+) -> list[str]:
     """Builds the static non-agentic, tool-disabled argv list for a CLI backend.
 
     Args:
         backend: Allowlisted CLI backend name (``claude``, ``codex``, ``gemini``).
         submodel: Optional validated model sub-parameter.
+        binary: Optional resolved executable path for ``backend``.
+        output_path: Optional file path for ``codex exec -o`` inside the
+            isolated temporary working directory.
 
     Returns:
         Argument vector suitable for ``subprocess.run(..., shell=False)``.
@@ -281,9 +321,10 @@ def build_cli_argv(backend: str, submodel: str | None) -> list[str]:
     """
     if submodel is not None and not SUBMODEL_RE.fullmatch(submodel):
         raise BridgeError(HTTPStatus.BAD_REQUEST, "Invalid model sub-parameter.")
+    exe = binary or backend
     if backend == "claude":
         argv = [
-            "claude",
+            exe,
             "-p",
             "--tools",
             "",
@@ -296,18 +337,30 @@ def build_cli_argv(backend: str, submodel: str | None) -> list[str]:
         return argv
     if backend == "codex":
         argv = [
-            "codex",
+            exe,
             "exec",
             "--sandbox",
             "read-only",
             "--skip-git-repo-check",
+            "--ephemeral",
+            "--color",
+            "never",
         ]
+        if output_path:
+            argv.extend(["-o", output_path])
         if submodel is not None:
             argv.extend(["-m", submodel])
         argv.append("-")
         return argv
     if backend == "gemini":
-        argv = ["gemini"]
+        argv = [
+            exe,
+            "--output-format",
+            "text",
+            "--approval-mode",
+            "plan",
+            "--skip-trust",
+        ]
         if submodel is not None:
             argv.extend(["-m", submodel])
         argv.extend(["-p", ""])
@@ -493,14 +546,26 @@ def run_cli_backend(
     prompt: str,
 ) -> str:
     """Executes an allowlisted CLI backend in an isolated empty temp directory."""
-    argv = build_cli_argv(backend, submodel)
+    binary = resolve_cli_binary(backend) or backend
     child_env = {
         key: value
         for key, value in os.environ.items()
         if key != config.token_env
     }
+    codex_reply = ""
     try:
         with tempfile.TemporaryDirectory(prefix="cm_ai_bridge_") as workdir:
+            output_path = (
+                os.path.join(workdir, "codex_last_message.txt")
+                if backend == "codex"
+                else None
+            )
+            argv = build_cli_argv(
+                backend,
+                submodel,
+                binary=binary,
+                output_path=output_path,
+            )
             proc = subprocess.run(
                 argv,
                 input=prompt,
@@ -512,10 +577,17 @@ def run_cli_backend(
                 timeout=config.timeout,
                 check=False,
             )
+            if (
+                output_path
+                and os.path.isfile(output_path)
+                and not os.path.islink(output_path)
+            ):
+                with open(output_path, "r", encoding="utf-8", errors="replace") as fh:
+                    codex_reply = fh.read(262144).strip()
     except FileNotFoundError as exc:
         raise BridgeError(
             HTTPStatus.SERVICE_UNAVAILABLE,
-            f"Backend CLI '{backend}' is not installed on PATH.",
+            f"Backend CLI '{backend}' is not installed.",
             "backend_unavailable",
         ) from exc
     except subprocess.TimeoutExpired as exc:
@@ -537,7 +609,7 @@ def run_cli_backend(
             f"Backend '{backend}' exited with status {proc.returncode}.",
             "upstream_error",
         )
-    reply = (proc.stdout or "").strip()
+    reply = codex_reply or (proc.stdout or "").strip()
     if not reply:
         raise BridgeError(
             HTTPStatus.BAD_GATEWAY,
@@ -709,8 +781,12 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
         path = urllib_parse.urlsplit(self.path).path
         if path == "/health":
             cfg = self.server.config
+            detected = {
+                name: (resolve_cli_binary(name) is not None)
+                for name in ORDERED_BACKENDS
+            }
             available = {
-                name: (shutil.which(name) is not None)
+                name: detected[name]
                 for name in ("claude", "codex", "gemini")
             }
             available["ollama"] = True
@@ -722,7 +798,10 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
                     "port": self.server.server_address[1],
                     "auth_required": bool(cfg.expected_token),
                     "backends": list(ORDERED_BACKENDS),
+                    "detected_binaries": detected,
                     "available_clis": available,
+                    "max_body_bytes": MAX_BODY_BYTES,
+                    "max_prompt_chars": MAX_PROMPT_CHARS,
                 },
             )
             return
