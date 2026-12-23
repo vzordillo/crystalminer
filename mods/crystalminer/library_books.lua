@@ -453,6 +453,40 @@ for _, book in ipairs(B.list) do
 	B.by_id[book.id] = book
 end
 
+B.PASSPORT_PREFIX = "books_read:"
+
+-- Maps shelf keywords (lowercase) to curated featured book IDs for catalog highlighting.
+B.SHELF_KEYWORDS = {
+	{ pattern = "1%-32",        ids = { "symmetry_cheat_sheet", "museum_primer" } },
+	{ pattern = "point group",  ids = { "symmetry_cheat_sheet", "mirror_inversion_riddles" } },
+	{ pattern = "231",          ids = { "space_groups_230", "space_groups_guide" } },
+	{ pattern = "230",          ids = { "space_groups_230", "space_groups_guide" } },
+	{ pattern = "space group",  ids = { "space_groups_230", "space_groups_guide" } },
+	{ pattern = "spiral",       ids = { "portal_field_guide", "space_groups_230" } },
+	{ pattern = "screw",        ids = { "portal_field_guide", "space_groups_230" } },
+	{ pattern = "quasi",        ids = { "shechtman_impossible_spot", "pentagon_tile_tragedy" } },
+	{ pattern = "pentagon",     ids = { "pentagon_tile_tragedy", "shechtman_impossible_spot" } },
+	{ pattern = "bravais",      ids = { "space_groups_230", "space_groups_guide" } },
+	{ pattern = "lattice",      ids = { "space_groups_230", "bragg_dinner_table" } },
+	{ pattern = "habit",        ids = { "field_guide_habits", "hauy_dropped_calcite" } },
+	{ pattern = "cleavage",     ids = { "field_guide_habits", "hauy_dropped_calcite" } },
+	{ pattern = "rare",         ids = { "hauy_dropped_calcite", "shechtman_impossible_spot" } },
+	{ pattern = "mezzanine",    ids = { "hauy_dropped_calcite", "shechtman_impossible_spot" } },
+	{ pattern = "calcite",      ids = { "hauy_dropped_calcite", "field_guide_habits" } },
+	{ pattern = "bragg",        ids = { "bragg_dinner_table", "xray_invisible_atoms" } },
+	{ pattern = "x%-ray",       ids = { "xray_invisible_atoms", "bragg_dinner_table" } },
+	{ pattern = "diffract",     ids = { "xray_invisible_atoms", "shechtman_impossible_spot" } },
+	{ pattern = "chiral",       ids = { "chirality_hands", "field_guide_habits" } },
+	{ pattern = "workshop",     ids = { "chirality_hands", "museum_primer" } },
+	{ pattern = "timeline",     ids = { "timeline_footnotes" } },
+	{ pattern = "history",      ids = { "timeline_footnotes", "hauy_dropped_calcite" } },
+	{ pattern = "riddle",       ids = { "mirror_inversion_riddles" } },
+	{ pattern = "cafe",         ids = { "mirror_inversion_riddles", "pentagon_tile_tragedy" } },
+	{ pattern = "café",         ids = { "mirror_inversion_riddles", "pentagon_tile_tragedy" } },
+	{ pattern = "foyer",        ids = { "museum_primer", "symmetry_cheat_sheet" } },
+	{ pattern = "portal",       ids = { "portal_field_guide" } },
+}
+
 function B.get(book_id)
 	if type(book_id) ~= "string" then return nil end
 	return B.by_id[book_id]
@@ -462,6 +496,78 @@ function B.ids()
 	local out = {}
 	for i, book in ipairs(B.list) do out[i] = book.id end
 	return out
+end
+
+--- Counts distinct valid book IDs marked as read.
+function B.count_read(read_map)
+	if type(read_map) ~= "table" then return 0 end
+	local n = 0
+	for _, book in ipairs(B.list) do
+		if read_map[book.id] then n = n + 1 end
+	end
+	return n
+end
+
+--- Serializes a player's read map into a bounded, sorted comma-separated string of valid book IDs.
+function B.serialize_read(read_map)
+	if type(read_map) ~= "table" then return "" end
+	local ids = {}
+	for _, book in ipairs(B.list) do
+		if read_map[book.id] then ids[#ids + 1] = book.id end
+	end
+	table.sort(ids)
+	return table.concat(ids, ",")
+end
+
+--- Parses a serialized read string (or table) into a bounded `{ [book_id] = true }` map and count.
+function B.parse_read(raw)
+	local map = {}
+	if type(raw) == "table" then
+		for k, v in pairs(raw) do
+			if v and B.by_id[k] then map[k] = true end
+		end
+	elseif type(raw) == "string" and raw ~= "" then
+		for token in raw:gmatch("[^,%s;]+") do
+			if B.by_id[token] then map[token] = true end
+		end
+	end
+	return map, B.count_read(map)
+end
+
+--- Formats the canonical Reader's Passport status string.
+function B.passport_label(count)
+	local total = #B.list
+	local n = math.max(0, math.min(total, math.floor(tonumber(count) or 0)))
+	local base = "Reader's Passport: " .. n .. " / " .. total .. " books read"
+	if n >= total then return base .. " (Complete!)" end
+	return base
+end
+
+--- Resolves shelf metadata to a highlight set of matching book IDs.
+function B.resolve_shelf_highlights(shelf_name, book_id)
+	local hi = {}
+	local clean_id = type(book_id) == "string" and book_id:match("^%s*(.-)%s*$") or ""
+	if clean_id ~= "" and B.by_id[clean_id] then
+		hi[clean_id] = true
+	end
+	local clean_shelf = type(shelf_name) == "string" and shelf_name:match("^%s*(.-)%s*$") or ""
+	if clean_shelf ~= "" then
+		local lower = clean_shelf:lower()
+		for _, rule in ipairs(B.SHELF_KEYWORDS) do
+			if lower:find(rule.pattern) then
+				for _, id in ipairs(rule.ids) do
+					if B.by_id[id] then hi[id] = true end
+				end
+			end
+		end
+		for _, book in ipairs(B.list) do
+			if book.location:lower():find(lower, 1, true)
+				or book.title:lower():find(lower, 1, true) then
+				hi[book.id] = true
+			end
+		end
+	end
+	return hi
 end
 
 function B.is_blocked_window(formname)
@@ -510,61 +616,89 @@ local function format_page_hypertext(page_text)
 	return table.concat(out)
 end
 
---- Builds the catalog index formspec listing all 14 books.
-function B.catalog_formspec()
+--- Builds the catalog index formspec listing all 14 books, with Reader's Passport progress
+-- and optional shelf highlight banner (`opts = { read_map, read_count, shelf_name, highlight }`).
+function B.catalog_formspec(opts)
+	local read_map = type(opts) == "table" and type(opts.read_map) == "table" and opts.read_map or {}
+	local read_count = type(opts) == "table" and tonumber(opts.read_count) or B.count_read(read_map)
+	local shelf_name = type(opts) == "table" and type(opts.shelf_name) == "string"
+		and opts.shelf_name:match("^%s*(.-)%s*$") or ""
+	local highlight = type(opts) == "table" and type(opts.highlight) == "table" and opts.highlight or {}
+	local passport = B.passport_label(read_count)
+	local sub = shelf_name ~= ""
+		and ("Shelf: " .. ht_escape(shelf_name) .. "   |   <style color=#7CE8B0><b>" .. ht_escape(passport) .. "</b></style>")
+		or ("14 crystallography field guides and stories.   |   <style color=#7CE8B0><b>" .. ht_escape(passport) .. "</b></style>")
+
 	local fs = {
-		"formspec_version[4]size[16.6,10.6]",
+		"formspec_version[4]size[16.6,10.8]",
 		"bgcolor[#151A26F5;true]",
 		"style_type[button;bgcolor=#28324A;textcolor=#F2F4FA]",
 		"style[close;bgcolor=#3D4356]",
-		"box[0.3,0.3;16.0,1.15;#1E2638FF]",
-		"hypertext[0.55,0.42;15.5,0.95;hdr;<global size=14 color=#C8D4EA>"
-			.. "<style size=21 color=#FFD866><b>Library of crystalminer</b></style>   "
-			.. "14 crystallography field guides and stories. Click any volume to read.]",
+		"box[0.3,0.3;16.0,1.25;#1E2638FF]",
+		"hypertext[0.55,0.4;15.5,1.08;hdr;<global size=14 color=#C8D4EA>"
+			.. "<style size=21 color=#FFD866><b>Library of crystalminer</b></style>\n" .. sub .. "]",
 	}
 	for i, book in ipairs(B.list) do
 		local col = (i - 1) % 2
 		local row = math.floor((i - 1) / 2)
 		local x = 0.4 + col * 8.05
-		local y = 1.7 + row * 1.08
-		local label = i .. ". " .. book.title
-		fs[#fs + 1] = string.format("button[%.2f,%.2f;7.75,0.92;open_%s;%s]",
-			x, y, book.id, B.formspec_escape(label))
+		local y = 1.78 + row * 1.08
+		local is_read = read_map[book.id] == true
+		local is_hi = highlight[book.id] == true
+		local btn_name = "open_" .. book.id
+		if is_hi and is_read then
+			fs[#fs + 1] = "style[" .. btn_name .. ";bgcolor=#2E5C54;textcolor=#FFF8D6]"
+		elseif is_hi then
+			fs[#fs + 1] = "style[" .. btn_name .. ";bgcolor=#39507A;textcolor=#FFF6CC]"
+		elseif is_read then
+			fs[#fs + 1] = "style[" .. btn_name .. ";bgcolor=#213D35;textcolor=#E4F9EE]"
+		end
+		local label = (is_hi and "* " or "") .. i .. ". " .. book.title .. (is_read and " (Read)" or "")
+		fs[#fs + 1] = string.format("button[%.2f,%.2f;7.75,0.92;%s;%s]",
+			x, y, btn_name, B.formspec_escape(label))
 	end
-	fs[#fs + 1] = "label[0.45,9.95;" .. B.formspec_escape("Find these books on lecterns across the museum, campus, and symmetry worlds.") .. "]"
-	fs[#fs + 1] = "button_exit[12.8,9.55;3.4,0.75;close;Close]"
+	fs[#fs + 1] = "label[0.45,10.05;" .. B.formspec_escape(passport .. "  —  Find books on lecterns and bookshelves across crystalminer.") .. "]"
+	fs[#fs + 1] = "button_exit[12.8,9.65;3.4,0.75;close;Close]"
 	return table.concat(fs)
 end
 
---- Builds the paginated book reader formspec for a given book_id and 1-based page number.
-function B.book_formspec(book_id, page)
+--- Builds the paginated book reader formspec for a given book_id and 1-based page number,
+-- displaying the player's Reader's Passport progress (`opts = { read_map, read_count, shelf_name }`).
+function B.book_formspec(book_id, page, opts)
 	local book = B.get(book_id)
-	if not book then return B.catalog_formspec() end
+	if not book then return B.catalog_formspec(opts) end
 	local total = #book.pages
 	local p = math.max(1, math.min(total, math.floor(tonumber(page) or 1)))
+	local read_map = type(opts) == "table" and type(opts.read_map) == "table" and opts.read_map or nil
+	local read_count = type(opts) == "table" and tonumber(opts.read_count) or (read_map and B.count_read(read_map) or 0)
+	local shelf_name = type(opts) == "table" and type(opts.shelf_name) == "string"
+		and opts.shelf_name:match("^%s*(.-)%s*$") or ""
+	local passport = B.passport_label(read_count)
+	local shelf_tag = shelf_name ~= "" and ("   |   Shelf: " .. ht_escape(shelf_name)) or ""
 	local header = "<global size=13 color=#B8C4DC>"
 		.. "<style size=21 color=#FFD866><b>" .. ht_escape(book.title) .. "</b></style>\n"
 		.. "<i>" .. ht_escape(book.subtitle) .. "</i>   |   "
-		.. ht_escape(book.author) .. "   (" .. ht_escape(book.location) .. ")"
+		.. ht_escape(book.author) .. "   (" .. ht_escape(book.location) .. ")" .. shelf_tag .. "\n"
+		.. "<style color=#7CE8B0><b>" .. ht_escape(passport) .. "</b></style>"
 	local fs = {
-		"formspec_version[4]size[15.6,10.2]",
+		"formspec_version[4]size[15.6,10.4]",
 		"bgcolor[#151A26F5;true]",
 		"style_type[button;bgcolor=#2D3954;textcolor=#F4F6FC]",
 		"style[close;bgcolor=#3D4356]",
-		"box[0.35,0.35;14.9,1.35;#1E2638FF]",
-		"hypertext[0.55,0.45;14.5,1.2;book_hdr;" .. header .. "]",
-		"box[0.35,1.9;14.9,6.8;#101521FF]",
-		"hypertext[0.65,2.15;14.3,6.3;book_body;" .. format_page_hypertext(book.pages[p]) .. "]",
-		"label[6.6,9.25;" .. B.formspec_escape("Page " .. p .. " of " .. total) .. "]",
+		"box[0.35,0.35;14.9,1.55;#1E2638FF]",
+		"hypertext[0.55,0.42;14.5,1.42;book_hdr;" .. header .. "]",
+		"box[0.35,2.08;14.9,6.7;#101521FF]",
+		"hypertext[0.65,2.3;14.3,6.25;book_body;" .. format_page_hypertext(book.pages[p]) .. "]",
+		"label[6.6,9.4;" .. B.formspec_escape("Page " .. p .. " of " .. total) .. "]",
 	}
 	if p > 1 then
-		fs[#fs + 1] = "button[0.35,8.95;2.7,0.8;prev;< Previous]"
+		fs[#fs + 1] = "button[0.35,9.1;2.7,0.8;prev;< Previous]"
 	end
-	fs[#fs + 1] = "button[3.25,8.95;2.9,0.8;catalog;All 14 Books]"
+	fs[#fs + 1] = "button[3.25,9.1;2.9,0.8;catalog;All 14 Books]"
 	if p < total then
-		fs[#fs + 1] = "button[9.45,8.95;2.7,0.8;next;Next >]"
+		fs[#fs + 1] = "button[9.45,9.1;2.7,0.8;next;Next >]"
 	end
-	fs[#fs + 1] = "button_exit[12.45,8.95;2.8,0.8;close;Close]"
+	fs[#fs + 1] = "button_exit[12.45,9.1;2.8,0.8;close;Close]"
 	return table.concat(fs)
 end
 
@@ -592,17 +726,81 @@ end
 
 local bound_targets = setmetatable({}, { __mode = "k" })
 
---- Attaches cm.BOOKS, cm.open_book, /books, and formspec callbacks to a Luanti core + cm table.
--- Safe to call more than once on the same cm table (idempotent).
-function B.bind(engine_core, cm_table)
+--- Attaches cm.BOOKS, cm.open_book, cm.open_shelf, cm.books_read_count, /books, and formspec
+-- callbacks to a Luanti core + cm table. Safe to call more than once (idempotent); a later call
+-- may supply mod_storage to upgrade persistence without duplicating callbacks.
+function B.bind(engine_core, cm_table, mod_storage)
 	if not engine_core or not cm_table then return B end
 	cm_table.BOOKS = B
-	if bound_targets[cm_table] then return B end
-	bound_targets[cm_table] = true
+	local existing = bound_targets[cm_table]
+	if existing then
+		if mod_storage and not existing.storage then existing.storage = mod_storage end
+		return B
+	end
+	local state_box = { storage = mod_storage }
+	bound_targets[cm_table] = state_box
 
 	local reading = {}
+	local mem_read = {}
 
-	local function open_book(name, book_id, page)
+	local function resolve_storage()
+		return state_box.storage or cm_table.storage
+	end
+
+	local function load_read(name)
+		if type(name) ~= "string" or name == "" then return {}, 0 end
+		local st = resolve_storage()
+		if st and type(st.get_string) == "function" then
+			local map, count = B.parse_read(st:get_string(B.PASSPORT_PREFIX .. name))
+			mem_read[name] = map
+			return map, count
+		end
+		if type(cm_table.progress) == "function" then
+			local p = cm_table.progress(name)
+			if type(p) == "table" and p.books_read ~= nil then
+				local map, count = B.parse_read(p.books_read)
+				mem_read[name] = map
+				return map, count
+			end
+		end
+		local map, count = B.parse_read(mem_read[name])
+		mem_read[name] = map
+		return map, count
+	end
+
+	local function mark_read(name, book_id)
+		local map, count = load_read(name)
+		if type(book_id) ~= "string" or not B.by_id[book_id] then
+			return map, count
+		end
+		if not map[book_id] then
+			map[book_id] = true
+			count = B.count_read(map)
+			mem_read[name] = map
+			local encoded = B.serialize_read(map)
+			local st = resolve_storage()
+			if st and type(st.set_string) == "function" then
+				st:set_string(B.PASSPORT_PREFIX .. name, encoded)
+			elseif type(cm_table.progress) == "function" then
+				local p = cm_table.progress(name)
+				if type(p) == "table" then
+					p.books_read = encoded
+					if type(cm_table.save_progress) == "function" then
+						cm_table.save_progress(name)
+					end
+				end
+			end
+		end
+		return map, count
+	end
+
+	local function books_read_count(name)
+		local _, count = load_read(name)
+		return count
+	end
+	cm_table.books_read_count = books_read_count
+
+	local function open_book(name, book_id, page, shelf_name)
 		if type(name) ~= "string" or name == "" then return false, "Missing player name." end
 		if engine_core.get_player_by_name and not engine_core.get_player_by_name(name) then
 			return false, "Player is not online."
@@ -613,9 +811,17 @@ function B.bind(engine_core, cm_table)
 			return false, reason
 		end
 		local id = type(book_id) == "string" and book_id:match("^%s*(.-)%s*$") or ""
+		local clean_shelf = type(shelf_name) == "string" and shelf_name:match("^%s*(.-)%s*$") or ""
 		if id == "" or id == "list" or id == "index" then
-			reading[name] = { mode = "catalog" }
-			engine_core.show_formspec(name, B.FORM, B.catalog_formspec())
+			local map, count = load_read(name)
+			local hi = clean_shelf ~= "" and B.resolve_shelf_highlights(clean_shelf, "") or nil
+			reading[name] = { mode = "catalog", shelf_name = clean_shelf, highlight = hi }
+			engine_core.show_formspec(name, B.FORM, B.catalog_formspec({
+				read_map = map,
+				read_count = count,
+				shelf_name = clean_shelf,
+				highlight = hi,
+			}))
 			return true
 		end
 		local book = B.get(id)
@@ -624,12 +830,47 @@ function B.bind(engine_core, cm_table)
 			if cm_table.say then cm_table.say(name, msg, "#FFFF60") end
 			return false, msg
 		end
+		local map, count = mark_read(name, id)
 		local p = math.max(1, math.min(#book.pages, math.floor(tonumber(page) or 1)))
-		reading[name] = { mode = "book", id = id, page = p }
-		engine_core.show_formspec(name, B.FORM, B.book_formspec(id, p))
+		reading[name] = { mode = "book", id = id, page = p, shelf_name = clean_shelf }
+		engine_core.show_formspec(name, B.FORM, B.book_formspec(id, p, {
+			read_map = map,
+			read_count = count,
+			shelf_name = clean_shelf,
+		}))
 		return true
 	end
 	cm_table.open_book = open_book
+
+	--- Opens a bookshelf's featured book (if valid), or opens the 14-book catalog highlighted to
+	-- that shelf while strictly respecting all 5 protected assessment/quiz/prediction/clue dialogs.
+	local function open_shelf(name, shelf_name, book_id)
+		if type(name) ~= "string" or name == "" then return false, "Missing player name." end
+		if engine_core.get_player_by_name and not engine_core.get_player_by_name(name) then
+			return false, "Player is not online."
+		end
+		local ok, reason = B.can_open(name, cm_table.window_open)
+		if not ok then
+			if cm_table.say then cm_table.say(name, reason, "#FFFF60") end
+			return false, reason
+		end
+		local clean_id = type(book_id) == "string" and book_id:match("^%s*(.-)%s*$") or ""
+		local clean_shelf = type(shelf_name) == "string" and shelf_name:match("^%s*(.-)%s*$") or ""
+		if clean_id ~= "" and B.get(clean_id) then
+			return open_book(name, clean_id, 1, clean_shelf)
+		end
+		local map, count = load_read(name)
+		local hi = B.resolve_shelf_highlights(clean_shelf, "")
+		reading[name] = { mode = "catalog", shelf_name = clean_shelf, highlight = hi }
+		engine_core.show_formspec(name, B.FORM, B.catalog_formspec({
+			read_map = map,
+			read_count = count,
+			shelf_name = clean_shelf,
+			highlight = hi,
+		}))
+		return true
+	end
+	cm_table.open_shelf = open_shelf
 
 	if engine_core.register_chatcommand then
 		engine_core.register_chatcommand("books", {
@@ -660,11 +901,21 @@ function B.bind(engine_core, cm_table)
 				return true
 			end
 			if res.action == "catalog" then
+				local map, count = load_read(name)
 				reading[name] = { mode = "catalog" }
-				engine_core.show_formspec(name, B.FORM, B.catalog_formspec())
+				engine_core.show_formspec(name, B.FORM, B.catalog_formspec({
+					read_map = map,
+					read_count = count,
+				}))
 			elseif res.action == "page" then
-				reading[name] = { mode = "book", id = res.id, page = res.page }
-				engine_core.show_formspec(name, B.FORM, B.book_formspec(res.id, res.page))
+				local map, count = mark_read(name, res.id)
+				local shelf = reading[name] and reading[name].shelf_name or ""
+				reading[name] = { mode = "book", id = res.id, page = res.page, shelf_name = shelf }
+				engine_core.show_formspec(name, B.FORM, B.book_formspec(res.id, res.page, {
+					read_map = map,
+					read_count = count,
+					shelf_name = shelf,
+				}))
 			end
 			return true
 		end)
@@ -672,7 +923,11 @@ function B.bind(engine_core, cm_table)
 
 	if engine_core.register_on_leaveplayer then
 		engine_core.register_on_leaveplayer(function(player)
-			if player then reading[player:get_player_name()] = nil end
+			if player then
+				local name = player:get_player_name()
+				reading[name] = nil
+				if resolve_storage() then mem_read[name] = nil end
+			end
 		end)
 	end
 

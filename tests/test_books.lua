@@ -214,6 +214,100 @@ T.run("bound UI hook: /books, pagination, catalog, and non-interference against 
 	leave_cbs[1](fake_player)
 end)
 
+T.run("Reader's Passport tracking, persistence, and cm.open_shelf with 5-dialog guard", function()
+	-- Pure serialization & parsing bounds: ignores invalid/bogus IDs and sorts deterministically.
+	local parsed, cnt = B.parse_read("bragg_dinner_table,bogus_id,museum_primer,museum_primer,../hack")
+	T.eq(cnt, 2, "only valid distinct book IDs counted")
+	T.eq(parsed.bragg_dinner_table, true, "bragg_dinner_table parsed")
+	T.eq(parsed.museum_primer, true, "museum_primer parsed")
+	T.eq(parsed.bogus_id, nil, "invalid book ID dropped")
+	T.eq(B.serialize_read(parsed), "bragg_dinner_table,museum_primer", "deterministic bounded serialization")
+	T.eq(B.passport_label(0), "Reader's Passport: 0 / 14 books read", "0/14 label")
+	T.ok(B.passport_label(14):find("Reader's Passport: 14 / 14 books read", 1, true) ~= nil, "14/14 label")
+
+	-- Mock Luanti + private mod_storage (never exposed on cm).
+	local store_data = {}
+	local mock_storage = {
+		get_string = function(_, k) return store_data[k] or "" end,
+		set_string = function(_, k, v) store_data[k] = tostring(v) end,
+	}
+	local shown, recv_cbs, leave_cbs = {}, {}, {}
+	local active_window = {}
+	local mock_core = {
+		formspec_escape = function(s) return B.formspec_escape(s) end,
+		get_player_by_name = function(n) return { get_player_name = function() return n end } end,
+		show_formspec = function(name, formname, fs)
+			shown[#shown + 1] = { name = name, formname = formname, fs = fs }
+			active_window[name] = formname
+		end,
+		register_chatcommand = function() end,
+		register_on_player_receive_fields = function(fn) recv_cbs[#recv_cbs + 1] = fn end,
+		register_on_leaveplayer = function(fn) leave_cbs[#leave_cbs + 1] = fn end,
+	}
+	local mock_cm = {
+		window_open = function(n) return active_window[n] end,
+		say = function() end,
+	}
+	B.bind(mock_core, mock_cm, mock_storage)
+	T.eq(mock_cm.storage, nil, "storage stays private (not attached to cm)")
+	T.eq(mock_cm.books_read_count("bob"), 0, "starts at 0 books read")
+
+	-- Open catalog first -> shows 0 / 14.
+	T.eq(mock_cm.open_book("bob", ""), true, "catalog opens")
+	T.ok(shown[#shown].fs:find("Reader's Passport: 0 / 14 books read", 1, true) ~= nil, "catalog shows 0 / 14")
+
+	-- Open a book directly -> marks read, shows 1 / 14 in book reader, persists to storage.
+	T.eq(mock_cm.open_book("bob", "museum_primer"), true, "open museum_primer")
+	T.eq(mock_cm.books_read_count("bob"), 1, "count incremented to 1")
+	T.eq(store_data["books_read:bob"], "museum_primer", "persisted under books_read:bob")
+	T.ok(shown[#shown].fs:find("Reader's Passport: 1 / 14 books read", 1, true) ~= nil, "reader shows 1 / 14")
+
+	-- Opening the same book again does not double-count.
+	T.eq(mock_cm.open_book("bob", "museum_primer", 2), true, "reopen same book")
+	T.eq(mock_cm.books_read_count("bob"), 1, "count stays 1 on duplicate read")
+
+	-- open_shelf with valid featured book opens it directly and marks it read (2 / 14).
+	T.eq(mock_cm.open_shelf("bob", "Shelf 231: Space Groups", "space_groups_230"), true, "open_shelf featured book")
+	T.eq(mock_cm.books_read_count("bob"), 2, "count incremented to 2 via open_shelf")
+	T.ok(shown[#shown].fs:find("Why 230", 1, true) ~= nil, "featured book title shown")
+	T.ok(shown[#shown].fs:find("Shelf 231: Space Groups", 1, true) ~= nil, "shelf name shown in reader")
+	T.ok(shown[#shown].fs:find("Reader's Passport: 2 / 14 books read", 1, true) ~= nil, "reader shows 2 / 14")
+
+	-- open_shelf without book_id opens catalog filtered/highlighted to that shelf and shows 2 / 14.
+	T.eq(mock_cm.open_shelf("bob", "Shelf Quasi: Quasicrystals", ""), true, "open_shelf catalog highlight")
+	T.ok(shown[#shown].fs:find("Library of crystalminer", 1, true) ~= nil, "catalog opened")
+	T.ok(shown[#shown].fs:find("Shelf Quasi: Quasicrystals", 1, true) ~= nil, "shelf label shown in catalog")
+	T.ok(shown[#shown].fs:find("Reader's Passport: 2 / 14 books read", 1, true) ~= nil, "catalog shows 2 / 14")
+	T.ok(shown[#shown].fs:find("(Read)", 1, true) ~= nil, "read books badged in catalog")
+
+	-- Clicking a 3rd book from catalog increments passport to 3 / 14.
+	local bob_player = { get_player_name = function() return "bob" end }
+	recv_cbs[1](bob_player, B.FORM, { open_bragg_dinner_table = "x" })
+	T.eq(mock_cm.books_read_count("bob"), 3, "catalog click marks book read")
+	T.ok(shown[#shown].fs:find("Reader's Passport: 3 / 14 books read", 1, true) ~= nil, "reader shows 3 / 14")
+
+	-- Disconnect and reconnect: Reader's Passport persists cleanly via mod_storage.
+	leave_cbs[1](bob_player)
+	T.eq(mock_cm.books_read_count("bob"), 3, "count persists after disconnect")
+
+	-- open_shelf strictly blocked by all 5 protected dialogs.
+	for _, dlg in ipairs(BLOCKED_DIALOGS) do
+		active_window.bob = dlg
+		local before = #shown
+		local ok = mock_cm.open_shelf("bob", "Shelf 1-32", "symmetry_cheat_sheet")
+		T.eq(ok, false, "open_shelf blocked by " .. dlg)
+		T.eq(#shown, before, "no formspec shown during " .. dlg)
+	end
+
+	-- Reading all 14 books reaches 14 / 14.
+	active_window.bob = nil
+	for _, id in ipairs(EXPECTED_BOOK_IDS) do
+		T.eq(mock_cm.open_book("bob", id), true, "read " .. id)
+	end
+	T.eq(mock_cm.books_read_count("bob"), 14, "all 14 books read")
+	T.ok(shown[#shown].fs:find("Reader's Passport: 14 / 14 books read", 1, true) ~= nil, "shows 14 / 14")
+end)
+
 T.run("all 9 sculptures (including 4 new) have exact point groups, counts, coordinates, and valid plaques", function()
 	T.eq(#SC.list, 9, "9 total sculptures")
 	local expected_new = {
