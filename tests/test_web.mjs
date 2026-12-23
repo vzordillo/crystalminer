@@ -362,11 +362,14 @@ run("all 14 museum books export cleanly with lectern book_id parity and zero Mys
     eq(Array.isArray(b.pages) && b.pages.length >= 2, true, b.id + " pages");
     eq(JSON.stringify(b).toLowerCase().includes("4/m"), false, b.id + " must never leak 4/m");
   }
-  const lecterns = museum.meta.filter((m) => m.book_id);
+  const bookNodes = museum.meta.filter((m) => m.book_id);
+  const lecterns = bookNodes.filter((m) => blockAt.get(m.pos.join(",")) === "crystalminer:lectern");
+  const shelves = bookNodes.filter((m) => blockAt.get(m.pos.join(",")) === "crystalminer:bookshelf");
   eq(lecterns.length, 15, "15 museum + campus lecterns");
-  for (const l of lecterns) {
-    eq(byBookId.has(l.book_id), true, "lectern book_id exists: " + l.book_id);
-    eq(blockAt.get(l.pos.join(",")), "crystalminer:lectern", "lectern block at " + l.pos);
+  eq(shelves.length > 0, true, "interactive bookshelves carry book_id metadata");
+  eq(lecterns.length + shelves.length, bookNodes.length, "every book_id sits on a lectern or bookshelf");
+  for (const n of bookNodes) {
+    eq(byBookId.has(n.book_id), true, "book_id exists: " + n.book_id);
   }
 });
 

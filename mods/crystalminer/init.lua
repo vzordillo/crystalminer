@@ -9,9 +9,9 @@ local PURE_MODULES = {
 	elements = true, exhibit_colours = true, exhibit_data = true,
 	exhibit_elements = true, exhibit_live = true, exhibit_structures = true,
 	gallery2_layout = true, gate = true, guides = true, hologram_logic = true,
-	lessons = true, library_books = true, npc_roster = true, pixel_font = true,
-	sculptures = true, sign_metrics = true, stereo = true, structures = true,
-	symmetry = true, tutor = true, world_builds = true,
+	interactions = true, lessons = true, library_books = true, npc_roster = true,
+	pixel_font = true, sculptures = true, sign_metrics = true, stereo = true,
+	structures = true, symmetry = true, tutor = true, world_builds = true,
 }
 local module_cache = {}
 local function load_pure(name, ...)
@@ -87,7 +87,7 @@ local function load_mod(file)
 end
 
 -- Raise this when the built world changes; existing worlds are then rebuilt on start.
-local WORLD_VERSION = "25"
+local WORLD_VERSION = "26"
 local GROUND_Y = 0
 local SPAWN = content.lobby.spawn
 local LABEL_RANGE = 30
@@ -2126,8 +2126,9 @@ cm.SG = load_mod("signs.lua")
 load_mod("scenery_nodes.lua") -- before furniture.lua, lobby.lua, campus.lua
 do
 	local books = load_pure("library_books")
-	if type(books) == "table" and books.bind then books.bind(core, cm) end
+	if type(books) == "table" and books.bind then books.bind(core, cm, storage) end
 end
+module_cache.interactions = load_mod("interactions.lua") -- receives private_deps; storage stays private [P1-1]
 load_mod("doors.lua")
 load_mod("lobby.lua")
 load_mod("campus.lua")

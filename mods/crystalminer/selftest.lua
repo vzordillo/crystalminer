@@ -302,7 +302,7 @@ local function run()
 		and exhibit_command.params == "list")
 	check("exhibit migration stamp is current", storage:get_string("exhibit_version") == cm.exhibit_version,
 		storage:get_string("exhibit_version"))
-	check("world version is 25", cm.WORLD_VERSION == "25" and storage:get_string("world_version") == "25",
+	check("world version is 26", cm.WORLD_VERSION == "26" and storage:get_string("world_version") == "26",
 		cm.WORLD_VERSION .. "/" .. storage:get_string("world_version"))
 
 	-- All 23 new scenery nodes registered with valid sounds.
@@ -1008,11 +1008,21 @@ local function run()
 				huds = {},
 				next_hud = 0,
 				inv_items = {},
+				inv_lists = { main = {} },
 				armor = {},
+				physics = { speed = 1.0, jump = 1.0 },
+				eye_offset = { x = 0, y = 0, z = 0 },
+				control = {},
 				hud_flags = { hotbar = true, healthbar = true, crosshair = true, wielditem = true, breathbar = true, minimap = false },
 			}
 			local inv_obj = {
 				set_size = function(_, list, sz) st_p.inv_size = { list, sz } end,
+				set_list = function(_, list, items)
+					local copy = {}
+					for idx, it in ipairs(items or {}) do copy[idx] = it end
+					st_p.inv_lists[list] = copy
+				end,
+				get_list = function(_, list) return st_p.inv_lists[list] or {} end,
 				contains_item = function(_, _, item)
 					local base = tostring(item):match("^%S+")
 					return st_p.inv_items[base] == true
@@ -1032,6 +1042,16 @@ local function run()
 				get_look_dir = function() return st_p.look_dir end,
 				set_look_horizontal = function(_, h) st_p.look_h = h end,
 				set_look_vertical = function(_, v) st_p.look_v = v end,
+				set_physics_override = function(_, ov)
+					for k, v in pairs(ov or {}) do st_p.physics[k] = v end
+				end,
+				get_physics_override = function() return st_p.physics end,
+				set_eye_offset = function(_, off)
+					if type(off) == "table" then
+						st_p.eye_offset = { x = off.x or 0, y = off.y or 0, z = off.z or 0 }
+					end
+				end,
+				get_player_control = function() return st_p.control end,
 				get_hp = function() return 20 end,
 				get_breath = function() return 10 end,
 				get_armor_groups = function() return st_p.armor end,
@@ -2005,6 +2025,265 @@ local function run()
 					tostring(sup_ok), tostring(sup_open), tostring(sup_replied),
 					tostring(books_ok), tostring(books_cat), tostring(lec_opened),
 					tostring(guard_ok), http_spy and http_spy.count() or 0))
+		end)
+
+		-- Adaptive Day/Night signage: /signtheme & SG.set_theme_override("day"|"night"|"auto") + timeofday.
+		do
+			local text_sign
+			for _, ent in pairs(core.luaentities) do
+				if ent.name == "crystalminer:sign" and ent.object and ent.object:get_pos()
+					and type(ent.data) == "table" and not ent.data.picture then
+					text_sign = ent
+					break
+				end
+			end
+			local saved_tod = core.get_timeofday and core.get_timeofday() or 0.5
+			local ok_day, _, active_day = cm.SG.set_theme_override("day")
+			local p_day = text_sign and text_sign.object:get_properties() or {}
+			local tex_day = (p_day.textures and p_day.textures[1]) or ""
+			local day_ok = ok_day and active_day == "day" and p_day.glow == 5
+				and tex_day:sub(1, 9) == "[combine:" and tex_day:find("crystalminer_nsign_", 1, true) == nil
+
+			local ok_night, _, active_night = cm.SG.set_theme_override("night")
+			local p_night = text_sign and text_sign.object:get_properties() or {}
+			local tex_night = (p_night.textures and p_night.textures[1]) or ""
+			local night_ok = ok_night and active_night == "night" and p_night.glow == 9
+				and tex_night:find("crystalminer_nsign_", 1, true) ~= nil
+				and tex_night:find("^[colorize:#F5F0E4:255", 1, true) ~= nil
+
+			core.set_timeofday(0.5)
+			local ok_auto_day = cm.SG.set_theme_override("auto")
+			local auto_day_theme = cm.SG.current_theme()
+			local auto_day_glow = text_sign and (text_sign.object:get_properties() or {}).glow
+			core.set_timeofday(0.0)
+			local _, auto_night_theme = cm.SG.refresh_all_signs(false)
+			local auto_night_glow = text_sign and (text_sign.object:get_properties() or {}).glow
+			core.set_timeofday(saved_tod)
+			cm.SG.set_theme_override("auto")
+
+			check("adaptive day/night signage: day glow=5 [combine:, night glow=9 nsign+colorize, auto timeofday switch",
+				text_sign ~= nil and day_ok and night_ok and ok_auto_day
+				and auto_day_theme == "day" and auto_day_glow == 5
+				and auto_night_theme == "night" and auto_night_glow == 9,
+				string.format("sign=%s day=%s(g=%s) night=%s(g=%s) auto=%s/%s(%s/%s)",
+					tostring(text_sign ~= nil), tostring(day_ok), tostring(p_day.glow),
+					tostring(night_ok), tostring(p_night.glow),
+					tostring(auto_day_theme), tostring(auto_night_theme),
+					tostring(auto_day_glow), tostring(auto_night_glow)))
+		end
+
+		-- All 27 NPCs have floating nametags; clicking Gardener Flora & a visitor opens npc_dialog + chat line.
+		with_players({ npc_talker = make_mock_player("npc_talker", { x = 15, y = 1, z = -86 }) }, function(ctx)
+			local talker = core.get_player_by_name("npc_talker")
+			local managed = {
+				["crystalminer:guide_npc"] = true,
+				["crystalminer:museum_visitor"] = true,
+				["crystalminer:support_npc"] = true,
+				["crystalminer:ai_persona_npc"] = true,
+				["crystalminer:character_npc"] = true,
+			}
+			local tagged, total_npcs, flora_ent, visitor_ent = 0, 0, nil, nil
+			for _, ent in pairs(core.luaentities) do
+				if managed[ent.name] and ent.object and ent.object:get_pos() then
+					total_npcs = total_npcs + 1
+					local props = ent.object:get_properties() or {}
+					if type(props.nametag) == "string" and props.nametag ~= "" then
+						tagged = tagged + 1
+					end
+					if ent.spec_id == "gardener_flora" then flora_ent = ent end
+					if ent.name == "crystalminer:museum_visitor" and not visitor_ent then visitor_ent = ent end
+				end
+			end
+			ctx.chats["npc_talker"] = {}
+			if flora_ent then flora_ent:on_rightclick(talker) end
+			local flora_chat = table.concat(ctx.chats["npc_talker"] or {}, " ")
+			local flora_form = ctx.forms["npc_talker"]
+			local flora_fs = flora_form and flora_form.fs or ""
+			local flora_ok = flora_ent ~= nil
+				and flora_form ~= nil and flora_form.name == "crystalminer:npc_dialog"
+				and flora_fs:find("image[", 1, true) ~= nil
+				and flora_fs:find("npc_next", 1, true) ~= nil
+				and flora_fs:find("npc_action", 1, true) ~= nil
+				and flora_chat:find("[Gardener Flora]:", 1, true) ~= nil
+			submit_form(talker, "crystalminer:npc_dialog", { npc_next = "x" })
+			local flora_next_ok = ctx.forms["npc_talker"] and ctx.forms["npc_talker"].fs:find("Tip 2 /", 1, true) ~= nil
+			submit_form(talker, "crystalminer:npc_dialog", { npc_action = "x" })
+			local flora_action_ok = ctx.forms["npc_talker"] and ctx.forms["npc_talker"].name == "crystalminer:bragg_lab"
+			submit_form(talker, "crystalminer:bragg_lab", { quit = "true" })
+			cm.note_window_closed("npc_talker", "crystalminer:bragg_lab")
+
+			ctx.chats["npc_talker"] = {}
+			ctx.forms["npc_talker"] = nil
+			if visitor_ent then visitor_ent:on_rightclick(talker) end
+			local vis_chat = table.concat(ctx.chats["npc_talker"] or {}, " ")
+			local vis_form = ctx.forms["npc_talker"]
+			local vis_fs = vis_form and vis_form.fs or ""
+			local vis_ok = visitor_ent ~= nil
+				and vis_form ~= nil and vis_form.name == "crystalminer:npc_dialog"
+				and vis_fs:find("image[", 1, true) ~= nil
+				and vis_fs:find("npc_next", 1, true) ~= nil
+				and vis_chat:find("[Visitor]:", 1, true) ~= nil
+			submit_form(talker, "crystalminer:npc_dialog", { quit = "true" })
+			cm.note_window_closed("npc_talker", "crystalminer:npc_dialog")
+
+			check("NPCs: all 27 have floating nametags; Flora and visitor open npc_dialog (portrait/Next/action) + chat",
+				total_npcs == 27 and tagged == 27 and flora_ok and flora_next_ok and flora_action_ok and vis_ok,
+				string.format("tagged=%d/%d flora=%s/%s/%s vis=%s",
+					tagged, total_npcs, tostring(flora_ok), tostring(flora_next_ok),
+					tostring(flora_action_ok), tostring(vis_ok)))
+		end)
+
+		-- Live world object interactions across all 9 interactive systems on actual built nodes.
+		with_players({ interactor = make_mock_player("interactor", { x = 76, y = 1, z = -29 }) }, function(ctx)
+			local pl = core.get_player_by_name("interactor")
+			local function click_node(pos)
+				core.load_area(pos, pos)
+				local nd = core.get_node(pos)
+				local def = core.registered_nodes[nd.name]
+				if def and def.on_rightclick then
+					def.on_rightclick(pos, nd, pl, ItemStack(""), { type = "node", under = pos })
+				end
+				return nd.name
+			end
+
+			-- 1. Royal Library bookshelf -> opens shelf book & increments Reader's Passport.
+			local bs_pos = { x = 76, y = cm.GROUND_Y + 1, z = -30 }
+			local bs_node = click_node(bs_pos)
+			local bs_ok = bs_node == "crystalminer:bookshelf"
+				and ctx.forms["interactor"] and ctx.forms["interactor"].name == "crystalminer:book"
+				and cm.books_read_count("interactor") >= 1
+				and storage:get_string("books_read:interactor") ~= ""
+			check("interactions [1]: Royal Library bookshelf opens book & increments Reader's Passport",
+				bs_ok, bs_node .. " read=" .. tostring(cm.books_read_count("interactor")))
+
+			-- 2. Chalkboard -> Bragg's Law Lab & exact Bragg peak snap.
+			local cb_pos = { x = 100, y = cm.GROUND_Y + 2, z = -33 }
+			local cb_node = click_node(cb_pos)
+			local cb_open = cb_node == "crystalminer:chalkboard"
+				and ctx.forms["interactor"] and ctx.forms["interactor"].name == "crystalminer:bragg_lab"
+			submit_form(pl, "crystalminer:bragg_lab", { snap = "x" })
+			local bragg_fs = ctx.forms["interactor"] and ctx.forms["interactor"].fs or ""
+			local ev = cm.INTERACTIONS.bragg_eval(2.5, 17.94, 1.54, 1)
+			check("interactions [2]: chalkboard opens bragg_lab & computes exact Bragg peak",
+				cb_open and bragg_fs:find("Snapped to exact Bragg peak", 1, true) ~= nil and ev.match == true,
+				cb_node .. " snap=" .. tostring(bragg_fs:find("Snapped to exact Bragg peak", 1, true) ~= nil))
+
+			-- 3. Observatory Diffractometer (94, 3, 42) -> 4-fold NaCl / 6-fold Quartz / 10-fold Quasicrystal.
+			local diff_pos = { x = 94, y = cm.GROUND_Y + 3, z = 42 }
+			local diff_node = click_node(diff_pos)
+			local diff_open = diff_node == "crystalminer:crystal_block_amber"
+				and ctx.forms["interactor"] and ctx.forms["interactor"].name == "crystalminer:diffractometer"
+			submit_form(pl, "crystalminer:diffractometer", { sample_nacl = "x" })
+			local fs_nacl = ctx.forms["interactor"] and ctx.forms["interactor"].fs or ""
+			submit_form(pl, "crystalminer:diffractometer", { sample_quartz = "x" })
+			local fs_quartz = ctx.forms["interactor"] and ctx.forms["interactor"].fs or ""
+			submit_form(pl, "crystalminer:diffractometer", { sample_quasicrystal = "x" })
+			local fs_quasi = ctx.forms["interactor"] and ctx.forms["interactor"].fs or ""
+			check("interactions [3]: Observatory diffractometer (94,3,42) renders 4-fold NaCl, 6-fold Quartz, 10-fold Quasicrystal",
+				diff_open
+				and fs_nacl:find("4-fold", 1, true) ~= nil and fs_nacl:find("NaCl", 1, true) ~= nil
+				and fs_quartz:find("6-fold", 1, true) ~= nil and fs_quartz:find("Quartz", 1, true) ~= nil
+				and fs_quasi:find("10-fold", 1, true) ~= nil and fs_quasi:find("Quasicrystal", 1, true) ~= nil,
+				diff_node)
+
+			-- 4. Cafe Lattice counter -> opens cafe_menu, orders drink -> live speed == 1.45, cleans up on disconnect.
+			local cafe_pos = { x = -91, y = cm.GROUND_Y + 1, z = -20 }
+			local cafe_node = click_node(cafe_pos)
+			local cafe_open = cafe_node == "crystalminer:cafe_counter"
+				and ctx.forms["interactor"] and ctx.forms["interactor"].name == "crystalminer:cafe_menu"
+			submit_form(pl, "crystalminer:cafe_menu", { order_triclinic_cortado = "x" })
+			local boosted_speed = pl.state.physics.speed
+			for _, cb in ipairs(core.registered_on_leaveplayers) do pcall(cb, pl) end
+			local restored_speed = pl.state.physics.speed
+			check("interactions [4]: Cafe Lattice counter orders drink, sets live speed=1.45, and resets on disconnect",
+				cafe_open and math.abs(boosted_speed - 1.45) < 1e-6 and math.abs(restored_speed - 1.0) < 1e-6,
+				string.format("node=%s boost=%.2f after=%.2f", cafe_node, boosted_speed, restored_speed))
+
+			-- 5. Unit Cell Shop counter & vitrine -> opens specimen card & swaps hotbar palette kit.
+			local vit_pos = { x = -19, y = cm.GROUND_Y + 2, z = -48 }
+			local vit_node = click_node(vit_pos)
+			local vit_ok = vit_node == "crystalminer:display_case"
+				and ctx.forms["interactor"] and ctx.forms["interactor"].name == "crystalminer:specimen_card"
+				and ctx.forms["interactor"].fs:find("Pyrite", 1, true) ~= nil
+			local shop_pos = { x = -16, y = cm.GROUND_Y + 1, z = -49 }
+			local shop_node = click_node(shop_pos)
+			local shop_open = shop_node == "crystalminer:cafe_counter"
+				and ctx.forms["interactor"] and ctx.forms["interactor"].name == "crystalminer:unit_cell_shop"
+			submit_form(pl, "crystalminer:unit_cell_shop", { pal_gemstone_vault = "x" })
+			local hotbar = pl:get_inventory():get_list("main")
+			check("interactions [5]: vitrine opens specimen card & Unit Cell Shop swaps hotbar palette kit",
+				vit_ok and shop_open and hotbar[1] == "crystalminer:purple 99" and hotbar[8] == "crystalminer:glass 99",
+				string.format("vit=%s shop=%s slot1=%s slot8=%s",
+					tostring(vit_ok), tostring(shop_open), tostring(hotbar[1]), tostring(hotbar[8])))
+
+			-- 6. Hedge Maze start beacon (-99, 2, 42) + centre emerald (-101, 1, 25) -> timed run & personal best.
+			local ms_pos = { x = -99, y = cm.GROUND_Y + 2, z = 42 }
+			local mf_pos = { x = -101, y = cm.GROUND_Y + 1, z = 25 }
+			local ms_node = click_node(ms_pos)
+			local mf_node = click_node(mf_pos)
+			local maze_best = cm.maze_best_time("interactor")
+			check("interactions [6]: Hedge Maze start beacon (-99,2,42) + centre emerald (-101,1,25) records personal best",
+				ms_node == "crystalminer:crystal_block_amber" and mf_node == "crystalminer:crystal_emerald"
+				and ctx.forms["interactor"] and ctx.forms["interactor"].name == "crystalminer:maze_finish"
+				and type(maze_best) == "number" and maze_best > 0
+				and storage:get_string("maze_best:interactor") ~= "",
+				string.format("%s/%s best=%s", ms_node, mf_node, tostring(maze_best)))
+
+			-- 7. Amphitheatre console (-93, 3, 60) -> live 3D stage demo clear of Prof. Symmetry (-96, 2, 60) & clears cleanly.
+			core.load_area({ x = -100, y = cm.GROUND_Y + 1, z = 56 }, { x = -91, y = cm.GROUND_Y + 9, z = 63 })
+			local con_pos = { x = -93, y = cm.GROUND_Y + 3, z = 60 }
+			local con_node = click_node(con_pos)
+			local con_open = con_node == "crystalminer:crystal_block_cyan"
+				and ctx.forms["interactor"] and ctx.forms["interactor"].name == "crystalminer:stage_demo"
+			submit_form(pl, "crystalminer:stage_demo", { demo_rotation4 = "x" })
+			local demo_seed = core.get_node({ x = -96 + 2, y = cm.GROUND_Y + 6, z = 59 }).name
+			local prof_feet = core.get_node({ x = -96, y = cm.GROUND_Y + 2, z = 60 }).name
+			local prof_head = core.get_node({ x = -96, y = cm.GROUND_Y + 3, z = 60 }).name
+			submit_form(pl, "crystalminer:stage_demo", { clear_stage = "x" })
+			local cleared_seed = core.get_node({ x = -96 + 2, y = cm.GROUND_Y + 6, z = 59 }).name
+			check("interactions [7]: Amphitheatre console (-93,3,60) runs 3D stage demo clear of Prof. Symmetry & clears cleanly",
+				con_open and demo_seed ~= "air" and prof_feet == "air" and prof_head == "air" and cleared_seed == "air",
+				string.format("con=%s seed=%s prof=%s/%s cleared=%s",
+					con_node, demo_seed, prof_feet, prof_head, cleared_seed))
+
+			-- 8. Sittable chair_node & bench -> seated physics (speed == 0) & clean restore on stand/disconnect.
+			local ch_pos = { x = -57, y = cm.GROUND_Y + 1, z = -39 }
+			pl:set_pos({ x = -57, y = cm.GROUND_Y + 1, z = -38 })
+			local ch_node = click_node(ch_pos)
+			local ch_sat = cm.is_seated("interactor") and pl.state.physics.speed == 0 and pl.state.eye_offset.y < 0
+			click_node(ch_pos) -- stand back up
+			local ch_stood = (not cm.is_seated("interactor")) and pl.state.physics.speed == 1.0 and pl.state.eye_offset.y == 0
+			local bn_pos = { x = 0, y = cm.GROUND_Y + 1, z = -9 }
+			pl:set_pos({ x = 0, y = cm.GROUND_Y + 1, z = -8 })
+			local bn_node = click_node(bn_pos)
+			local bn_sat = cm.is_seated("interactor") and pl.state.physics.speed == 0
+			for _, cb in ipairs(core.registered_on_leaveplayers) do pcall(cb, pl) end
+			local bn_disc = (not cm.is_seated("interactor")) and pl.state.physics.speed == 1.0 and pl.state.eye_offset.y == 0
+			check("interactions [8]: chair_node & bench sit_toggle sets speed=0 and restores cleanly on stand/disconnect",
+				ch_node == "crystalminer:chair_node" and ch_sat and ch_stood
+				and bn_node == "crystalminer:bench" and bn_sat and bn_disc,
+				string.format("ch=%s/%s/%s bn=%s/%s/%s",
+					ch_node, tostring(ch_sat), tostring(ch_stood), bn_node, tostring(bn_sat), tostring(bn_disc)))
+
+			-- 9. Mystery Lab Detective chalkboard -> opens mystery_notebook with ZERO 4/m leaks.
+			local ml_ext = cm.D.extent(live("mystery_lab").region)
+			local ml_cz = math.floor((ml_ext.z0 + ml_ext.z1) / 2)
+			local ml_cb = { x = ml_ext.cx - 30, y = cm.GROUND_Y + 2, z = ml_cz - 5 }
+			local ml_node = click_node(ml_cb)
+			local ml_form = ctx.forms["interactor"]
+			local ml_fs = ml_form and ml_form.fs or ""
+			submit_form(pl, "crystalminer:mystery_notebook", { chk_r4 = "x" })
+			local ml_saved = storage:get_string("mystery_notes:interactor")
+			check("interactions [9]: Mystery Lab chalkboard opens mystery_notebook, persists clues, and leaks zero 4/m",
+				ml_node == "crystalminer:chalkboard"
+				and ml_form ~= nil and ml_form.name == "crystalminer:mystery_notebook"
+				and ml_fs:lower():find("4/m", 1, true) == nil
+				and ml_saved:find("r4=yes", 1, true) ~= nil
+				and ml_saved:lower():find("4/m", 1, true) == nil
+				and cm.storage == nil
+				and (not http_spy or http_spy.count() == 0),
+				string.format("node=%s saved=%s storage=%s http=%d",
+					ml_node, ml_saved, tostring(cm.storage), http_spy and http_spy.count() or 0))
 		end)
 
 		-- World buildability across all 23 symmetry worlds (incl. place_in_air across all 13 floating worlds)
