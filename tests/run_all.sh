@@ -24,6 +24,11 @@ else
 	echo "Skipping unit tests: install luajit (macOS: brew install luajit) to run them."
 fi
 
+if command -v python3 >/dev/null 2>&1 && [ -f tests/test_ai_bridge.py ]; then
+	echo "=== Python unit tests (tests/test_ai_bridge.py) ==="
+	python3 -m unittest tests/test_ai_bridge.py
+fi
+
 if [ -n "$SERVER_ARG" ]; then
 	tests/run_server_test.sh "$SERVER_ARG"
 else

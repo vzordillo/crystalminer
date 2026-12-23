@@ -270,3 +270,7 @@ Museum sculptures:
 - Halite: rock salt: Salt crystals are cubes, and they break into smaller cubes. See their atoms in Gallery 3.
 - What symmetry? 4: A quarter turn about the post leaves this sculpture the same. It has no mirror: its mirror image would turn the other way.
 - What symmetry? -1: Every block has a partner straight through the centre point, the same distance away on the other side. No turn and no mirror leaves it the same: only this inversion.
+- What symmetry? -4: Turn a quarter turn, then invert through the centre. This rotoinversion makes the shape achiral even with no mirror plane and no inversion centre.
+- Tetrahedron: -43m: 24 symmetry operations, with four 3-fold axes and six mirrors, yet no inversion centre. Every carbon atom in diamond sits at a -43m site.
+- What symmetry? 2/m: A 2-fold axis perpendicular to a mirror plane automatically creates an inversion centre too: 4 operations in all, the monoclinic class of gypsum.
+- What symmetry? 222: Three perpendicular 2-fold axes meet at the centre, with no mirrors and no inversion. Purely chiral: its mirror twin turns the other way.

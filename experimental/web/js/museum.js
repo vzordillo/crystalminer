@@ -82,16 +82,16 @@ export class Museum {
     this.group.add(this.billboard.mesh);
     this.clickables.push({ mesh: this.billboard.mesh, action: onPrism });
     this.buildNpcs(onPrism);
-    // The ground outside, level with the floor's top.
+    // The ground outside, level with the floor's top (covers full museum + all four campus wings).
     const tex = new THREE.TextureLoader().load("textures/ground.png");
     tex.magFilter = THREE.NearestFilter;
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(900, 300);
+    tex.repeat.set(900, 500);
     tex.colorSpace = THREE.SRGBColorSpace;
     // Pushed back in depth: it lies a hair below the floor's top, too close for the depth buffer to tell them apart otherwise.
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 300), new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 }));
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 500), new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 }));
     ground.rotation.x = -Math.PI / 2;
-    ground.position.set(0, 0.499, -20);
+    ground.position.set(0, 0.499, -10);
     this.group.add(ground);
   }
 
@@ -183,11 +183,15 @@ export class Museum {
 
   buildNpcs(onPrism) {
     const loader = new THREE.TextureLoader();
+    const texCache = new Map();
     const mat = (file) => {
-      const t = loader.load("textures/game/" + file);
-      t.magFilter = THREE.NearestFilter;
-      t.colorSpace = THREE.SRGBColorSpace;
-      return new THREE.MeshLambertMaterial({ map: t });
+      if (!texCache.has(file)) {
+        const t = loader.load("textures/game/" + file);
+        t.magFilter = THREE.NearestFilter;
+        t.colorSpace = THREE.SRGBColorSpace;
+        texCache.set(file, new THREE.MeshLambertMaterial({ map: t }));
+      }
+      return texCache.get(file);
     };
     for (const n of this.dump.npcs) {
       const t = n.textures || [];
@@ -197,21 +201,35 @@ export class Museum {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(s.x, s.y, s.z), mats);
       const home = n.pos;
       mesh.position.set(home[0], home[1] - 0.5 + s.y / 2, -home[2]);
+      mesh.rotation.y = typeof n.yaw === "number" ? n.yaw : 0;
       this.group.add(mesh);
-      const npc = { kind: n.kind, mesh, home, message: n.message, target: null, until: 0 };
+      const lines = Array.isArray(n.lines) && n.lines.length ? n.lines : [n.message || "Welcome to crystalminer!"];
+      const wanderRadius = typeof n.wander_radius === "number" ? n.wander_radius : (n.kind === "visitor" ? 3 : 0);
+      const npc = {
+        id: n.id, kind: n.kind, role: n.role || n.kind, name: n.name || (n.kind === "visitor" ? "Visitor" : "Guide"),
+        mesh, home, message: lines[0], lines, lineIndex: 0, wanderRadius, target: null, until: 0,
+      };
       this.npcs.push(npc);
-      this.clickables.push({ mesh, action: () => (n.kind === "desk" ? onPrism() : npc.say && npc.say(n.message)) });
+      this.clickables.push({
+        mesh,
+        action: () => {
+          if (n.kind === "desk") return onPrism();
+          const line = npc.lines[npc.lineIndex % npc.lines.length];
+          npc.lineIndex = (npc.lineIndex + 1) % npc.lines.length;
+          if (npc.say) npc.say(line, npc.name, npc);
+        },
+      });
     }
   }
 
-  // Visitors wander within 3 blocks of home at 0.6 blocks a second, choosing a new spot every 3 to 8 seconds (npc.lua).
+  // Wandering NPCs stroll within their configured wanderRadius at 0.6 blocks a second; stationary NPCs keep their spawn yaw.
   updateNpcs(dt, now) {
     for (const v of this.npcs) {
-      if (v.kind !== "visitor") continue;
+      if (!v.wanderRadius || v.wanderRadius <= 0) continue;
       const p = v.mesh.position;
       const here = [p.x, -p.z];
       if (!v.target || now > v.until || Math.hypot(v.target[0] - here[0], v.target[1] - here[1]) < 0.4) {
-        const a = Math.random() * 2 * Math.PI, r = Math.random() * 3;
+        const a = Math.random() * 2 * Math.PI, r = Math.random() * v.wanderRadius;
         v.target = [v.home[0] + Math.cos(a) * r, v.home[2] + Math.sin(a) * r];
         v.until = now + 3000 + Math.random() * 5000;
       }
@@ -221,7 +239,7 @@ export class Museum {
       const step = Math.min(d, 0.6 * dt);
       p.x += (dx / d) * step;
       p.z -= (dz / d) * step;
-      // The face is on the +X side: turn it the way the visitor walks.
+      // The face is on the +X side: turn it the way the NPC walks.
       v.mesh.rotation.y = Math.atan2(dz, dx);
     }
   }

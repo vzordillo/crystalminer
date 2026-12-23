@@ -103,6 +103,8 @@ function museumArrival(id) {
   if (id === "portal_hall") return { pos: dump.portal_hall.pos, yaw: 0 };
   if (id === "symmetry_gate") return { pos: [0, 1, -12], yaw: Math.PI };
   if (id === "tryit_pad") return { pos: [dump.pad.result.x + 6, 1, dump.pad.levers[0].z + 2], yaw: Math.PI };
+  const wp = dump.campus_waypoints && dump.campus_waypoints[id];
+  if (wp && wp.pos) return { pos: [wp.pos.x, wp.pos.y, wp.pos.z], yaw: wp.yaw || 0 };
   const r = museum.room(id);
   if (r) return { pos: museum.arrival(r), yaw: 0, exhibit: r };
   return { pos: dump.spawn.pos, yaw: 0 };
@@ -167,7 +169,7 @@ function go(id) {
   const region = data.regions.find((r) => r.id === id);
   if (!region) {
     museum.build(() => openChat());
-    for (const v of museum.npcs) v.say = (msg) => ui.toast("Visitor: " + msg);
+    for (const v of museum.npcs) v.say = (msg, who) => ui.toast((who || "Visitor") + ": " + msg);
     museum.fill(voxels);
     for (const [k, c] of [...padBlocks, ...padCopy]) voxels.set(...k.split(",").map(Number), c);
     const at = museumArrival(id);
@@ -206,9 +208,10 @@ function firstGuide(id) {
   if (start.hidden && !busy()) showGuide(); else pendingGuide = true;
 }
 
-// The room the player is in, from the museum's room bounds and the exhibit rooms; updates the HUD.
+// The room or outdoor campus zone the player is in, from the museum's room bounds, campus zones, and exhibit rooms; updates the HUD.
 function roomAt(p) {
   for (const r of dump.rooms) if (p[0] >= r.min[0] - 0.5 && p[0] <= r.max[0] + 0.5 && p[2] >= r.min[1] - 0.5 && p[2] <= r.max[1] + 0.5) return r;
+  for (const z of dump.campus_zones || []) if (p[0] >= z.min[0] - 0.5 && p[0] <= z.max[0] + 0.5 && p[2] >= z.min[1] - 0.5 && p[2] <= z.max[1] + 0.5) return z;
   for (const r of dump.exhibit_rooms || []) {
     if (p[0] >= r.min[0] && p[0] < r.min[0] + r.size[0] && p[2] >= r.min[2] && p[2] < r.min[2] + r.size[2]) {
       const shown = museum.exhibitShown.get(r.id);
@@ -297,6 +300,7 @@ function museumUse(hit) {
   // A portal: a world, an exhibit room, or back to the Portal Hall.
   if (meta && meta.target) { const r = museum.room(meta.target); if (r) visitExhibit(r); else go(meta.target); return true; }
   if (meta && meta.exhibit) { clue(meta.exhibit); return true; }
+  if (meta && meta.book_id) { ui.toast(meta.infotext || ("Book: " + meta.book_id)); return true; }
   if (name.startsWith(CM + "lever_")) { lever(dump.pad.levers.find((l) => CM + "lever_" + l.letter === name)); return true; }
   if (name === CM + "tutor_screen" || name === CM + "tutor_prism") { openChat(); return true; }
   return false;

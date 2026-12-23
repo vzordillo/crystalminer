@@ -46,13 +46,15 @@ local function definition(name)
 	}
 end
 
-local function read_box(min, max, palette, index, nodes)
+local function read_box(min, max, palette, index, nodes, skip_ground_y0)
 	local vm = core.get_voxel_manip()
 	local emin, emax = vm:read_from_map(min, max)
 	local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
 	local data, p2 = vm:get_data(), vm:get_param2_data()
 	local air = core.get_content_id("air")
 	local ignore = core.get_content_id("ignore")
+	local ground = skip_ground_y0 and core.registered_nodes["crystalminer:ground"]
+		and core.get_content_id("crystalminer:ground") or -1
 	local missing = 0
 	for z = min.z, max.z do
 		for y = min.y, max.y do
@@ -61,7 +63,7 @@ local function read_box(min, max, palette, index, nodes)
 				local id = data[i]
 				if id == ignore then
 					missing = missing + 1
-				elseif id ~= air then
+				elseif id ~= air and not (skip_ground_y0 and y == 0 and id == ground) then
 					local name = core.get_name_from_content_id(id)
 					if not index[name] then
 						palette[#palette + 1] = name
@@ -78,25 +80,44 @@ end
 
 ---------------------------------------------------------------------------- the dump
 
--- From the floor (y = 0) up: the dirt below it is never seen.
-local MUSEUM = { min = { x = -60, y = 0, z = -68 }, max = { x = 60, y = 21, z = 90 } }
+-- From the floor (y = 0) up across the museum and all four emerged campus wings (5 pairwise-disjoint boxes
+-- covering X=-128..128, Z=-122..142 without touching un-emerged outer corners): dirt below y = 0 is never seen,
+-- and y = 0 crystalminer:ground is skipped because the web companion renders a continuous ground plane.
+local CAMPUS_BOXES = {
+	{ id = "museum",       min = { x = -62,  y = 0, z = -68  }, max = { x = 62,  y = 21, z = 90  }, skip_ground = true },
+	{ id = "campus_south", min = { x = -62,  y = 0, z = -122 }, max = { x = 62,  y = 20, z = -69 }, skip_ground = true },
+	{ id = "campus_west",  min = { x = -128, y = 0, z = -70  }, max = { x = -63, y = 20, z = 90  }, skip_ground = true },
+	{ id = "campus_east",  min = { x = 63,   y = 0, z = -70  }, max = { x = 128, y = 24, z = 90  }, skip_ground = true },
+	{ id = "campus_north", min = { x = -66,  y = 0, z = 91   }, max = { x = 66,  y = 18, z = 142 }, skip_ground = true },
+}
 
 local function dump()
 	local L = cm.lobby
 	local palette, index, nodes = {}, {}, {}
-	local boxes = { { id = "museum", min = MUSEUM.min, max = MUSEUM.max } }
+	local boxes = {}
+	for _, b in ipairs(CAMPUS_BOXES) do
+		boxes[#boxes + 1] = { id = b.id, min = b.min, max = b.max, skip_ground = b.skip_ground }
+	end
 	for _, room in ipairs(cm.exhibit_rooms or {}) do
 		boxes[#boxes + 1] = { id = room.id, min = { x = room.min[1], y = math.max(0, room.min[2]), z = room.min[3] },
 			max = { x = room.min[1] + room.size[1] - 1, y = room.min[2] + room.size[2] - 1, z = room.min[3] + room.size[3] - 1 } }
 	end
 	local missing = 0
-	for _, b in ipairs(boxes) do missing = missing + read_box(b.min, b.max, palette, index, nodes) end
+	for _, b in ipairs(boxes) do
+		missing = missing + read_box(b.min, b.max, palette, index, nodes, b.skip_ground == true)
+	end
 
 	local meta = {}
 	for _, b in ipairs(boxes) do
 		for _, pos in ipairs(core.find_nodes_with_meta(b.min, b.max)) do
 			local m = core.get_meta(pos)
-			local e = { pos = { pos.x, pos.y, pos.z }, target = m:get_string("target"), exhibit = m:get_string("exhibit"), infotext = m:get_string("infotext") }
+			local e = {
+				pos = { pos.x, pos.y, pos.z },
+				target = m:get_string("target"),
+				exhibit = m:get_string("exhibit"),
+				book_id = m:get_string("book_id"),
+				infotext = m:get_string("infotext"),
+			}
 			for k, v in pairs(e) do if v == "" then e[k] = nil end end
 			meta[#meta + 1] = e
 		end
@@ -136,11 +157,26 @@ local function dump()
 
 	local npcs = {}
 	for i, p in ipairs(cm.npc_places or {}) do
-		local kind = i == 1 and "crystalminer:guide_npc" or "crystalminer:museum_visitor"
-		local e = core.registered_entities[kind]
-		local props = e and e.initial_properties or {}
-		npcs[#npcs + 1] = { kind = i == 1 and "desk" or "visitor", pos = { p.x, p.y, p.z }, message = p.message,
-			textures = props.textures, visual_size = props.visual_size }
+		if not p.world_id then
+			local entity_name = p.entity or (i == 1 and "crystalminer:guide_npc" or "crystalminer:museum_visitor")
+			local e = core.registered_entities[entity_name]
+			local props = e and e.initial_properties or {}
+			npcs[#npcs + 1] = {
+				id = p.id,
+				kind = p.kind or (i == 1 and "desk" or "visitor"),
+				role = p.role or (i == 1 and "guide" or "visitor"),
+				persona = p.persona,
+				name = p.name,
+				zone = p.zone,
+				pos = { p.x, p.y, p.z },
+				yaw = p.yaw or 0,
+				wander_radius = p.wander_radius or 0,
+				message = p.message,
+				lines = p.lines,
+				textures = p.textures or props.textures,
+				visual_size = props.visual_size,
+			}
+		end
 	end
 
 	local levers = {}
@@ -152,6 +188,8 @@ local function dump()
 		generated_by = "tools/export_museum.sh (tools/cmdump)", world_version = cm.WORLD_VERSION,
 		boxes = boxes, palette = palette, nodes = nodes, meta = meta, defs = defs,
 		signs = signs, pictures = pictures, rooms = rooms,
+		campus_zones = cm.campus_zones or {},
+		campus_waypoints = cm.campus_waypoints or {},
 		spawn = { pos = { cm.content.lobby.spawn.x, cm.content.lobby.spawn.y, cm.content.lobby.spawn.z }, facing = "n" },
 		-- lobby.lua's on_teleport puts a player arriving in the Portal Hall here, facing north.
 		portal_hall = { pos = { 0, 1, 70 }, facing = "n" },

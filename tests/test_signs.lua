@@ -2,6 +2,9 @@
 -- string stays well below Luanti's limit.
 package.path = "mods/crystalminer/?.lua;tests/?.lua;" .. package.path
 local L = require("lessons")
+local S = require("symmetry")
+local D = require("decor")
+local CL = require("campus_layout")
 local content = require("content")
 local SG = require("signs")
 local GD = require("guides")
@@ -61,6 +64,39 @@ local function all_signs()
 		add("banner", "# " .. a.name:upper() .. "\nSymmetry " .. a.symbol .. " · tier " .. a.tier, "arch " .. a.id)
 	end
 	for _, sc in ipairs(require("sculptures").list) do add("plaque", sc.plaque, "sculpture " .. sc.id) end
+	-- Interior furniture plaques (furniture.lua: Help & AI Support Desk, The Unit Cell Shop).
+	do
+		local fcm = {
+			GROUND_Y = 0,
+			content = content,
+			lobby = { Z0 = -50 },
+			SG = { on_wall = function() end, place = function() end, place_picture = function() end },
+			node_sounds = function() return {} end,
+			on_build = {},
+			when_ready = function() end,
+			load = function(n) return require(n) end,
+		}
+		local fenv = setmetatable({
+			crystalminer = fcm,
+			core = { register_node = function() end },
+		}, { __index = _G })
+		setfenv(assert(loadfile("mods/crystalminer/furniture.lua")), fenv)()
+		for _, pq in ipairs(fcm.interior_plaques or {}) do
+			add(pq.format, pq.text, "interior " .. (pq.id or "plaque"), pq.opts)
+		end
+	end
+	-- Campus signs (campus_layout.lua).
+	for i, s in ipairs(CL.build_plan().signs or {}) do
+		add(s.format, s.text, "campus " .. (s.id or tostring(i)), s.opts)
+	end
+	-- World-build signs across all 23 symmetry worlds (world_builds.lua via decor.lua).
+	for _, a in ipairs(content.regions) do
+		local reg = S.region(L.region_spec(a, a.generators))
+		local extras = D.world_extras(reg, a.style, a.id)
+		for i, s in ipairs(extras.signs or {}) do
+			add(s.format, s.text, "world_build " .. a.id .. " #" .. i, s.opts)
+		end
+	end
 	add("plaque", "# YOUR SHAPE\nBuild your shape in this box.", "pad build")
 	add("plaque", "# COPY\nThe lever's copy appears here.", "pad copy")
 	for _, w in ipairs({ "T\nslide", "R\nturn half a turn", "M\nmirror", "I\nthrough the centre" }) do

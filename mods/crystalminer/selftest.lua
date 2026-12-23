@@ -302,8 +302,29 @@ local function run()
 		and exhibit_command.params == "list")
 	check("exhibit migration stamp is current", storage:get_string("exhibit_version") == cm.exhibit_version,
 		storage:get_string("exhibit_version"))
-	check("world version is 24", cm.WORLD_VERSION == "24" and storage:get_string("world_version") == "24",
+	check("world version is 25", cm.WORLD_VERSION == "25" and storage:get_string("world_version") == "25",
 		cm.WORLD_VERSION .. "/" .. storage:get_string("world_version"))
+
+	-- All 23 new scenery nodes registered with valid sounds.
+	do
+		local scenery23 = {
+			"bookshelf", "lectern", "chalkboard", "water_tile",
+			"mosaic_2", "mosaic_3", "mosaic_4", "mosaic_6",
+			"table", "chair_node", "lantern", "brick_warm", "wood_beam",
+			"topiary", "rug_teal", "rug_amber", "display_case",
+			"crystal_amber", "crystal_emerald", "crystal_block_amber", "crystal_block_emerald",
+			"copper_roof", "cafe_counter",
+		}
+		local missing_scenery = {}
+		for _, id in ipairs(scenery23) do
+			local def = core.registered_nodes["crystalminer:" .. id]
+			if not def or type(def.sounds) ~= "table" then
+				missing_scenery[#missing_scenery + 1] = id
+			end
+		end
+		check("scenery_nodes: all 23 new scenery nodes registered with sounds",
+			#missing_scenery == 0, table.concat(missing_scenery, ", "))
+	end
 	for _, room in ipairs(cm.exhibit_rooms or {}) do
 		local entry = cm.exhibit_dynamic_records and cm.exhibit_dynamic_records[room.number]
 		local floor = core.get_node({ x = room.min[1] + 1, y = 0, z = room.min[3] + 1 }).name
@@ -374,23 +395,42 @@ local function run()
 	check("doorways are 3 high inside and front door has a glass transom",
 		nm(-1, 3, -30) == "air" and nm(0, 3, -30) == "air" and nm(-1, 3, cm.lobby.Z0) == "crystalminer:roof_glass"
 		and nm(-1, 4, -30) == "crystalminer:stone_brick", nm(-1, 3, -30) .. " " .. nm(-1, 3, cm.lobby.Z0) .. " " .. nm(-1, 4, -30))
+	-- Gallery 1 closed campus side doors (x = +/-60, z = -17..-16) preserve museum_shell_gaps() == 0.
+	check("Gallery 1 closed double side doors have glass transoms and stone headers",
+		nm(-60, 1, -17) == "crystalminer:door_bottom" and nm(-60, 2, -17) == "crystalminer:door_top"
+		and nm(-60, 3, -17) == "crystalminer:roof_glass" and nm(-60, 4, -17) == "crystalminer:stone_brick"
+		and nm(60, 1, -16) == "crystalminer:door_bottom" and nm(60, 2, -16) == "crystalminer:door_top"
+		and nm(60, 3, -16) == "crystalminer:roof_glass" and nm(60, 4, -16) == "crystalminer:stone_brick",
+		nm(-60, 1, -17) .. "/" .. nm(60, 1, -16))
 	local stale = core.add_entity({ x = 0, y = 6, z = -20 }, "crystalminer:sign",
 		core.serialize({ format = "label", text = "old", v = "an earlier build" }))
 	check("a sign from an earlier build of the world removes itself", stale == nil or stale:get_pos() == nil)
-	-- NPCs: added once each, never twice, and one saved by an earlier version removes itself.
+	-- NPCs: all 27 roster entries added once each, never twice, and one saved by an earlier version removes itself.
 	local function npc_counts()
-		local info, visitors = 0, 0
+		local counts = { guide = 0, visitor = 0, support = 0, persona = 0, character = 0, total = 0 }
 		for _, e in pairs(core.luaentities) do
-			if e.name == "crystalminer:guide_npc" and e.object:get_pos() then info = info + 1 end
-			if e.name == "crystalminer:museum_visitor" and e.object:get_pos() then visitors = visitors + 1 end
+			if e.object and e.object:get_pos() then
+				if e.name == "crystalminer:guide_npc" then counts.guide = counts.guide + 1; counts.total = counts.total + 1
+				elseif e.name == "crystalminer:museum_visitor" then counts.visitor = counts.visitor + 1; counts.total = counts.total + 1
+				elseif e.name == "crystalminer:support_npc" then counts.support = counts.support + 1; counts.total = counts.total + 1
+				elseif e.name == "crystalminer:ai_persona_npc" then counts.persona = counts.persona + 1; counts.total = counts.total + 1
+				elseif e.name == "crystalminer:character_npc" then counts.character = counts.character + 1; counts.total = counts.total + 1
+				end
+			end
 		end
-		return info, visitors
+		return counts
+	end
+	for _, p in ipairs(cm.npc_places) do
+		core.load_area({ x = p.x - 1, y = p.y - 1, z = p.z - 1 }, { x = p.x + 1, y = p.y + 2, z = p.z + 1 })
 	end
 	cm.npc_refresh(true)
 	cm.npc_refresh(true)
-	local info_n, visitor_n = npc_counts()
-	check("NPCs: one information-desk NPC and eight visitors, no duplicates", info_n == 1 and visitor_n == 8,
-		info_n .. " " .. visitor_n)
+	local nc = npc_counts()
+	check("NPCs: one information-desk NPC and eight visitors, no duplicates", nc.guide == 1 and nc.visitor == 8,
+		nc.guide .. " " .. nc.visitor)
+	check("NPCs: all 27 roster NPCs spawned with no duplicates (1 guide + 8 visitors + 1 support + 3 persona + 14 character)",
+		#cm.npc_places == 27 and nc.total == 27 and nc.support == 1 and nc.persona == 3 and nc.character == 14,
+		string.format("places=%d total=%d support=%d persona=%d char=%d", #cm.npc_places, nc.total, nc.support, nc.persona, nc.character))
 	local old_npc = core.add_entity({ x = 0, y = 1, z = -20 }, "crystalminer:museum_visitor",
 		core.serialize({ slot = 1, home = { x = 0, y = 1, z = -20 } }))
 	check("NPCs: one saved in the map by an earlier version removes itself", old_npc == nil or old_npc:get_pos() == nil)
@@ -435,16 +475,52 @@ local function run()
 	-- Furniture: the foyer carpet, a bench, and every sculpture on its plinth.
 	check("the foyer has its carpet", core.get_node({ x = 0, y = 1, z = -40 }).name == "crystalminer:carpet")
 	check("Gallery 1 has benches facing the displays", core.get_node({ x = 0, y = 1, z = -9 }).name == "crystalminer:bench")
-	local sculpted = 0
+	local sculpted, seen_new = 0, {}
 	for _, sc in ipairs(cm.SCULPTURES.list) do
 		local b = sc.blocks[1]
 		if core.get_node({ x = sc.at[1] + b[1], y = 2 + b[2], z = sc.at[2] + b[3] }).name == "crystalminer:" .. b[4]
 			and core.get_node({ x = sc.at[1], y = 1, z = sc.at[2] }).name == "crystalminer:marble" then
 			sculpted = sculpted + 1
+			seen_new[sc.id] = true
 		end
 	end
-	check("every sculpture stands on its plinth", sculpted == #cm.SCULPTURES.list, tostring(sculpted))
+	check("every sculpture stands on its plinth (all 9, incl. roto_bar4, tetra_bar43m, monoclinic_2m, chiral_222)",
+		#cm.SCULPTURES.list == 9 and sculpted == #cm.SCULPTURES.list
+		and seen_new.roto_bar4 and seen_new.tetra_bar43m and seen_new.monoclinic_2m and seen_new.chiral_222,
+		tostring(sculpted) .. "/" .. tostring(#cm.SCULPTURES.list))
 	check("the front door opens", core.get_node({ x = -1, y = 2, z = cm.lobby.Z0 }).name == "crystalminer:door_top_open")
+
+	-- Campus builds across all 4 wings (Bragg Pool, Cafe Lattice, Hedge Maze, Royal Library, Observatory, Promenade).
+	do
+		local campus_probes = {
+			{ "Bragg Pool water", { x = 4, y = 1, z = -90 }, "crystalminer:water_tile" },
+			{ "Cafe Lattice counter", { x = -91, y = 1, z = -20 }, "crystalminer:cafe_counter" },
+			{ "Hedge Maze centre crystal", { x = -101, y = 1, z = 25 }, "crystalminer:crystal_emerald" },
+			{ "Observatory copper dome", { x = 109, y = 11, z = 42 }, "crystalminer:copper_roof" },
+			{ "Observatory dome finial", { x = 94, y = 22, z = 42 }, "crystalminer:crystal_block_amber" },
+			{ "North Promenade monument", { x = 0, y = 1, z = 118 }, "crystalminer:marble" },
+		}
+		local bad_probes = {}
+		for _, pr in ipairs(campus_probes) do
+			core.load_area(pr[2], pr[2])
+			local got = core.get_node(pr[2]).name
+			if got ~= pr[3] then bad_probes[#bad_probes + 1] = pr[1] .. "=" .. got end
+		end
+		-- Check at least one Royal Library lectern has valid book_id metadata.
+		local plan = cm.campus_layout and cm.campus_layout.build_plan() or { lecterns = {} }
+		local campus_lecterns_ok = #(plan.lecterns or {}) > 0
+		for _, lec in ipairs(plan.lecterns or {}) do
+			local lpos = { x = lec.pos.x, y = cm.GROUND_Y + lec.pos.y, z = lec.pos.z }
+			core.load_area(lpos, lpos)
+			if core.get_node(lpos).name ~= "crystalminer:lectern"
+				or core.get_meta(lpos):get_string("book_id") ~= lec.book_id then
+				campus_lecterns_ok = false
+				bad_probes[#bad_probes + 1] = "lectern:" .. lec.book_id
+			end
+		end
+		check("campus builds: all 4 wings and campus lecterns with book_id metadata are built live",
+			#bad_probes == 0 and campus_lecterns_ok, table.concat(bad_probes, ", "))
+	end
 
 	-- Prism, the AI tutor: on the information desk, and a chat that keeps the conversation. The HTTP call is swapped for one that answers at once; the self-test server has no tutor configured.
 	local desk = cm.TUTOR_DESK
@@ -1831,11 +1907,19 @@ local function run()
 			end
 		end)
 
-		-- [P4-10] NPC immortality + on_punch & [P4-19] core.item_drop preserves stack.
+		-- [P4-10] NPC immortality (all 27 NPCs) + on_punch & [P4-19] core.item_drop preserves stack.
 		with_players({ npc_puncher = make_mock_player("npc_puncher", { x = -6, y = 1, z = -44 }) }, function(ctx)
-			local all_immortal, sample_visitor = true, nil
+			local managed = {
+				["crystalminer:guide_npc"] = true,
+				["crystalminer:museum_visitor"] = true,
+				["crystalminer:support_npc"] = true,
+				["crystalminer:ai_persona_npc"] = true,
+				["crystalminer:character_npc"] = true,
+			}
+			local all_immortal, immortal_count, sample_visitor = true, 0, nil
 			for _, ent in pairs(core.luaentities) do
-				if (ent.name == "crystalminer:guide_npc" or ent.name == "crystalminer:museum_visitor") and ent.object:get_pos() then
+				if managed[ent.name] and ent.object:get_pos() then
+					immortal_count = immortal_count + 1
 					local ag = ent.object:get_armor_groups() or {}
 					if ag.immortal ~= 1 then all_immortal = false end
 					if ent.name == "crystalminer:museum_visitor" and not sample_visitor then sample_visitor = ent end
@@ -1844,9 +1928,10 @@ local function run()
 			local puncher_obj = core.get_player_by_name("npc_puncher")
 			local punched_res = sample_visitor and sample_visitor:on_punch(puncher_obj)
 			local v_chat = table.concat(ctx.chats["npc_puncher"] or {}, " ")
-			check("[P4-10] NPCs have immortal=1 armor and visitor on_punch speaks without removing the NPC",
-				all_immortal and sample_visitor ~= nil and punched_res == true
-				and sample_visitor.object:get_pos() ~= nil and v_chat:find("[Visitor]:", 1, true) ~= nil, v_chat)
+			check("[P4-10] all 27 NPCs have immortal=1 armor and visitor on_punch speaks without removing the NPC",
+				all_immortal and immortal_count == 27 and sample_visitor ~= nil and punched_res == true
+				and sample_visitor.object:get_pos() ~= nil and v_chat:find("[Visitor]:", 1, true) ~= nil,
+				"immortal=" .. tostring(immortal_count) .. " " .. v_chat)
 
 			local drop_pos = { x = 0, y = 1, z = -40 }
 			local kept = core.item_drop(ItemStack("crystalminer:red 99"), puncher_obj, drop_pos)
@@ -1858,6 +1943,68 @@ local function run()
 			check("[P4-19] core.item_drop returns player itemstack unchanged with zero dropped floor items",
 				kept:get_name() == "crystalminer:red" and kept:get_count() == 99 and dropped_items == 0,
 				kept:to_string() .. " dropped=" .. tostring(dropped_items))
+		end)
+
+		-- Campus /goto waypoints, /support concierge, and /books reader (with non-interference guards & zero HTTP).
+		with_players({ campus_guest = make_mock_player("campus_guest", { x = 0, y = 1, z = -44 }) }, function(ctx)
+			local guest = core.get_player_by_name("campus_guest")
+			local goto_cmd = core.registered_chatcommands["goto"]
+			local wp_ids = { "park", "cafe", "library", "observatory", "amphitheatre", "promenade", "help_desk" }
+			local wp_failures = {}
+			for _, wp_id in ipairs(wp_ids) do
+				local wp = cm.campus_waypoints and cm.campus_waypoints[wp_id]
+				local ok_go = goto_cmd and goto_cmd.func("campus_guest", wp_id)
+				local p = guest:get_pos()
+				if not (ok_go and wp and p.x == wp.pos.x and p.y == cm.GROUND_Y + wp.pos.y and p.z == wp.pos.z) then
+					wp_failures[#wp_failures + 1] = wp_id
+				end
+			end
+			check("campus /goto: all 7 campus waypoints teleport accurately", #wp_failures == 0, table.concat(wp_failures, ", "))
+
+			-- /support: opens 4-tab window, switches tabs, replies offline with zero HTTP, and respects protected dialogs.
+			local sup_cmd = core.registered_chatcommands.support
+			local sup_ok = sup_cmd and sup_cmd.func("campus_guest", "")
+			local sup_open = ctx.forms["campus_guest"] and ctx.forms["campus_guest"].name == "crystalminer:support"
+			submit_form(guest, "crystalminer:support", { tab_4 = "x" })
+			submit_form(guest, "crystalminer:support", { sup_send = "x", sup_msg = "How do I connect AI?" })
+			local sup_fs = ctx.forms["campus_guest"] and ctx.forms["campus_guest"].fs or ""
+			local sup_replied = sup_fs:find("ai_bridge.py", 1, true) ~= nil
+			submit_form(guest, "crystalminer:support", { quit = "true" })
+			cm.note_window_closed("campus_guest", "crystalminer:support")
+
+			-- /books: catalog, book reader, lectern click, and non-interference guard on all 5 protected dialogs.
+			local books_cmd = core.registered_chatcommands.books
+			local books_ok = books_cmd and books_cmd.func("campus_guest", "")
+			local books_cat = ctx.forms["campus_guest"] and ctx.forms["campus_guest"].name == "crystalminer:book"
+				and ctx.forms["campus_guest"].fs:find("Library of crystalminer", 1, true) ~= nil
+			local lec_pos = { x = -5, y = cm.GROUND_Y + 1, z = -34 }
+			core.registered_nodes["crystalminer:lectern"].on_rightclick(lec_pos, { name = "crystalminer:lectern" }, guest)
+			local lec_opened = ctx.forms["campus_guest"] and ctx.forms["campus_guest"].name == "crystalminer:book"
+				and ctx.forms["campus_guest"].fs:find("Field Primer", 1, true) ~= nil
+			submit_form(guest, "crystalminer:book", { quit = "true" })
+			cm.note_window_closed("campus_guest", "crystalminer:book")
+
+			local guard_ok = true
+			for _, protected_form in ipairs({
+				"crystalminer:quiz", "crystalminer:test", "crystalminer:predict",
+				"crystalminer:predict_count", "crystalminer:clue",
+			}) do
+				cm.note_window("campus_guest", protected_form, "x")
+				ctx.forms["campus_guest"] = { name = protected_form, fs = "x" }
+				local b_ok = cm.open_book("campus_guest", "museum_primer")
+				cm.open_support("campus_guest", 1)
+				if b_ok ~= false or ctx.forms["campus_guest"].name ~= protected_form then
+					guard_ok = false
+				end
+				cm.note_window_closed("campus_guest", protected_form)
+			end
+			check("/support and /books: interactive UI, lectern click, non-interference guard, and zero HTTP",
+				sup_ok and sup_open and sup_replied and books_ok and books_cat and lec_opened
+				and guard_ok and (not http_spy or http_spy.count() == 0),
+				string.format("sup=%s/%s/%s books=%s/%s/%s guard=%s http=%d",
+					tostring(sup_ok), tostring(sup_open), tostring(sup_replied),
+					tostring(books_ok), tostring(books_cat), tostring(lec_opened),
+					tostring(guard_ok), http_spy and http_spy.count() or 0))
 		end)
 
 		-- World buildability across all 23 symmetry worlds (incl. place_in_air across all 13 floating worlds)
@@ -1982,6 +2129,9 @@ cm.when_exhibits_ready(function()
 	for _, live in ipairs(cm.regions) do
 		local pl = cm.D.plaza(live.region)
 		spots[#spots + 1] = { x = pl.arrive.x, y = 8, z = pl.arch_z }
+	end
+	for _, p in ipairs(cm.npc_places or {}) do
+		spots[#spots + 1] = { x = p.x, y = p.y, z = p.z }
 	end
 	for _, p in ipairs(spots) do core.forceload_block(p, true) end
 	core.after(4, function()

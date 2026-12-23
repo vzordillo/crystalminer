@@ -5,12 +5,13 @@ local modpath = core.get_modpath("crystalminer")
 -- Memoized loader for pure domain modules (never receives private http/storage handles).
 -- Accepts module names with or without a trailing ".lua" suffix so all callers share one cache key.
 local PURE_MODULES = {
-	assess = true, content = true, decor = true, elements = true,
-	exhibit_colours = true, exhibit_data = true, exhibit_elements = true,
-	exhibit_live = true, exhibit_structures = true, gallery2_layout = true,
-	gate = true, guides = true, hologram_logic = true, lessons = true,
-	pixel_font = true, sculptures = true, sign_metrics = true, stereo = true,
-	structures = true, symmetry = true, tutor = true,
+	assess = true, campus_layout = true, content = true, decor = true,
+	elements = true, exhibit_colours = true, exhibit_data = true,
+	exhibit_elements = true, exhibit_live = true, exhibit_structures = true,
+	gallery2_layout = true, gate = true, guides = true, hologram_logic = true,
+	lessons = true, library_books = true, npc_roster = true, pixel_font = true,
+	sculptures = true, sign_metrics = true, stereo = true, structures = true,
+	symmetry = true, tutor = true, world_builds = true,
 }
 local module_cache = {}
 local function load_pure(name, ...)
@@ -86,7 +87,7 @@ local function load_mod(file)
 end
 
 -- Raise this when the built world changes; existing worlds are then rebuilt on start.
-local WORLD_VERSION = "24"
+local WORLD_VERSION = "25"
 local GROUND_Y = 0
 local SPAWN = content.lobby.spawn
 local LABEL_RANGE = 30
@@ -769,7 +770,7 @@ local function decor_placements()
 	local list = {}
 	for _, live in ipairs(regions) do
 		for _, p in ipairs(D.region(live.region, live.area.style)) do list[#list + 1] = p end
-		for _, p in ipairs(D.island(live.region, live.area.style)) do list[#list + 1] = p end
+		for _, p in ipairs(D.island(live.region, live.area.style, live.area.id)) do list[#list + 1] = p end
 	end
 	return list
 end
@@ -790,7 +791,10 @@ end
 
 local function build_decor(list)
 	for _, p in ipairs(list) do
-		core.set_node({ x = p.x, y = p.y, z = p.z }, { name = "crystalminer:" .. (p.n == "glass" and "roof_glass" or p.n) })
+		core.set_node({ x = p.x, y = p.y, z = p.z }, {
+			name = "crystalminer:" .. (p.n == "glass" and "roof_glass" or p.n),
+			param2 = p.p2 or 0,
+		})
 	end
 end
 
@@ -1549,7 +1553,9 @@ cmd("guide", {
 			{ "/quiz", "answer questions to unlock the next tier" },
 			{ "/explain", "repeat the explanation for the region you are in" },
 			{ "/regions", "list all regions" },
-			{ "/goto <region>", "teleport to a region" },
+			{ "/goto <place>", "teleport to a region or campus landmark (park, cafe, library, observatory, amphitheatre, promenade, help_desk)" },
+			{ "/books [id]", "browse or read the 14 crystallography books" },
+			{ "/support", "open the Help Desk (controls, campus warps, offline FAQ, AI setup)" },
 			{ "/progress", "see your tier" },
 			{ "/elements <all|axes|mirrors|centres|cells|none>", "choose which symmetry elements to show" },
 			{ "/ask", "chat with Prism, the AI tutor (also at the information desk)" },
@@ -1640,7 +1646,7 @@ teleport = function(name, id)
 		end
 	end
 	if hook("on_teleport", name, id, player) then return true end
-	return false, "No region called " .. id .. ". Type /regions for the list."
+	return false, "No place called " .. id .. ". Type /regions for worlds, or /goto park|cafe|library|observatory|amphitheatre|promenade|help_desk."
 end
 do -- shimmer for the player who travelled (portal punch, /goto, /spawn, board buttons), only on success
 	local teleport_silent = teleport
@@ -1652,7 +1658,11 @@ do -- shimmer for the player who travelled (portal punch, /goto, /spawn, board b
 end
 crystalminer.teleport = teleport
 
-cmd("goto", { params = "<region>", description = "Teleport to a region", func = function(name, param) return teleport(name, param:trim()) end })
+cmd("goto", {
+	params = "<region|park|cafe|library|observatory|amphitheatre|promenade|help_desk>",
+	description = "Teleport to a region or campus landmark",
+	func = function(name, param) return teleport(name, param:trim()) end,
+})
 cmd("spawn", { description = "Go back to the start, in the foyer", func = function(name) return teleport(name, "foyer") end })
 
 cmd("progress", {
@@ -2113,9 +2123,14 @@ cm.in_pad = function(pos) return in_box(pos, PAD_BUILD) end
 cm.WORLD_VERSION = WORLD_VERSION
 cm.GUIDES = guides
 cm.SG = load_mod("signs.lua")
-load_mod("npc.lua")
+load_mod("scenery_nodes.lua") -- before furniture.lua, lobby.lua, campus.lua
+do
+	local books = load_pure("library_books")
+	if type(books) == "table" and books.bind then books.bind(core, cm) end
+end
 load_mod("doors.lua")
 load_mod("lobby.lua")
+load_mod("campus.lua")
 load_mod("worlds.lua")
 load_mod("guide_window.lua")
 load_mod("next_hint.lua")
@@ -2129,7 +2144,9 @@ load_mod("hologram.lua")
 load_mod("tour.lua")
 load_mod("furniture.lua")
 load_mod("tutor_window.lua") -- after furniture.lua: Prism sits on its information desk
+load_mod("support.lua")      -- receives private_deps; http and tutor_cfg stay private [P1-1]
 load_mod("billboard.lua")
+load_mod("npc.lua")          -- after campus.lua & furniture.lua
 
 ---------------------------------------------------------------------------- self-test (used by tests/run_server_test.sh)
 
