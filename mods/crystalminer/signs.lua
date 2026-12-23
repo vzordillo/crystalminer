@@ -154,22 +154,24 @@ SG.parse = parse
 
 local function snap(h) return math.ceil(h / SG.STEP) * SG.STEP end
 
--- Adds the glyphs of one line to parts. y is the top of the line box.
-local function draw_line(parts, set, cps, x, y)
+-- Adds the glyphs of one line to parts (and optionally to a secondary bucket). y is the top of the line box.
+local function draw_line(parts, set, cps, x, y, bucket)
 	local m = M[set]
 	local gy = y + math.floor((m.lh - m.h) / 2)
 	local pen = x
 	for _, c in ipairs(cps) do
 		local xo = m.xoff[c]
 		if xo then
-			parts[#parts + 1] = (math.floor(pen + 0.5) + xo) .. "," .. gy .. "=crystalminer_" .. set .. "_" .. c .. ".png"
+			local entry = (math.floor(pen + 0.5) + xo) .. "," .. gy .. "=crystalminer_" .. set .. "_" .. c .. ".png"
+			parts[#parts + 1] = entry
+			if bucket then bucket[#bucket + 1] = entry end
 		end
 		pen = pen + m.adv[c] + m.track
 	end
 end
 
 -- Layout of a board, panel or plaque with one body set. Returns parts (without the background),
--- the height, and whether the text fits.
+-- the height, whether the text fits, optional rule coordinates, non-meta glyph parts, and meta glyph parts.
 local function layout_block(f, text, body)
 	local title, meta, paras = parse(text)
 	local maxw = f.w - f.x0 - f.pr
@@ -200,10 +202,16 @@ local function layout_block(f, text, body)
 	if h > f.maxh then fits = false end
 	local shift = math.floor((math.min(h, f.maxh) - content) / 2)
 	if shift < 0 then shift = 0 end
-	local parts = {}
-	if rule_y then parts[#parts + 1] = f.x0 .. "," .. (rule_y + shift) .. "=crystalminer_sign_rule.png" end
-	for _, p in ipairs(plan) do draw_line(parts, p[1], p[2], f.x0, p[3] + shift) end
-	return parts, math.min(h, f.maxh), fits
+	local parts, text_parts, meta_parts = {}, {}, {}
+	local rule_pos
+	if rule_y then
+		rule_pos = f.x0 .. "," .. (rule_y + shift)
+		parts[#parts + 1] = rule_pos .. "=crystalminer_sign_rule.png"
+	end
+	for _, p in ipairs(plan) do
+		draw_line(parts, p[1], p[2], f.x0, p[3] + shift, p[1] == f.meta and meta_parts or text_parts)
+	end
+	return parts, math.min(h, f.maxh), fits, rule_pos, text_parts, meta_parts
 end
 
 -- Layout of a banner or a label: a centred title (in the first set it fits in, else wrapped in
@@ -249,25 +257,64 @@ local function layout_centred(f, text)
 	return parts, h, fits
 end
 
+SG.GLOW = { day = 5, night = 9, picture_day = 4, picture_night = 7 }
+
+--- Resolves the adaptive sign theme ("night" or "day") for a Luanti time-of-day in [0, 1].
+function SG.theme_for_time(tod)
+	if type(tod) == "number" and (tod < 0.21 or tod > 0.79) then
+		return "night"
+	end
+	return "day"
+end
+
 --- Texture string for a sign, whether the text fitted, and the size in px.
--- opts.tier (1 to 4) colours the side bar of a panel or plaque with the tier's colour.
+-- opts.tier (1 to 4) colours the side bar of a panel or plaque (or bottom bar of a banner).
+-- opts.theme == "night" builds a Luanti-native adaptive obsidian-navy night texture with
+-- luminous champagne-ivory body/title text and glowing cyan meta lines (zero extra glyph PNGs).
+-- Daylight (default) always returns a pure [combine:... recipe for web/cmdump compatibility.
 function SG.texture(format, text, opts)
 	local f = SG.FORMATS[format]
-	local parts, h, fits
+	local parts, h, fits, rule_pos, text_parts, meta_parts
 	if f.centred then
 		parts, h, fits = layout_centred(f, text)
+		text_parts, meta_parts = parts, {}
 	else
 		for _, body in ipairs(f.body) do
-			parts, h, fits = layout_block(f, text, body)
+			parts, h, fits, rule_pos, text_parts, meta_parts = layout_block(f, text, body)
 			if fits then break end
 		end
 	end
-	local head = { "[combine:" .. f.w .. "x" .. h .. ":0,0=crystalminer_sign_" .. format .. "_" .. h .. ".png" }
+	local tier_parts = {}
 	if opts and opts.tier and f.bar == "left" then
-		for y = 0, h - 1, SG.STEP do head[#head + 1] = "0," .. y .. "=crystalminer_sign_bar_" .. math.min(opts.tier, 4) .. ".png" end
+		local t = math.min(opts.tier, 4)
+		for y = 0, h - 1, SG.STEP do
+			tier_parts[#tier_parts + 1] = "0," .. y .. "=crystalminer_sign_bar_" .. t .. ".png"
+		end
 	elseif opts and opts.tier and f.centred and f.bar == 8 then
-		for x = 0, f.w - 1, SG.STEP do head[#head + 1] = x .. "," .. (h - f.bar) .. "=crystalminer_sign_hbar_" .. math.min(opts.tier, 4) .. ".png" end
+		local t = math.min(opts.tier, 4)
+		for x = 0, f.w - 1, SG.STEP do
+			tier_parts[#tier_parts + 1] = x .. "," .. (h - f.bar) .. "=crystalminer_sign_hbar_" .. t .. ".png"
+		end
 	end
+	if opts and opts.theme == "night" then
+		local size = f.w .. "x" .. h
+		local layers = { "crystalminer_nsign_" .. format .. "_" .. h .. ".png" }
+		if #tier_parts > 0 then
+			layers[#layers + 1] = "([combine:" .. size .. ":" .. table.concat(tier_parts, ":") .. ")"
+		end
+		if rule_pos then
+			layers[#layers + 1] = "([combine:" .. size .. ":" .. rule_pos .. "=crystalminer_nsign_rule.png)"
+		end
+		if #text_parts > 0 then
+			layers[#layers + 1] = "([combine:" .. size .. ":" .. table.concat(text_parts, ":") .. "^[colorize:#F5F0E4:255)"
+		end
+		if #meta_parts > 0 then
+			layers[#layers + 1] = "([combine:" .. size .. ":" .. table.concat(meta_parts, ":") .. "^[colorize:#7ADCE6:255)"
+		end
+		return table.concat(layers, "^"), fits, f.w, h
+	end
+	local head = { "[combine:" .. f.w .. "x" .. h .. ":0,0=crystalminer_sign_" .. format .. "_" .. h .. ".png" }
+	for _, p in ipairs(tier_parts) do head[#head + 1] = p end
 	for _, p in ipairs(parts) do head[#head + 1] = p end
 	return table.concat(head, ":"), fits, f.w, h
 end
@@ -282,10 +329,84 @@ if not core then return SG end
 
 crystalminer.sign_validators = crystalminer.sign_validators or {}
 
+local active_signs = setmetatable({}, { __mode = "k" })
+local theme_override = "auto"
+local last_theme = nil
+
+--- Returns the active sign theme ("day" or "night"), respecting any /signtheme override.
+function SG.current_theme()
+	if theme_override == "day" or theme_override == "night" then
+		return theme_override
+	end
+	if core.get_timeofday then
+		return SG.theme_for_time(core.get_timeofday())
+	end
+	return "day"
+end
+
+local function apply_sign_visual(self, theme)
+	local d = self.data
+	if not d or not self.object then return end
+	theme = theme or SG.current_theme()
+	if d.picture then
+		local glow = (theme == "night") and SG.GLOW.picture_night or SG.GLOW.picture_day
+		self.object:set_properties({
+			textures = { d.picture, "crystalminer_sign_back.png" },
+			visual_size = { x = d.w, y = d.h },
+			glow = glow,
+		})
+		self._theme = theme
+		return
+	end
+	local opts = { theme = theme }
+	if type(d.opts) == "table" then
+		for k, v in pairs(d.opts) do
+			if k ~= "theme" then opts[k] = v end
+		end
+	end
+	local tex, _, w, h = SG.texture(d.format, type(d.text) == "string" and d.text or "", opts)
+	local glow = (theme == "night") and SG.GLOW.night or SG.GLOW.day
+	self.object:set_properties({
+		textures = { tex, "crystalminer_sign_back.png" },
+		visual_size = { x = w / SG.PX, y = h / SG.PX },
+		glow = glow,
+	})
+	self._theme = theme
+end
+
+--- Refreshes all tracked active signs to match SG.current_theme() and prunes removed signs.
+function SG.refresh_all_signs(force)
+	local theme = SG.current_theme()
+	last_theme = theme
+	local updated = 0
+	for e in pairs(active_signs) do
+		local obj = e.object
+		if not obj or not e.data or (obj.get_pos and not obj:get_pos()) then
+			active_signs[e] = nil
+		elseif force or e._theme ~= theme then
+			apply_sign_visual(e, theme)
+			updated = updated + 1
+		end
+	end
+	return updated, theme
+end
+
+--- Sets the theme override ("auto", "day", or "night") and refreshes active signs immediately.
+function SG.set_theme_override(mode)
+	local m = type(mode) == "string" and mode:match("^%s*(.-)%s*$"):lower() or ""
+	if m ~= "auto" and m ~= "day" and m ~= "night" then
+		return false, "Usage: /signtheme [auto|day|night]"
+	end
+	theme_override = m
+	local _, active = SG.refresh_all_signs(false)
+	return true, theme_override, active
+end
+
 core.register_entity("crystalminer:sign", {
 	initial_properties = {
 		visual = "upright_sprite", textures = { "crystalminer_blank.png", "crystalminer_blank.png" },
 		physical = false, pointable = false, static_save = true, visual_size = { x = 1, y = 1 },
+		glow = SG.GLOW.day,
 	},
 	on_activate = function(self, staticdata)
 		local d = (type(staticdata) == "string" and staticdata ~= "") and core.deserialize(staticdata, true) or nil
@@ -307,17 +428,47 @@ core.register_entity("crystalminer:sign", {
 			end
 		end
 		self.data = d
-		if d.picture then
-			self.object:set_properties({ textures = { d.picture, "crystalminer_sign_back.png" },
-				visual_size = { x = d.w, y = d.h } })
-			return
-		end
-		local tex, _, w, h = SG.texture(d.format, type(d.text) == "string" and d.text or "", type(d.opts) == "table" and d.opts or nil)
-		self.object:set_properties({ textures = { tex, "crystalminer_sign_back.png" },
-			visual_size = { x = w / SG.PX, y = h / SG.PX } })
+		local theme = SG.current_theme()
+		if last_theme == nil then last_theme = theme end
+		active_signs[self] = true
+		apply_sign_visual(self, theme)
+	end,
+	on_deactivate = function(self)
+		active_signs[self] = nil
 	end,
 	get_staticdata = function(self) return core.serialize(self.data) end,
 })
+
+if core.register_globalstep then
+	local theme_timer = 0
+	core.register_globalstep(function(dtime)
+		theme_timer = theme_timer + (dtime or 0)
+		if theme_timer < 2.0 then return end
+		theme_timer = 0
+		local theme = SG.current_theme()
+		if theme ~= last_theme then
+			SG.refresh_all_signs(false)
+		end
+	end)
+end
+
+if core.register_chatcommand then
+	core.register_chatcommand("signtheme", {
+		params = "[auto | day | night]",
+		description = "Inspect or switch adaptive day/night signage theme",
+		func = function(_, param)
+			local mode = (type(param) == "string" and param or ""):match("^%s*(%S*)%s*$"):lower()
+			if mode == "" then
+				return true, "Sign theme: " .. theme_override .. " (active: " .. SG.current_theme() .. "). Use /signtheme auto|day|night."
+			end
+			local ok, a, b = SG.set_theme_override(mode)
+			if not ok then
+				return false, a
+			end
+			return true, "Sign theme set to " .. a .. " (active: " .. b .. ")."
+		end,
+	})
+end
 
 --- Places a sign whose centre is at pos, facing dir ("n", "e", "s" or "w"). Removes any sign
 -- already within half a node of that spot, so rebuilding never doubles them. opts: see SG.texture.

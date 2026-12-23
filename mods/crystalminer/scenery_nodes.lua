@@ -33,25 +33,80 @@ local function open_lectern(pos, _, player)
 	end
 end
 
+local function interact_bookshelf(pos, node, player)
+	if not (player and player:is_player()) then return end
+	if cm.interact_bookshelf then
+		cm.interact_bookshelf(pos, node, player)
+	elseif cm.open_book then
+		cm.open_book(player:get_player_name(), "")
+	end
+end
+
+local function interact_chalkboard(pos, node, player)
+	if cm.interact_chalkboard and player and player:is_player() then
+		cm.interact_chalkboard(pos, node, player)
+	end
+end
+
+local function interact_counter(pos, node, player)
+	if cm.interact_counter and player and player:is_player() then
+		cm.interact_counter(pos, node, player)
+	end
+end
+
+local function interact_vitrine(pos, node, player)
+	if cm.interact_vitrine and player and player:is_player() then
+		cm.interact_vitrine(pos, node, player)
+	end
+end
+
+local function sit_chair(pos, node, player)
+	if cm.sit_toggle and player and player:is_player() then
+		cm.sit_toggle(pos, node, player)
+	end
+end
+
+local function interact_landmark_punch(pos, node, player)
+	if not (player and player:is_player() and cm.interact_landmark) then return end
+	if core.get_meta(pos):get_string("interact") ~= "" then
+		cm.interact_landmark(pos, node, player)
+	end
+end
+
+local function interact_landmark_rightclick(pos, node, player, itemstack, pointed_thing)
+	if player and player:is_player() and cm.interact_landmark
+		and core.get_meta(pos):get_string("interact") ~= "" then
+		cm.interact_landmark(pos, node, player)
+		return itemstack
+	end
+	if itemstack and pointed_thing and core.item_place_node
+		and itemstack.is_empty and not itemstack:is_empty()
+		and core.registered_nodes and core.registered_nodes[itemstack:get_name()] then
+		return core.item_place_node(itemstack, player, pointed_thing)
+	end
+	return itemstack
+end
+
 -- 1. Bookshelf
 register_scenery("bookshelf", {
 	description = "Bookshelf",
 	drawtype = "normal",
 	tiles = { "crystalminer_wood_beam.png", "crystalminer_wood_beam.png", "crystalminer_bookshelf.png" },
 	sounds = cm.node_sounds("wood"),
+	on_rightclick = interact_bookshelf,
+	on_punch = interact_bookshelf,
 })
 
 -- 2. Lectern (interactive reading stand)
+-- Column (+Y at 0.22, x/z in -0.26..0.26) sits strictly beneath the overhanging desk
+-- (x in -0.44..0.44, z in -0.40..0.40), so the only exposed +Y faces are the oak desk top
+-- and the open book (x in -0.30..0.30, z in -0.24..0.24).
 register_nodebox("lectern", "Reading lectern",
 	{ "crystalminer_lectern_top.png", "crystalminer_wood_beam.png", "crystalminer_wood_beam.png" },
 	{
-		{ -0.375, -0.5, -0.375, 0.375, -0.375, 0.375 },       -- base plinth
-		{ -0.15, -0.375, -0.15, 0.15, 0.125, 0.15 },          -- central pedestal post
-		{ -0.25, 0.0625, -0.25, 0.25, 0.1875, 0.25 },         -- support corbel
-		{ -0.4375, 0.1875, 0.125, 0.4375, 0.28125, 0.375 },   -- desk front tier (+Z)
-		{ -0.4375, 0.21875, -0.125, 0.4375, 0.34375, 0.125 }, -- desk middle tier
-		{ -0.4375, 0.25, -0.375, 0.4375, 0.40625, -0.125 },   -- desk rear tier (-Z)
-		{ -0.3125, 0.34375, -0.25, 0.3125, 0.46875, 0.25 },   -- open book
+		{ -0.26, -0.5, -0.26, 0.26, 0.22, 0.26 }, -- solid architectural oak reading column
+		{ -0.44, 0.22, -0.40, 0.44, 0.34, 0.40 }, -- overhanging beveled oak desk
+		{ -0.30, 0.34, -0.24, 0.30, 0.44, 0.24 }, -- open leather-bound book
 	},
 	{
 		paramtype2 = "facedir",
@@ -67,6 +122,8 @@ register_scenery("chalkboard", {
 	drawtype = "normal",
 	tiles = { "crystalminer_wood_beam.png", "crystalminer_wood_beam.png", "crystalminer_chalkboard.png" },
 	sounds = cm.node_sounds("hard"),
+	on_rightclick = interact_chalkboard,
+	on_punch = interact_chalkboard,
 })
 
 -- 4. Water tile (reflecting pool surface; wadeable glasslike block)
@@ -122,7 +179,7 @@ register_nodebox("chair_node", "Chair",
 		{ 0.25, 0.0625, -0.375, 0.375, 0.5, -0.25 },           -- backrest east stile (-Z)
 		{ -0.25, 0.25, -0.375, 0.25, 0.4375, -0.25 },          -- backrest rail (-Z)
 	},
-	{ paramtype2 = "facedir", sounds = cm.node_sounds("wood") })
+	{ paramtype2 = "facedir", sounds = cm.node_sounds("wood"), on_rightclick = sit_chair })
 
 -- 11. Lantern
 register_nodebox("lantern", "Lantern",
@@ -133,7 +190,13 @@ register_nodebox("lantern", "Lantern",
 		{ -0.28125, 0.1875, -0.28125, 0.28125, 0.3125, 0.28125 }, -- overhanging iron cap
 		{ -0.125, 0.3125, -0.125, 0.125, 0.4375, 0.125 },      -- finial
 	},
-	{ paramtype2 = "facedir", light_source = 14, sounds = cm.node_sounds("glass") })
+	{
+		paramtype2 = "facedir",
+		light_source = 14,
+		sounds = cm.node_sounds("glass"),
+		on_rightclick = interact_landmark_rightclick,
+		on_punch = interact_landmark_punch,
+	})
 
 -- 12. Warm brick
 register_scenery("brick_warm", {
@@ -179,6 +242,8 @@ register_scenery("display_case", {
 	sunlight_propagates = true,
 	light_source = 2,
 	sounds = cm.node_sounds("glass"),
+	on_rightclick = interact_vitrine,
+	on_punch = interact_vitrine,
 })
 
 -- 18-21. Amber and emerald crystals (clusters + blocks)
@@ -193,6 +258,8 @@ for _, c in ipairs({ { "amber", "Amber" }, { "emerald", "Emerald" } }) do
 		walkable = false,
 		light_source = 6,
 		sounds = cm.node_sounds("glass"),
+		on_rightclick = interact_landmark_rightclick,
+		on_punch = interact_landmark_punch,
 	})
 	register_scenery("crystal_block_" .. c[1], {
 		description = c[2] .. " crystal",
@@ -203,7 +270,27 @@ for _, c in ipairs({ { "amber", "Amber" }, { "emerald", "Emerald" } }) do
 		sunlight_propagates = true,
 		light_source = 5,
 		sounds = cm.node_sounds("glass"),
+		on_rightclick = interact_landmark_rightclick,
+		on_punch = interact_landmark_punch,
 	})
+end
+
+-- Attach metadata-guarded landmark interaction hooks to crystal nodes registered in init.lua
+-- (Amphitheatre stage console, Bragg Pool obelisk, North Promenade monuments).
+if core.override_item then
+	for _, cname in ipairs({
+		"crystal_cyan", "crystal_block_cyan",
+		"crystal_purple", "crystal_block_purple",
+		"crystal_pink", "crystal_block_pink",
+	}) do
+		local full = "crystalminer:" .. cname
+		if not core.registered_nodes or core.registered_nodes[full] then
+			core.override_item(full, {
+				on_rightclick = interact_landmark_rightclick,
+				on_punch = interact_landmark_punch,
+			})
+		end
+	end
 end
 
 -- 22. Patinated verdigris standing-seam copper roof
@@ -222,4 +309,10 @@ register_nodebox("cafe_counter", "Cafe counter",
 		{ -0.5, -0.375, -0.4375, 0.5, 0.3125, 0.4375 },        -- oak cabinet body
 		{ -0.5, 0.3125, -0.5, 0.5, 0.5, 0.5 },                 -- overhanging marble counter
 	},
-	{ paramtype2 = "facedir", light_source = 3, sounds = cm.node_sounds("wood") })
+	{
+		paramtype2 = "facedir",
+		light_source = 3,
+		sounds = cm.node_sounds("wood"),
+		on_rightclick = interact_counter,
+		on_punch = interact_counter,
+	})

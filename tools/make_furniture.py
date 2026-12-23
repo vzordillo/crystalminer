@@ -174,24 +174,56 @@ def main():
             cafe.putpixel((x, y), c + (255,))
     cafe.save(os.path.join(OUT, "crystalminer_cafe_front.png"))
 
-    # Lectern top (16x16): oak reading desk around an open cream book at x=3..12, y=4..11.
-    lectern = noise((94, 62, 36), 5, 19)
+    # Lectern top (32x32): dark oak desk border (0..5 & 26..31, 0..7 & 24..31) with brushed brass
+    # inlay framing an open leather-bound cream book strictly inside (6..25, 8..23).
+    lectern = noise((88, 56, 32), 4, 19, size=32)
+    rnd_l = random.Random(20)
+    for y in range(32):
+        grain = -6 if y % 3 == 0 else (4 if y % 5 == 0 else 0)
+        for x in range(32):
+            r, g, b, _ = lectern.getpixel((x, y))
+            k = rnd_l.uniform(-3, 3)
+            lectern.putpixel(
+                (x, y),
+                (
+                    max(0, min(255, int(r + grain + k))),
+                    max(0, min(255, int(g + grain // 2 + k))),
+                    max(0, min(255, int(b + grain // 3 + k))),
+                    255,
+                ),
+            )
     d = ImageDraw.Draw(lectern)
-    d.rectangle([0, 0, 15, 15], outline=(68, 44, 24, 255))
-    d.rectangle([1, 1, 14, 14], outline=(176, 142, 66, 255))
-    # Deep crimson leather book cover rim just under the open pages.
-    d.rectangle([2, 3, 13, 12], fill=(122, 34, 38, 255))
-    # Open parchment pages (left page x=3..7, right page x=8..12).
-    d.rectangle([3, 4, 12, 11], fill=(246, 238, 214, 255))
-    # Center binding gutter shadow.
-    d.line([(7, 4), (7, 11)], fill=(192, 180, 154, 255))
-    d.line([(8, 4), (8, 11)], fill=(214, 204, 180, 255))
-    # Tiny crisp ink text lines across both open pages.
-    for row_y in (5, 7, 9):
-        d.line([(4, row_y), (6, row_y)], fill=(78, 70, 62, 255))
-        d.line([(9, row_y), (11, row_y)], fill=(78, 70, 62, 255))
-    # Tiny crimson silk bookmark ribbon extending from bottom of spine.
-    d.line([(7, 11), (7, 13)], fill=(186, 36, 44, 255))
+    # Chamfered dark oak outer desk edge (desk spans x=2..29, y=3..28 at 32x32).
+    d.rectangle([0, 0, 31, 31], outline=(56, 34, 18, 255))
+    d.rectangle([2, 3, 29, 28], outline=(62, 38, 20, 255))
+    d.line([(3, 4), (28, 4)], fill=(116, 78, 46, 255))
+    d.line([(3, 4), (3, 27)], fill=(116, 78, 46, 255))
+    # Brushed brass perimeter inlay on the oak desk margin outside the book.
+    d.rectangle([4, 6, 27, 25], outline=(192, 156, 76, 255))
+    # Deep crimson leather book cover strictly inside the book nodebox (6..25, 8..23).
+    d.rectangle([6, 8, 25, 23], fill=(118, 30, 34, 255))
+    d.rectangle([6, 8, 25, 23], outline=(84, 20, 24, 255))
+    # Open cream parchment pages (left page 7..14, right page 17..24, center gutter 15..16).
+    d.rectangle([7, 9, 24, 22], fill=(248, 240, 218, 255))
+    # Page edge depth shading along outer and bottom margins.
+    d.line([(7, 9), (7, 22)], fill=(224, 214, 188, 255))
+    d.line([(24, 9), (24, 22)], fill=(224, 214, 188, 255))
+    d.line([(7, 22), (24, 22)], fill=(216, 204, 178, 255))
+    # Center binding gutter shadow & leather spine caps.
+    d.line([(15, 9), (15, 22)], fill=(182, 170, 144, 255))
+    d.line([(16, 9), (16, 22)], fill=(214, 202, 176, 255))
+    d.point([(15, 9), (16, 9), (15, 22), (16, 22)], fill=(118, 30, 34, 255))
+    # Illuminated mineral-teal drop-cap and crisp miniature ink lines on both open pages.
+    d.rectangle([9, 11, 10, 12], fill=(28, 122, 134, 255))
+    d.line([(12, 11), (13, 11)], fill=(72, 64, 56, 255))
+    d.line([(12, 13), (13, 13)], fill=(72, 64, 56, 255))
+    for row_y in (15, 17, 19):
+        d.line([(9, row_y), (13, row_y)], fill=(76, 68, 60, 255))
+    for row_y in (11, 13, 15, 17, 19):
+        end_x = 21 if row_y == 19 else 22
+        d.line([(18, row_y), (end_x, row_y)], fill=(76, 68, 60, 255))
+    # Crimson silk bookmark ribbon along the lower center spine (strictly inside 6..25, 8..23).
+    d.line([(15, 20), (15, 23)], fill=(188, 36, 44, 255))
     lectern.save(os.path.join(OUT, "crystalminer_lectern_top.png"))
 
     print("furniture textures written")

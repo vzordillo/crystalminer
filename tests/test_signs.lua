@@ -119,10 +119,22 @@ T.run("every sign's text fits its sign, which is no larger than before", functio
 	end
 end)
 
-T.run("every texture string is far below Luanti's 65535-byte limit", function()
+T.run("every texture string is far below Luanti's 65535-byte limit (day and night)", function()
 	for _, s in ipairs(all_signs()) do
-		local tex = SG.texture(s[1], s[2], s[4])
-		T.ok(#tex < MAX_TEXTURE, s[3] .. ": texture string of " .. #tex .. " bytes")
+		local day_tex, day_fits, dw, dh = SG.texture(s[1], s[2], s[4])
+		T.ok(#day_tex < MAX_TEXTURE, s[3] .. ": day texture string of " .. #day_tex .. " bytes")
+		T.ok(day_tex:sub(1, 9) == "[combine:", s[3] .. ": day texture is pure [combine:")
+		T.ok(not day_tex:find("%[colorize:", 1), s[3] .. ": day texture has no [colorize")
+		local nopts = { theme = "night" }
+		if type(s[4]) == "table" then
+			for k, v in pairs(s[4]) do nopts[k] = v end
+		end
+		local night_tex, night_fits, nw, nh = SG.texture(s[1], s[2], nopts)
+		T.eq(night_fits, day_fits, s[3] .. ": night fits matches day")
+		T.eq(nw, dw, s[3] .. ": night width matches day")
+		T.eq(nh, dh, s[3] .. ": night height matches day")
+		T.ok(#night_tex < MAX_TEXTURE, s[3] .. ": night texture string of " .. #night_tex .. " bytes")
+		T.ok(night_tex:sub(1, #"crystalminer_nsign_") == "crystalminer_nsign_", s[3] .. ": night texture uses nsign base")
 	end
 end)
 
@@ -141,19 +153,35 @@ T.run("every character on every sign has a glyph and metrics in every set", func
 	end
 end)
 
-T.run("every image a sign texture names exists", function()
+T.run("every image a sign texture names exists (day, night, and all nsign backgrounds)", function()
 	local seen = {}   -- each file once: opening files on a shared folder is slow
+	local function check_file(name)
+		if seen[name] then return end
+		seen[name] = true
+		local f = io.open("mods/crystalminer/textures/" .. name, "rb")
+		T.ok(f ~= nil, "missing texture " .. name)
+		if f then f:close() end
+	end
 	for _, s in ipairs(all_signs()) do
 		local tex = SG.texture(s[1], s[2], s[4])
-		for name in tex:gmatch("([%w_]+%.png)") do
-			if not seen[name] then
-				seen[name] = true
-				local f = io.open("mods/crystalminer/textures/" .. name, "rb")
-				T.ok(f ~= nil, "missing texture " .. name)
-				if f then f:close() end
-			end
+		for name in tex:gmatch("([%w_]+%.png)") do check_file(name) end
+		local nopts = { theme = "night" }
+		if type(s[4]) == "table" then
+			for k, v in pairs(s[4]) do nopts[k] = v end
+		end
+		local ntex = SG.texture(s[1], s[2], nopts)
+		for name in ntex:gmatch("([%w_]+%.png)") do check_file(name) end
+	end
+	-- Verify every allowed format/height background exists in both day and night sets.
+	for fmt, def in pairs(SG.FORMATS) do
+		for h = def.minh, def.maxh, SG.STEP do
+			check_file("crystalminer_sign_" .. fmt .. "_" .. h .. ".png")
+			check_file("crystalminer_nsign_" .. fmt .. "_" .. h .. ".png")
 		end
 	end
+	check_file("crystalminer_sign_rule.png")
+	check_file("crystalminer_nsign_rule.png")
+	check_file("crystalminer_lectern_top.png")
 end)
 
 T.run("wrapping keeps words whole and within the width", function()
@@ -244,8 +272,214 @@ T.run("sign on_activate deserializes once with safe=true and runs cm.sign_valida
 	T.ok(r2, "validator returning false removes entity")
 	local r3, p3 = activate("valid")
 	T.ok(not r3 and p3 ~= nil, "valid sign activates")
+	T.eq(p3.glow, SG.GLOW.day, "daylight glow applied on activate")
 	T.eq(deser_calls, 3, "exactly one deserialize call per activation")
 	for _, sf in ipairs(safe_flags) do T.eq(sf, true, "safe=true passed") end
+end)
+
+T.run("SG.theme_for_time, SG.GLOW, and adaptive night texture structure", function()
+	T.eq(SG.GLOW.day, 5, "day glow")
+	T.eq(SG.GLOW.night, 9, "night glow")
+	T.eq(SG.GLOW.picture_day, 4, "picture day glow")
+	T.eq(SG.GLOW.picture_night, 7, "picture night glow")
+	T.eq(SG.theme_for_time(0.0), "night", "midnight is night")
+	T.eq(SG.theme_for_time(0.209), "night", "pre-dawn is night")
+	T.eq(SG.theme_for_time(0.21), "day", "0.21 dawn boundary is day")
+	T.eq(SG.theme_for_time(0.5), "day", "noon is day")
+	T.eq(SG.theme_for_time(0.79), "day", "0.79 dusk boundary is day")
+	T.eq(SG.theme_for_time(0.791), "night", "post-dusk is night")
+	T.eq(SG.theme_for_time(1.0), "night", "1.0 is night")
+	T.eq(SG.theme_for_time(nil), "day", "nil tod defaults to day")
+
+	-- Board with title, meta, and body: obsidian base + night rule + ivory text + cyan meta.
+	local btex = SG.texture("board", "# Observatory\n## Symmetry 4mm · tier 2\nDiffraction reveals atomic lattices.", { theme = "night" })
+	T.ok(btex:find("^crystalminer_nsign_board_%d+%.png%^"), "night board starts with nsign background")
+	T.ok(btex:find("crystalminer_nsign_rule.png", 1, true), "night board uses glowing night rule")
+	T.ok(btex:find("^[colorize:#F5F0E4:255)", 1, true), "night text colorized warm champagne-ivory")
+	T.ok(btex:find("^[colorize:#7ADCE6:255)", 1, true), "night meta b17 colorized luminous cyan")
+	-- Confirm meta b17 glyphs stay in the cyan layer and title/body stay in the ivory layer.
+	local ivory_layer = btex:match("%(%[combine:[^%(%)]+%^%[colorize:#F5F0E4:255%)")
+	local cyan_layer = btex:match("%(%[combine:[^%(%)]+%^%[colorize:#7ADCE6:255%)")
+	T.ok(ivory_layer and ivory_layer:find("crystalminer_b34_", 1, true) and not ivory_layer:find("crystalminer_b17_", 1, true),
+		"ivory layer carries title/body only")
+	T.ok(cyan_layer and cyan_layer:find("crystalminer_b17_", 1, true) and not cyan_layer:find("crystalminer_b34_", 1, true),
+		"cyan layer carries b17 meta only")
+
+	-- Sign without meta lines must not emit an empty cyan colorize layer.
+	local plain = SG.texture("plaque", "# Simple\nJust body text.", { theme = "night", tier = 3 })
+	T.ok(not plain:find("#7ADCE6", 1, true), "no empty cyan layer when no meta lines")
+	T.ok(plain:find("crystalminer_sign_bar_3.png", 1, true), "night plaque keeps vivid vertical tier bar")
+
+	-- Night banner with tier bar uses horizontal tier hbar + obsidian background + ivory text.
+	local banner = SG.texture("banner", "# TIER 2\nCombining symmetries", { theme = "night", tier = 2 })
+	T.ok(banner:find("^crystalminer_nsign_banner_%d+%.png%^"), "night banner uses nsign base")
+	T.ok(banner:find("crystalminer_sign_hbar_2.png", 1, true), "night banner keeps vivid horizontal tier bar")
+	T.ok(banner:find("^[colorize:#F5F0E4:255)", 1, true), "night banner text colorized ivory")
+end)
+
+T.run("adaptive Luanti globalstep, /signtheme, glow, and removed-sign pruning", function()
+	local entities, cmds, steps, tod = {}, {}, {}, 0.5
+	local cm = { WORLD_VERSION = "25", load = function(n) return require(n) end }
+	local env = setmetatable({ crystalminer = cm, core = {
+		get_modpath = function() return "mods/crystalminer" end,
+		get_timeofday = function() return tod end,
+		deserialize = function(s)
+			if s == "sign1" then return { format = "plaque", text = "# Hall\n## Meta\nBody.", opts = { tier = 1 }, v = "25" } end
+			if s == "pic1" then return { picture = "crystalminer_art_plan.png", w = 4, h = 3, v = "25" } end
+			return nil
+		end,
+		serialize = function() return "" end,
+		register_entity = function(name, def) entities[name] = def end,
+		register_globalstep = function(fn) steps[#steps + 1] = fn end,
+		register_chatcommand = function(name, def) cmds[name] = def end,
+	} }, { __index = _G })
+	local loaded_sg = setfenv(assert(loadfile("mods/crystalminer/signs.lua")), env)()
+
+	T.eq(#steps, 1, "globalstep registered")
+	T.ok(cmds.signtheme ~= nil, "/signtheme command registered")
+	T.eq(loaded_sg.current_theme(), "day", "noon resolves to day")
+
+	local alive1, props1, sets1 = true, nil, 0
+	local e1 = { object = {
+		get_pos = function() return alive1 and { x = 0, y = 1, z = 0 } or nil end,
+		remove = function() alive1 = false end,
+		set_properties = function(_, p) props1 = p; sets1 = sets1 + 1 end,
+	} }
+	local alive2, props2, sets2 = true, nil, 0
+	local e2 = { object = {
+		get_pos = function() return alive2 and { x = 2, y = 1, z = 0 } or nil end,
+		remove = function() alive2 = false end,
+		set_properties = function(_, p) props2 = p; sets2 = sets2 + 1 end,
+	} }
+
+	entities["crystalminer:sign"].on_activate(e1, "sign1")
+	entities["crystalminer:sign"].on_activate(e2, "pic1")
+	T.eq(props1.glow, 5, "text sign starts with day glow 5")
+	T.eq(props2.glow, 4, "picture sign starts with day glow 4")
+	T.ok(props1.textures[1]:sub(1, 9) == "[combine:", "day text sign uses pure [combine:")
+	T.eq(e1.data.opts.theme, nil, "staticdata opts not mutated")
+
+	-- Flip time to night: globalstep waits 2.0s before refreshing.
+	tod = 0.90
+	steps[1](1.0)
+	T.eq(sets1, 1, "no refresh before 2.0s interval")
+	steps[1](1.0)
+	T.eq(sets1, 2, "text sign refreshed on night transition")
+	T.eq(sets2, 2, "picture sign refreshed on night transition")
+	T.eq(props1.glow, 9, "night text sign gets glow 9")
+	T.eq(props2.glow, 7, "night picture sign gets glow 7")
+	T.ok(props1.textures[1]:find("^crystalminer_nsign_plaque_"), "night text sign switches to nsign texture")
+	T.eq(e1.data.opts.theme, nil, "staticdata opts still unmutated after night switch")
+
+	-- /signtheme command overrides and status reporting.
+	local ok_day, msg_day = cmds.signtheme.func("tester", "day")
+	T.ok(ok_day and msg_day:find("day", 1, true), "/signtheme day succeeds")
+	T.eq(props1.glow, 5, "override day restores glow 5")
+	T.eq(props2.glow, 4, "override day restores picture glow 4")
+	local ok_status, msg_status = cmds.signtheme.func("tester", "")
+	T.ok(ok_status and msg_status:find("day", 1, true), "/signtheme reports status")
+	local ok_bad = cmds.signtheme.func("tester", "invalid")
+	T.eq(ok_bad, false, "invalid /signtheme argument rejected")
+
+	-- Prune removed sign cleanly on refresh.
+	alive2 = false
+	local ok_auto = cmds.signtheme.func("tester", "auto")
+	T.ok(ok_auto, "/signtheme auto succeeds")
+	T.eq(props1.glow, 9, "auto at tod 0.90 returns to night glow 9")
+	T.eq(sets2, 3, "removed picture entity skipped after get_pos() == nil")
+end)
+
+T.run("scenery_nodes lectern nodebox has zero exposed plinth ledge and wires interactive hooks", function()
+	local nodes, overrides, meta_map, calls = {}, {}, {}, {}
+	local function mkey(p) return p.x .. "," .. p.y .. "," .. p.z end
+	local cm = {
+		node_sounds = function(kind) return { kind = kind } end,
+		open_book = function(name, bid) calls[#calls + 1] = { "open_book", name, bid } end,
+		interact_bookshelf = function(pos) calls[#calls + 1] = { "bookshelf", mkey(pos) } end,
+		interact_chalkboard = function(pos) calls[#calls + 1] = { "chalkboard", mkey(pos) } end,
+		interact_counter = function(pos) calls[#calls + 1] = { "counter", mkey(pos) } end,
+		interact_vitrine = function(pos) calls[#calls + 1] = { "vitrine", mkey(pos) } end,
+		sit_toggle = function(pos) calls[#calls + 1] = { "sit", mkey(pos) } end,
+		interact_landmark = function(pos, node) calls[#calls + 1] = { "landmark", mkey(pos), node.name } end,
+	}
+	for _, cname in ipairs({
+		"crystal_cyan", "crystal_block_cyan", "crystal_purple", "crystal_block_purple",
+		"crystal_pink", "crystal_block_pink", "red",
+	}) do
+		nodes["crystalminer:" .. cname] = { description = cname }
+	end
+	local placed = 0
+	local env = setmetatable({ crystalminer = cm, core = {
+		registered_nodes = nodes,
+		register_node = function(name, def) nodes[name] = def end,
+		override_item = function(name, patch)
+			overrides[name] = patch
+			for k, v in pairs(patch) do nodes[name][k] = v end
+		end,
+		get_meta = function(pos)
+			local kv = meta_map[mkey(pos)] or {}
+			return { get_string = function(_, k) return kv[k] or "" end }
+		end,
+		item_place_node = function(stack) placed = placed + 1; return stack end,
+	} }, { __index = _G })
+	setfenv(assert(loadfile("mods/crystalminer/scenery_nodes.lua")), env)()
+
+	-- 1. Lectern nodebox: column +Y sits strictly underneath desk, so zero plinth ledge shows book pages.
+	local lec = nodes["crystalminer:lectern"]
+	T.ok(lec and lec.node_box and lec.node_box.type == "fixed", "lectern fixed nodebox registered")
+	local boxes = lec.node_box.fixed
+	T.eq(#boxes, 3, "lectern has exactly 3 clean architectural boxes")
+	local col, desk, book = boxes[1], boxes[2], boxes[3]
+	T.eq(col[5], desk[2], "column top meets desk bottom flush")
+	T.ok(col[1] >= desk[1] and col[4] <= desk[4] and col[3] >= desk[3] and col[6] <= desk[6],
+		"column +Y face is strictly occluded beneath overhanging desk")
+	T.eq(desk[5], book[2], "book rests flush on desk top")
+	T.ok(book[1] > desk[1] and book[4] < desk[4] and book[3] > desk[3] and book[6] < desk[6],
+		"book footprint sits strictly inside desk margin")
+
+	-- 2. Interactive node delegation hooks.
+	local player = { is_player = function() return true end, get_player_name = function() return "ada" end }
+	local pos = { x = 1, y = 2, z = 3 }
+	nodes["crystalminer:bookshelf"].on_rightclick(pos, { name = "crystalminer:bookshelf" }, player)
+	nodes["crystalminer:chalkboard"].on_punch(pos, { name = "crystalminer:chalkboard" }, player)
+	nodes["crystalminer:cafe_counter"].on_rightclick(pos, { name = "crystalminer:cafe_counter" }, player)
+	nodes["crystalminer:display_case"].on_rightclick(pos, { name = "crystalminer:display_case" }, player)
+	nodes["crystalminer:chair_node"].on_rightclick(pos, { name = "crystalminer:chair_node" }, player)
+	T.eq(calls[1][1], "bookshelf", "bookshelf delegates to cm.interact_bookshelf")
+	T.eq(calls[2][1], "chalkboard", "chalkboard delegates to cm.interact_chalkboard")
+	T.eq(calls[3][1], "counter", "cafe_counter delegates to cm.interact_counter")
+	T.eq(calls[4][1], "vitrine", "display_case delegates to cm.interact_vitrine")
+	T.eq(calls[5][1], "sit", "chair_node on_rightclick delegates to cm.sit_toggle")
+
+	-- Bookshelf fallback to cm.open_book(name, "") when interact_bookshelf is absent.
+	local saved_bs = cm.interact_bookshelf
+	cm.interact_bookshelf = nil
+	nodes["crystalminer:bookshelf"].on_rightclick(pos, { name = "crystalminer:bookshelf" }, player)
+	T.eq(calls[6][1], "open_book", "bookshelf falls back to cm.open_book")
+	T.eq(calls[6][3], "", "bookshelf fallback opens catalog with empty book_id")
+	cm.interact_bookshelf = saved_bs
+
+	-- Landmark crystals: only fire when interact metadata is non-empty; otherwise fall through to building.
+	local stack = { is_empty = function() return false end, get_name = function() return "crystalminer:red" end }
+	local pt = { type = "node", under = pos, above = { x = 1, y = 3, z = 3 } }
+	for _, cname in ipairs({
+		"crystal_amber", "crystal_emerald", "crystal_block_amber", "crystal_block_emerald",
+		"crystal_cyan", "crystal_block_cyan", "crystal_purple", "crystal_block_purple",
+	}) do
+		local full = "crystalminer:" .. cname
+		T.ok(type(nodes[full].on_rightclick) == "function" and type(nodes[full].on_punch) == "function",
+			full .. " has landmark hooks")
+	end
+	local before_calls = #calls
+	nodes["crystalminer:crystal_block_cyan"].on_rightclick(pos, { name = "crystalminer:crystal_block_cyan" }, player, stack, pt)
+	T.eq(#calls, before_calls, "unlabelled crystal does not trigger interact_landmark")
+	T.eq(placed, 1, "unlabelled crystal falls through to normal block placement")
+
+	meta_map[mkey(pos)] = { interact = "stage_demo" }
+	nodes["crystalminer:crystal_block_cyan"].on_rightclick(pos, { name = "crystalminer:crystal_block_cyan" }, player, stack, pt)
+	T.eq(#calls, before_calls + 1, "labelled crystal triggers cm.interact_landmark")
+	T.eq(calls[#calls][1], "landmark", "landmark handler invoked")
+	T.eq(placed, 1, "labelled crystal does not place a block on top")
 end)
 
 T.finish()
