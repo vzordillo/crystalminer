@@ -1,0 +1,545 @@
+"""Unit and integration tests for tools/ai_bridge.py."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import threading
+import unittest
+from unittest import mock
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "tools"))
+
+import ai_bridge  # noqa: E402
+
+
+class _FakeSocket:
+    """In-memory socket adapter exercising BridgeRequestHandler over HTTP/1.1 bytes."""
+
+    def __init__(self, raw_request: bytes) -> None:
+        self._rfile = io.BytesIO(raw_request)
+        self._wfile = io.BytesIO()
+
+    def makefile(self, mode: str, *_args: object, **_kwargs: object) -> io.BytesIO:
+        if "r" in mode:
+            return self._rfile
+        return self._wfile
+
+    def sendall(self, data: bytes) -> None:
+        self._wfile.write(data)
+
+    def close(self) -> None:
+        pass
+
+    def response_bytes(self) -> bytes:
+        return self._wfile.getvalue()
+
+
+class _BridgeHarness:
+    """In-process HTTP/1.1 test harness for BridgeRequestHandler (no TCP port needed)."""
+
+    def __init__(self, config: ai_bridge.BridgeConfig) -> None:
+        ai_bridge.validate_bind_host(config.host)
+        ai_bridge.validate_loopback_url(config.ollama_url)
+        self.config = config
+        self.port = config.port or 8787
+        self.server_address = (config.host, self.port)
+        self.semaphore = threading.BoundedSemaphore(config.max_concurrency)
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        body: bytes | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> tuple[int, dict[str, str], dict[str, object]]:
+        req_headers = {"Host": f"127.0.0.1:{self.port}", "Connection": "close"}
+        if headers:
+            req_headers.update(headers)
+        if body is not None and "Content-Length" not in req_headers:
+            req_headers["Content-Length"] = str(len(body))
+        lines = [f"{method} {path} HTTP/1.1"]
+        for key, value in req_headers.items():
+            lines.append(f"{key}: {value}")
+        raw = ("\r\n".join(lines) + "\r\n\r\n").encode("latin-1") + (body or b"")
+        sock = _FakeSocket(raw)
+        with mock.patch("sys.stderr", new_callable=io.StringIO):
+            ai_bridge.BridgeRequestHandler(sock, ("127.0.0.1", 54321), self)
+        raw_resp = sock.response_bytes()
+        head, _, payload_bytes = raw_resp.partition(b"\r\n\r\n")
+        head_lines = head.decode("latin-1").split("\r\n")
+        status_code = int(head_lines[0].split(" ", 2)[1])
+        resp_headers: dict[str, str] = {}
+        for line in head_lines[1:]:
+            if ":" in line:
+                k, v = line.split(":", 1)
+                resp_headers[k.strip().lower()] = v.strip()
+        payload = json.loads(payload_bytes.decode("utf-8"))
+        return status_code, resp_headers, payload
+
+
+class AiBridgeSecurityTests(unittest.TestCase):
+    """Tests security boundaries, validation, and OpenAI response shapes."""
+
+    def test_loopback_host_restriction(self) -> None:
+        for allowed in ("127.0.0.1", "localhost", "::1", " LOCALHOST "):
+            self.assertIn(
+                ai_bridge.validate_bind_host(allowed),
+                ai_bridge.ALLOWED_BIND_HOSTS,
+            )
+        for forbidden in ("0.0.0.0", "::", "192.168.1.10", "example.com", ""):
+            with self.assertRaises(ValueError):
+                ai_bridge.validate_bind_host(forbidden)
+            with self.assertRaises(ValueError):
+                ai_bridge.BridgeHTTPServer(
+                    ai_bridge.BridgeConfig(host=forbidden, port=0)
+                )
+        # Non-loopback upstream Ollama URL is also refused.
+        with self.assertRaises(ValueError):
+            ai_bridge.validate_loopback_url("http://10.0.0.5:11434/v1/chat/completions")
+        # CLI main returns exit code 2 on non-loopback --host.
+        with mock.patch("sys.stderr", new_callable=io.StringIO):
+            rc = ai_bridge.main(["--host", "0.0.0.0"])
+        self.assertEqual(rc, 2)
+
+    def test_host_origin_sec_fetch_site_and_no_wildcard_cors(self) -> None:
+        bridge = _BridgeHarness(ai_bridge.BridgeConfig(host="127.0.0.1", port=8787))
+
+        # Valid loopback health check: 200 and no Access-Control-Allow-Origin.
+        status, headers, body = bridge.request("GET", "/health")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["status"], "ok")
+        self.assertNotIn("access-control-allow-origin", headers)
+
+        # DNS-rebinding Host header rejected with 403.
+        status, headers, _ = bridge.request(
+            "GET", "/health", headers={"Host": "evil.example:8787"}
+        )
+        self.assertEqual(status, 403)
+        self.assertNotIn("access-control-allow-origin", headers)
+
+        # Missing Host header rejected with 403.
+        status, _, _ = bridge.request("GET", "/health", headers={"Host": ""})
+        self.assertEqual(status, 403)
+
+        # Bracketed IPv6 loopback Host accepted.
+        status, _, _ = bridge.request("GET", "/health", headers={"Host": "[::1]:8787"})
+        self.assertEqual(status, 200)
+
+        # Cross-site Sec-Fetch-Site rejected with 403.
+        for bad_site in ("cross-site", "same-site"):
+            status, _, _ = bridge.request(
+                "GET", "/health", headers={"Sec-Fetch-Site": bad_site}
+            )
+            self.assertEqual(status, 403, f"expected 403 for {bad_site}")
+
+        # Non-loopback Origin rejected with 403.
+        for bad_origin in (
+            "https://attacker.example",
+            "http://192.168.1.5:8080",
+            "http://127.0.0.1.evil.example",
+            "null",
+        ):
+            status, _, _ = bridge.request(
+                "GET", "/v1/models", headers={"Origin": bad_origin}
+            )
+            self.assertEqual(status, 403, f"expected 403 for {bad_origin}")
+
+        # Loopback Origin + same-origin Sec-Fetch-Site succeeds, no wildcard CORS.
+        status, headers, models = bridge.request(
+            "GET",
+            "/v1/models",
+            headers={
+                "Origin": "http://localhost:8787",
+                "Sec-Fetch-Site": "same-origin",
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertNotIn("access-control-allow-origin", headers)
+        self.assertEqual(models["object"], "list")
+
+        # OPTIONS does not emit Access-Control-Allow-Origin: *.
+        status, headers, _ = bridge.request("OPTIONS", "/v1/chat/completions")
+        self.assertEqual(status, 405)
+        self.assertNotIn("access-control-allow-origin", headers)
+
+    def test_invalid_model_and_flag_injection_returns_400(self) -> None:
+        bridge = _BridgeHarness(ai_bridge.BridgeConfig(host="127.0.0.1", port=8787))
+        bad_models = [
+            "bash",
+            "python3",
+            "claude:--dangerously-skip-permissions",
+            "claude:-p",
+            "codex:--sandbox=danger-full-access",
+            "gemini:-y",
+            "claude:model;id",
+            "claude:model with spaces",
+            "claude:",
+            "claude:" + ("a" * 81),
+            123,
+        ]
+        for bad_model in bad_models:
+            payload = json.dumps(
+                {
+                    "model": bad_model,
+                    "messages": [{"role": "user", "content": "Hello"}],
+                }
+            ).encode("utf-8")
+            status, _, body = bridge.request(
+                "POST",
+                "/v1/chat/completions",
+                body=payload,
+                headers={"Content-Type": "application/json"},
+            )
+            self.assertEqual(status, 400, f"model={bad_model!r} body={body}")
+
+    def test_body_size_limit_returns_413_and_prompt_cap_returns_400(self) -> None:
+        bridge = _BridgeHarness(ai_bridge.BridgeConfig(host="127.0.0.1", port=8787))
+        oversized = b"{" + (b" " * (ai_bridge.MAX_BODY_BYTES + 10)) + b"}"
+        status, _, _ = bridge.request(
+            "POST",
+            "/v1/chat/completions",
+            body=oversized,
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(status, 413)
+
+        too_long_prompt = json.dumps(
+            {
+                "model": "claude",
+                "messages": [{"role": "user", "content": "x" * 12050}],
+            }
+        ).encode("utf-8")
+        self.assertLess(len(too_long_prompt), ai_bridge.MAX_BODY_BYTES)
+        status, _, body = bridge.request(
+            "POST",
+            "/v1/chat/completions",
+            body=too_long_prompt,
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("12000", str(body))
+
+    def test_bearer_token_enforcement_401_and_200(self) -> None:
+        secret = "bridge-secret-token-value"
+        bridge = _BridgeHarness(
+            ai_bridge.BridgeConfig(
+                host="127.0.0.1", port=8787, expected_token=secret
+            )
+        )
+        # Missing token -> 401 on /v1/models and /v1/chat/completions.
+        status, _, _ = bridge.request("GET", "/v1/models")
+        self.assertEqual(status, 401)
+        status, _, _ = bridge.request(
+            "POST",
+            "/v1/chat/completions",
+            body=b'{"model":"claude","messages":[{"role":"user","content":"hi"}]}',
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(status, 401)
+
+        # Wrong token -> 401.
+        status, _, _ = bridge.request(
+            "GET",
+            "/v1/models",
+            headers={"Authorization": "Bearer wrong-token"},
+        )
+        self.assertEqual(status, 401)
+
+        # Correct token -> 200.
+        status, _, models = bridge.request(
+            "GET",
+            "/v1/models",
+            headers={"Authorization": f"Bearer {secret}"},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(len(models["data"]), 4)
+
+    def test_cli_subprocesses_use_empty_temp_cwd_shell_false_and_tool_disabled_flags(
+        self,
+    ) -> None:
+        bridge = _BridgeHarness(
+            ai_bridge.BridgeConfig(
+                host="127.0.0.1",
+                port=8787,
+                token_env="CRYSTALMINER_BRIDGE_TOKEN",
+                expected_token="top-secret",
+            )
+        )
+        recorded_calls: list[dict[str, object]] = []
+
+        def fake_run(argv, **kwargs):  # type: ignore[no-untyped-def]
+            cwd = kwargs["cwd"]
+            self.assertTrue(os.path.isdir(cwd))
+            self.assertEqual(os.listdir(cwd), [], "temp cwd must be empty")
+            self.assertTrue(
+                Path(cwd).name.startswith("cm_ai_bridge_"),
+                f"unexpected cwd {cwd}",
+            )
+            self.assertNotEqual(Path(cwd).resolve(), REPO_ROOT.resolve())
+            self.assertIs(kwargs["shell"], False)
+            self.assertNotIn("CRYSTALMINER_BRIDGE_TOKEN", kwargs["env"])
+            recorded_calls.append({"argv": list(argv), "input": kwargs["input"], "cwd": cwd})
+            return subprocess.CompletedProcess(
+                args=argv, returncode=0, stdout="A mirror swaps left and right.\n", stderr=""
+            )
+
+        cases = [
+            (
+                "claude",
+                [
+                    "claude",
+                    "-p",
+                    "--tools",
+                    "",
+                    "--no-session-persistence",
+                    "--output-format",
+                    "text",
+                ],
+            ),
+            (
+                "claude:sonnet",
+                [
+                    "claude",
+                    "-p",
+                    "--tools",
+                    "",
+                    "--no-session-persistence",
+                    "--output-format",
+                    "text",
+                    "--model",
+                    "sonnet",
+                ],
+            ),
+            (
+                "codex",
+                [
+                    "codex",
+                    "exec",
+                    "--sandbox",
+                    "read-only",
+                    "--skip-git-repo-check",
+                    "-",
+                ],
+            ),
+            (
+                "codex:o4-mini",
+                [
+                    "codex",
+                    "exec",
+                    "--sandbox",
+                    "read-only",
+                    "--skip-git-repo-check",
+                    "-m",
+                    "o4-mini",
+                    "-",
+                ],
+            ),
+            ("gemini", ["gemini", "-p", ""]),
+            ("gemini:gemini-2.5-flash", ["gemini", "-m", "gemini-2.5-flash", "-p", ""]),
+        ]
+
+        with mock.patch.dict(os.environ, {"CRYSTALMINER_BRIDGE_TOKEN": "top-secret"}):
+            with mock.patch("ai_bridge.subprocess.run", side_effect=fake_run):
+                for model_spec, expected_argv in cases:
+                    recorded_calls.clear()
+                    payload = json.dumps(
+                        {
+                            "model": model_spec,
+                            "messages": [
+                                {"role": "system", "content": "Be concise."},
+                                {"role": "user", "content": "What is a mirror plane?"},
+                            ],
+                        }
+                    ).encode("utf-8")
+                    status, _, data = bridge.request(
+                        "POST",
+                        "/v1/chat/completions",
+                        body=payload,
+                        headers={
+                            "Content-Type": "application/json",
+                            "Authorization": "Bearer top-secret",
+                        },
+                    )
+                    self.assertEqual(status, 200, f"{model_spec}: {data}")
+                    self.assertEqual(len(recorded_calls), 1)
+                    call = recorded_calls[0]
+                    self.assertEqual(call["argv"], expected_argv)
+                    self.assertIn("What is a mirror plane?", str(call["input"]))
+                    # Temp directory must be cleaned up after subprocess returns.
+                    self.assertFalse(os.path.exists(str(call["cwd"])))
+                    # OpenAI response schema checks.
+                    self.assertEqual(data["object"], "chat.completion")
+                    self.assertEqual(data["model"], model_spec)
+                    self.assertTrue(str(data["id"]).startswith("chatcmpl-"))
+                    self.assertIsInstance(data["created"], int)
+                    choices = data["choices"]
+                    self.assertIsInstance(choices, list)
+                    self.assertEqual(choices[0]["finish_reason"], "stop")
+                    self.assertEqual(choices[0]["message"]["role"], "assistant")
+                    self.assertEqual(
+                        choices[0]["message"]["content"],
+                        "A mirror swaps left and right.",
+                    )
+
+    def test_ollama_uses_direct_stdlib_http_without_subprocess(self) -> None:
+        bridge = _BridgeHarness(ai_bridge.BridgeConfig(host="127.0.0.1", port=8787))
+        captured: dict[str, object] = {}
+
+        class _FakeResponse:
+            def __enter__(self) -> _FakeResponse:
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+            def read(self, _limit: int = -1) -> bytes:
+                return json.dumps(
+                    {
+                        "choices": [
+                            {
+                                "message": {
+                                    "role": "assistant",
+                                    "content": "Crystals have 1, 2, 3, 4 or 6-fold axes.",
+                                }
+                            }
+                        ]
+                    }
+                ).encode("utf-8")
+
+        def fake_urlopen(req, timeout=None):  # type: ignore[no-untyped-def]
+            captured["url"] = req.full_url
+            captured["body"] = json.loads(req.data.decode("utf-8"))
+            captured["timeout"] = timeout
+            return _FakeResponse()
+
+        with (
+            mock.patch("ai_bridge.urllib_request.urlopen", side_effect=fake_urlopen),
+            mock.patch(
+                "ai_bridge.subprocess.run",
+                side_effect=AssertionError("ollama must not invoke subprocess"),
+            ),
+        ):
+            payload = json.dumps(
+                {
+                    "model": "ollama:llama3.2:latest",
+                    "messages": [{"role": "user", "content": "Allowed axes?"}],
+                    "max_tokens": 200,
+                    "temperature": 0.2,
+                }
+            ).encode("utf-8")
+            status, _, data = bridge.request(
+                "POST",
+                "/v1/chat/completions",
+                body=payload,
+                headers={"Content-Type": "application/json"},
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(captured["url"], "http://127.0.0.1:11434/v1/chat/completions")
+        self.assertEqual(captured["body"]["model"], "llama3.2:latest")
+        self.assertEqual(
+            data["choices"][0]["message"]["content"],
+            "Crystals have 1, 2, 3, 4 or 6-fold axes.",
+        )
+
+    def test_concurrency_semaphore_returns_429_when_saturated(self) -> None:
+        bridge = _BridgeHarness(
+            ai_bridge.BridgeConfig(host="127.0.0.1", port=8787, max_concurrency=1)
+        )
+        entered = threading.Event()
+        release = threading.Event()
+
+        def slow_run(argv, **kwargs):  # type: ignore[no-untyped-def]
+            entered.set()
+            release.wait(timeout=5)
+            return subprocess.CompletedProcess(
+                args=argv, returncode=0, stdout="Done.", stderr=""
+            )
+
+        with mock.patch("ai_bridge.subprocess.run", side_effect=slow_run):
+            payload = json.dumps(
+                {
+                    "model": "claude",
+                    "messages": [{"role": "user", "content": "Slow question"}],
+                }
+            ).encode("utf-8")
+            first_result: list[int] = []
+
+            def run_first() -> None:
+                st, _, _ = bridge.request(
+                    "POST",
+                    "/v1/chat/completions",
+                    body=payload,
+                    headers={"Content-Type": "application/json"},
+                )
+                first_result.append(st)
+
+            worker = threading.Thread(target=run_first)
+            worker.start()
+            self.assertTrue(entered.wait(timeout=3))
+            status2, _, _ = bridge.request(
+                "POST",
+                "/v1/chat/completions",
+                body=payload,
+                headers={"Content-Type": "application/json"},
+            )
+            self.assertEqual(status2, 429)
+            release.set()
+            worker.join(timeout=3)
+            self.assertEqual(first_result, [200])
+
+    def test_backend_errors_map_to_502_503_504_without_leaking_secrets(self) -> None:
+        secret = "super-secret-bridge-token"
+        bridge = _BridgeHarness(
+            ai_bridge.BridgeConfig(
+                host="127.0.0.1", port=8787, expected_token=secret
+            )
+        )
+        payload = json.dumps(
+            {
+                "model": "claude",
+                "messages": [{"role": "user", "content": "Hello"}],
+            }
+        ).encode("utf-8")
+        auth_headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {secret}",
+        }
+
+        with mock.patch("ai_bridge.subprocess.run", side_effect=FileNotFoundError):
+            status, _, body = bridge.request(
+                "POST", "/v1/chat/completions", body=payload, headers=auth_headers
+            )
+            self.assertEqual(status, 503)
+            self.assertNotIn(secret, json.dumps(body))
+
+        with mock.patch(
+            "ai_bridge.subprocess.run",
+            side_effect=subprocess.TimeoutExpired(cmd=["claude"], timeout=45),
+        ):
+            status, _, body = bridge.request(
+                "POST", "/v1/chat/completions", body=payload, headers=auth_headers
+            )
+            self.assertEqual(status, 504)
+            self.assertNotIn(secret, json.dumps(body))
+
+        with mock.patch(
+            "ai_bridge.subprocess.run",
+            return_value=subprocess.CompletedProcess(
+                args=["claude"], returncode=1, stdout="", stderr=f"failed {secret}"
+            ),
+        ):
+            status, _, body = bridge.request(
+                "POST", "/v1/chat/completions", body=payload, headers=auth_headers
+            )
+            self.assertEqual(status, 502)
+            self.assertNotIn(secret, json.dumps(body))
+
+
+if __name__ == "__main__":
+    unittest.main()

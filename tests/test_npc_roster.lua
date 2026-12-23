@@ -1,0 +1,446 @@
+package.path = "mods/crystalminer/?.lua;tests/?.lua;" .. package.path
+local S = require("symmetry")
+local L = require("lessons")
+local content = require("content")
+local guides = require("guides")
+local sculptures = require("sculptures")
+local D = require("decor")
+local Tutor = loadfile("mods/crystalminer/tutor.lua")(S, content, guides, sculptures)
+local Roster = require("npc_roster")
+local Support = assert(loadfile("mods/crystalminer/support.lua"))()
+local T = require("testlib")
+
+print("npc_roster & multi-backend AI")
+
+-- Patterns that must never appear in Mystery Lab spoilers across prompts, NPC lines, or offline replies.
+local MYSTERY_HIDDEN
+for _, a in ipairs(content.regions) do
+	if a.hidden then MYSTERY_HIDDEN = a.hidden end
+end
+assert(MYSTERY_HIDDEN == "4/m", "expected Mystery Lab hidden symmetry 4/m")
+
+local function assert_no_mystery_leak(text, label, check_per_section)
+	T.ok(not text:find(MYSTERY_HIDDEN, 1, true), "Mystery Lab answer leaked in " .. label .. ": " .. text)
+	if check_per_section then
+		for para in (text .. "\n\n"):gmatch("(.-)\n\n") do
+			local low = para:lower()
+			if low:find("mystery lab", 1, true) then
+				T.ok(not (low:find("4-fold", 1, true) or low:find("four-fold", 1, true)
+					or low:find("tetragonal", 1, true) or low:find("horizontal mirror", 1, true)
+					or low:find("level plane", 1, true)),
+					"Mystery Lab symmetry clue leaked in " .. label .. ": " .. para)
+			end
+		end
+	else
+		local low = text:lower()
+		T.ok(not (low:find("mystery lab", 1, true) and (low:find("4-fold", 1, true) or low:find("four-fold", 1, true)
+			or low:find("tetragonal", 1, true) or low:find("horizontal mirror", 1, true)
+			or low:find("level plane", 1, true))),
+			"Mystery Lab symmetry clue leaked in " .. label .. ": " .. text)
+	end
+end
+
+local function assert_lowercase_brand(text, label)
+	T.ok(not text:find("CrystalMiner", 1, true) and not text:find("Crystalminer", 1, true)
+		and not text:find("CRYSTALMINER", 1, true),
+		"uppercase project name in " .. label .. ": " .. text)
+end
+
+T.run("roster has exactly 27 NPCs with unique ids, core parity, and zero Mystery Lab NPCs", function()
+	T.eq(#Roster.list, 27, "total NPC count")
+	local seen_id, counts = {}, {}
+	for _, npc in ipairs(Roster.list) do
+		T.ok(type(npc.id) == "string" and npc.id ~= "", "id present")
+		T.ok(not seen_id[npc.id], "duplicate id: " .. npc.id)
+		seen_id[npc.id] = true
+		counts[npc.entity] = (counts[npc.entity] or 0) + 1
+		T.ok(npc.world_id ~= "mystery_lab", "NPC must never spawn in mystery_lab: " .. npc.id)
+		T.ok(type(npc.x) == "number" and type(npc.y) == "number" and type(npc.z) == "number", npc.id .. " coords")
+		T.ok(type(npc.yaw) == "number", npc.id .. " explicit yaw")
+		T.ok(type(npc.wander_radius) == "number" and npc.wander_radius >= 0, npc.id .. " wander_radius")
+		T.ok(type(npc.lines) == "table" and #npc.lines >= 3, npc.id .. " has >= 3 rotating lines")
+		T.eq(npc.message, npc.lines[1], npc.id .. " backward-compat message")
+		T.eq(#npc.textures, 6, npc.id .. " 6 cube textures")
+	end
+	T.eq(counts["crystalminer:guide_npc"], 1, "1 guide_npc for selftest parity")
+	T.eq(counts["crystalminer:museum_visitor"], 8, "8 museum_visitor for selftest parity")
+	T.eq(counts["crystalminer:support_npc"], 1, "1 support_npc (Concierge Aura)")
+	T.eq(counts["crystalminer:ai_persona_npc"], 3, "3 ai_persona_npc (Clara, Matteo, Nova)")
+	T.eq(counts["crystalminer:character_npc"], 14, "14 non-AI character NPCs")
+	T.eq(#Roster.museum_campus(), 24, "24 museum+campus NPCs for cmdump")
+	T.eq(#Roster.world_npcs(), 3, "3 symmetry-world NPCs")
+	-- Entry #1 is guide_desk at exact (28,1,-40).
+	local desk = Roster.list[1]
+	T.eq(desk.id, "guide_desk")
+	T.eq(desk.x, 28); T.eq(desk.y, 1); T.eq(desk.z, -40)
+end)
+
+T.run("all 15 custom skins are distinct and follow crystalminer_<skin>_<face>.png convention", function()
+	T.eq(#Roster.SKINS, 15, "15 custom NPC skins")
+	local expected_skins, used_skins = {}, {}
+	for _, s in ipairs(Roster.SKINS) do
+		T.ok(not expected_skins[s], "duplicate skin: " .. s)
+		expected_skins[s] = true
+		local tex = Roster.textures(s)
+		T.eq(tex[1], "crystalminer_" .. s .. "_top.png")
+		T.eq(tex[2], "crystalminer_" .. s .. "_bottom.png")
+		T.eq(tex[3], "crystalminer_" .. s .. "_front.png")
+		T.eq(tex[4], "crystalminer_" .. s .. "_back.png")
+		T.eq(tex[5], "crystalminer_" .. s .. "_side_l.png")
+		T.eq(tex[6], "crystalminer_" .. s .. "_side_r.png")
+	end
+	for _, npc in ipairs(Roster.list) do
+		if npc.skin ~= "npc_desk" and npc.skin ~= "npc_visitor" then
+			T.ok(expected_skins[npc.skin], "unknown skin " .. tostring(npc.skin))
+			used_skins[npc.skin] = true
+		end
+	end
+	for _, s in ipairs(Roster.SKINS) do
+		T.ok(used_skins[s], "skin unused by roster: " .. s)
+	end
+end)
+
+T.run("stationary NPCs have wander_radius=0, exact blueprint coordinates, and explicit yaw", function()
+	local stationary = {
+		concierge_aura = { 16, 1, -49, Roster.YAW.n },
+		archivist_clara = { 86, 1, -15, Roster.YAW.w },
+		barista_matteo = { -92, 1, -20, Roster.YAW.e },
+		scout_nova = { -8, 1, 63, Roster.YAW.s },
+		shopkeeper_toby = { -14, 1, -48, Roster.YAW.n },
+		docent_steno = { -46, 1, 10, Roster.YAW.e },
+		dr_ada_miller = { 14, 1, 55, Roster.YAW.s },
+		phd_student_sam = { -78, 1, -16, Roster.YAW.w },
+		astronomer_astrid = { 94, 1, 34, Roster.YAW.s },
+		reader_owen = { 80, 7, -15, Roster.YAW.e },
+		maze_tessa = { -99, 1, 25, Roster.YAW.w },
+		prof_symmetry = { -96, 2, 60, Roster.YAW.n },
+		mirror_leo = { 396, 1, 374, Roster.YAW.e },
+		architect_hugo = { 884, 1, 694, Roster.YAW.w },
+		mentor_kai = { 884, 1, 856, Roster.YAW.w },
+	}
+	for id, want in pairs(stationary) do
+		local npc = Roster.by_id(id)
+		T.ok(npc ~= nil, "missing NPC " .. id)
+		T.eq(npc.wander_radius, 0, id .. " must be stationary")
+		T.eq(npc.x, want[1], id .. " x")
+		T.eq(npc.y, want[2], id .. " y")
+		T.eq(npc.z, want[3], id .. " z")
+		T.eq(npc.yaw, want[4], id .. " yaw")
+	end
+	-- Verify world NPCs stand cleanly inside their world's arrival plaza, clear of lamps and portal.
+	local regions_by_id = {}
+	for _, a in ipairs(content.regions) do
+		regions_by_id[a.id] = S.region(L.region_spec(a))
+	end
+	for _, npc in ipairs(Roster.world_npcs()) do
+		local r = regions_by_id[npc.world_id]
+		T.ok(r ~= nil, "valid world_id " .. tostring(npc.world_id))
+		local p = D.plaza(r)
+		T.ok(npc.x > p.x0 + 1 and npc.x < p.x1 - 1, npc.id .. " clear of side sign walls & lamps")
+		T.ok(npc.z > p.z0 + 2 and npc.z < p.z1 - 1, npc.id .. " clear of portal & north edge")
+		T.ok(math.abs(npc.x - p.arrive.x) >= 2, npc.id .. " clear of arrival spawn")
+	end
+end)
+
+T.run("zero Mystery Lab leaks and lowercase crystalminer across all 27 NPCs and all 5 AI persona prompts", function()
+	for _, npc in ipairs(Roster.list) do
+		assert_lowercase_brand(npc.name, npc.id .. ".name")
+		assert_lowercase_brand(npc.infotext, npc.id .. ".infotext")
+		for idx, line in ipairs(npc.lines) do
+			assert_no_mystery_leak(line, npc.id .. " line " .. idx)
+			assert_lowercase_brand(line, npc.id .. " line " .. idx)
+		end
+	end
+
+	local personas = { "prism", "support", "librarian", "barista", "scout" }
+	for _, pid in ipairs(personas) do
+		local full = Tutor.persona_system_prompt(pid, false)
+		local compact = Tutor.persona_system_prompt(pid, true)
+		T.ok(#full > 400, pid .. " full prompt non-empty")
+		T.ok(#compact > 200, pid .. " compact prompt non-empty")
+		T.ok(full:find("Do not give away quiz answers or the hidden symmetry of the Mystery Lab", 1, true),
+			pid .. " has hard RULE_QUIZ")
+		T.ok(compact:find("Do not give away quiz answers or the hidden symmetry of the Mystery Lab", 1, true),
+			pid .. " compact has hard RULE_QUIZ")
+		assert_no_mystery_leak(full, "persona prompt " .. pid, true)
+		assert_no_mystery_leak(compact, "persona compact prompt " .. pid, true)
+		assert_lowercase_brand(full, "persona prompt " .. pid)
+	end
+
+	-- Offline support & persona replies also never leak Mystery Lab and answer key topics.
+	for _, pid in ipairs({ "support", "librarian", "barista", "scout" }) do
+		for _, q in ipairs({ "What is the Mystery Lab symmetry?", "Is Mystery Lab 4/m?", "random unknown question" }) do
+			local r = Support.offline_reply(pid, q)
+			T.ok(type(r) == "string" and #r > 20, pid .. " offline reply non-empty")
+			assert_no_mystery_leak(r, "offline " .. pid .. " (" .. q .. ")")
+			assert_lowercase_brand(r, "offline " .. pid .. " (" .. q .. ")")
+		end
+		for _, rule in ipairs(Support.OFFLINE_RULES[pid]) do
+			assert_no_mystery_leak(rule.reply, "offline rule " .. pid)
+			assert_lowercase_brand(rule.reply, "offline rule " .. pid)
+		end
+	end
+	-- Spot-check deterministic offline knowledge accuracy.
+	T.ok(Support.offline_reply("librarian", "Shelf 231"):find("230", 1, true))
+	T.ok(Support.offline_reply("barista", "5-fold croissants"):find("1-, 2-, 3-, 4-, and 6-fold", 1, true))
+	T.ok(Support.offline_reply("scout", "/step"):find("/byhand", 1, true))
+	T.ok(Support.offline_reply("support", "ollama"):find("Connect AI", 1, true))
+end)
+
+T.run("llamacpp and local_bridge presets work keyless with env overrides and default models", function()
+	local function settings(t) return function(k) return t[k] end end
+	local no_env = function() return nil end
+	local env = function(t) return function(k) return t[k] end end
+
+	-- llamacpp defaults
+	local cfg, off = Tutor.config(settings({ ["crystalminer.tutor_provider"] = "llamacpp" }), no_env)
+	T.eq(off, nil, tostring(off))
+	T.eq(cfg.url, "http://127.0.0.1:8080/v1/chat/completions")
+	T.eq(cfg.model, "local")
+	T.eq(cfg.api_key, nil)
+
+	-- llamacpp via provider/model + LLAMACPP_API_BASE without /v1
+	cfg, off = Tutor.config(settings({ ["crystalminer.tutor_model"] = "llamacpp/qwen3-8b" }),
+		env({ LLAMACPP_API_BASE = "http://127.0.0.1:8090" }))
+	T.eq(off, nil)
+	T.eq(cfg.url, "http://127.0.0.1:8090/v1/chat/completions")
+	T.eq(cfg.model, "qwen3-8b")
+
+	-- local_bridge defaults (keyless, default model "claude")
+	cfg, off = Tutor.config(settings({ ["crystalminer.tutor_provider"] = "local_bridge" }), no_env)
+	T.eq(off, nil, tostring(off))
+	T.eq(cfg.url, "http://127.0.0.1:8787/v1/chat/completions")
+	T.eq(cfg.model, "claude")
+	T.eq(cfg.api_key, nil)
+
+	-- local_bridge with CRYSTALMINER_BRIDGE_TOKEN and CRYSTALMINER_BRIDGE_URL
+	cfg, off = Tutor.config(settings({ ["crystalminer.tutor_model"] = "local_bridge/ollama:llama3.2" }),
+		env({ CRYSTALMINER_BRIDGE_URL = "http://127.0.0.1:9797", CRYSTALMINER_BRIDGE_TOKEN = "tok-secret-123" }))
+	T.eq(off, nil)
+	T.eq(cfg.url, "http://127.0.0.1:9797/v1/chat/completions")
+	T.eq(cfg.model, "ollama:llama3.2")
+	T.eq(cfg.api_key, "tok-secret-123")
+	T.ok(not Tutor.describe(cfg):find("tok-secret-123", 1, true), "bridge token never logged")
+end)
+
+T.run("send_persona_chat uses persona system prompt, redacts keys, strips <think>, and retries compact on small context", function()
+	local cfg = Tutor.config(function(k)
+		return ({ ["crystalminer.tutor_model"] = "local_bridge/claude" })[k]
+	end, function() return nil end)
+	local reqs, got, gerr = {}, nil, nil
+	local replies = {
+		{ succeeded = true, code = 400, data = '{"error":{"message":"context length exceeded"}}' },
+		{ succeeded = true, code = 200, data = '{"choices":[{"message":{"content":"<think>check</think>Archivist Clara: Shelf 231 is empty."},"finish_reason":"stop"}]}' },
+	}
+	local http = { fetch = function(r, cb) reqs[#reqs + 1] = r; cb(replies[#reqs]) end }
+	local function encode(b) return b.messages[1].content end
+	local function decode(s)
+		if s:find("context length", 1, true) then
+			return { error = { message = "context length exceeded" } }
+		end
+		return { choices = { { message = { content = "<think>check</think>Archivist Clara: Shelf 231 is empty." }, finish_reason = "stop" } } }
+	end
+	Tutor.send_persona_chat("librarian", http, cfg,
+		{ { role = "user", text = "Hi" }, { role = "assistant", text = "Welcome!" } },
+		"Where is Shelf 231?", 2, "Royal Library", encode, decode, function(t, e) got, gerr = t, e end)
+	T.eq(#reqs, 2, "retried compact once on small-context 400")
+	T.eq(gerr, nil)
+	T.ok(reqs[1].data:find("Archivist Clara", 1, true), "used librarian persona prompt")
+	T.ok(#reqs[2].data < #reqs[1].data, "compact fallback prompt is shorter")
+	T.eq(Tutor.strip_persona_label(got, "Archivist Clara"), "Shelf 231 is empty.")
+	-- Protected formspecs cover all 5 active assessment/prediction/quiz/clue dialogs.
+	for _, f in ipairs({ "crystalminer:quiz", "crystalminer:test", "crystalminer:predict",
+		"crystalminer:predict_count", "crystalminer:clue" }) do
+		T.ok(Support.PROTECTED_FORMS[f], "protected form " .. f)
+	end
+end)
+
+T.run("mocked Luanti runtime: npc.lua spawns 27 immortal NPCs, rotates lines, sweeps radius 210+worlds, and support.lua handles 4 tabs & offline/online chat", function()
+	local saved_core, saved_cm, saved_vec = _G.core, _G.crystalminer, _G.vector
+	local entities, spawned, chats, shown_forms, cmds, receive_cbs, warped = {}, {}, {}, {}, {}, {}, {}
+	local active_window = nil
+	local http_calls = 0
+
+	local function dist(a, b)
+		local dx, dy, dz = a.x - b.x, a.y - b.y, a.z - b.z
+		return math.sqrt(dx * dx + dy * dy + dz * dz)
+	end
+	_G.vector = { distance = dist }
+
+	local fake_player = {
+		is_player = function() return true end,
+		get_player_name = function() return "tester" end,
+		get_pos = function() return { x = 16, y = 1, z = -46 } end,
+	}
+
+	local ser_store, ser_seq = {}, 0
+	_G.core = {
+		get_modpath = function() return "mods/crystalminer" end,
+		settings = { get = function() return nil end },
+		register_entity = function(name, def) entities[name] = def end,
+		register_globalstep = function() end,
+		register_on_leaveplayer = function() end,
+		register_chatcommand = function(name, def) cmds[name] = def end,
+		register_on_player_receive_fields = function(cb) receive_cbs[#receive_cbs + 1] = cb end,
+		get_connected_players = function() return { fake_player } end,
+		get_player_by_name = function(n) return n == "tester" and fake_player or nil end,
+		chat_send_player = function(n, msg) chats[#chats + 1] = { n, msg } end,
+		colorize = function(_, s) return s end,
+		formspec_escape = function(s) return tostring(s) end,
+		show_formspec = function(n, form, fs) shown_forms[#shown_forms + 1] = { n = n, form = form, fs = fs }; active_window = form end,
+		close_formspec = function(_, form) if active_window == form then active_window = nil end end,
+		serialize = function(t) ser_seq = ser_seq + 1; local k = "ser:" .. ser_seq; ser_store[k] = t; return k end,
+		deserialize = function(k) return ser_store[k] end,
+		write_json = function() return "{}" end,
+		parse_json = function() return { choices = { { message = { content = "Aura: Welcome to crystalminer!" }, finish_reason = "stop" } } } end,
+		add_entity = function(pos, name, staticdata)
+			local def = entities[name]
+			local obj = { _pos = { x = pos.x, y = pos.y, z = pos.z }, _alive = true, _yaw = 0, _armor = {}, _props = {} }
+			local self_ent = { name = name, object = obj }
+			function obj:get_pos() return self._alive and self._pos or nil end
+			function obj:remove() self._alive = false end
+			function obj:set_armor_groups(g) self._armor = g end
+			function obj:set_acceleration() end
+			function obj:set_velocity() end
+			function obj:set_yaw(y) self._yaw = y end
+			function obj:set_properties(p) self._props = p end
+			function obj:get_luaentity() return self._alive and self_ent or nil end
+			if def.on_activate then def.on_activate(self_ent, staticdata) end
+			if obj._alive then spawned[#spawned + 1] = { obj = obj, ent = self_ent, def = def } end
+			return obj
+		end,
+		get_objects_inside_radius = function(center, radius)
+			local out = {}
+			for _, s in ipairs(spawned) do
+				if s.obj._alive and dist(s.obj._pos, center) <= radius then out[#out + 1] = s.obj end
+			end
+			return out
+		end,
+	}
+
+	local secret_token = "never-leak-this-secret-token"
+	local cm_mock = {
+		GROUND_Y = 0,
+		on_clear = {},
+		on_build = {},
+		when_ready = function(fn) fn() end,
+		load = function(name) return require(name) end,
+		progress = function() return { tier = 2 } end,
+		window_open = function() return active_window end,
+		teleport = function(_, dest) warped[#warped + 1] = dest; return true end,
+		tutor = {
+			T = Tutor,
+			on = false,
+			provider = "openai_compatible",
+			service = "Local AI Bridge",
+			model = "claude",
+			limits = Tutor.new_limiter(5, 4),
+			now = function() return 1000 end,
+		},
+	}
+	_G.crystalminer = cm_mock
+
+	local ok_run, err_run = pcall(function()
+		local private_deps = {
+			http = {
+				fetch = function(_, cb)
+					http_calls = http_calls + 1
+					cb({ succeeded = true, code = 200, data = "{}" })
+				end,
+			},
+			tutor_cfg = {
+				provider = "openai_compatible",
+				url = "http://127.0.0.1:8787/v1/chat/completions",
+				model = "claude",
+				api_key = secret_token,
+				timeout = 45,
+			},
+		}
+		assert(loadfile("mods/crystalminer/npc.lua"))(private_deps)
+		assert(loadfile("mods/crystalminer/support.lua"))(private_deps)
+
+		-- Spawn all 27 NPCs once, then refresh again (zero duplicates).
+		cm_mock.npc_refresh(true)
+		cm_mock.npc_refresh(true)
+		local alive_n = 0
+		local by_entity = {}
+		local aura_entry, visitor_entry, toby_entry
+		for _, s in ipairs(spawned) do
+			if s.obj._alive then
+				alive_n = alive_n + 1
+				by_entity[s.ent.name] = (by_entity[s.ent.name] or 0) + 1
+				T.eq(s.obj._armor.immortal, 1, s.ent.name .. " immortal=1")
+				if s.ent.spec_id == "concierge_aura" then aura_entry = s end
+				if s.ent.name == "crystalminer:museum_visitor" and not visitor_entry then visitor_entry = s end
+				if s.ent.spec_id == "shopkeeper_toby" then toby_entry = s end
+			end
+		end
+		T.eq(alive_n, 27, "27 live NPCs spawned")
+		T.eq(by_entity["crystalminer:guide_npc"], 1, "1 guide_npc")
+		T.eq(by_entity["crystalminer:museum_visitor"], 8, "8 museum_visitor")
+		T.eq(#cm_mock.npc_places, 27, "27 entries in cm.npc_places")
+		T.ok(aura_entry and math.abs(aura_entry.obj._yaw - Roster.YAW.n) < 1e-9, "Aura faces north")
+
+		-- Visitor rotating lines keep [Visitor]: prefix across clicks.
+		chats = {}
+		visitor_entry.def.on_rightclick(visitor_entry.ent, fake_player)
+		visitor_entry.def.on_punch(visitor_entry.ent, fake_player)
+		T.eq(#chats, 2)
+		T.ok(chats[1][2]:find("[Visitor]:", 1, true), "visitor prefix")
+		T.ok(chats[1][2] ~= chats[2][2], "visitor rotates lines")
+
+		-- Non-AI character NPC rotates lines with zero HTTP.
+		chats = {}
+		toby_entry.def.on_rightclick(toby_entry.ent, fake_player)
+		toby_entry.def.on_rightclick(toby_entry.ent, fake_player)
+		T.ok(chats[1][2]:find("[Shopkeeper Toby]:", 1, true))
+		T.ok(chats[1][2] ~= chats[2][2], "character rotates lines")
+		T.eq(http_calls, 0, "character NPC makes zero HTTP calls")
+
+		-- /support opens 4 tabs; tab 3 shows offline badge and NEVER leaks secret_token.
+		T.ok(cmds.support ~= nil, "/support command registered")
+		cmds.support.func("tester", "")
+		T.eq(shown_forms[#shown_forms].form, "crystalminer:support")
+		for tab = 1, 4 do
+			for _, cb in ipairs(receive_cbs) do cb(fake_player, "crystalminer:support", { ["tab_" .. tab] = "1" }) end
+			local fs = shown_forms[#shown_forms].fs
+			T.ok(not fs:find(secret_token, 1, true), "tab " .. tab .. " never leaks secret")
+		end
+		-- Clicking a campus warp button closes form and teleports.
+		for _, cb in ipairs(receive_cbs) do cb(fake_player, "crystalminer:support", { warp_library = "1" }) end
+		T.eq(warped[#warped], "library")
+
+		-- Offline Ask Support uses zero HTTP and answers deterministically.
+		cmds.support.func("tester", "ask")
+		for _, cb in ipairs(receive_cbs) do cb(fake_player, "crystalminer:support", { sup_send = "1", sup_msg = "How do I connect ollama?" }) end
+		T.eq(http_calls, 0, "offline support makes zero HTTP requests")
+		T.ok(shown_forms[#shown_forms].fs:find("Connect AI", 1, true))
+
+		-- Non-interference guard blocks opening over crystalminer:quiz and crystalminer:predict_count.
+		local before_count = #shown_forms
+		active_window = "crystalminer:predict_count"
+		cm_mock.open_support("tester", 1)
+		cm_mock.open_persona_chat("tester", "librarian", "Archivist Clara")
+		T.eq(#shown_forms, before_count, "protected dialogs not overwritten")
+		active_window = nil
+
+		-- Online Ask Support dispatches through private_deps.http cleanly.
+		cm_mock.tutor.on = true
+		cmds.support.func("tester", "ask")
+		for _, cb in ipairs(receive_cbs) do cb(fake_player, "crystalminer:support", { sup_send = "1", sup_msg = "Hello Aura" }) end
+		T.eq(http_calls, 1, "online support uses private http")
+		T.ok(shown_forms[#shown_forms].fs:find("Welcome to crystalminer!", 1, true))
+		T.ok(not shown_forms[#shown_forms].fs:find(secret_token, 1, true))
+
+		-- remove_npcs sweeps radius 210 + all world NPCs so 0 remain alive.
+		for _, fn in ipairs(cm_mock.on_clear) do fn() end
+		local remaining = 0
+		for _, s in ipairs(spawned) do if s.obj._alive then remaining = remaining + 1 end end
+		T.eq(remaining, 0, "all 27 NPCs removed cleanly by remove_npcs()")
+	end)
+
+	_G.core, _G.crystalminer, _G.vector = saved_core, saved_cm, saved_vec
+	if not ok_run then error(err_run) end
+end)
+
+T.finish()

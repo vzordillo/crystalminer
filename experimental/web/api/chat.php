@@ -27,6 +27,8 @@ const PROVIDERS = [
     'ollama' => ['name' => 'Ollama', 'base' => 'http://localhost:11434/v1', 'env_base' => 'OLLAMA_API_BASE', 'keyless' => true],
     'ollama_chat' => ['name' => 'Ollama', 'base' => 'http://localhost:11434/v1', 'env_base' => 'OLLAMA_API_BASE', 'keyless' => true],
     'lm_studio' => ['name' => 'LM Studio', 'base' => 'http://localhost:1234/v1', 'env' => 'LM_STUDIO_API_KEY', 'env_base' => 'LM_STUDIO_API_BASE', 'keyless' => true],
+    'llamacpp' => ['name' => 'llama.cpp', 'base' => 'http://127.0.0.1:8080/v1', 'env' => 'LLAMACPP_API_KEY', 'env_base' => 'LLAMACPP_API_BASE', 'keyless' => true, 'model' => 'local'],
+    'local_bridge' => ['name' => 'Local AI Bridge', 'base' => 'http://127.0.0.1:8787/v1', 'env' => 'CRYSTALMINER_BRIDGE_TOKEN', 'env_base' => 'CRYSTALMINER_BRIDGE_URL', 'keyless' => true, 'model' => 'claude'],
     'hosted_vllm' => ['name' => 'vLLM', 'base' => '', 'env' => 'HOSTED_VLLM_API_KEY', 'env_base' => 'HOSTED_VLLM_API_BASE', 'keyless' => true],
     'litellm_proxy' => ['name' => 'a LiteLLM proxy', 'base' => 'http://localhost:4000/v1', 'env' => 'LITELLM_PROXY_API_KEY', 'env_base' => 'LITELLM_PROXY_API_BASE', 'keyless' => true],
 ];

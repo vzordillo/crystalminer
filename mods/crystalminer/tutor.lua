@@ -143,29 +143,8 @@ function T.tutor_system_prompt()
 	return table.concat(add_reference(lines), "\n")
 end
 
---- System prompt for the chat window (tutor_window.lua): a conversation with Prism, the tutor at the museum's information desk. The same grounding rules as /ask, a little more room to explain, and the museum's galleries (history, crystal structures) in the reference as well.
-function T.chat_system_prompt()
-	local name = content.tutor and content.tutor.name or "the tutor"
-	local lines = {
-		INTRO,
-		"",
-		"You are " .. name .. ", a friendly crystal who answers students' questions at the information "
-			.. "desk of the Museum of Crystals and Symmetry. This is a conversation: earlier messages are "
-			.. "the same student's, so build on them.",
-		"",
-		"How to answer:",
-		"- Use only the reference below. If it does not cover the question, say you are not sure and "
-			.. "suggest asking their teacher. Never guess or invent facts.",
-		"- Plain text, at most 120 words. You may use **bold** for a key word; no other markdown, no "
-			.. "headings, no tables. Short paragraphs.",
-		"- Explain with things the student can do or see in the game when you can: a world to visit, "
-			.. "something to build, a command such as /step or /whatsymmetry.",
-		RULE_TIER,
-		RULE_QUIZ,
-		RULE_TOPIC,
-		"",
-	}
-	add_reference(lines)
+--- Appends the gallery history, atomic crystal exhibits, real-world examples, and sculptures to lines.
+local function add_museum_reference(lines)
 	local m = content.museum
 	if m then
 		lines[#lines + 1] = ""
@@ -206,6 +185,118 @@ function T.chat_system_prompt()
 				lines[#lines + 1] = "- " .. text
 			end
 		end
+	end
+	return lines
+end
+
+--- System prompt for the chat window (tutor_window.lua): a conversation with Prism, the tutor at the museum's information desk. The same grounding rules as /ask, a little more room to explain, and the museum's galleries (history, crystal structures) in the reference as well.
+function T.chat_system_prompt()
+	local name = content.tutor and content.tutor.name or "the tutor"
+	local lines = {
+		INTRO,
+		"",
+		"You are " .. name .. ", a friendly crystal who answers students' questions at the information "
+			.. "desk of the Museum of Crystals and Symmetry. This is a conversation: earlier messages are "
+			.. "the same student's, so build on them.",
+		"",
+		"How to answer:",
+		"- Use only the reference below. If it does not cover the question, say you are not sure and "
+			.. "suggest asking their teacher. Never guess or invent facts.",
+		"- Plain text, at most 120 words. You may use **bold** for a key word; no other markdown, no "
+			.. "headings, no tables. Short paragraphs.",
+		"- Explain with things the student can do or see in the game when you can: a world to visit, "
+			.. "something to build, a command such as /step or /whatsymmetry.",
+		RULE_TIER,
+		RULE_QUIZ,
+		RULE_TOPIC,
+		"",
+	}
+	add_reference(lines)
+	add_museum_reference(lines)
+	return table.concat(lines, "\n")
+end
+
+--- Campus and command reference shared by support and campus persona prompts (never leaks Mystery Lab).
+local function add_campus_reference(lines)
+	lines[#lines + 1] = ""
+	lines[#lines + 1] = "Campus grounds and commands:"
+	lines[#lines + 1] = "- Controls: W A S D walk, mouse look, K fly, J fast, I progress board, T or / for commands, left-click punches portals/levers/clues, right-click interacts with desks/NPCs/lecterns or places a block in mid-air inside a floating region."
+	lines[#lines + 1] = "- Commands: /support (help desk), /ask (Prism AI tutor), /books (14 museum and library books), /guide, /quiz, /explain, /regions, /goto <id>, /spawn, /tour, /step, /byhand, /whatsymmetry, /symmetry <symbol or description>, /challenge, /clearlab, /elements, /stereogram, /hunt."
+	lines[#lines + 1] = "- Campus /goto waypoints: park (South Symmetry Park & Bragg Reflecting Pool), cafe (West Bravais Park & Cafe Lattice), library (East Royal Crystallographic Library), observatory (East X-Ray Diffraction Observatory), amphitheatre (West Symmetry Amphitheatre), promenade (North Crystal Promenade), help_desk (Foyer Help Desk)."
+	lines[#lines + 1] = "- Offline and AI setup: crystalminer runs 100% offline by default (crystalminer.tutor_enabled = false). Admins can optionally enable local AI (ollama, lm_studio, llamacpp), hosted APIs (deepseek, anthropic, openai, gemini, etc.), or the loopback-only CLI bridge tools/ai_bridge.py (local_bridge/claude, codex, gemini, ollama). Never ask for or repeat API keys or tokens."
+	lines[#lines + 1] = "- Crystallographic facts: 14 Bravais lattices, 32 crystallographic point groups (25 fit the 3D cubic block grid), 17 plane groups (12 fit a square block grid), 230 space groups (Shelf 231 is strictly empty), Bragg's law 2d sin(angle) = n wavelengths, chalcopyrite is -42m (contains -4), dolomite is -3, calcite is -3m, quartz has 3_1/3_2 screw axes, quasicrystals are ordered but not periodic."
+	return lines
+end
+
+T.PERSONAS = {
+	prism = {
+		name = "Prism",
+		role = "the crystal tutor at the information desk",
+	},
+	support = {
+		name = "Concierge Aura",
+		role = "the Museum Help Desk concierge",
+		voice = "You are Concierge Aura at the Foyer Help Desk of the Museum of Crystals and Symmetry inside crystalminer. "
+			.. "Help visitors with controls, /goto museum and campus navigation, commands, offline play, connecting optional local or hosted AI backends (without ever asking for or repeating secret keys), and crystal symmetry questions.",
+		extra = "- Keep help practical, welcoming, and accurate. Mention /support tabs or /goto commands when helpful.",
+		campus = true,
+	},
+	librarian = {
+		name = "Archivist Clara",
+		role = "the head archivist of the Royal Crystallographic Library",
+		voice = "You are Archivist Clara in the Royal Crystallographic Library on the East Campus of crystalminer. "
+			.. "You love crystallography history (Steno, Hauy, Hessel, Bravais, Fedorov, Schoenflies, Laue, the Braggs, Franklin, Hodgkin, Shechtman), the 14 interactive museum books (/books), and gentle archival humour (Shelf 231 is strictly empty because there are only 230 space groups).",
+		extra = "- Keep a warm, scholarly, slightly witty tone grounded strictly in the reference below.",
+		campus = true,
+	},
+	barista = {
+		name = "Barista Matteo",
+		role = "the barista of Cafe Lattice in West Bravais Park",
+		voice = "You are Barista Matteo behind the espresso bar of Cafe Lattice ('Unit cells brewed fresh, 14 Bravais blends') in West Bravais Park inside crystalminer. "
+			.. "You explain lattices, unit cells, chirality and handedness, screw axes, and why Cafe Lattice never bakes periodic 5-fold pastries using playful cafe analogies while staying scientifically exact.",
+		extra = "- Keep responses cheerful, crisp, and scientifically accurate; never invent unverified facts.",
+		campus = true,
+	},
+	scout = {
+		name = "Scout Nova",
+		role = "the Portal Hall expedition scout",
+		voice = "You are Scout Nova stationed in the Portal Hall of crystalminer, guiding explorers across all 23 symmetry worlds (Tiers 1 to 4) and the 6 crystal exhibit rooms. "
+			.. "Suggest worlds to explore, give Socratic hints about what to build and observe with /step, /byhand, /elements, and /whatsymmetry, and encourage discovery.",
+		extra = "- For the Mystery Lab, NEVER reveal, confirm, or narrow down its hidden point-group symbol, rotation order, mirror planes, or operation count; only suggest placing an asymmetric shape and checking axes, mirrors, and inversion yourself.",
+		campus = true,
+	},
+}
+
+--- System prompt for any supported AI persona ("prism", "support", "librarian", "barista", "scout").
+-- Every persona shares content.lua grounding and the hard RULE_QUIZ Mystery Lab anti-leak guard.
+function T.persona_system_prompt(persona_id, compact)
+	local id = type(persona_id) == "string" and persona_id:lower() or "prism"
+	if id == "prism" or not T.PERSONAS[id] then
+		return compact and T.tutor_system_prompt() or T.chat_system_prompt()
+	end
+	local p = T.PERSONAS[id]
+	local lines = {
+		INTRO,
+		"",
+		p.voice .. " This is a conversation: earlier messages are the same visitor's, so build on them.",
+		"",
+		"How to answer:",
+		"- Use only the reference below. If it does not cover the question, say you are not sure and "
+			.. "suggest asking their teacher or checking /guide. Never guess or invent facts.",
+		"- Plain text, at most 120 words. You may use **bold** for a key word; no other markdown, no "
+			.. "headings, no tables. Short paragraphs.",
+		p.extra,
+		RULE_TIER,
+		RULE_QUIZ,
+		RULE_TOPIC,
+		"",
+	}
+	add_reference(lines)
+	if not compact then
+		add_museum_reference(lines)
+	end
+	if p.campus then
+		add_campus_reference(lines)
 	end
 	return table.concat(lines, "\n")
 end
@@ -389,6 +480,8 @@ T.PROVIDERS = {
 	cerebras = { name = "Cerebras", base = "https://api.cerebras.ai/v1", env = "CEREBRAS_API_KEY" },
 	ollama = { name = "Ollama", base = T.DEFAULT_BASE_URL, env_base = "OLLAMA_API_BASE", v1 = true, keyless = true },
 	lm_studio = { name = "LM Studio", base = "http://localhost:1234/v1", env = "LM_STUDIO_API_KEY", env_base = "LM_STUDIO_API_BASE", v1 = true, keyless = true },
+	llamacpp = { name = "llama.cpp", base = "http://127.0.0.1:8080/v1", env = "LLAMACPP_API_KEY", env_base = "LLAMACPP_API_BASE", v1 = true, keyless = true, model = "local" },
+	local_bridge = { name = "Local AI Bridge", base = "http://127.0.0.1:8787/v1", env = "CRYSTALMINER_BRIDGE_TOKEN", env_base = "CRYSTALMINER_BRIDGE_URL", v1 = true, keyless = true, model = "claude" },
 	hosted_vllm = { name = "vLLM", env = "HOSTED_VLLM_API_KEY", env_base = "HOSTED_VLLM_API_BASE", v1 = true, keyless = true },
 	litellm_proxy = { name = "a LiteLLM proxy", base = "http://localhost:4000/v1", env = "LITELLM_PROXY_API_KEY", env_base = "LITELLM_PROXY_API_BASE", v1 = true, keyless = true },
 }
@@ -642,6 +735,64 @@ function T.send_chat(http, cfg, history, question, tier, place, encode, decode, 
 	end)
 end
 
+--- Request body for a persona conversation ("prism", "support", "librarian", "barista", "scout").
+function T.persona_chat_request(persona_id, cfg, history, question, tier, place, compact)
+	cfg = cfg or {}
+	local id = type(persona_id) == "string" and persona_id:lower() or "prism"
+	if id == "prism" or not T.PERSONAS[id] then
+		if compact then return T.ask_request(cfg, question, tier, place) end
+		return T.chat_request(cfg, history, question, tier, place)
+	end
+	local msgs = {}
+	if not compact then
+		local pairs_ = {}
+		history = history or {}
+		for i = 1, #history - 1 do
+			local q, a = history[i], history[i + 1]
+			if q.role == "user" and a.role == "assistant" then
+				pairs_[#pairs_ + 1] = { role = "user", content = q.text }
+				pairs_[#pairs_ + 1] = { role = "assistant", content = a.text }
+			end
+		end
+		for i = math.max(1, #pairs_ - T.CHAT_HISTORY + 1), #pairs_ do msgs[#msgs + 1] = pairs_[i] end
+	end
+	msgs[#msgs + 1] = { role = "user", content = "Student tier: " .. tier .. "\nStudent is in: "
+		.. (place or "the museum") .. "\nQuestion: " .. question }
+	local system = T.persona_system_prompt(id, compact)
+	if cfg.provider ~= "openai_compatible" then
+		local b = base(system, "")
+		b.model, b.messages = cfg.model or T.MODEL, msgs
+		return b
+	end
+	table.insert(msgs, 1, { role = "system", content = system })
+	local tokens = compact and (cfg.ask_tokens or T.OPENAI_ASK_TOKENS) or math.max(cfg.ask_tokens or 0, T.CHAT_TOKENS)
+	return { model = cfg.model, messages = msgs, max_tokens = tokens, temperature = T.OPENAI_TEMPERATURE }
+end
+
+--- Sends one persona chat turn, sharing rate-limit/redaction/<think>-stripping and small-context fallback.
+function T.send_persona_chat(persona_id, http, cfg, history, question, tier, place, encode, decode, callback)
+	local id = type(persona_id) == "string" and persona_id:lower() or "prism"
+	if id == "prism" or not T.PERSONAS[id] then
+		return T.send_chat(http, cfg, history, question, tier, place, encode, decode, callback)
+	end
+	cfg = cfg or {}
+	local body = T.persona_chat_request(id, cfg, history, question, tier, place, false)
+	if cfg.provider ~= "openai_compatible" then return T.send(http, cfg, body, encode, decode, callback) end
+	local deadline = retry_deadline(cfg)
+	T.send(http, cfg, body, encode, decode, function(text, err)
+		if text == nil and type(err) == "string" and err:find("(error 4", 1, true) and err:lower():find("context", 1, true) then
+			local remaining = deadline - T.clock()
+			if remaining >= 5 then
+				local retry_cfg = cfg_with_timeout(cfg, math.min(cfg.timeout or T.OPENAI_TIMEOUT, math.ceil(remaining)))
+				local compact_body = T.persona_chat_request(id, retry_cfg, {}, question, tier, place, true)
+				T.send(http, retry_cfg, compact_body, encode, decode, callback)
+				return
+			end
+		end
+		callback(text, err)
+	end)
+end
+
 --- Request body for /symmetry. mode (openai_compatible only) is one of T.RESPONSE_FORMATS.
 function T.symmetry_request(cfg, description, mode)
 	local a = T.symmetry_body(description)
@@ -830,6 +981,23 @@ end
 --- Removes a "Tutor:" the model may have written itself, since the game adds its own label.
 function T.strip_label(text)
 	return (text:gsub("^%s*[Tt]utor%s*:%s*", ""))
+end
+
+--- Removes an optional speaker label ("Tutor:", "Prism:", "Concierge Aura:", "Aura:", etc.) from a persona reply.
+function T.strip_persona_label(text, persona_name)
+	if type(text) ~= "string" then return text end
+	text = T.strip_label(text)
+	text = text:gsub("^%s*[Pp]rism%s*:%s*", "")
+	if type(persona_name) == "string" and persona_name ~= "" then
+		local escaped = persona_name:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+		text = text:gsub("^%s*" .. escaped .. "%s*:%s*", "")
+		local short = persona_name:match("(%S+)$")
+		if short and short ~= persona_name then
+			local esc_short = short:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+			text = text:gsub("^%s*" .. esc_short .. "%s*:%s*", "")
+		end
+	end
+	return text
 end
 
 return T

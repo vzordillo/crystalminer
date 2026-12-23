@@ -116,7 +116,41 @@ tests/run_all.sh /Applications/luanti.app/Contents/MacOS/luanti
   python3 -m pip install -r tools/requirements.txt
   ```
 
-## 6. Troubleshooting
+## 6. Optional AI tutor: local presets and subscription CLI bridge
+
+By default `crystalminer.tutor_enabled = false`, so crystalminer makes zero outbound HTTP requests and all lessons, quizzes, books, exhibits, and NPCs run offline. To enable optional AI chat for Prism (`/ask`), Concierge Aura (`/support`), Archivist Clara, Barista Matteo, and Scout Nova, add `secure.http_mods = crystalminer` and `crystalminer.tutor_enabled = true` to `minetest.conf`, then choose one of the presets below (also summarized in-game under `/support` → **Connect AI**).
+
+### Local AI server presets (no API key required)
+
+| Preset | Default endpoint | Environment override | Example `crystalminer.tutor_model` |
+|---|---|---|---|
+| **Ollama** | `http://localhost:11434/v1` | `OLLAMA_API_BASE` | `ollama/llama3.2` |
+| **LM Studio** | `http://localhost:1234/v1` | `LM_STUDIO_API_BASE` | `lm_studio/<model>` |
+| **llama.cpp** | `http://127.0.0.1:8080/v1` | `LLAMACPP_API_BASE` | `llamacpp/local` |
+
+### Non-API subscription CLI bridge (`tools/ai_bridge.py`)
+
+If you already have a signed-in local `claude`, `codex`, `gemini`, or `ollama` CLI on the host machine, you can bridge it without separate API billing using the Python 3 standard-library bridge (zero pip dependencies):
+
+```bash
+# Optional shared bearer token between the bridge and Luanti:
+export CRYSTALMINER_BRIDGE_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+
+# Runs loopback-only on http://127.0.0.1:8787/v1 (refuses non-loopback --host):
+python3 tools/ai_bridge.py --default-backend claude --timeout 45 --max-concurrency 2
+```
+
+Then configure `minetest.conf`:
+
+```ini
+secure.http_mods = crystalminer
+crystalminer.tutor_enabled = true
+crystalminer.tutor_model = local_bridge/claude
+```
+
+Supported `local_bridge/<spec>` values are `claude`, `codex`, `gemini`, `ollama`, or `<backend>:<submodel>` (for example `local_bridge/ollama:llama3.2`). Override the bridge URL with `CRYSTALMINER_BRIDGE_URL` (default `http://127.0.0.1:8787/v1`). The bridge enforces loopback-only binding, `Host`/`Origin`/`Sec-Fetch-Site` validation, no wildcard CORS, static tool-disabled subprocess arguments (`shell=False`), an isolated empty temporary working directory per call, a 32 KiB body cap, and a 12,000-character prompt cap.
+
+## 7. Troubleshooting
 
 | Symptom | Cause and resolution |
 |---|---|
