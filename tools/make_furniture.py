@@ -44,6 +44,156 @@ def main():
         col = (40 + rnd.randint(0, 30), 120 + rnd.randint(0, 50), 40 + rnd.randint(0, 20), 255)
         d.line([(x0, 31), ((x0 + x1) // 2, (31 + y1) // 2 + 3), (x1, y1)], fill=col, width=2)
     plant.save(os.path.join(OUT, "crystalminer_plant.png"))
+
+    # Woven museum teal rug (16x16): rich teal weave with cream/gold geometric border.
+    rug_teal = noise((24, 114, 122), 7, 11)
+    d = ImageDraw.Draw(rug_teal)
+    d.rectangle([0, 0, 15, 15], outline=(16, 78, 86, 255))
+    d.rectangle([1, 1, 14, 14], outline=(218, 190, 116, 255))
+    for i in range(3, 13, 2):
+        d.point([(i, 2), (i, 13), (2, i), (13, i)], fill=(18, 90, 98, 255))
+    for y in range(4, 12):
+        for x in range(4, 12):
+            dist = abs(x - 7.5) + abs(y - 7.5)
+            if 2.5 <= dist <= 3.5:
+                d.point((x, y), fill=(224, 206, 150, 255))
+            elif dist < 1.8:
+                d.point((x, y), fill=(212, 166, 72, 255))
+    rug_teal.save(os.path.join(OUT, "crystalminer_rug_teal.png"))
+
+    # Warm amber geometric woven rug (16x16): golden-amber field with terracotta & cream motif.
+    rug_amber = noise((198, 132, 46), 8, 12)
+    d = ImageDraw.Draw(rug_amber)
+    d.rectangle([0, 0, 15, 15], outline=(126, 62, 28, 255))
+    d.rectangle([1, 1, 14, 14], outline=(240, 220, 168, 255))
+    for i in range(3, 13, 2):
+        d.point([(i, 2), (i, 13), (2, i), (13, i)], fill=(158, 82, 34, 255))
+    for y in range(4, 12):
+        for x in range(4, 12):
+            dist = abs(x - 7.5) + abs(y - 7.5)
+            if 2.5 <= dist <= 3.5:
+                d.point((x, y), fill=(148, 56, 36, 255))
+            elif dist < 1.8:
+                d.point((x, y), fill=(242, 224, 174, 255))
+    rug_amber.save(os.path.join(OUT, "crystalminer_rug_amber.png"))
+
+    # Polished honey-oak table top (16x16): mitered trim and fine horizontal grain.
+    table_top = Image.new("RGBA", (16, 16))
+    rnd_t = random.Random(13)
+    for y in range(16):
+        grain = -8 if y % 3 == 0 else (5 if y % 5 == 0 else 0)
+        for x in range(16):
+            k = rnd_t.uniform(-5, 5)
+            on_edge = x in (0, 15) or y in (0, 15)
+            on_inlay = (x in (2, 13) and 2 <= y <= 13) or (y in (2, 13) and 2 <= x <= 13)
+            if on_edge:
+                base = (88, 56, 32)
+            elif on_inlay:
+                base = (126, 86, 48)
+            else:
+                base = (164 + grain, 114 + grain // 2, 66 + grain // 3)
+            c = tuple(max(0, min(255, int(v + k))) for v in base)
+            table_top.putpixel((x, y), c + (255,))
+    table_top.save(os.path.join(OUT, "crystalminer_table_top.png"))
+
+    # Chair cushion + backrest oak top (16x16):
+    # Rows 12..15 correspond to -Z backrest top (dark oak); seat interior (x=2..13, y=2..11) is warm tufted cushion.
+    chair = noise((88, 56, 34), 5, 14)
+    d = ImageDraw.Draw(chair)
+    rnd_c = random.Random(15)
+    for y in range(2, 12):
+        for x in range(2, 14):
+            edge = x in (2, 13) or y in (2, 11)
+            base = (138, 44, 52) if edge else (168, 58, 66)
+            k = rnd_c.uniform(-6, 6)
+            c = tuple(max(0, min(255, int(v + k))) for v in base)
+            chair.putpixel((x, y), c + (255,))
+    # Subtle brass/gold tuft buttons on the upholstered seat.
+    for pt in [(5, 5), (10, 5), (5, 8), (10, 8)]:
+        d.point(pt, fill=(214, 178, 92, 255))
+    chair.save(os.path.join(OUT, "crystalminer_chair_cushion.png"))
+
+    # Topiary side texture (16x16), mapped cleanly to nodebox height slices (row = 0.5 - y):
+    # rows 0..6: trimmed boxwood crown; rows 7..8: woody stem; rows 9..15: terracotta planter.
+    topiary = Image.new("RGBA", (16, 16))
+    rnd_tp = random.Random(16)
+    for y in range(16):
+        for x in range(16):
+            k = rnd_tp.uniform(-12, 12)
+            if y <= 6:
+                edge = y in (0, 6) or x in (2, 13)
+                base = (42, 98, 44) if edge else ((64, 134, 58) if (x + y) % 3 == 0 else (50, 114, 48))
+                if rnd_tp.random() < 0.16:
+                    base = (82, 152, 68)
+            elif y <= 8:
+                base = (94, 66, 40)
+            elif y <= 10:
+                base = (196, 108, 64) if y == 9 else (154, 78, 44)
+            else:
+                shade = -10 if x in (4, 11) else 0
+                base = (176 + shade, 92 + shade // 2, 52 + shade // 3)
+            c = tuple(max(0, min(255, int(v + k))) for v in base)
+            topiary.putpixel((x, y), c + (255,))
+    topiary.save(os.path.join(OUT, "crystalminer_topiary.png"))
+
+    # Topiary crown top texture (16x16): geometric trimmed boxwood foliage.
+    topiary_top = Image.new("RGBA", (16, 16))
+    rnd_tt = random.Random(17)
+    for y in range(16):
+        for x in range(16):
+            k = rnd_tt.uniform(-10, 10)
+            border = x in (2, 13) or y in (2, 13)
+            base = (44, 100, 44) if border else ((70, 140, 62) if (x * 3 + y * 5) % 4 == 0 else (52, 118, 50))
+            c = tuple(max(0, min(255, int(v + k))) for v in base)
+            topiary_top.putpixel((x, y), c + (255,))
+    topiary_top.save(os.path.join(OUT, "crystalminer_topiary_top.png"))
+
+    # Cafe / help-desk counter front/side (16x16), mapped to nodebox height slices:
+    # rows 0..2: cream marble overhang; row 3: brass molding; rows 4..13: oak wainscoting; rows 14..15: brass kickplate.
+    cafe = Image.new("RGBA", (16, 16))
+    rnd_cf = random.Random(18)
+    for y in range(16):
+        for x in range(16):
+            k = rnd_cf.uniform(-6, 6)
+            if y <= 2:
+                base = (228, 225, 218) if y < 2 else (196, 192, 184)
+            elif y == 3:
+                base = (206, 170, 78)
+            elif y >= 14:
+                base = (182, 146, 62) if y == 14 else (142, 110, 44)
+            else:
+                panel_border = x in (1, 7, 8, 14) or y in (5, 12)
+                panel_inner = (2 <= x <= 6 or 9 <= x <= 13) and 6 <= y <= 11
+                if panel_border:
+                    base = (76, 48, 28)
+                elif panel_inner:
+                    base = (128, 86, 48)
+                else:
+                    base = (104, 68, 38)
+            c = tuple(max(0, min(255, int(v + k))) for v in base)
+            cafe.putpixel((x, y), c + (255,))
+    cafe.save(os.path.join(OUT, "crystalminer_cafe_front.png"))
+
+    # Lectern top (16x16): oak reading desk around an open cream book at x=3..12, y=4..11.
+    lectern = noise((94, 62, 36), 5, 19)
+    d = ImageDraw.Draw(lectern)
+    d.rectangle([0, 0, 15, 15], outline=(68, 44, 24, 255))
+    d.rectangle([1, 1, 14, 14], outline=(176, 142, 66, 255))
+    # Deep crimson leather book cover rim just under the open pages.
+    d.rectangle([2, 3, 13, 12], fill=(122, 34, 38, 255))
+    # Open parchment pages (left page x=3..7, right page x=8..12).
+    d.rectangle([3, 4, 12, 11], fill=(246, 238, 214, 255))
+    # Center binding gutter shadow.
+    d.line([(7, 4), (7, 11)], fill=(192, 180, 154, 255))
+    d.line([(8, 4), (8, 11)], fill=(214, 204, 180, 255))
+    # Tiny crisp ink text lines across both open pages.
+    for row_y in (5, 7, 9):
+        d.line([(4, row_y), (6, row_y)], fill=(78, 70, 62, 255))
+        d.line([(9, row_y), (11, row_y)], fill=(78, 70, 62, 255))
+    # Tiny crimson silk bookmark ribbon extending from bottom of spine.
+    d.line([(7, 11), (7, 13)], fill=(186, 36, 44, 255))
+    lectern.save(os.path.join(OUT, "crystalminer_lectern_top.png"))
+
     print("furniture textures written")
 
 
