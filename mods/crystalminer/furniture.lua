@@ -24,7 +24,12 @@ node("carpet", "Carpet", { "crystalminer_carpet.png" }, { -0.5, -0.5, -0.5, 0.5,
 node("bench", "Bench", { "crystalminer_planks.png" }, {
 	{ -0.5, -0.06, -0.3, 0.5, 0.06, 0.3 },
 	{ -0.45, -0.5, -0.25, -0.33, -0.06, 0.25 }, { 0.33, -0.5, -0.25, 0.45, -0.06, 0.25 },
-}, { sounds = cm.node_sounds("wood") })
+}, {
+	sounds = cm.node_sounds("wood"),
+	on_rightclick = function(pos, n, player)
+		if cm.sit_toggle then cm.sit_toggle(pos, n, player) end
+	end,
+})
 node("pot", "Plant pot", { "crystalminer_soil.png", "crystalminer_pot.png", "crystalminer_pot.png" },
 	{ -0.3, -0.5, -0.3, 0.3, 0.2, 0.3 })
 core.register_node("crystalminer:plant", {
@@ -41,6 +46,11 @@ node("post", "Brass post", { "crystalminer_brass.png" }, {
 })
 
 local function set(x, y, z, name, p2) core.set_node({ x = x, y = y, z = z }, { name = name, param2 = p2 or 0 }) end
+
+local function set_meta(x, y, z, fields)
+	local meta = core.get_meta({ x = x, y = y, z = z })
+	for k, v in pairs(fields) do meta:set_string(k, v) end
+end
 
 -- facedir for a bench whose sitter faces north (0), east (1), south (2) or west (3).
 local FACE = { n = 0, e = 1, s = 2, w = 3 }
@@ -77,14 +87,30 @@ local function lantern_post(x, z)
 end
 
 -- 1-node-per-voxel vitrine: marble plinth (y=1), brass-framed glass display_case (y=2), crystal cluster (y=3).
-local function vitrine(x, z, crystal_kind)
+local function vitrine(x, z, crystal_kind, specimen, label)
 	set(x, GROUND + 1, z, "crystalminer:marble")
 	set(x, GROUND + 2, z, "crystalminer:display_case")
 	set(x, GROUND + 3, z, "crystalminer:crystal_" .. crystal_kind)
+	local spec = specimen or (crystal_kind == "emerald" and "emerald" or "pyrite")
+	local title = label or (spec:sub(1, 1):upper() .. spec:sub(2))
+	set_meta(x, GROUND + 2, z, {
+		interact = "specimen",
+		specimen = spec,
+		infotext = "Specimen Vitrine: " .. title .. " (click for mineral card)",
+	})
 end
 
-local function bookshelf_stack(x, z, height)
-	for dy = 1, height do set(x, GROUND + dy, z, "crystalminer:bookshelf") end
+local function bookshelf_stack(x, z, height, book_id, shelf_name)
+	local label = shelf_name or "Museum Reference Shelf"
+	local meta = {
+		book_id = book_id or "museum_primer",
+		shelf_name = label,
+		infotext = "Bookshelf: " .. label .. " (click to read)",
+	}
+	for dy = 1, height do
+		set(x, GROUND + dy, z, "crystalminer:bookshelf")
+		set_meta(x, GROUND + dy, z, meta)
+	end
 end
 
 local function lectern(x, z, face, book_id, fallback_title)
@@ -103,14 +129,14 @@ local INTERIOR_PLAQUES = {
 		wall = { x = 15.5, y = GROUND + 3.6, z = -50 },
 		dir = "n",
 		format = "plaque",
-		text = "# Help & AI Support Desk\nAsk Concierge Aura or type /support for controls, /goto waypoints, offline FAQ, and local or API AI setup.",
+		text = "# Help & AI Support Desk\nClick the counter or type /support for warps & AI.",
 	},
 	{
 		id = "unit_cell_shop",
 		wall = { x = -16.5, y = GROUND + 3.2, z = -50 },
 		dir = "n",
 		format = "plaque",
-		text = "# The Unit Cell Shop\nOrder one unit cell; a mole brings 6.02 x 10^23 formula units (terms: Avogadro).",
+		text = "# The Unit Cell Shop\nFree mineral palettes & cards · Click the counter!",
 	},
 }
 cm.interior_plaques = INTERIOR_PLAQUES
@@ -123,7 +149,7 @@ local function sculpture(s)
 	r = math.min(r, 3)
 	for x = cx - r, cx + r do for z = cz - r, cz + r do set(x, GROUND + 1, z, "crystalminer:marble") end end
 	for _, b in ipairs(s.blocks) do set(cx + b[1], GROUND + 2 + b[2], cz + b[3], "crystalminer:" .. b[4]) end
-	SG.on_wall({ x = cx, y = GROUND + 1.15, z = cz - r }, "s", "plaque", s.plaque)
+	SG.on_wall({ x = cx, y = GROUND + 1.32, z = cz - r }, "s", "plaque", s.plaque)
 	-- Brass posts at the corners keep visitors at a respectful distance.
 	for _, c in ipairs({ { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }) do
 		set(cx + c[1] * (r + 1), GROUND + 1, cz + c[2] * (r + 1), "crystalminer:post")
@@ -138,16 +164,30 @@ local function furnish()
 	bench(-19, -17, -33, -33, "s")
 	bench(17, 19, -33, -33, "s")
 	-- Help & AI Support Desk (leaves Aura at (16,1,-49) and /goto help_desk at (16,1,-46) strictly air/air).
-	for x = 14, 17 do set(x, GROUND + 1, -48, "crystalminer:cafe_counter", FACE.n) end
+	local support_meta = {
+		interact = "support",
+		infotext = "Help & AI Support Desk (click for /support)",
+	}
+	for x = 14, 17 do
+		set(x, GROUND + 1, -48, "crystalminer:cafe_counter", FACE.n)
+		set_meta(x, GROUND + 1, -48, support_meta)
+	end
 	set(14, GROUND + 2, -48, "crystalminer:lantern")
 	set(17, GROUND + 2, -48, "crystalminer:lantern")
 	rug(14, 17, -47, -47, "teal")
 	-- The Unit Cell Shop (leaves Shopkeeper Toby at (-14,1,-48) strictly air/air).
-	for x = -18, -15 do set(x, GROUND + 1, -49, "crystalminer:cafe_counter", FACE.n) end
+	local shop_meta = {
+		interact = "unit_cell_shop",
+		infotext = "The Unit Cell Shop: Mineral Palettes & Specimens (click)",
+	}
+	for x = -18, -15 do
+		set(x, GROUND + 1, -49, "crystalminer:cafe_counter", FACE.n)
+		set_meta(x, GROUND + 1, -49, shop_meta)
+	end
 	set(-18, GROUND + 2, -49, "crystalminer:lantern")
-	vitrine(-19, -48, "amber")
-	vitrine(-19, -47, "emerald")
-	for z = -47, -45 do bookshelf_stack(-20, z, 2) end
+	vitrine(-19, -48, "amber", "pyrite", "Pyrite")
+	vitrine(-19, -47, "emerald", "emerald", "Emerald")
+	for z = -47, -45 do bookshelf_stack(-20, z, 2, "museum_primer", "Foyer Field Guides") end
 	rug(-18, -15, -48, -47, "amber")
 	for _, pq in ipairs(INTERIOR_PLAQUES) do SG.on_wall(pq.wall, pq.dir, pq.format, pq.text) end
 	set(-6, GROUND, -40, "crystalminer:mosaic_4")
@@ -160,11 +200,13 @@ local function furnish()
 	for _, p in ipairs({ { -59, -49 }, { -22, -49 }, { -59, -31 }, { -22, -31 } }) do plant(p[1], p[2]) end
 	bench(-33, -31, -33, -33, "s")
 	bench(-57, -55, -33, -33, "s")
-	bookshelf_stack(-59, -44, 2)
-	bookshelf_stack(-59, -43, 2)
+	bookshelf_stack(-59, -44, 2, "chirality_hands", "Workshop Handedness Shelf")
+	bookshelf_stack(-59, -43, 2, "chirality_hands", "Workshop Handedness Shelf")
+	local ws_bragg_meta = { interact = "bragg_lab", infotext = "Chalkboard: Bragg's Law Lab (click)" }
 	for z = -41, -40 do
 		set(-59, GROUND + 1, z, "crystalminer:slate")
 		set(-59, GROUND + 2, z, "crystalminer:chalkboard")
+		set_meta(-59, GROUND + 2, z, ws_bragg_meta)
 	end
 	set(-57, GROUND + 1, -40, "crystalminer:table")
 	set(-57, GROUND + 1, -39, "crystalminer:chair_node", FACE.s)
@@ -182,7 +224,7 @@ local function furnish()
 	SG.place({ x = 40, y = GROUND + 1.5, z = -45 + 0.52 }, "n", "banner", cm.content.tutor.desk)
 	for _, p in ipairs({ { 22, -49 }, { 59, -49 }, { 59, -31 } }) do plant(p[1], p[2]) end
 	bench(26, 28, -36, -36, "n")
-	for z = -42, -38 do bookshelf_stack(59, z, 2) end
+	for z = -42, -38 do bookshelf_stack(59, z, 2, "symmetry_cheat_sheet", "Symmetry Reference Shelf") end
 	set(57, GROUND + 1, -37, "crystalminer:table")
 	set(57, GROUND + 1, -36, "crystalminer:chair_node", FACE.s)
 	set(57, GROUND + 1, -38, "crystalminer:chair_node", FACE.n)
@@ -207,8 +249,8 @@ local function furnish()
 	carpet(LAYOUT.carpet.x0, LAYOUT.carpet.x1, LAYOUT.carpet.z0, LAYOUT.carpet.z1)
 	for _, b in ipairs(LAYOUT.benches) do bench(b.x0, b.x1, b.z0, b.z1, b.face) end
 	for _, p in ipairs({ { -59, -3 }, { -17, -3 }, { -59, 59 }, { -17, 59 } }) do plant(p[1], p[2]) end
-	bookshelf_stack(-58, 0, 2)
-	bookshelf_stack(-18, 58, 2)
+	bookshelf_stack(-58, 0, 2, "timeline_footnotes", "Gallery 2 History Archive")
+	bookshelf_stack(-18, 58, 2, "timeline_footnotes", "Gallery 2 History Archive")
 	for _, p in ipairs({ { -42, -2 }, { -34, -2 }, { -42, 58 }, { -34, 58 } }) do lantern_post(p[1], p[2]) end
 	lectern(-53, 19, "e", "timeline_footnotes", "Footnotes to Three Centuries of Crystals")
 
@@ -223,8 +265,8 @@ local function furnish()
 	set(39, GROUND + 1, 55, "crystalminer:chair_node", FACE.e)
 	set(41, GROUND + 1, 55, "crystalminer:chair_node", FACE.w)
 	rug(37, 43, 54, 56, "teal")
-	vitrine(-6, 55, "amber")
-	vitrine(52, 55, "emerald")
+	vitrine(-6, 55, "amber", "chalcopyrite", "Chalcopyrite")
+	vitrine(52, 55, "emerald", "emerald", "Emerald")
 	for _, p in ipairs({ { -10, 55 }, { 19, 58 }, { 24, 58 }, { 56, 55 } }) do lantern_post(p[1], p[2]) end
 	lectern(18, 54, "s", "space_groups_guide", "Same Cube, Different Crystal")
 

@@ -6,6 +6,9 @@ local cm = crystalminer
 local content, D, SG, L = cm.content, cm.D, cm.SG, cm.L
 local GROUND = cm.GROUND_Y
 local W = content.worlds
+local WB = (cm.load and cm.load("world_builds"))
+	or (core and core.get_modpath and dofile(core.get_modpath("crystalminer") .. "/world_builds.lua"))
+	or require("world_builds")
 
 local function set(x, y, z, name) core.set_node({ x = x, y = y, z = z }, { name = name }) end
 
@@ -119,6 +122,13 @@ local function build_world(live)
 		local lmeta = core.get_meta(lpos)
 		lmeta:set_string("book_id", l.book_id)
 		if l.infotext then lmeta:set_string("infotext", l.infotext) end
+	end
+	-- Attach interactive metadata (bookshelves, chalkboards, cafe counters, vitrines, Mystery Lab notebook).
+	local reach = D.REACH[live.area.style or "cube"] or 5
+	for _, m in ipairs(WB.meta(live.area.id, b, reach, p)) do
+		local mpos = { x = m.x, y = GROUND + m.y, z = m.z }
+		local mmeta = core.get_meta(mpos)
+		for k, v in pairs(m.fields) do mmeta:set_string(k, v) end
 	end
 end
 

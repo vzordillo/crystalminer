@@ -135,6 +135,12 @@ table.insert(cm.on_build, function()
 		meta:set_string("book_id", lec.book_id)
 		meta:set_string("infotext", lec.infotext)
 	end
+	-- Attach interactive metadata (bookshelves, chalkboards, diffractometer, cafe bar, maze beacons, stage console, monuments).
+	for _, mn in ipairs(plan.meta_nodes or {}) do
+		local pos = { x = mn.pos.x, y = mn.pos.y + GROUND, z = mn.pos.z }
+		local meta = core.get_meta(pos)
+		for k, v in pairs(mn.fields) do meta:set_string(k, v) end
+	end
 	-- Place all campus plaques and banners.
 	for _, s in ipairs(plan.signs) do
 		local pos = { x = s.pos.x, y = s.pos.y + GROUND, z = s.pos.z }

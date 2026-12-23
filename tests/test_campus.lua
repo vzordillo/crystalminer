@@ -379,9 +379,13 @@ end)
 
 ---------------------------------------------------------------------------- 5. Signs, Glyphs, Lowercase & Anti-Leak
 
-T.run("every campus sign fits SG.texture with 0 unknown glyphs, lowercase crystalminer, and zero Mystery Lab leaks", function()
-	T.ok(#plan.signs >= 18, "at least 18 campus signs (" .. #plan.signs .. ")")
+T.run("every campus sign has full 3D solid backing, clear 2-block corridor (3-block in Library), bottom >= 0.50, and valid glyphs", function()
+	T.ok(#plan.signs >= 30, "at least 30 campus signs (" .. #plan.signs .. ")")
 	local forbidden = { "4/m", "four%-fold horizontal", "CrystalMiner", "Crystalminer" }
+	local DIR = { n = { 0, 1 }, s = { 0, -1 }, e = { 1, 0 }, w = { -1, 0 } }
+	local TANG = { n = { 1, 0 }, s = { 1, 0 }, e = { 0, 1 }, w = { 0, 1 } }
+	local library_shelf_count, monument_plaque_count = 0, 0
+
 	for _, s in ipairs(plan.signs) do
 		local tex, fits, w, h = SG.texture(s.format, s.text, s.opts)
 		T.ok(fits, s.where .. " does not fit format " .. s.format)
@@ -396,13 +400,206 @@ T.run("every campus sign fits SG.texture with 0 unknown glyphs, lowercase crysta
 		for _, pat in ipairs(forbidden) do
 			T.ok(not s.text:find(pat), s.where .. " matches forbidden pattern " .. pat)
 		end
-		-- Every on_wall sign has a solid wall node behind it and clear air immediately in front.
+
+		local wn, hn = w / SG.PX, h / SG.PX
+		local px, py, pz = s.pos.x, s.pos.y + (s.dy or 0), s.pos.z
+		local bot, top = py - hn / 2, py + hn / 2
+		-- Zero floor clipping across all campus signs (floor top is y = 0.50).
+		T.ok(bot >= 0.50, string.format("%s clips floor (bot=%.2f)", s.where, bot))
+		if s.where:find("^north monument") then
+			monument_plaque_count = monument_plaque_count + 1
+			T.ok(bot >= 0.57, string.format("%s plinth plaque bot=%.2f < 0.57", s.where, bot))
+		end
+
+		-- Full 3D backing (width x height) and viewing corridor check for every on_wall sign.
 		if s.kind == "on_wall" then
-			local DIR = { n = { 0, 1 }, s = { 0, -1 }, e = { 1, 0 }, w = { -1, 0 } }
-			local d = DIR[s.dir]
-			local wx, wy, wz = math.floor(s.pos.x + 0.5), math.floor(s.pos.y + 0.5), math.floor(s.pos.z + 0.5)
-			T.ok(node_at(wx, wy, wz) ~= "air", s.where .. " has solid backing at " .. wx .. "," .. wy .. "," .. wz)
-			T.eq(node_at(wx + d[1], wy, wz + d[2]), "air", s.where .. " has clear air in front")
+			local d, t = DIR[s.dir], TANG[s.dir]
+			local y0 = math.floor(bot + 0.5 + 1e-6)
+			local y1 = math.floor(top + 0.5 - 1e-6)
+			local cx_t = (t[1] ~= 0) and px or pz
+			local c0 = math.floor(cx_t - wn / 2 + 0.5 + 1e-6)
+			local c1 = math.floor(cx_t + wn / 2 + 0.5 - 1e-6)
+			local is_lib_shelf = s.where:find("^library shelf") or s.where == "library mezzanine plaque"
+			if is_lib_shelf then library_shelf_count = library_shelf_count + 1 end
+			local corridor_depth = is_lib_shelf and 3 or 2
+
+			for c = c0, c1 do
+				local bx = (t[1] ~= 0) and c or math.floor(px + 0.5)
+				local bz = (t[2] ~= 0) and c or math.floor(pz + 0.5)
+				for yy = y0, y1 do
+					local back = node_at(bx, yy, bz)
+					T.ok(back ~= "air" and back ~= "crystalminer:roof_glass" and is_solid_floor(back),
+						string.format("%s unbacked at (%d,%d,%d)=%s", s.where, bx, yy, bz, back))
+					if is_lib_shelf then
+						T.eq(back, "crystalminer:wood_beam",
+							string.format("%s must mount on wood_beam frieze, not %s at (%d,%d,%d)", s.where, back, bx, yy, bz))
+					end
+					for depth = 1, corridor_depth do
+						local fx, fz = bx + d[1] * depth, bz + d[2] * depth
+						local front = node_at(fx, yy, fz)
+						T.eq(front, "air",
+							string.format("%s corridor blocked at depth %d (%d,%d,%d)=%s", s.where, depth, fx, yy, fz, front))
+					end
+				end
+			end
+		end
+	end
+	T.eq(library_shelf_count, 7, "all 6 GF library shelf plaques + 2F mezzanine plaque verified on wood_beam friezes")
+	T.eq(monument_plaque_count, 3, "all 3 North Promenade monument plaques verified above floor")
+
+	-- Verify all 8 freestanding steles are 3-wide architectural steles (slate/stone_brick/marble).
+	local steles = {
+		{ 0, -78, "n" }, { 0, -102, "s" }, { -33, -77, "n" }, { 33, -77, "n" },
+		{ -83, 21, "e" }, { -75, 16, "s" }, { -84, 63, "e" }, { 90, 35, "s" },
+	}
+	for _, st in ipairs(steles) do
+		local perp = (st[3] == "n" or st[3] == "s") and { 1, 0 } or { 0, 1 }
+		for d = -1, 1 do
+			local sx, sz = st[1] + perp[1] * d, st[2] + perp[2] * d
+			T.eq(node_at(sx, 1, sz), "crystalminer:slate", "3-wide stele base at " .. sx .. "," .. sz)
+			T.eq(node_at(sx, 2, sz), "crystalminer:stone_brick", "3-wide stele body at " .. sx .. "," .. sz)
+			T.eq(node_at(sx, 3, sz), "crystalminer:marble", "3-wide stele cap at " .. sx .. "," .. sz)
+		end
+	end
+end)
+
+T.run("interactive campus metadata covers library shelves, chalkboards, diffractometer, cafe, maze, stage, and monuments", function()
+	T.ok(#plan.meta_nodes >= 300, "rich campus interactive metadata (" .. #plan.meta_nodes .. ")")
+	local function meta_at(x, y, z)
+		local entry = plan.meta_map[vkey(x, y, z)]
+		return entry and entry.fields or nil
+	end
+	-- Every meta_node must sit on a real non-air node.
+	for _, mn in ipairs(plan.meta_nodes) do
+		local nm = node_at(mn.pos.x, mn.pos.y, mn.pos.z)
+		T.ok(nm ~= "air", "meta_node on air at " .. vkey(mn.pos.x, mn.pos.y, mn.pos.z))
+		T.ok(type(mn.fields.infotext) == "string" and #mn.fields.infotext > 0,
+			"meta_node missing infotext at " .. vkey(mn.pos.x, mn.pos.y, mn.pos.z))
+	end
+	-- Every Royal Library bookshelf block (GF + 2F) has valid book_id and shelf_name.
+	local lib_shelves = 0
+	for _, n in ipairs(plan.nodes) do
+		if n.name == "crystalminer:bookshelf" and n.x >= 72 and n.x <= 108 and n.z >= -34 and n.z <= 4 then
+			local m = meta_at(n.x, n.y, n.z)
+			T.ok(m ~= nil, "library bookshelf missing meta at " .. vkey(n.x, n.y, n.z))
+			T.ok(CL.BOOK_CATALOG[m.book_id] == true, "library bookshelf unknown book_id " .. tostring(m.book_id))
+			T.ok(type(m.shelf_name) == "string" and #m.shelf_name > 0, "library bookshelf shelf_name")
+			lib_shelves = lib_shelves + 1
+		end
+	end
+	T.ok(lib_shelves >= 200, "all GF and 2F library bookshelves tagged (" .. lib_shelves .. ")")
+	-- Every chalkboard on campus opens Bragg's Law Lab.
+	local chalk_count = 0
+	for _, n in ipairs(plan.nodes) do
+		if n.name == "crystalminer:chalkboard" then
+			local m = meta_at(n.x, n.y, n.z)
+			T.ok(m and m.interact == "bragg_lab", "campus chalkboard bragg_lab at " .. vkey(n.x, n.y, n.z))
+			chalk_count = chalk_count + 1
+		end
+	end
+	T.ok(chalk_count >= 40, "all campus chalkboards tagged (" .. chalk_count .. ")")
+	-- Observatory central Diffractometer.
+	T.eq(meta_at(94, 3, 42).interact, "diffractometer", "diffractometer crystal block")
+	T.eq(meta_at(94, 4, 42).interact, "diffractometer", "diffractometer crystal cluster")
+	-- Café Lattice espresso counter.
+	for z = -23, -17 do
+		T.eq(meta_at(-91, 1, z).interact, "cafe_menu", "cafe counter at z=" .. z)
+	end
+	-- 2-Fold Hedge Maze 4 cardinal start beacons & central emerald finish.
+	for _, bpos in ipairs({ { -99, 2, 42 }, { -103, 2, 8 }, { -84, 2, 23 }, { -118, 2, 27 } }) do
+		T.eq(node_at(bpos[1], bpos[2], bpos[3]), "crystalminer:crystal_block_amber", "maze start beacon block")
+		T.eq(meta_at(bpos[1], bpos[2], bpos[3]).interact, "maze_start", "maze start beacon meta")
+	end
+	T.eq(meta_at(-101, 1, 25).interact, "maze_finish", "maze finish emerald")
+	-- Symmetry Amphitheatre stage console (keeping Prof. Symmetry and lectern clear).
+	T.eq(node_at(-93, 2, 60), "crystalminer:slate", "stage console pedestal")
+	T.eq(node_at(-93, 3, 60), "crystalminer:crystal_block_cyan", "stage console crystal")
+	T.eq(meta_at(-93, 3, 60).interact, "stage_demo", "stage console meta")
+	-- Bragg Pool obelisk & North Promenade crystal monuments.
+	T.eq(meta_at(0, 3, -90).interact, "specimen", "Bragg obelisk specimen interact")
+	T.eq(meta_at(0, 4, -90).specimen, "amber", "Bragg obelisk specimen")
+	T.eq(meta_at(-32, 3, 114).specimen, "emerald", "North emerald monument specimen")
+	T.eq(meta_at(0, 3, 118).specimen, "amber", "North amber monument specimen")
+	T.eq(meta_at(32, 3, 114).specimen, "quartz", "North amethyst monument specimen")
+end)
+
+T.run("furniture.lua wires sittable benches, raised plinth plaques (y=1.32), and interior interactive metadata", function()
+	local registered, nodes, metas, signs = {}, {}, {}, {}
+	local cm = {
+		GROUND_Y = 0,
+		content = content,
+		lobby = { Z0 = -50 },
+		on_build = {},
+		when_ready = function() end,
+		node_sounds = function() return {} end,
+		load = function(name) return require(name) end,
+		sit_toggle = function(pos, n, player) registered._sat = { pos = pos, node = n, player = player } end,
+		SG = {
+			on_wall = function(wall, dir, format, text)
+				signs[#signs + 1] = { wall = wall, dir = dir, format = format, text = text }
+			end,
+			place = function() end,
+			place_picture = function() end,
+		},
+	}
+	local env = setmetatable({
+		crystalminer = cm,
+		core = {
+			get_current_modname = function() return "crystalminer" end,
+			get_modpath = function() return "mods/crystalminer" end,
+			register_node = function(name, def) registered[name] = def end,
+			set_node = function(pos, node) nodes[vkey(pos.x, pos.y, pos.z)] = node end,
+			get_node = function(pos) return nodes[vkey(pos.x, pos.y, pos.z)] or { name = "air" } end,
+			get_meta = function(pos)
+				local k = vkey(pos.x, pos.y, pos.z)
+				metas[k] = metas[k] or {}
+				return {
+					set_string = function(_, mk, mv) metas[k][mk] = mv end,
+					get_string = function(_, mk) return metas[k][mk] or "" end,
+				}
+			end,
+		},
+	}, { __index = _G })
+	setfenv(assert(loadfile("mods/crystalminer/furniture.lua")), env)({})
+	cm.furnish()
+
+	-- Bench right-click delegates to cm.sit_toggle.
+	local bench_def = registered["crystalminer:bench"]
+	T.ok(bench_def and type(bench_def.on_rightclick) == "function", "bench has on_rightclick")
+	bench_def.on_rightclick({ x = 0, y = 1, z = -9 }, { name = "crystalminer:bench" }, "tester")
+	T.ok(registered._sat and registered._sat.player == "tester", "bench delegates to cm.sit_toggle")
+
+	-- All 9 museum sculpture plaques raised to y = 1.32 (bottom edge >= 0.57, zero floor clipping).
+	local sc_plaques = 0
+	for _, sg in ipairs(signs) do
+		local _, fits, _, h = SG.texture(sg.format, sg.text)
+		T.ok(fits, "furniture sign fits")
+		local bot = sg.wall.y - (h / SG.PX) / 2
+		T.ok(bot >= 0.57, string.format("furniture sign bottom %.2f >= 0.57", bot))
+		if math.abs(sg.wall.y - 1.32) < 1e-6 then sc_plaques = sc_plaques + 1 end
+	end
+	T.eq(sc_plaques, 9, "all 9 sculpture plinth plaques at y = 1.32")
+
+	-- Interactive interior metadata: Help Desk, Unit Cell Shop, vitrines, bookshelves, Workshop chalkboards.
+	for x = 14, 17 do
+		T.eq(metas[vkey(x, 1, -48)].interact, "support", "Help Desk counter meta at x=" .. x)
+	end
+	for x = -18, -15 do
+		T.eq(metas[vkey(x, 1, -49)].interact, "unit_cell_shop", "Unit Cell Shop counter meta at x=" .. x)
+	end
+	for _, vp in ipairs({ { -19, -48, "pyrite" }, { -19, -47, "emerald" }, { -6, 55, "chalcopyrite" }, { 52, 55, "emerald" } }) do
+		local vm = metas[vkey(vp[1], 2, vp[2])]
+		T.eq(vm.interact, "specimen", "vitrine interact at " .. vp[1] .. "," .. vp[2])
+		T.eq(vm.specimen, vp[3], "vitrine specimen at " .. vp[1] .. "," .. vp[2])
+	end
+	for _, z in ipairs({ -41, -40 }) do
+		T.eq(metas[vkey(-59, 2, z)].interact, "bragg_lab", "Workshop chalkboard bragg_lab at z=" .. z)
+	end
+	for k, n in pairs(nodes) do
+		if n.name == "crystalminer:bookshelf" then
+			local bm = metas[k]
+			T.ok(bm and CL.BOOK_CATALOG[bm.book_id] == true, "museum bookshelf valid book_id at " .. k)
+			T.ok(type(bm.shelf_name) == "string" and #bm.shelf_name > 0, "museum bookshelf shelf_name at " .. k)
 		end
 	end
 end)
@@ -498,6 +695,13 @@ T.run("campus.lua registers extra_boxes, hooks, lecterns, doors, signs, and /got
 	T.eq(metas[vkey(98, 1, 35)].book_id, "xray_invisible_atoms", "Observatory lectern meta written")
 	T.eq(metas[vkey(-96, 2, 62)].book_id, "field_guide_habits", "Amphitheatre lectern meta written")
 	T.eq(metas[vkey(4, 1, 104)].book_id, "field_guide_habits", "Promenade lectern meta written")
+	-- Verify campus.lua on_build also applies interactive meta_nodes.
+	T.eq(metas[vkey(94, 3, 42)].interact, "diffractometer", "campus.lua writes diffractometer meta")
+	T.eq(metas[vkey(-91, 1, -20)].interact, "cafe_menu", "campus.lua writes cafe counter meta")
+	T.eq(metas[vkey(-101, 1, 25)].interact, "maze_finish", "campus.lua writes maze finish meta")
+	T.eq(metas[vkey(-99, 2, 42)].interact, "maze_start", "campus.lua writes maze start meta")
+	T.eq(metas[vkey(-93, 3, 60)].interact, "stage_demo", "campus.lua writes stage demo meta")
+	T.eq(metas[vkey(77, 2, -30)].book_id, "symmetry_cheat_sheet", "campus.lua writes library shelf meta")
 
 	-- Verify all 7 /goto waypoints in cm.on_teleport.
 	for _, id in ipairs(CL.WAYPOINT_ORDER) do

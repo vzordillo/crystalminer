@@ -155,19 +155,107 @@ T.run("all 23 worlds generate non-empty, spatially valid world_builds", function
 			T.ok(not (l.infotext or ""):find("CrystalMiner"), e.id .. " lectern infotext casing")
 			T.ok(not (l.infotext or ""):find("Crystalminer"), e.id .. " lectern infotext casing")
 		end
-		-- Every wall sign rests on a solid backing node and faces into open air.
+		-- Every wall sign has full 3D solid backing (width x height), clear 2-block corridor, and bottom >= 0.50.
+		local TANG = { n = { 1, 0 }, s = { 1, 0 }, e = { 0, 1 }, w = { 0, 1 } }
 		for _, s in ipairs(wb.signs) do
 			if s.wall then
-				local wy = math.floor(s.wall.y)
-				local back = seen[s.wall.x .. "," .. wy .. "," .. s.wall.z]
-				T.ok(back ~= nil, e.id .. " wall sign has no backing node at " .. s.wall.x .. "," .. wy .. "," .. s.wall.z)
-				local d = SG.DIR[s.dir]
+				local _, fits, sw, sh = SG.texture(s.format, s.text, s.opts)
+				T.ok(fits, e.id .. " wall sign fits")
+				local wn, hn = sw / SG.PX, sh / SG.PX
+				local d, t = SG.DIR[s.dir], TANG[s.dir]
 				T.ok(d ~= nil, e.id .. " invalid sign dir " .. tostring(s.dir))
-				local front = seen[(s.wall.x + d.x) .. "," .. wy .. "," .. (s.wall.z + d.z)]
-				T.ok(front == nil, e.id .. " wall sign blocked in front by " .. tostring(front))
+				local px, py, pz = s.wall.x, s.wall.y + (s.dy or 0), s.wall.z
+				local bot, top = py - hn / 2, py + hn / 2
+				T.ok(bot >= 0.50, string.format("%s wall sign clips floor (bot=%.2f)", e.id, bot))
+				local y0 = math.floor(bot + 0.5 + 1e-6)
+				local y1 = math.floor(top + 0.5 - 1e-6)
+				local cx_t = (t[1] ~= 0) and px or pz
+				local c0 = math.floor(cx_t - wn / 2 + 0.5 + 1e-6)
+				local c1 = math.floor(cx_t + wn / 2 + 0.5 - 1e-6)
+				for c = c0, c1 do
+					local bx = (t[1] ~= 0) and c or math.floor(px + 0.5)
+					local bz = (t[2] ~= 0) and c or math.floor(pz + 0.5)
+					for yy = y0, y1 do
+						local back = seen[bx .. "," .. yy .. "," .. bz]
+						T.ok(back ~= nil and back ~= "roof_glass",
+							string.format("%s wall sign unbacked at %d,%d,%d (%s)", e.id, bx, yy, bz, tostring(back)))
+						for depth = 1, 2 do
+							local fx, fz = bx + d.x * depth, bz + d.z * depth
+							local front = seen[fx .. "," .. yy .. "," .. fz]
+							T.ok(front == nil,
+								string.format("%s wall sign blocked at depth %d (%d,%d,%d)=%s", e.id, depth, fx, yy, fz, tostring(front)))
+						end
+					end
+				end
 			end
 		end
 	end
+end)
+
+T.run("WB.meta attaches interactive metadata across all 23 worlds with zero Mystery Lab spoilers", function()
+	local total_meta, books_tagged, chalk_tagged, cafe_tagged, vitrines_tagged = 0, 0, 0, 0, 0
+	local mystery_notebook_tagged = 0
+	local mystery_forbidden = {
+		"4/m", "four%-fold", "fourfold", "4%-fold", "tetragonal",
+		"horizontal mirror", "mirror plane", "mirror", "inversion",
+		"quarter turn", "90°", "90 deg", "order 8", "8 copies", "eight",
+	}
+	for _, e in ipairs(regions) do
+		local b = D.extent(e.r)
+		local reach = D.REACH[e.style or "cube"] or 5
+		local pl = D.plaza(e.r)
+		local wb = WB.build(e.id, b, reach, pl)
+		local meta_list = WB.meta(e.id, b, reach, pl)
+		T.eq(#meta_list, #wb.meta, e.id .. " WB.meta matches wb.meta")
+		local by_pos, meta_by_pos = {}, {}
+		for _, p in ipairs(wb.placements) do by_pos[p.x .. "," .. p.y .. "," .. p.z] = p.n end
+		for _, m in ipairs(meta_list) do
+			total_meta = total_meta + 1
+			local k = m.x .. "," .. m.y .. "," .. m.z
+			local node_name = by_pos[k]
+			T.ok(node_name ~= nil, e.id .. " meta entry has placement at " .. k)
+			T.ok(type(m.fields.infotext) == "string" and #m.fields.infotext > 0, e.id .. " meta infotext at " .. k)
+			meta_by_pos[k] = m.fields
+			if e.id == "mystery_lab" then
+				for mk, mv in pairs(m.fields) do
+					local low = tostring(mv):lower()
+					for _, pat in ipairs(mystery_forbidden) do
+						T.ok(not low:find(pat), "mystery_lab meta " .. mk .. " leaked '" .. pat .. "': " .. tostring(mv))
+					end
+				end
+			end
+		end
+		for _, p in ipairs(wb.placements) do
+			local k = p.x .. "," .. p.y .. "," .. p.z
+			local fm = meta_by_pos[k]
+			if p.n == "bookshelf" then
+				T.ok(fm and VALID_BOOKS[fm.book_id] and type(fm.shelf_name) == "string" and #fm.shelf_name > 0,
+					e.id .. " bookshelf meta at " .. k)
+				books_tagged = books_tagged + 1
+			elseif p.n == "chalkboard" then
+				if e.id == "mystery_lab" then
+					T.ok(fm and fm.interact == "mystery_notebook", "mystery_lab chalkboard opens mystery_notebook")
+					mystery_notebook_tagged = mystery_notebook_tagged + 1
+				else
+					T.ok(fm and fm.interact == "bragg_lab", e.id .. " chalkboard opens bragg_lab")
+					chalk_tagged = chalk_tagged + 1
+				end
+			elseif p.n == "cafe_counter" then
+				T.ok(fm and fm.interact == "cafe_menu", e.id .. " cafe_counter opens cafe_menu")
+				cafe_tagged = cafe_tagged + 1
+			elseif p.n == "display_case" then
+				T.ok(fm and fm.interact == "specimen" and type(fm.specimen) == "string" and #fm.specimen > 0,
+					e.id .. " display_case vitrine specimen at " .. k)
+				vitrines_tagged = vitrines_tagged + 1
+			end
+		end
+	end
+	T.ok(total_meta >= 100, "tagged " .. total_meta .. " world_builds interactive nodes")
+	T.ok(books_tagged >= 50, "bookshelves tagged (" .. books_tagged .. ")")
+	T.ok(chalk_tagged >= 6, "chalkboards tagged (" .. chalk_tagged .. ")")
+	T.ok(cafe_tagged >= 15, "cafe counters tagged (" .. cafe_tagged .. ")")
+	T.ok(vitrines_tagged >= 20, "display cases tagged (" .. vitrines_tagged .. ")")
+	T.eq(mystery_notebook_tagged, 1, "mystery_lab chalkboard tagged for detective notebook")
 end)
 
 local SIGN_LIMIT = { plaque = { 384, 192 }, panel = { 576, 384 }, board = { 768, 576 }, banner = { 768, 192 }, label = { 192, 96 } }
@@ -362,6 +450,17 @@ T.run("worlds.lua places world_builds signs, attaches lectern metadata, and clea
 	T.ok(lm ~= nil, "lectern metadata attached")
 	T.eq(lm.kv.book_id, "pentagon_tile_tragedy", "lectern book_id metadata")
 	T.ok(type(lm.kv.infotext) == "string" and #lm.kv.infotext > 0, "lectern infotext metadata")
+	-- Verify worlds.lua also applies WB.meta onto impossible_room's bookshelves, chalkboard, and vitrine.
+	local b = D.extent(live.region)
+	local wm = WB.meta(live.area.id, b, D.REACH[live.area.style], D.plaza(live.region))
+	T.ok(#wm >= 6, "impossible_room has interactive world metadata (" .. #wm .. ")")
+	for _, m in ipairs(wm) do
+		local got = metas[m.x .. "," .. m.y .. "," .. m.z]
+		T.ok(got ~= nil, "worlds.lua applied meta at " .. m.x .. "," .. m.y .. "," .. m.z)
+		for k, v in pairs(m.fields) do
+			T.eq(got.kv[k], v, "worlds.lua meta field " .. k)
+		end
+	end
 end)
 
 T.finish()

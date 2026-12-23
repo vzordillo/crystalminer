@@ -324,6 +324,7 @@ end
 local function make_writer()
 	local map = {}
 	local post_map = {}
+	local meta_map = {}
 	local doors = {}
 	local lecterns = {}
 	local signs = {}
@@ -346,6 +347,16 @@ local function make_writer()
 	function W.set(x, y, z, name, p2) put(map, x, y, z, name, p2) end
 	function W.get(x, y, z) return map[vkey(x, y, z)] end
 	function W.post(x, y, z, name, p2) put(post_map, x, y, z, name, p2) end
+
+	function W.meta(x, y, z, fields)
+		local k = vkey(x, y, z)
+		local entry = meta_map[k]
+		if not entry then
+			entry = { pos = { x = x, y = y, z = z }, fields = {} }
+			meta_map[k] = entry
+		end
+		for fk, fv in pairs(fields) do entry.fields[fk] = fv end
+	end
 
 	function W.fill(x0, x1, y0, y1, z0, z1, name, p2)
 		for x = x0, x1 do
@@ -437,12 +448,16 @@ local function make_writer()
 		end
 	end
 
-	-- Freestanding plaque stele (1x2 stone plinth).
+	-- Freestanding 3-wide architectural plaque stele (100% solid backing left-to-right).
 	function W.stele(x, z, dir, text, where)
-		put(map, x, 1, z, "slate")
-		put(map, x, 2, z, "stone_brick")
-		put(map, x, 3, z, "marble")
-		W.sign_wall(x, 1.85, z, dir, "plaque", text, where)
+		local perp = (dir == "n" or dir == "s") and { 1, 0 } or { 0, 1 }
+		for d = -1, 1 do
+			local sx, sz = x + perp[1] * d, z + perp[2] * d
+			put(map, sx, 1, sz, "slate")
+			put(map, sx, 2, sz, "stone_brick")
+			put(map, sx, 3, sz, "marble")
+		end
+		W.sign_wall(x, 1.9, z, dir, "plaque", text, where)
 	end
 
 	-- Lantern bollard (slate pedestal + warm lantern).
@@ -478,21 +493,30 @@ local function make_writer()
 	end
 
 	function W.finalize()
-		local nodes, post_nodes = {}, {}
+		local nodes, post_nodes, meta_nodes = {}, {}, {}
 		for _, v in pairs(map) do nodes[#nodes + 1] = v end
 		for _, v in pairs(post_map) do post_nodes[#post_nodes + 1] = v end
+		for _, v in pairs(meta_map) do meta_nodes[#meta_nodes + 1] = v end
 		local function cmp(a, b)
 			if a.z ~= b.z then return a.z < b.z end
 			if a.y ~= b.y then return a.y < b.y end
 			return a.x < b.x
 		end
+		local function cmp_meta(a, b)
+			if a.pos.z ~= b.pos.z then return a.pos.z < b.pos.z end
+			if a.pos.y ~= b.pos.y then return a.pos.y < b.pos.y end
+			return a.pos.x < b.pos.x
+		end
 		table.sort(nodes, cmp)
 		table.sort(post_nodes, cmp)
+		table.sort(meta_nodes, cmp_meta)
 		return {
 			nodes = nodes,
 			post_nodes = post_nodes,
 			node_map = map,
 			post_map = post_map,
+			meta_nodes = meta_nodes,
+			meta_map = meta_map,
 			doors = doors,
 			lecterns = lecterns,
 			signs = signs,
@@ -558,7 +582,7 @@ local function build_perimeter_and_side_doors(W)
 			W.post(wx, y, sd.z0 - 1, "slate_pillar")
 			W.post(wx, y, sd.z1 + 1, "slate_pillar")
 		end
-		for z = sd.z0 - 1, sd.z1 + 1 do
+		for z = sd.z0 - 2, sd.z1 + 2 do
 			W.post(wx, 5, z, "slate")
 			W.post(wx, 6, z, "slate")
 		end
@@ -680,6 +704,11 @@ local function build_south_park(W)
 	end
 
 	-- Central 4mm crystal obelisk at (0, -90), rising to y = 10.
+	local obelisk_meta = {
+		interact = "specimen",
+		specimen = "amber",
+		infotext = "Crystal Monument: Bragg Obelisk (click for mineral card)",
+	}
 	for dx = -1, 1 do
 		for dz = -1, 1 do
 			local x, z = pcx + dx, pcz + dz
@@ -688,15 +717,22 @@ local function build_south_park(W)
 				W.set(x, 2, z, "marble")
 			else
 				W.set(x, 2, z, "crystal_block_amber")
+				W.meta(x, 2, z, obelisk_meta)
 			end
 		end
 	end
 	W.set(pcx, 3, pcz, "marble")
+	W.meta(pcx, 3, pcz, obelisk_meta)
 	for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
 		W.set(pcx + d[1], 3, pcz + d[2], "crystal_block_cyan")
+		W.meta(pcx + d[1], 3, pcz + d[2], obelisk_meta)
 		W.set(pcx + d[1], 4, pcz + d[2], "crystal_amber")
+		W.meta(pcx + d[1], 4, pcz + d[2], obelisk_meta)
 	end
-	for y = 4, 6 do W.set(pcx, y, pcz, "crystal_block_cyan") end
+	for y = 4, 6 do
+		W.set(pcx, y, pcz, "crystal_block_cyan")
+		W.meta(pcx, y, pcz, obelisk_meta)
+	end
 	W.set(pcx, 7, pcz, "crystal_block_amber")
 	W.set(pcx, 8, pcz, "crystal_block_amber")
 	W.set(pcx, 9, pcz, "marble")
@@ -775,21 +811,21 @@ local function build_south_park(W)
 		W.set(px, 1, -112, "slate")
 		W.set(px, 2, -112, "lantern")
 	end
-	W.sign_wall(0, 7.5, -115, "s", "banner", "# MUSEUM CAMPUS SOUTH PARK\nBragg Reflecting Pool · 4mm Symmetry Parterres", "south gateway outer")
+	W.sign_wall(0, 7.5, -115, "s", "banner", "# MUSEUM CAMPUS SOUTH PARK\nBragg Reflecting Pool · 4mm Parterres", "south gateway outer")
 	W.sign_wall(0, 7.5, -113, "n", "banner", "# GRAND SYMMETRY PARK\nSouth Gateway · Return north to the Museum", "south gateway inner")
 
 	-- Plaques (outside the 23x23 parterres and clear of Flora, Barnaby, and /goto park).
 	W.stele(0, -78, "n",
-		"# Bragg Reflecting Pool\n## 2d sin(angle) = n wavelengths\nStanding by the fountain will not diffract X-rays, but it reflects well on your symmetry. Basin: mm2; obelisk and spouts: 4mm.",
+		"# Bragg Reflecting Pool\n2d sin(angle) = n wavelengths · Ask Flora nearby",
 		"bragg pool plaque")
 	W.stele(0, -102, "s",
-		"# Grand Symmetry Park\n## Point groups in the open air\nBoth square parterre gardens obey exact 4mm symmetry: four mirrors and a 90° turn leave every hedge and flower unchanged.",
+		"# Grand Symmetry Park\nTwin 4mm parterres · Eight symmetries keep them whole",
 		"south park symmetry plaque")
 	W.stele(-33, -77, "n",
-		"# Emerald Parterre\n## Exact 23x23 square · class 4mm\nMirror N-S, E-W, or turn 90°: every topiary, lantern, and petal lands on its twin.",
+		"# Emerald Parterre (4mm)\n23x23 square · Four mirrors and a 90° turn",
 		"west parterre plaque")
 	W.stele(33, -77, "n",
-		"# East Amber Parterre\n## Exact 23x23 square · class 4mm\nA floral crystal class: eight symmetry operations leave this square garden invariant around its amber spire.",
+		"# Amber Parterre (4mm)\n23x23 square · Eight symmetries around one spire",
 		"east parterre plaque")
 
 	-- Perimeter shade trees & lawns (strictly inside X=-60..60, Z=-120..-70 so canopies stay inside campus_south).
@@ -846,6 +882,8 @@ local function build_cafe_lattice(W)
 	for z = -22, -18 do
 		W.set(-94, 2, z, "chalkboard")
 		W.set(-94, 3, z, "chalkboard")
+		W.meta(-94, 2, z, { interact = "bragg_lab", infotext = "Chalkboard: Bragg's Law Lab (click to open)" })
+		W.meta(-94, 3, z, { interact = "bragg_lab", infotext = "Chalkboard: Bragg's Law Lab (click to open)" })
 	end
 	-- Low decorative brick waist wall along outer west wing segments.
 	for z = -31, -27 do
@@ -857,9 +895,16 @@ local function build_cafe_lattice(W)
 		W.set(-94, 2, z, "wood_beam")
 	end
 	-- Coffee & crystallography side shelves along the west wings (clear of Matteo at (-92,1,-20)).
+	local cafe_shelf_meta = {
+		book_id = "portal_field_guide",
+		shelf_name = "Café Reading Shelf",
+		infotext = "Bookshelf: Café Reading Shelf (click to read)",
+	}
 	for _, z in ipairs({ -28, -27, -13, -12 }) do
 		W.set(-93, 1, z, "bookshelf")
 		W.set(-93, 2, z, "bookshelf")
+		W.meta(-93, 1, z, cafe_shelf_meta)
+		W.meta(-93, 2, z, cafe_shelf_meta)
 	end
 
 	-- Open-air timber & roof_glass pergola roof at y = 6, with fascia lintel at y = 5 on east entrance.
@@ -879,8 +924,13 @@ local function build_cafe_lattice(W)
 	end
 
 	-- Espresso bar counter at x = -91, z = -23..-17 facing east (Matteo stands behind at (-92, 1, -20)).
+	local cafe_bar_meta = {
+		interact = "cafe_menu",
+		infotext = "Café Lattice Bar: 14 Bravais Espresso Menu (click)",
+	}
 	for z = -23, -17 do
 		W.set(-91, 1, z, "cafe_counter", FACE.e)
+		W.meta(-91, 1, z, cafe_bar_meta)
 	end
 
 	-- 4 Bistro table+chair sets on rugs STRICTLY within x = -84..-80 and x = -76..-72,
@@ -894,10 +944,10 @@ local function build_cafe_lattice(W)
 	W.set(-69, 1, -23, "topiary")
 	W.set(-69, 1, -17, "topiary")
 
-	-- Signs (banner + cheeky menu plaque).
-	W.sign_wall(-70, 5.2, -20, "e", "banner", "# Café Lattice\nUnit cells brewed fresh · 14 Bravais blends", "cafe lattice banner")
-	W.sign_wall(-94, 4.2, -20, "e", "plaque",
-		"# Café Lattice Menu\n## No 5-fold pastries (lattice law)\nTriclinic Espresso · Cubic Cappuccino · Screw-Axis Swirl · Chiral Croissant (left or right).",
+	-- Signs (banner + concise menu plaque on brick fascia above the chalkboards).
+	W.sign_wall(-70, 5.5, -20, "e", "banner", "# Café Lattice\n14 Bravais espresso blends · Click counter to order", "cafe lattice banner")
+	W.sign_wall(-94, 4.5, -20, "e", "plaque",
+		"# Café Lattice Menu\nNo 5-fold pastries · Click the counter to order",
 		"cafe lattice menu")
 end
 
@@ -932,9 +982,30 @@ local function build_hedge_maze(W)
 		W.set(cx + s[1], 2, cz + s[2], "lantern")
 	end
 
+	-- 4 cardinal entrance timer-start beacons preserving exact 180° rotational symmetry around (-101, 25):
+	-- North (-99, 42) <-> South (-103, 8); East (-84, 23) <-> West (-118, 27).
+	local maze_start_meta = {
+		interact = "maze_start",
+		infotext = "2-Fold Maze Timer Start (click to race!)",
+	}
+	for _, bpos in ipairs({
+		{ cx + 2, cz + R }, { cx - 2, cz - R },
+		{ cx + R, cz - 2 }, { cx - R, cz + 2 },
+	}) do
+		W.set(bpos[1], 1, bpos[2], "slate")
+		W.set(bpos[1], 2, bpos[2], "crystal_block_amber")
+		W.set(bpos[1], 3, bpos[2], "crystal_amber")
+		W.meta(bpos[1], 2, bpos[2], maze_start_meta)
+		W.meta(bpos[1], 3, bpos[2], maze_start_meta)
+	end
+
 	-- Central emerald crystal at exact symmetry center (-101, 1, 25);
 	-- Maze Wanderer Tessa stands 2 blocks east at (-99, 1, 25) (strictly air/air).
 	W.set(cx, 1, cz, "crystal_emerald")
+	W.meta(cx, 1, cz, {
+		interact = "maze_finish",
+		infotext = "Maze Centre Emerald (click to finish timed run!)",
+	})
 
 	-- Paved perimeter path connecting all 4 cardinal maze entrances.
 	for x = cx - R - 2, cx + R + 1 do
@@ -953,7 +1024,7 @@ local function build_hedge_maze(W)
 
 	-- Maze plaque JUST OUTSIDE the east entrance so the 35x35 maze keeps exact 180° symmetry.
 	W.stele(-83, 21, "e",
-		"# Two-Fold Hedge Maze\n## Symmetry 2 (180° rotation)\nEvery hedge wall has a twin half a turn across the centre. Four gates enter; an emerald courtyard awaits.",
+		"# Two-Fold Hedge Maze\nExact 180° symmetry · Click a beacon to race",
 		"hedge maze plaque")
 end
 
@@ -1015,7 +1086,7 @@ local function build_crystal_gazebo(W)
 	end
 
 	W.stele(cx, cz - 7, "s",
-		"# Hexagonal Gazebo\n## Stepped 60° on a block grid\nA single mosaic shows 6-fold charm; periodic lattices allow 6-fold too, but a cubic block grid drops 6-fold and stair-steps.",
+		"# Hexagonal Gazebo\nPeriodic lattices allow 6-fold; cube grids stair-step",
 		"crystal gazebo plaque")
 end
 
@@ -1044,8 +1115,11 @@ local function build_amphitheatre(W)
 		W.set(x, 3, 56, "chalkboard")
 		W.set(x, 4, 56, "chalkboard")
 		W.set(x, 5, 56, "wood_beam")
+		W.meta(x, 3, 56, { interact = "bragg_lab", infotext = "Chalkboard: Bragg's Law Lab (click to open)" })
+		W.meta(x, 4, 56, { interact = "bragg_lab", infotext = "Chalkboard: Bragg's Law Lab (click to open)" })
 	end
 	for x = -104, -88 do
+		W.set(x, 7, 56, "stone_brick")
 		W.set(x, 8, 56, "stone_brick")
 		W.set(x, 9, 56, "copper_roof")
 	end
@@ -1054,6 +1128,18 @@ local function build_amphitheatre(W)
 
 	-- Stage lectern at (-96, 2, 62) (2 blocks north of Prof. Symmetry at (-96, 2, 60)).
 	W.lectern(-96, 2, 62, "n", "field_guide_habits", "Field Guide to Crystal Habits")
+
+	-- Stage console (slate pedestal at (-93, 2, 60) + cyan crystal console at (-93, 3..4, 60)),
+	-- well clear of Prof. Symmetry (-96, 2, 60) and stage lectern (-96, 2, 62).
+	local stage_meta = {
+		interact = "stage_demo",
+		infotext = "Amphitheatre Stage Console (click for live 3D symmetry demo)",
+	}
+	W.set(-93, 2, 60, "slate")
+	W.set(-93, 3, 60, "crystal_block_cyan")
+	W.set(-93, 4, 60, "crystal_cyan")
+	W.meta(-93, 3, 60, stage_meta)
+	W.meta(-93, 4, 60, stage_meta)
 
 	-- Orchestra floor (X = -106..-86, Z = 64..73) — /goto amphitheatre sits at (-96, 1, 66).
 	for x = -106, -86 do
@@ -1113,9 +1199,9 @@ local function build_amphitheatre(W)
 		W.set(x, 0, 68, "slate_tile")
 	end
 
-	W.sign_wall(-96, 8, 56, "n", "banner", "# SYMMETRY AMPHITHEATRE\nOpen-air lectures · Crystal habits and point groups", "amphitheatre banner")
+	W.sign_wall(-96, 8, 56, "n", "banner", "# SYMMETRY AMPHITHEATRE\nLive 3D crystal demos · Open-air lectures", "amphitheatre banner")
 	W.stele(-84, 63, "e",
-		"# Amphitheatre\n## Open-air crystal lectures\nStep on stage to read the Field Guide to Crystal Habits, or climb the marble tiers for a view of Bravais Park.",
+		"# Symmetry Amphitheatre\nClick the stage console for live 3D symmetry demos",
 		"amphitheatre plaque")
 end
 
@@ -1229,7 +1315,7 @@ local function build_royal_library(W)
 		W.set(72, y, -17, "slate_pillar")
 		W.set(72, y, -14, "slate_pillar")
 	end
-	for z = -17, -14 do
+	for z = -18, -13 do
 		W.set(72, 5, z, "slate")
 		W.set(72, 6, z, "slate")
 	end
@@ -1277,49 +1363,77 @@ local function build_royal_library(W)
 		W.set(c[1], 19, c[2], "lamp")
 	end
 
-	-- Ground Floor: 6 tall bookshelf stacks (y = 1..4) with wood_beam ends & cheeky shelf plaques.
+	-- Ground Floor: 6 oak-framed bookshelf stacks (bookshelf y = 1..3, solid wood_beam header frieze
+	-- at y = 4..5 carrying crisp plaques — never pasted over book spines and well clear of the
+	-- x = 81 & x = 99 atrium columns!).
 	local gf_stacks = {
-		{ x0 = 78, x1 = 85, z = -30, dir = "n",
-			plaque = "# Shelf 1-32: Point Groups\nAll 32 crystallographic classes, from lonely 1 to dazzling m-3m.",
+		{ x0 = 75, x1 = 79, z = -30, dir = "n",
+			book_id = "symmetry_cheat_sheet", shelf_name = "Shelf 1-32: Point Groups",
+			plaque = "# Shelf 1-32: Point Groups\nAll 32 crystal classes · Click any shelf to read",
 			where = "library shelf 1-32" },
-		{ x0 = 89, x1 = 96, z = -30, dir = "n",
-			plaque = "# Shelf 231: Strictly Empty\nSpace groups stop at 230. Visitors claiming #231 will be shown the door.",
+		{ x0 = 89, x1 = 95, z = -30, dir = "n",
+			book_id = "space_groups_230", shelf_name = "Shelf 231: Strictly Empty",
+			plaque = "# Shelf 231: Strictly Empty\nSpace groups stop at 230 · Click shelf for why",
 			where = "library shelf 231" },
-		{ x0 = 78, x1 = 85, z = -25, dir = "n",
-			plaque = "# Shelf 4₁ vs 4₃: Handed Spirals\nClockwise and anticlockwise screw axes filed apart to prevent arguments.",
+		{ x0 = 75, x1 = 79, z = -25, dir = "n",
+			book_id = "chirality_hands", shelf_name = "Shelf 4₁ vs 4₃: Spirals",
+			plaque = "# Shelf 4₁ vs 4₃: Spirals\nLeft and right screw axes · Click shelf to read",
 			where = "library shelf 41 43" },
-		{ x0 = 78, x1 = 85, z = -5, dir = "s",
-			plaque = "# Shelf Quasi: Ordered, Not Periodic\nFive-fold diffraction welcome here, provided it does not demand a unit cell.",
+		{ x0 = 75, x1 = 79, z = -5, dir = "s",
+			book_id = "shechtman_impossible_spot", shelf_name = "Shelf Quasi: Non-Periodic",
+			plaque = "# Shelf Quasi: Non-Periodic\n5-fold diffraction welcome · Click shelf to read",
 			where = "library shelf quasi" },
-		{ x0 = 89, x1 = 96, z = -5, dir = "s",
-			plaque = "# Shelf Bravais: All 14 Lattices\nSeven crystal systems, fourteen grids, zero excuses for mixing primitive and centred.",
+		{ x0 = 89, x1 = 95, z = -5, dir = "s",
+			book_id = "space_groups_guide", shelf_name = "Shelf Bravais: 14 Lattices",
+			plaque = "# Shelf Bravais: 14 Lattices\n7 crystal systems, 14 grids · Click shelf to read",
 			where = "library shelf bravais" },
-		{ x0 = 78, x1 = 85, z = 0, dir = "s",
-			plaque = "# Shelf Habits: Faces & Cleavage\nCalcite (-3m) splits into rhombs; dolomite (-3) keeps its calm; quartz twists along 3₁ and 3₂.",
+		{ x0 = 75, x1 = 79, z = 0, dir = "s",
+			book_id = "field_guide_habits", shelf_name = "Shelf Habits: Cleavage",
+			plaque = "# Shelf Habits: Cleavage\nCalcite (-3m), dolomite (-3) · Click shelf to read",
 			where = "library shelf habits" },
 	}
 	for _, st in ipairs(gf_stacks) do
-		for y = 1, 4 do
+		local smeta = {
+			book_id = st.book_id,
+			shelf_name = st.shelf_name,
+			infotext = "Bookshelf: " .. st.shelf_name .. " (click to read)",
+		}
+		for y = 1, 3 do
 			W.set(st.x0 - 1, y, st.z, "wood_beam")
 			W.set(st.x1 + 1, y, st.z, "wood_beam")
-			for x = st.x0, st.x1 do W.set(x, y, st.z, "bookshelf") end
+			for x = st.x0, st.x1 do
+				W.set(x, y, st.z, "bookshelf")
+				W.meta(x, y, st.z, smeta)
+			end
 		end
-		W.set(st.x0 - 1, 5, st.z, "lantern")
-		W.set(st.x1 + 1, 5, st.z, "lantern")
-		W.sign_wall((st.x0 + st.x1) / 2, 2.5, st.z, st.dir, "plaque", st.plaque, st.where)
+		for y = 4, 5 do
+			for x = st.x0 - 1, st.x1 + 1 do W.set(x, y, st.z, "wood_beam") end
+		end
+		W.sign_wall((st.x0 + st.x1) / 2, 4.5, st.z, st.dir, "plaque", st.plaque, st.where)
+	end
+	-- Warm ground-floor aisle ceiling lanterns (strictly outside every plaque viewing corridor).
+	for _, lp in ipairs({
+		{ 84, -30 }, { 84, -25 }, { 84, -5 }, { 84, 0 },
+		{ 98, -30 }, { 98, -5 }, { 74, -19 }, { 74, -11 },
+	}) do
+		W.set(lp[1], 5, lp[2], "lantern")
 	end
 
-	-- Ground Floor: 4 study tables with chairs on rugs (clear of /goto library (76,1,-16) & Clara (86,1,-15)).
-	W.study_desk(92, 1, -26, "rug_teal")
-	W.study_desk(92, 1, -1,  "rug_amber")
-	W.study_desk(76, 1, -22, "rug_amber")
-	W.study_desk(76, 1, -9,  "rug_teal")
+	-- Ground Floor: 4 study tables with chairs on rugs (clear aisles, clear of /goto library (76,1,-16),
+	-- Clara (86,1,-15), and every 3-block shelf plaque viewing corridor).
+	W.study_desk(92, 1, -25, "rug_teal")
+	W.study_desk(92, 1, 0,   "rug_amber")
+	W.study_desk(102, 1, -29, "rug_amber")
+	W.study_desk(102, 1, -1,  "rug_teal")
 
-	-- Ground Floor: 2 wall chalkboards (south & north east bays).
+	-- Ground Floor: 2 wall chalkboards (south & north east bays) -> interactive Bragg's Law Lab.
+	local bragg_meta = { interact = "bragg_lab", infotext = "Chalkboard: Bragg's Law Lab (click to open)" }
 	for x = 100, 104 do
 		for y = 2, 3 do
 			W.set(x, y, -33, "chalkboard")
 			W.set(x, y, 3, "chalkboard")
+			W.meta(x, y, -33, bragg_meta)
+			W.meta(x, y, 3, bragg_meta)
 		end
 	end
 
@@ -1378,17 +1492,47 @@ local function build_royal_library(W)
 		W.set(c[1], 8, c[2], "lantern")
 	end
 
-	-- 2F Mezzanine: Rare-book stacks (y = 7..10, clear of Owen at (80, 7, -15)).
-	for _, seg in ipairs({ { -28, -22 }, { -8, -2 } }) do
+	-- 2F Mezzanine: Rare-book stacks (y = 7..9 bookshelf + y = 10..11 solid wood_beam header frieze,
+	-- clear of Owen at (80, 7, -15), every shelf tagged with its featured monograph).
+	local rare_west_specs = {
+		{ -28, -22, "hauy_dropped_calcite",      "Rare Folio: Calcite & Cleavage" },
+		{ -8,  -2,  "shechtman_impossible_spot", "Rare Folio: Quasicrystals" },
+	}
+	for _, seg in ipairs(rare_west_specs) do
+		local smeta = {
+			book_id = seg[3],
+			shelf_name = seg[4],
+			infotext = "Bookshelf: " .. seg[4] .. " (click to read)",
+		}
 		for z = seg[1], seg[2] do
-			for y = 7, 10 do W.set(73, y, z, "bookshelf") end
+			for y = 7, 9 do
+				W.set(73, y, z, "bookshelf")
+				W.meta(73, y, z, smeta)
+			end
+			W.set(73, 10, z, "wood_beam")
+			W.set(73, 11, z, "wood_beam")
 		end
 	end
-	for _, seg in ipairs({ { 76, 84 }, { 94, 102 } }) do
+	local rare_ns_specs = {
+		{ 76, 84,  "timeline_footnotes", "Rare Folio: Crystal History" },
+		{ 94, 102, "bragg_dinner_table", "Rare Folio: X-Ray Pioneers" },
+	}
+	for _, seg in ipairs(rare_ns_specs) do
+		local smeta = {
+			book_id = seg[3],
+			shelf_name = seg[4],
+			infotext = "Bookshelf: " .. seg[4] .. " (click to read)",
+		}
 		for x = seg[1], seg[2] do
-			for y = 7, 10 do
+			for y = 7, 9 do
 				W.set(x, y, 2, "bookshelf")
 				W.set(x, y, -32, "bookshelf")
+				W.meta(x, y, 2, smeta)
+				W.meta(x, y, -32, smeta)
+			end
+			for y = 10, 11 do
+				W.set(x, y, 2, "wood_beam")
+				W.set(x, y, -32, "wood_beam")
 			end
 		end
 	end
@@ -1401,10 +1545,10 @@ local function build_royal_library(W)
 	W.lectern(77, 7, -20, "e", "hauy_dropped_calcite",      "Haüy's Dropped Calcite")
 	W.lectern(77, 7, -10, "e", "shechtman_impossible_spot", "Shechtman's Impossible Spot")
 
-	-- Library signs (exterior entrance banner + rare folio plaque).
-	W.sign_wall(72, 5.5, -15.5, "w", "banner", "# ROYAL CRYSTALLOGRAPHIC LIBRARY\nTwo floors · Six stacks · Interactive books", "library entrance banner")
-	W.sign_wall(80, 8.5, 2, "s", "plaque",
-		"# Rare Folio Mezzanine\n## First editions & crystal atlases\nHandle with care: Haüy dropped one calcite rhomb (-3m) in 1784 and founded mathematical crystallography.",
+	-- Library signs (exterior entrance banner + rare folio frieze plaque).
+	W.sign_wall(72, 5.5, -15.5, "w", "banner", "# ROYAL CRYSTALLOGRAPHIC LIBRARY\nTwo floors · Six stacks · Click shelves to read", "library entrance banner")
+	W.sign_wall(80, 10.5, 2, "s", "plaque",
+		"# Rare Folio Mezzanine\nFirst editions & atlases · Click any shelf to read",
 		"library mezzanine plaque")
 end
 
@@ -1463,7 +1607,7 @@ local function build_observatory(W)
 						-- Wide open grand entrance portal (X = 92..96, y = 1..5).
 					elseif south_door and y >= 6 and y <= 9 then
 						W.set(x, y, z, y == 6 and "slate" or "stone_brick")
-					elseif jamb and y <= 5 then
+					elseif jamb and y <= 9 then
 						W.set(x, y, z, "slate_pillar")
 					elseif y == 1 or y == 10 then
 						W.set(x, y, z, "slate")
@@ -1511,9 +1655,15 @@ local function build_observatory(W)
 			end
 		end
 	end
+	local diff_meta = {
+		interact = "diffractometer",
+		infotext = "X-Ray Diffractometer (click to run Laue scan)",
+	}
 	W.set(cx, 2, cz, "marble")
 	W.set(cx, 3, cz, "crystal_block_amber")
 	W.set(cx, 4, cz, "crystal_amber")
+	W.meta(cx, 3, cz, diff_meta)
+	W.meta(cx, 4, cz, diff_meta)
 	-- Vertical goniometer cradle arc along E-W plane.
 	for _, sx in ipairs({ -3, 3 }) do
 		W.set(cx + sx, 1, cz, "slate")
@@ -1526,11 +1676,13 @@ local function build_observatory(W)
 	W.set(cx - 4, 1, cz, "slate")
 	W.set(cx - 4, 2, cz, "pillar")
 	W.set(cx - 4, 3, cz, "crystal_block_cyan")
+	W.meta(cx - 4, 3, cz, diff_meta)
 	W.set(cx + 4, 1, cz, "slate")
 	W.set(cx + 4, 2, cz, "pillar")
 	W.set(cx + 4, 3, cz, "lamp")
 
 	-- North chalkboard alcove inside the rotunda (z = 54, x = 92..96).
+	local obs_bragg_meta = { interact = "bragg_lab", infotext = "Chalkboard: Bragg's Law Lab (click to open)" }
 	for x = 92, 96 do
 		W.set(x, 1, 55, "stone_brick")
 		W.set(x, 2, 55, "stone_brick")
@@ -1538,6 +1690,8 @@ local function build_observatory(W)
 		W.set(x, 4, 55, "slate")
 		W.set(x, 2, 54, "chalkboard")
 		W.set(x, 3, 54, "chalkboard")
+		W.meta(x, 2, 54, obs_bragg_meta)
+		W.meta(x, 3, 54, obs_bragg_meta)
 	end
 	W.bollard(91, 54)
 	W.bollard(97, 54)
@@ -1545,9 +1699,9 @@ local function build_observatory(W)
 	-- Observatory lectern (east of Astrid at (94,1,34)) and plaque stele (west of Astrid).
 	W.lectern(98, 1, 35, "s", "xray_invisible_atoms", "Seeing Invisible Atoms with X-Rays")
 	W.stele(90, 35, "s",
-		"# X-Ray Diffraction\n## Wavelengths near 1 Å\nReal X-rays need wavelengths near 1 Å. Visible light is too coarse; look up at the 4-fold Laue skylight spots.",
+		"# X-Ray Observatory\nClick the diffractometer to fire virtual X-rays",
 		"observatory plaque")
-	W.sign_wall(94, 7.5, 26, "s", "banner", "# X-RAY DIFFRACTION OBSERVATORY\nLaue skylight · Reciprocal space dome", "observatory entrance banner")
+	W.sign_wall(94, 7.5, 26, "s", "banner", "# X-RAY DIFFRACTION OBSERVATORY\n4-fold Laue skylight · Reciprocal space dome", "observatory entrance banner")
 end
 
 local function build_east_campus(W)
@@ -1599,7 +1753,7 @@ end
 
 ---------------------------------------------------------------------------- 4. North Crystal Promenade & Statue Terrace
 
-local function build_monument(W, cx, cz, colour, tall)
+local function build_monument(W, cx, cz, colour, tall, specimen, title)
 	local r = tall and 3 or 2
 	for dx = -r, r do
 		for dz = -r, r do
@@ -1612,12 +1766,21 @@ local function build_monument(W, cx, cz, colour, tall)
 			W.set(cx + dx, 2, cz + dz, "marble")
 		end
 	end
+	-- Carved 3-wide marble frontispiece backing the south plinth plaque (zero overhang at y = 1..2).
+	for dx = -1, 1 do
+		W.set(cx + dx, 2, cz - r, "marble")
+	end
 	-- Corner brass posts framing the monument.
 	for _, s in ipairs({ { r + 1, r + 1 }, { -r - 1, r + 1 }, { r + 1, -r - 1 }, { -r - 1, -r - 1 } }) do
 		W.set(cx + s[1], 1, cz + s[2], "post")
 	end
 	local blk = "crystal_block_" .. colour
 	local tip = "crystal_" .. colour
+	local smeta = specimen and {
+		interact = "specimen",
+		specimen = specimen,
+		infotext = (title or "Crystal Monument") .. " (click for mineral card)",
+	} or nil
 	if tall then
 		-- Grand 4mm amber crystal monument rising to y = 12.
 		for dx = -1, 1 do
@@ -1625,12 +1788,18 @@ local function build_monument(W, cx, cz, colour, tall)
 				if math.abs(dx) + math.abs(dz) <= 1 then
 					W.set(cx + dx, 3, cz + dz, blk)
 					W.set(cx + dx, 4, cz + dz, blk)
+					if smeta then
+						W.meta(cx + dx, 3, cz + dz, smeta)
+						W.meta(cx + dx, 4, cz + dz, smeta)
+					end
 					if dx ~= 0 or dz ~= 0 then
 						W.set(cx + dx, 5, cz + dz, tip)
+						if smeta then W.meta(cx + dx, 5, cz + dz, smeta) end
 					end
 				else
 					W.set(cx + dx, 3, cz + dz, "marble")
 					W.set(cx + dx, 4, cz + dz, tip)
+					if smeta then W.meta(cx + dx, 4, cz + dz, smeta) end
 				end
 			end
 		end
@@ -1647,8 +1816,17 @@ local function build_monument(W, cx, cz, colour, tall)
 			W.set(cx + d[1], 3, cz + d[2], blk)
 			W.set(cx + d[1], 4, cz + d[2], blk)
 			W.set(cx + d[1], 5, cz + d[2], tip)
+			if smeta then
+				W.meta(cx + d[1], 3, cz + d[2], smeta)
+				W.meta(cx + d[1], 4, cz + d[2], smeta)
+				W.meta(cx + d[1], 5, cz + d[2], smeta)
+			end
 		end
 		for y = 3, 9 do W.set(cx, y, cz, blk) end
+		if smeta then
+			W.meta(cx, 3, cz, smeta)
+			W.meta(cx, 4, cz, smeta)
+		end
 		W.set(cx, 10, cz, tip)
 	end
 end
@@ -1720,9 +1898,15 @@ local function build_north_promenade(W)
 		for _, lz in ipairs({ 104, 108 }) do W.set(lx, 5, lz, "lantern") end
 	end
 
+	-- Raised dark-oak gable fascia over the south pergola entrance (y = 6..7) for full banner backing.
+	for x = -4, 4 do
+		W.set(x, 6, 102, "wood_beam")
+		W.set(x, 7, 102, "wood_beam")
+	end
+
 	-- Promenade lectern at (4, 1, 104) (clear of Renée at (0, 1, 108)).
 	W.lectern(4, 1, 104, "w", "field_guide_habits", "Field Guide to Crystal Habits")
-	W.sign_wall(0, 6, 102, "s", "banner", "# NORTH CRYSTAL PROMENADE\nStatue Terrace · Twin Reflecting Pools", "north promenade banner")
+	W.sign_wall(0, 6.5, 102, "s", "banner", "# NORTH CRYSTAL PROMENADE\nStatue Terrace · Twin Reflecting Pools", "north promenade banner")
 
 	-- Twin raised reflecting pools: X = -20..-10 and X = 10..20, Z = 108..116.
 	for _, span in ipairs({ { -20, -10 }, { 10, 20 } }) do
@@ -1746,19 +1930,19 @@ local function build_north_promenade(W)
 		W.set(pmx, 3, 112, "crystal_cyan")
 	end
 
-	-- 3 Outdoor Crystal Monuments: (-32, 114) emerald, (0, 118) amber, (32, 114) purple.
-	build_monument(W, -32, 114, "emerald", false)
-	build_monument(W, 0,   118, "amber",   true)
-	build_monument(W, 32,  114, "purple",  false)
+	-- 3 Outdoor Crystal Monuments: (-32, 114) emerald, (0, 118) amber, (32, 114) purple (amethyst quartz).
+	build_monument(W, -32, 114, "emerald", false, "emerald", "Crystal Monument: Emerald")
+	build_monument(W, 0,   118, "amber",   true,  "amber",   "Crystal Monument: Golden Unit Cell")
+	build_monument(W, 32,  114, "purple",  false, "quartz",  "Crystal Monument: Amethyst Quartz")
 
-	W.sign_wall(-32, 1.15, 112, "s", "plaque",
-		"# Emerald Monument\n## Hexagonal prism · class 6/mmm\nNatural beryl grows in six-sided prisms; trace chromium turns it emerald green.",
+	W.sign_wall(-32, 1.32, 112, "s", "plaque",
+		"# Emerald Monument (6/mmm)\nHexagonal beryl prism · Click crystal for card",
 		"north monument emerald")
-	W.sign_wall(0, 1.15, 115, "s", "plaque",
-		"# The Golden Unit Cell\n## Monument to periodic order\nStack identical building blocks by pure translation and flat crystal faces emerge by geometry alone.",
+	W.sign_wall(0, 1.32, 115, "s", "plaque",
+		"# The Golden Unit Cell\nPeriodic order in blocks · Click crystal for card",
 		"north monument amber")
-	W.sign_wall(32, 1.15, 112, "s", "plaque",
-		"# Amethyst Quartz\n## Chiral helices · 3₁ and 3₂\nQuartz grows in left- and right-handed spirals along 3-fold screw axes, never matching its mirror.",
+	W.sign_wall(32, 1.32, 112, "s", "plaque",
+		"# Amethyst Quartz (3₁ / 3₂)\nChiral crystal helices · Click crystal for card",
 		"north monument purple")
 
 	-- Overlook benches, terrace topiaries, and flanking trees (inside X=-66..66, Z=91..142).
