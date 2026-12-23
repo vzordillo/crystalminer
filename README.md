@@ -120,7 +120,41 @@ Players spawn in the foyer of the **Museum of Crystals and Symmetry**:
 - **Gallery 2 — A history of crystallography & holograms**: Twelve illustrated history panels from Steno (1669) to the International Year of Crystallography (2014), Haüy's stepped octahedron, `Docent Dr. Steno`, and six static particle-hologram pedestals previewing the six crystal exhibit rooms.
 - **Gallery 3 — Crystals at the atomic scale**: Six block-scale crystal structure models—copper (`fcc`, `Fm-3m`), alpha-iron (`bcc`, `Im-3m`), rock salt (`NaCl`, `Fm-3m`), caesium chloride (`CsCl`, `Pm-3m`), strontium titanate perovskite (`SrTiO3`, `Pm-3m`), and diamond (`C`, `Fd-3m`)—each paired with a unit-cell diagram and a gold clue crystal (`/hunt`), plus a north study promenade with `Dr. Ada Miller`.
 - **Portal Hall**: Framed portals ordered by tier leading to 23 themed symmetry worlds (each surrounded by bespoke architectural follies, pavilions, or gardens matching its symmetry), exact `2/m` and chiral `222` sculptures, `Scout Nova`, and six side-wall portals (`exhibit_1`–`exhibit_6`) leading to walk-in unit-cell crystal exhibit rooms.
-- **Four-Wing Museum Campus & 14-Book Library**: Walk outside through the Foyer or Gallery 1 side doors (or teleport via `/goto park`, `cafe`, `library`, `observatory`, `amphitheatre`, `promenade`, `help_desk`) to explore **South Grand Symmetry Park** (Bragg Reflecting Pool and two exact `23 × 23` `4mm` parterre gardens), **West Bravais Park** (Café Lattice with `Barista Matteo` and `PhD Student Sam`, an exact 180°-symmetric **2-Fold Hedge Maze**, Hexagonal Crystal Gazebo, and **Symmetry Amphitheatre**), **East Campus** (the two-story **Royal Crystallographic Library** with `Archivist Clara` and `Quiet Reader Owen`, and the **X-Ray Diffraction Observatory** topped by a 4-fold Laue skylight with `Astronomer Astrid`), and the **North Crystal Promenade & Statue Terrace**. Fifteen reading lecterns across the museum and campus—and `/books` anywhere—open 14 illustrated crystallography volumes offline, populated by a 27-NPC cast (4 AI-capable personas with deterministic offline fallbacks, 14 deterministic character NPCs, 1 guide NPC, and 8 museum visitors).
+- **Four-Wing Museum Campus & 14-Book Library**: Walk outside through the Foyer or Gallery 1 side doors (or teleport via `/goto park`, `cafe`, `library`, `observatory`, `amphitheatre`, `promenade`, `help_desk`) to explore **South Grand Symmetry Park** (Bragg Reflecting Pool and two exact `23 × 23` `4mm` parterre gardens), **West Bravais Park** (Café Lattice with `Barista Matteo` and `PhD Student Sam`, an exact 180°-symmetric **2-Fold Hedge Maze**, Hexagonal Crystal Gazebo, and **Symmetry Amphitheatre**), **East Campus** (the two-story **Royal Crystallographic Library** with `Archivist Clara` and `Quiet Reader Owen`, and the **X-Ray Diffraction Observatory** topped by a 4-fold Laue skylight with `Astronomer Astrid`), and the **North Crystal Promenade & Statue Terrace**. Fifteen reading lecterns and interactive bookshelves across the museum and campus—and `/books` anywhere—open 14 illustrated crystallography volumes offline with persistent **Reader's Passport** progress (`X / 14 books read`), populated by a 27-NPC cast (4 AI-capable personas with deterministic offline fallbacks, 14 deterministic character NPCs, 1 guide NPC, and 8 museum visitors). All 27 NPCs display role-coloured floating nametags, turn to face interacting players, and open centered dialogue cards (`crystalminer:npc_dialog`) with portraits, `Next` cycling, and landmark actions.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/campus_bragg_park.jpg" alt="South Grand Symmetry Park with the mm2 Bragg Reflecting Pool, 4mm obelisk, and two 23x23 4mm parterre gardens"></td>
+    <td width="50%"><img src="docs/images/campus_library.jpg" alt="Royal Crystallographic Library ground-floor rotunda with Archivist Clara, reading lecterns, and dark-oak shelf friezes"></td>
+  </tr>
+  <tr>
+    <td>South Grand Symmetry Park: Bragg Reflecting Pool (<code>mm2</code>/<code>4mm</code>) and twin <code>23 × 23</code> <code>4mm</code> parterres.</td>
+    <td>Royal Crystallographic Library: interactive bookshelves, reading lecterns, and Archivist Clara.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/campus_observatory.jpg" alt="X-Ray Diffraction Observatory interior with central diffractometer, 4-fold Laue skylight, and Astronomer Astrid"></td>
+    <td><img src="docs/images/campus_cafe_maze.jpg" alt="West Bravais Park showing Café Lattice, the exact 180-degree 2-Fold Hedge Maze, Hexagonal Crystal Gazebo, and Symmetry Amphitheatre"></td>
+  </tr>
+  <tr>
+    <td>X-Ray Diffraction Observatory: virtual Laue diffractometer, 4-fold skylight, and Astronomer Astrid.</td>
+    <td>West Bravais Park: Café Lattice, 2-Fold Hedge Maze (180° symmetry), Crystal Gazebo, and Amphitheatre.</td>
+  </tr>
+</table>
+
+### Interactive museum, campus, and signage systems
+
+Every interactive station runs 100% offline with zero HTTP calls and respects all five protected assessment, quiz, prediction, and clue dialogs:
+
+- **Adaptive Day/Night signage (`/signtheme [auto|day|night]`)**: Warm-ivory parchment plaques in daylight (`glow = 5`) transition automatically at night (`tod < 0.21` or `tod > 0.79`) to illuminated obsidian-navy placards (`glow = 9`) with champagne-ivory lettering and glowing cyan metadata lines.
+- **Interactive bookshelves & Reader's Passport**: Click any museum, campus, or world bookshelf (or lectern) to read its featured volume and track `X / 14 books read` across sessions.
+- **Chalkboard Bragg's Law Lab**: Click any chalkboard in the Workshop, Library, Café, Observatory, Amphitheatre, or symmetry worlds to tune lattice spacing `d`, angle `θ`, X-ray source (`Mo-Kα`, `Cu-Kα`, `Cr-Kα`), and order `n` for $2d \sin\theta = n\lambda$, snap to exact Bragg peaks, or browse the *Point Groups Quick Ref*.
+- **Virtual Laue Diffractometer**: Click the Observatory diffractometer to scan NaCl (`Fm-3m`, 4-fold), Copper (`Fm-3m`, 4-fold), Diamond (`Fd-3m`, systematic absences), Quartz (`P3_1 2 1` / `P3_2 2 1`, 6-fold via Friedel's Law), and a 10-fold golden-ratio Quasicrystal.
+- **Café Lattice 14 Bravais Espresso Menu**: Click the counter to sample 6 blends spanning all 7 crystal systems and 14 Bravais lattices, granting a 60-second caffeine speed boost (`speed = 1.45, jump = 1.18`) that reconciles cleanly with sitting and disconnects.
+- **Unit Cell Shop & Mineral Specimen Vitrines**: Click any vitrine for curated mineral specimen cards (8 minerals) or click the Foyer shop counter to equip 4 free hotbar block palettes (*Classic Rainbow*, *Gemstone Vault*, *Earth & Mineral*, *Monochrome Blueprint*).
+- **2-Fold Hedge Maze Timer**: Click any of the 4 exact 180°-symmetric amber entrance beacons and race to the central emerald crystal to record your personal best time.
+- **Symmetry Amphitheatre Live 3D Stage Demos**: Click the stage console to step through 6 live 3D demonstrations (`P1`, `4`, `m`, `-1`, `-4`, and the `4_1` screw helix) suspended over the stage and auto-cleared back to air.
+- **Sittable chairs & benches**: Right-click any chair or bench to sit down; press **Space**, **Shift**, move away, or right-click again to stand up.
+- **Mystery Lab Detective's Elimination Notebook**: Click the chalkboard or study desk in the Mystery Lab to log your own rotation, mirror, inversion, and copy-count observations across sessions without spoilers.
 
 ### Five-tier curriculum
 
@@ -156,8 +190,9 @@ Answering every `/quiz` question at a learner's current tier unlocks building in
 | `/quiz` | Answer tier questions for the current world (or review questions once completed) |
 | `/progress` | Show your current tier and how many questions remain to unlock the next tier |
 | `/regions`, `/goto <place>`, `/spawn` | List all regions, teleport to a region ID or campus landmark (`park`, `cafe`, `library`, `observatory`, `amphitheatre`, `promenade`, `help_desk`), or return to the museum foyer |
-| `/books [book_id]` | Browse or read the 14 crystallography books (also accessible by right-clicking any reading lectern) |
+| `/books [book_id]` | Browse or read the 14 crystallography books with Reader's Passport progress (also accessible by clicking any reading lectern or bookshelf) |
 | `/support [controls\|faq\|ai\|ask]` | Open Concierge Aura's 4-tab Help Desk (controls & clickable campus warps, offline FAQ, AI backend setup guide, and offline/online help chat) |
+| `/signtheme [auto\|day\|night]` | Inspect or switch the adaptive day/night signage theme (auto switches by Luanti time of day) |
 | `/elements <all\|axes\|mirrors\|centres\|cells\|none>` | Filter 3D *International Tables* symmetry-element particle markers |
 | `/stereogram <on\|off>` | Show or hide the corner stereographic projection |
 | `/hint [on\|off]` | Show or hide the `"Next: ..."` guidance line above the hotbar |
@@ -208,7 +243,7 @@ To enable optional live AI chat:
 1. Set `crystalminer.tutor_enabled = true` and add `crystalminer` to `secure.http_mods` in `minetest.conf`.
 2. Choose any supported backend via `crystalminer.tutor_model`:
    - **Local servers (no API key)**: `ollama/<model>` (`http://localhost:11434/v1`), `lm_studio/<model>` (`http://localhost:1234/v1`), or `llamacpp/local` (`http://127.0.0.1:8080/v1`).
-   - **Non-API local subscription CLI bridge (`tools/ai_bridge.py`)**: Run `python3 tools/ai_bridge.py` (Python 3 stdlib only, loopback-only `127.0.0.1:8787`, static tool-disabled `shell=False` subprocesses in an empty temp directory, optional `CRYSTALMINER_BRIDGE_TOKEN`) and set `crystalminer.tutor_model = local_bridge/claude` (or `codex`, `gemini`, `ollama:<model>`). See [docs/INSTALLATION.md](docs/INSTALLATION.md).
+   - **Non-API local subscription CLI bridge (`tools/ai_bridge.py`)**: Run `python3 tools/ai_bridge.py` (Python 3 stdlib only, loopback-only `127.0.0.1:8787`, 128 KiB request / 64,000-character prompt caps carrying full ~24k-char persona prompts, boolean-only `/health` binary detection, static tool-disabled `shell=False` subprocesses in an empty temp directory, optional `CRYSTALMINER_BRIDGE_TOKEN`) and set `crystalminer.tutor_model = local_bridge/claude:sonnet` (or `claude:opus`, `codex`, `gemini`, `ollama:<model>`). See [docs/INSTALLATION.md](docs/INSTALLATION.md).
    - **Hosted API providers**: `deepseek/deepseek-flash`, `anthropic/claude-opus-5-5`, `openai/<model>`, `gemini/<model>`, `groq/<model>`, `mistral/<model>`, `openrouter/<org>/<model>`, etc. with the corresponding environment API key (see [`settingtypes.txt`](settingtypes.txt) and [`.env.example`](.env.example)).
 3. By default, `crystalminer.billboard_broadcast = false` keeps student `/ask` conversations private to the learner's own chat window; unmoderated prompts while thinking and off-topic refusals are never broadcast to the public south-wall billboard. If an instructor explicitly sets `crystalminer.billboard_broadcast = true`, answered on-topic Q&A pairs appear without player names on the Visitor Information wall and can be cleared at any time with `/clearbillboard`.
 
@@ -220,7 +255,7 @@ To enable optional live AI chat:
 
 ### Requirements
 
-- **LuaJIT** (`luajit` or `lua5.1`) for the 25 pure-Lua unit test suites and performance benchmark (`tests/bench_performance.lua`).
+- **LuaJIT** (`luajit` or `lua5.1`) for the 26 pure-Lua unit test suites and performance benchmark (`tests/bench_performance.lua`).
 - **Python 3** (stdlib only) for `tests/test_ai_bridge.py` and `tools/analyze_assessments.py`.
 - **Luanti server** (`luanti --server`, `luantiserver`, or `minetestserver`, version 5.4+) for the headless in-server integration self-test (`mods/crystalminer/selftest.lua`).
 - **Optional (asset regeneration only)**: Python 3 with pinned dependencies in [`tools/requirements.txt`](tools/requirements.txt) (`Pillow==12.2.0`, `numpy==2.4.4`, `soundfile==0.13.1`, or `ffmpeg` with `libvorbis`) and DejaVu Sans fonts (`tools/font_util.py`). All generated textures, glyph metrics, sounds, meshes, and baked exhibits are committed to the repository, so normal installation and testing require no asset build step.
@@ -259,7 +294,8 @@ tests/run_all.sh --with-web [path-to-luanti-binary]
 | `tests/test_exhibit_live.lua` | MPContribs bulk/disorder filters, `0.7 Å` `[0,1)^3` voxelization, Cordero bond rules, Pauling/Hill formulas, and stoichiometry deduplication |
 | `tests/test_exhibit_notice.lua` | Loading-stage HUD lifecycle and Luanti 5.4–5.18 HUD field compatibility |
 | `tests/test_hologram.lua` | Gallery 2 3-tier LOD hologram point budgets, visibility gating, mapblock emergence retries, and plaque text |
-| `tests/test_signs.lua` | DejaVu glyph metrics, sign line fitting, UTF-8 continuation-byte safety, and single-pass `on_activate` deserialization |
+| `tests/test_signs.lua` | DejaVu glyph metrics, adaptive day/night sign textures & glow, `/signtheme`, lectern geometry, scenery hooks, UTF-8 safety, and single-pass `on_activate` deserialization |
+| `tests/test_interactions.lua` | All 9 interactive gameplay systems: Bragg's Law math, Laue diffractometer symmetries, Café Lattice caffeine/sit reconciliation, 8 mineral cards & 4 palettes, Hedge Maze timer, 6 Amphitheatre stage demos, Mystery Lab notebook anti-leak, and 5-dialog guards |
 | `tests/test_guides.lua` | Consistency between guide orbit counts, board text, and symmetry engine multiplicities |
 | `tests/test_next_hint.lua` | Context-sensitive `"Next: ..."` hint progression |
 | `tests/test_sounds.lua` | Audio asset coverage for every registered node and Minetest 5.4 `dynamic_add_media` compatibility |
@@ -271,7 +307,7 @@ tests/run_all.sh --with-web [path-to-luanti-binary]
 | `tests/test_ai_bridge.py` | Loopback-only binding, DNS-rebinding `Host`/`Origin`/`Sec-Fetch-Site` guards, `SUBMODEL_RE` flag-injection blocking, empty temp `cwd`, and tool-disabled CLI argv for `tools/ai_bridge.py` |
 | `tests/test_offline_acceptance.lua` | End-to-end offline curriculum, 45-minute Tier-1 lesson, `intro` pre/post assessment, name-free CSV export, and Hake/Marx–Cummings scoring |
 | `tests/bench_performance.lua` | Billboard VRAM budget, deduplicated symmetry markers, $O(N^2)$ mirror planes, symmetry throughput, `VoxelManip` call counts, and 500-cycle memory bounds |
-| `mods/crystalminer/selftest.lua` | Headless Luanti server integration checks (over 225 runtime checks across world emergence, protection allowlist, quizzes, modes, tour, exhibits, holograms, assessments, CSV export, and teacher commands) |
+| `mods/crystalminer/selftest.lua` | Headless Luanti server integration checks (246 runtime checks across world emergence, protection allowlist, quizzes, modes, tour, exhibits, holograms, adaptive signage, 27 NPCs, all 9 interactive mechanics, assessments, CSV export, and teacher commands) |
 | `tests/test_web.mjs` | Experimental browser companion parity against Lua (`--with-web` / `experimental-web` CI job) |
 
 GitHub Actions ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) runs the primary `luanti` matrix across Minetest `5.4.1` (Ubuntu 22.04), Minetest `5.6.1` (Ubuntu 24.04), and official Luanti `5.18.1` (GHCR), separated from the independent `experimental-web` job.
@@ -294,9 +330,10 @@ docs/
   images/                         Screenshots used in documentation
 paper/
   paper.md, paper.bib             JOSE manuscript draft and verified BibTeX references
-mods/crystalminer/                Primary Luanti game mod (49 Lua modules)
+mods/crystalminer/                Primary Luanti game mod (50 Lua modules)
   init.lua                        Kernel, single allowlist protection, mapblock emergence, quizzes, commands
-  scenery_nodes.lua               23 web-compatible architectural, mosaic, vitrine, furniture, and crystal nodes
+  scenery_nodes.lua               23 web-compatible architectural, mosaic, vitrine, furniture, and crystal nodes with interactive hooks
+  interactions.lua                9 offline interactive museum/campus/world systems (Bragg lab, diffractometer, café, shop/vitrines, maze timer, stage demos, sitting, Mystery Lab notebook)
   symmetry.lua                    Pure-Lua doubled-integer affine engine (32 point groups, 17 plane groups, detection)
   elements.lua                    3D symmetry-element marker geometry and differential particle spawner sync
   stereo.lua                      International Tables stereographic projection (orthonormal & 120° hexagonal)
@@ -313,9 +350,9 @@ mods/crystalminer/                Primary Luanti game mod (49 Lua modules)
   decor.lua, world_builds.lua, worlds.lua  Themed architecture across all 23 symmetry worlds, arrival plazas, arches, boards, and portals
   lobby.lua, doors.lua            Museum of Crystals and Symmetry building, rooms, Portal Hall, and doors
   campus_layout.lua, campus.lua   4-wing Museum Campus grounds, Bragg Pool, Café Lattice, Hedge Maze, Library, Observatory, Promenade, and /goto waypoints
-  signs.lua, sign_metrics.lua     DejaVu Sans dynamic entity signs, glyph width metrics, and framed pictures
-  furniture.lua, sculptures.lua   Carpets, Help Desk, Unit Cell Shop, vitrines, lecterns, floor plan, and 9 exact sculptures
-  npc_roster.lua, npc.lua         27 immortal NPCs (1 guide, 8 visitors, 4 AI personas, 14 museum/campus/world characters)
+  signs.lua, sign_metrics.lua     Adaptive day/night DejaVu Sans entity signs (/signtheme), glyph width metrics, and framed pictures
+  furniture.lua, sculptures.lua   Carpets, sittable benches, Help Desk, Unit Cell Shop, vitrines, lecterns, floor plan, and 9 exact sculptures
+  npc_roster.lua, npc.lua         27 immortal NPCs with floating nametags and centered dialogue cards (1 guide, 8 visitors, 4 AI personas, 14 museum/campus/world characters)
   support.lua                     4-tab /support concierge (Concierge Aura) and offline/online persona chat UI
   museum.lua, structures.lua      Gallery 3 atomic crystal models (Cu, Fe, NaCl, CsCl, SrTiO3, C) and clue crystals
   exhibits.lua                    6 permanent crystal exhibit portals and walk-in room shells
@@ -334,7 +371,7 @@ mods/crystalminer/                Primary Luanti game mod (49 Lua modules)
   models/crystalminer_atom.obj    Rounded superellipsoid atom mesh (generated by tools/make_atoms.py)
   textures/                       Deterministically generated block, scenery, NPC skin, glyph, figure, stereogram, and atom PNGs
 menu/                             Luanti main-menu icon and header banner
-tests/                            25 LuaJIT unit test suites, Python ai_bridge tests, headless server test runner, and run_all.sh
+tests/                            26 LuaJIT unit test suites, Python ai_bridge tests, headless server test runner, and run_all.sh
 tools/                            Deterministic offline Python/Lua asset generators (incl. make_npc_art.py), loopback ai_bridge.py, web exporters, and analyze_assessments.py
 experimental/web/                 Experimental Three.js + PHP browser companion (outside primary JOSE scope)
 ```
