@@ -23,21 +23,30 @@ No prior chemistry or crystallography background is required. Every unfamiliar t
 
 All blocks in your inventory are free and never run out. Dropping items onto the floor (**Q**) is disabled so your block stacks stay full and museum floors stay clear.
 
-## 2. Exploring the Museum of Crystals and Symmetry
+## 2. Exploring the Museum of Crystals and Symmetry & Campus
 
-You begin in the **Foyer** (`/spawn` returns you here at any time). Read the main welcome board and check the floor plan beside the entrance:
+You begin in the **Foyer** (`/spawn` returns you here at any time). Read the main welcome board, check the floor plan beside the entrance, visit **Concierge Aura** at the **Help & AI Support Desk** (east-south corner, or type `/support` anywhere for controls, clickable campus warps, offline FAQ, and optional AI setup), or browse **The Unit Cell Shop** with `Shopkeeper Toby` (west-south corner). Right-clicking any wooden **reading lectern**—or typing `/books` anywhere—opens 14 short illustrated crystallography volumes offline:
 
 - **West — The Workshop (Try-it Pad)**: Build any small 3D shape inside the glass box marked **YOUR SHAPE**, then left-click one of the four levers in front of it:
   - **T** translates (slides) your shape.
   - **R** rotates it half a turn ($180^\circ$).
   - **M** reflects it across a mirror plane.
   - **I** inverts every block straight through the centre point.
-  Before the result appears in the **COPY** box, you predict whether the copy could be turned in 3D (without mirroring) to match your original shape. Try a lopsided (chiral) shape first, then try a shape that has its own mirror plane, inversion centre, or `-4` rotoinversion!
-- **East — Visitor Information**: Features a **Words to Know** glossary board, the information-desk guide, and **Prism** (an optional AI tutor when enabled by a teacher).
-- **North — Gallery 1 (Four Kinds of Symmetry)**: Four side-by-side displays (**A**, **B**, **C**, **D**). Each shows a shape on the left and a copy made by one basic symmetry operation on the right. Stand facing them and type `/quiz` to unlock Tier 1.
-- **Beyond Gallery 1 — Gallery 2 (History of Crystallography & Holograms)**: Walk along 12 illustrated panels from Nicolas Steno (1669) and René-Just Haüy (1784) to X-ray diffraction, DNA's screw symmetry, and Dan Shechtman's quasicrystals (1982). Six static 3D particle holograms along the gallery preview real inorganic unit cells from the exhibit rooms.
-- **Further North — Gallery 3 (Crystals at the Atomic Scale)**: Six walk-around atomic models built one block per atom: **Copper** (`Fm-3m`), **Iron** (`Im-3m`), **Rock salt** (`NaCl`, `Fm-3m`), **Caesium chloride** (`CsCl`, `Pm-3m`), **Strontium titanate / perovskite** (`SrTiO3`, `Pm-3m`), and **Diamond** (`Fd-3m`). Punch the glowing gold **clue crystal** in front of each model to solve its coordination-number puzzle (`/hunt` tracks your discoveries).
-- **Furthest North — The Portal Hall**: Contains one framed portal for each of the **23 symmetry worlds**, arranged by tier, plus six side portals leading to walk-in unit-cell **crystal exhibit rooms** (punch the refresh pedestal inside a room or run `/nextexhibit` to view another built-in crystal structure). Punch any portal to travel there; every world has a return portal behind your arrival spot.
+  Before the result appears in the **COPY** box, you predict whether the copy could be turned in 3D (without mirroring) to match your original shape. Try a lopsided (chiral) shape first, then try a shape that has its own mirror plane, inversion centre, or `-4` rotoinversion! A west craft nook also holds a lectern on chirality.
+- **East — Visitor Information**: Features a **Words to Know** glossary board, a reading corner, the information-desk guide, and **Prism** (an optional AI tutor when enabled by a teacher).
+- **North — Gallery 1 (Four Kinds of Symmetry)**: Four side-by-side displays (**A**, **B**, **C**, **D**) plus exact `-4` rotoinversion and `-43m` tetrahedral sculptures. Each display shows a shape on the left and a copy made by one basic symmetry operation on the right. Stand facing them and type `/quiz` to unlock Tier 1. Double side doors on the west and east walls open directly onto the outdoor campus.
+- **Beyond Gallery 1 — Gallery 2 (History of Crystallography & Holograms)**: Walk along 12 illustrated panels from Nicolas Steno (1669) and René-Just Haüy (1784) to X-ray diffraction, DNA's screw symmetry, and Dan Shechtman's quasicrystals (1982), chat with `Docent Dr. Steno`, and inspect six static 3D particle holograms previewing real inorganic unit cells from the exhibit rooms.
+- **Further North — Gallery 3 (Crystals at the Atomic Scale)**: Six walk-around atomic models built one block per atom: **Copper** (`Fm-3m`), **Iron** (`Im-3m`), **Rock salt** (`NaCl`, `Fm-3m`), **Caesium chloride** (`CsCl`, `Pm-3m`), **Strontium titanate / perovskite** (`SrTiO3`, `Pm-3m`), and **Diamond** (`Fd-3m`). Punch the glowing gold **clue crystal** in front of each model to solve its coordination-number puzzle (`/hunt` tracks your discoveries), and visit `Dr. Ada Miller` along the north study promenade.
+- **Furthest North — The Portal Hall**: Contains one framed portal for each of the **23 themed symmetry worlds**, arranged by tier, alongside exact `2/m` and chiral `222` sculptures, `Scout Nova` (spoiler-free expedition tips), and six side portals leading to walk-in unit-cell **crystal exhibit rooms** (punch the refresh pedestal inside a room or run `/nextexhibit` to view another built-in crystal structure). Punch any portal to travel there; every world has a return portal behind your arrival spot.
+
+### Walking the Four-Wing Museum Campus
+
+Step through the Foyer entrance or Gallery 1 side doors—or teleport straight there with `/goto <landmark>` (or the clickable buttons in `/support`):
+
+- **South Grand Symmetry Park (`/goto park`)**: The **Bragg Reflecting Pool** (`mm2` basin with a `4mm` central crystal obelisk and spouts) flanked by two exact `23 × 23` `4mm` parterre gardens, `Gardener Flora`, and `Lost Tourist Barnaby`.
+- **West Bravais Park (`/goto cafe`, `/goto amphitheatre`)**: Open-air **Café Lattice** (`Barista Matteo` and `PhD Student Sam`), an exact 180°-symmetric **2-Fold Hedge Maze** (`Maze Wanderer Tessa` at the emerald heart), a **Hexagonal Crystal Gazebo**, and the stepped **Symmetry Amphitheatre** (`Orator Prof. Symmetry`).
+- **East Campus (`/goto library`, `/goto observatory`)**: The two-story **Royal Crystallographic Library** (`Archivist Clara` on the ground-floor rotunda, walkable grand stairs up to `Quiet Reader Owen` on the rare-book mezzanine, and 6 interactive lecterns) and the copper-domed **X-Ray Diffraction Observatory** (`Astronomer Astrid` beneath a 4-fold Laue skylight).
+- **North Crystal Promenade (`/goto promenade`)**: Statue terrace with three towering crystal monuments, twin reflecting pools, pergola lectern, and `Sculptor Renée`.
 
 ## 3. How symmetry worlds and predictions work
 
@@ -73,6 +82,8 @@ The **first block** you place in each symmetry world pauses before creating copi
 | `/byhand` (`/byhand hint`, `/byhand off`) | **Manual symmetry mode**: Automatic copying turns off. Place one seed block, and the world challenges you to place every symmetric copy yourself using the same block colour. Correct positions chime and explain which operation maps your seed there; misplaced blocks vanish after a moment. Stuck? `/byhand hint` reveals one missing position. |
 | `/whatsymmetry` | Analyzes every block currently inside the build region and reports the exact 3D point group and operation counts of your finite shape. *(Note: in repeating unit-cell halls and 1-block-flat tile gardens, `/whatsymmetry` measures the finite 3D block cluster rather than infinite lattice translations, and reminds you of this in chat.)* |
 | `/tour` (`/tour next`, `/tour back`, `/tour end`) | **10-minute guided tour**: Visits 6 highlights (`Symmetry Gate` → `Try-it Pad` → `Mirror Plaza` → `Kaleidoscope` → `Impossible Room` → `Crystal Museum`) with a short explanation panel at each stop. During `/tour`, you can build inside your current tour stop even if its tier is above yours; walking or teleporting to another world ends the tour automatically. |
+| `/books [book_id]` | Browse or read all 14 crystallography field guides and stories (also on reading lecterns across the museum, campus, and worlds). Never interrupts an active quiz, prediction, clue, or assessment window. |
+| `/support [controls\|faq\|ai\|ask]` | Open **Concierge Aura's** 4-tab Help Desk (controls, clickable museum/campus `/goto` warps, offline FAQ, AI setup info, and offline/online help chat). |
 | `/pretest [intro\|full]`, `/posttest [intro\|full]` | Short "before and after" concept checks (`intro` has 5 questions for a 45-minute first session; `full` has 11 questions for the complete game). Every item includes *"I don't know yet"* so you never have to guess blindly. |
 
 ## 5. Progressing from Tier 0 to the Free Lab

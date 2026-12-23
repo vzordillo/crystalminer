@@ -3,12 +3,12 @@
 > **Experimental companion — outside the primary JOSE submission.**
 > The Luanti desktop game (`mods/crystalminer/`) is the primary educational and research software for crystalminer. This browser implementation (`experimental/web/`) is maintained as an experimental companion sharing exported symmetry operations, curriculum content, and museum geometry from the Lua engine.
 
-This directory contains a Three.js (`v0.170.0`) browser client for the Museum of Crystals and Symmetry and all 23 symmetry worlds, alongside two optional PHP proxy endpoints for the Prism AI tutor and live Materials Project (MPContribs) crystal structures.
+This directory contains a Three.js (`v0.170.0`) browser client for the Museum of Crystals and Symmetry, all four walkable Museum Campus wings, and all 23 symmetry worlds, alongside two optional PHP proxy endpoints for optional AI chat and live Materials Project (MPContribs) crystal structures.
 
 ## Architecture and Data Provenance
 
-- **Museum snapshot (`data/museum.json`)**: `tools/export_museum.sh` runs a headless Luanti server with `tools/cmdump` and records placed blocks, facings, signs, pictures, portals, clue crystals, Try-it Pad levers, NPCs, and exhibit rooms. The browser renders blocks from the exported definitions (`js/nodes.js`) and letters signs from exported glyph rasters (`js/signs.js`, `js/sign_layout.js`).
-- **Symmetry and curriculum bundle (`data/crystalminer.json`)**: `tools/export_web.lua` computes doubled-coordinate symmetry operations, symmetry-element markers, quiz items, guides, clue questions, and built-in exhibit structures from the Lua modules in `mods/crystalminer/`. The browser applies those exported operations (`js/symmetry.js`).
+- **Museum & Campus snapshot (`data/museum.json`)**: `tools/export_museum.sh` runs a headless Luanti server with `tools/cmdump` across the museum, all four campus wings (South Grand Symmetry Park & Bragg Reflecting Pool, West Bravais Park / Café Lattice / 2-Fold Hedge Maze / Symmetry Amphitheatre, East Royal Crystallographic Library & X-Ray Diffraction Observatory, North Crystal Promenade), and the six exhibit rooms, recording placed blocks, facings, signs, pictures, portals, clue crystals, lectern `book_id` metadata, Try-it Pad levers, `campus_zones`, `campus_waypoints`, and all 24 museum+campus NPCs (with 6-face custom skins, spawn `yaw`, `wander_radius`, and rotating lines). The browser renders blocks from exported definitions (`js/nodes.js`) and letters signs from exported glyph rasters (`js/signs.js`, `js/sign_layout.js`).
+- **Symmetry, curriculum, and library bundle (`data/crystalminer.json`)**: `tools/export_web.lua` computes doubled-coordinate symmetry operations, symmetry-element markers, quiz items, guides, clue questions, the 14-book crystallography catalog (`museum.books`), and built-in exhibit structures from the Lua modules in `mods/crystalminer/`. The browser applies those exported operations (`js/symmetry.js`) and opens pure-DOM reader/support modals when clicking reading lecterns, Concierge Aura, or persona NPCs (`js/ui.js`, `js/main.js`).
 
 ## Directory Contents
 
@@ -30,7 +30,7 @@ This directory contains a Three.js (`v0.170.0`) browser client for the Museum of
 
 ### 1. Static Offline Gameplay (No PHP, No API Keys, Zero API Cost)
 
-All core crystallographic gameplay — the 3D museum, Try-it Pad, Symmetry Gate, all 23 symmetry worlds, quizzes, guides, Free Lab challenges, and the 3 built-in crystal structures — runs purely from static files with `localStorage` persistence and requires no backend or credentials:
+All core crystallographic gameplay — the 3D museum, all four walkable campus wings, all 24 museum+campus NPCs (including Concierge Aura's Support & Campus Waypoints modal and rotating character lines), 15 clickable reading lecterns opening the 14-book library, Try-it Pad, Symmetry Gate, all 23 symmetry worlds, quizzes, guides, Free Lab challenges, and the 3 built-in crystal structures — runs purely from static files with `localStorage` persistence and requires no backend or credentials:
 
 ```bash
 python3 -m http.server 8080 --directory experimental/web
@@ -56,7 +56,7 @@ printf "sha384-%s\n" "$(openssl dgst -sha384 -binary experimental/web/js/vendor/
 
 ### 2. Local Run with Optional PHP Endpoints
 
-Hosted LLM providers incur API costs (unless pointed at a local Ollama or vLLM endpoint). To test `api/chat.php` or `api/mp.php` locally (requires PHP 8.0+ with `curl` and `mbstring`):
+Hosted LLM providers incur API costs (unless pointed at a local Ollama, LM Studio, `llama.cpp`, or loopback `tools/ai_bridge.py` (`local_bridge`) preset in `api/chat.php` / `api/config.example.php`). To test `api/chat.php` or `api/mp.php` locally (requires PHP 8.0+ with `curl` and `mbstring`):
 
 ```bash
 php -S 127.0.0.1:8080 -t experimental/web
@@ -148,7 +148,7 @@ php -l experimental/web/api/*.php
 ## Controls
 
 - **Move**: `W A S D` walk, mouse look, `Space` jump, `K` toggle fly (`Space` up, `Shift` down), `J` toggle fast movement.
-- **Build**: Right-click places a block (against a block face or 3 blocks ahead in mid-air inside floating build spaces and the Try-it Pad); left-click removes a block or interacts with portals, doors, clue crystals, levers, and Prism's desk.
+- **Build**: Right-click places a block (against a block face or 3 blocks ahead in mid-air inside floating build spaces and the Try-it Pad); left-click removes a block or interacts with portals, doors, clue crystals, reading lecterns (14-book reader), levers, Prism's desk, Concierge Aura (Support & Campus Waypoints), and museum/campus NPCs.
 - **Colours & Markers**: `1`–`8` select colours 1–8, `Shift+1`–`8` select colours 9–16, or use the mouse wheel / click any of the 16 hotbar slots; `M` shows or hides symmetry markers in unlocked worlds.
 - **Panels & Tools**: `G` guide, `Q` quiz (orients toward Display A–D at the Symmetry Gate), `I` progress board, `P` Prism chat, `H` return to Portal Hall, `X` detect the point-group symmetry of your current build in any symmetry world, `L` Free Lab symmetry picker and **Clear lab** action, `Esc` close panel or pause.
 

@@ -206,7 +206,8 @@ export class Museum {
       const lines = Array.isArray(n.lines) && n.lines.length ? n.lines : [n.message || "Welcome to crystalminer!"];
       const wanderRadius = typeof n.wander_radius === "number" ? n.wander_radius : (n.kind === "visitor" ? 3 : 0);
       const npc = {
-        id: n.id, kind: n.kind, role: n.role || n.kind, name: n.name || (n.kind === "visitor" ? "Visitor" : "Guide"),
+        id: n.id, kind: n.kind, role: n.role || n.kind, persona: n.persona || null, zone: n.zone || null,
+        name: n.name || (n.kind === "visitor" ? "Visitor" : "Guide"),
         mesh, home, message: lines[0], lines, lineIndex: 0, wanderRadius, target: null, until: 0,
       };
       this.npcs.push(npc);
@@ -216,6 +217,7 @@ export class Museum {
           if (n.kind === "desk") return onPrism();
           const line = npc.lines[npc.lineIndex % npc.lines.length];
           npc.lineIndex = (npc.lineIndex + 1) % npc.lines.length;
+          if (npc.onInteract) return npc.onInteract(npc, line);
           if (npc.say) npc.say(line, npc.name, npc);
         },
       });

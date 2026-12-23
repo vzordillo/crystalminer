@@ -169,7 +169,10 @@ function go(id) {
   const region = data.regions.find((r) => r.id === id);
   if (!region) {
     museum.build(() => openChat());
-    for (const v of museum.npcs) v.say = (msg, who) => ui.toast((who || "Visitor") + ": " + msg);
+    for (const v of museum.npcs) {
+      v.say = (msg, who) => ui.toast((who || "Visitor") + ": " + msg);
+      v.onInteract = (npc, line) => handleNpcClick(npc, line);
+    }
     museum.fill(voxels);
     for (const [k, c] of [...padBlocks, ...padCopy]) voxels.set(...k.split(",").map(Number), c);
     const at = museumArrival(id);
@@ -512,6 +515,35 @@ function openBook(bookId, fallbackText) {
   } else {
     ui.toast(fallbackText || ("Book: " + bookId));
   }
+}
+
+function handleNpcClick(npc, line) {
+  const books = data.museum && Array.isArray(data.museum.books) ? data.museum.books : [];
+  if (npc.role === "support") {
+    pause();
+    ui.support({
+      waypoints: dump.campus_waypoints || {},
+      books,
+      onWarp: (dest) => { ui.close(); go(dest); },
+      onBooks: () => ui.bookCatalog(books),
+      onChat: () => { ui.close(); openChat(); },
+    });
+    return;
+  }
+  if (npc.role === "ai_persona") {
+    pause();
+    ui.persona(npc, line, {
+      onNextLine: () => {
+        const next = npc.lines[npc.lineIndex % npc.lines.length];
+        npc.lineIndex = (npc.lineIndex + 1) % npc.lines.length;
+        handleNpcClick(npc, next);
+      },
+      onBooks: npc.persona === "librarian" && books.length ? () => ui.bookCatalog(books) : null,
+      onChat: () => { ui.close(); openChat(); },
+    });
+    return;
+  }
+  ui.toast((npc.name || "Visitor") + ": " + line);
 }
 
 // ------------------------------------------------------------------ input

@@ -197,6 +197,51 @@ export class UI {
         el("button", { onclick: () => this.book(list, bk.id, 0), title: bk.subtitle || bk.title }, (i + 1) + ". " + bk.title))));
     this.open("Library of crystalminer", body, { wide: true });
   }
+
+  // Concierge Aura Support & Campus Waypoints modal (pure DOM text nodes).
+  support({ waypoints = {}, books = [], onWarp, onBooks, onChat } = {}) {
+    const order = ["park", "cafe", "library", "observatory", "amphitheatre", "promenade", "help_desk"];
+    const warpIds = order.filter((id) => waypoints[id]).concat(Object.keys(waypoints).filter((id) => !order.includes(id)));
+    const body = el("div", { class: "text" },
+      el("p", {}, "Welcome to crystalminer! Everything here works offline by default with zero accounts or API keys."),
+      el("h3", {}, "Controls"),
+      el("ul", {},
+        el("li", {}, "W A S D walk · Mouse look · Space jump · K fly · J fast"),
+        el("li", {}, "G guide · Q quiz · I progress board · H Portal Hall · X symmetry check · L Free Lab"),
+        el("li", {}, "Click any reading lectern to open the 14-book crystallography library, or click any NPC to chat.")),
+      el("h3", {}, "Campus & Museum Waypoints"),
+      el("div", { class: "worlds" }, ...warpIds.map((id) => {
+        const wp = waypoints[id];
+        return el("button", { onclick: () => onWarp && onWarp(id) }, (wp && wp.label) || id);
+      })),
+      el("h3", {}, "Optional AI Backends"),
+      el("p", {}, "AI chat is disabled by default. Server hosts can optionally connect local Ollama, LM Studio, llama.cpp, hosted APIs, or the loopback-only CLI bridge (tools/ai_bridge.py) — never paste keys into chat."));
+    const buttons = [];
+    if (Array.isArray(books) && books.length && onBooks) {
+      buttons.push(el("button", { class: "secondary", onclick: onBooks }, "Browse " + books.length + "-Book Library"));
+    }
+    if (onChat) buttons.push(el("button", { onclick: onChat }, "Open AI Chat (Prism)"));
+    this.open("Concierge Aura · Support & Campus", body, { wide: true, buttons });
+  }
+
+  // Persona NPC modal for Archivist Clara, Barista Matteo, and Scout Nova (pure DOM text nodes).
+  persona(npc, line, { onNextLine, onBooks, onChat } = {}) {
+    const titles = {
+      librarian: "Royal Crystallographic Library (East Campus)",
+      barista: "Café Lattice (West Bravais Park)",
+      scout: "Portal Hall Expedition Guide",
+    };
+    const sub = titles[npc.persona] || "Museum Specialist";
+    const body = el("div", { class: "text" },
+      el("p", { class: "note" }, sub),
+      el("p", {}, line),
+      el("p", { class: "note" }, "Offline character lines work with zero network calls; open AI chat if your server enabled a tutor backend."));
+    const buttons = [];
+    if (onNextLine) buttons.push(el("button", { class: "secondary", onclick: onNextLine }, "Another note"));
+    if (onBooks) buttons.push(el("button", { class: "secondary", onclick: onBooks }, "Browse 14-Book Library"));
+    if (onChat) buttons.push(el("button", { onclick: onChat }, "Ask AI Chat"));
+    this.open(npc.name || "Specialist", body, { buttons });
+  }
 }
 
 function inlineNodes(text) {

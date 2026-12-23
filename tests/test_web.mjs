@@ -370,6 +370,34 @@ run("all 14 museum books export cleanly with lectern book_id parity and zero Mys
   }
 });
 
+run("web Support/Persona UX has zero innerHTML, zero 4/m leaks, valid 7 campus_waypoints, and 24 museum+campus NPCs", () => {
+  for (const jsFile of ["ui.js", "main.js", "museum.js"]) {
+    const src = readFileSync(WEB + "/js/" + jsFile, "utf8");
+    eq(src.includes("innerHTML"), false, jsFile + " must never use innerHTML");
+    eq(src.toLowerCase().includes("4/m"), false, jsFile + " must never leak 4/m");
+  }
+  const wpIds = ["park", "cafe", "library", "observatory", "amphitheatre", "promenade", "help_desk"];
+  const wps = museum.campus_waypoints || {};
+  for (const id of wpIds) {
+    const wp = wps[id];
+    eq(!!(wp && wp.pos && typeof wp.yaw === "number"), true, "campus waypoint " + id);
+    const { x, y, z } = wp.pos;
+    eq(blockAt.has([x, y, z].join(",")), false, "waypoint " + id + " feet air");
+    eq(blockAt.has([x, y + 1, z].join(",")), false, "waypoint " + id + " head air");
+  }
+  eq(museum.npcs.length, 24, "24 exported museum + campus NPCs");
+  const byNpcId = new Map(museum.npcs.map((n) => [n.id, n]));
+  eq(byNpcId.get("concierge_aura")?.role, "support", "Concierge Aura has support role");
+  eq(byNpcId.get("archivist_clara")?.role + ":" + byNpcId.get("archivist_clara")?.persona, "ai_persona:librarian");
+  eq(byNpcId.get("barista_matteo")?.role + ":" + byNpcId.get("barista_matteo")?.persona, "ai_persona:barista");
+  eq(byNpcId.get("scout_nova")?.role + ":" + byNpcId.get("scout_nova")?.persona, "ai_persona:scout");
+  for (const n of museum.npcs) {
+    eq(Array.isArray(n.textures) && n.textures.length === 6, true, n.id + " has 6 textures");
+    eq(Array.isArray(n.lines) && n.lines.length >= 3, true, n.id + " has >= 3 rotating lines");
+    eq(JSON.stringify(n).toLowerCase().includes("4/m"), false, n.id + " must never leak 4/m");
+  }
+});
+
 run("[P5-7], [P5-9] web textures have 0 missing and 0 unreferenced PNGs, and guide has_pic avoids Mystery Lab 404s", () => {
   const colours = ["white", "light_grey", "grey", "black", "brown", "red", "orange", "yellow", "lime", "green", "cyan", "light_blue", "blue", "purple", "magenta", "pink"];
   const wantTop = new Set([
