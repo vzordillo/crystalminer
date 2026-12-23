@@ -25,7 +25,26 @@ local function info_text(live)
 end
 cm.world_info_text = info_text
 
+local function clear_world_signs(live)
+	local wb = cm.world_box(live)
+	local cx = wb.min[1] + wb.size[1] / 2
+	local cy = wb.min[2] + wb.size[2] / 2
+	local cz = wb.min[3] + wb.size[3] / 2
+	local radius = math.ceil(math.max(wb.size[1], wb.size[2], wb.size[3]) * 0.75)
+	for _, obj in ipairs(core.get_objects_inside_radius({ x = cx, y = cy, z = cz }, radius)) do
+		local e = obj:get_luaentity()
+		if e and (e.name == "crystalminer:sign" or e.name == "crystalminer:label") then
+			local pos = obj:get_pos()
+			if pos and pos.x >= wb.min[1] and pos.x < wb.min[1] + wb.size[1]
+				and pos.z >= wb.min[3] and pos.z < wb.min[3] + wb.size[3] then
+				obj:remove()
+			end
+		end
+	end
+end
+
 local function build_world(live)
+	clear_world_signs(live)
 	local r = live.region
 	local b = D.extent(r)
 	local p = D.plaza(r)
@@ -83,7 +102,32 @@ local function build_world(live)
 	set(b.cx + 4, GROUND + 9, p.arch_z, "crystalminer:crystal_cyan")
 	SG.on_wall({ x = b.cx, y = GROUND + 7.5, z = p.arch_z }, "s", "banner",
 		"# " .. live.area.name:upper() .. "\nSymmetry " .. live.symbol .. " · tier " .. live.area.tier)
+	-- Themed world-build signs and lectern book metadata (world_builds.lua via decor.lua).
+	local extras = D.world_extras(r, live.area.style, live.area.id)
+	for _, s in ipairs(extras.signs or {}) do
+		if s.wall then
+			SG.on_wall({ x = s.wall.x, y = GROUND + s.wall.y, z = s.wall.z }, s.dir, s.format, s.text, s.dy, s.opts)
+		elseif s.pos then
+			SG.place({ x = s.pos.x, y = GROUND + s.pos.y, z = s.pos.z }, s.dir, s.format, s.text, s.opts)
+		end
+	end
+	for _, l in ipairs(extras.lecterns or {}) do
+		local lpos = { x = l.x, y = GROUND + l.y, z = l.z }
+		if core.get_node(lpos).name ~= "crystalminer:lectern" or (l.p2 and l.p2 ~= 0) then
+			core.set_node(lpos, { name = "crystalminer:lectern", param2 = l.p2 or 0 })
+		end
+		local lmeta = core.get_meta(lpos)
+		lmeta:set_string("book_id", l.book_id)
+		if l.infotext then lmeta:set_string("infotext", l.infotext) end
+	end
 end
+
+table.insert(cm.on_clear, function()
+	for _, live in ipairs(cm.regions) do
+		cm.load_region(cm.world_box(live))
+		clear_world_signs(live)
+	end
+end)
 
 table.insert(cm.on_build, function()
 	for _, live in ipairs(cm.regions) do

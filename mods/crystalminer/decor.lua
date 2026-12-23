@@ -8,6 +8,21 @@
 
 local D = {}
 
+local WB
+local function get_wb()
+	if WB then return WB end
+	if core then
+		if crystalminer and crystalminer.load then
+			local ok, mod = pcall(crystalminer.load, "world_builds")
+			if ok and mod then WB = mod; return WB end
+		end
+		WB = dofile(core.get_modpath("crystalminer") .. "/world_builds.lua")
+	else
+		WB = require("world_builds")
+	end
+	return WB
+end
+
 local function put(out, x, y, z, n) out[#out + 1] = { x = x, y = y, z = z, n = n } end
 
 --- Extent of a region's build space: x0..x1, y0..y1, z0..z1 (inclusive) and centre column.
@@ -217,22 +232,43 @@ function D.plaza(r)
 	return p
 end
 
---- Landscape for one region: the approach path, trees and crystal formations.
-function D.island(r, style)
+--- Signs and lecterns for a region's themed world builds (placed by worlds.lua).
+function D.world_extras(r, style, area_id)
+	local b = extent(r)
+	local reach = D.REACH[style or "cube"] or 5
+	local plaza = D.plaza(r)
+	local wb_mod = get_wb()
+	local id = area_id or wb_mod.resolve(b)
+	local wb = id and wb_mod.build(id, b, reach, plaza) or nil
+	return {
+		signs = wb and wb.signs or {},
+		lecterns = wb and wb.lecterns or {},
+	}
+end
+
+--- Landscape for one region: the approach path, themed world builds, trees and crystal formations.
+function D.island(r, style, area_id)
 	local out = {}
 	local b = extent(r)
 	local reach = D.REACH[style or "cube"] or 5
 	local plaza = D.plaza(r)
+	local wb_mod = get_wb()
+	local id = area_id or wb_mod.resolve(b)
+	local wb = id and wb_mod.build(id, b, reach, plaza) or nil
 	-- The path from the plaza to the paving around the region.
 	for z = plaza.z1 + 1, b.z0 - reach - 1 do
 		for x = b.cx - 1, b.cx + 1 do put(out, x, 0, z, "path") end
 	end
-	-- Keep-out areas: the region and its architecture, the plaza, and the approach.
+	-- Keep-out areas: the region and its architecture, the plaza, the approach, and themed builds.
 	local keep = {
 		{ b.x0 - reach - 3, b.x1 + reach + 3, b.z0 - reach - 3, b.z1 + reach + 3 },
 		{ plaza.x0 - 3, plaza.x1 + 3, plaza.z0 - 3, plaza.z1 + 3 },
 		{ b.cx - 7, b.cx + 7, plaza.z0, b.z0 },
 	}
+	if wb then
+		for _, k in ipairs(wb.keep or {}) do keep[#keep + 1] = k end
+		for _, p in ipairs(wb.placements or {}) do out[#out + 1] = p end
+	end
 	local function blocked(x, z, r2)
 		for _, k in ipairs(keep) do
 			if x >= k[1] - r2 and x <= k[2] + r2 and z >= k[3] - r2 and z <= k[4] + r2 then return true end

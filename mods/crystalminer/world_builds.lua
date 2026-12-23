@@ -1,0 +1,1565 @@
+-- Themed architectural builds for all 23 symmetry worlds.
+-- Pure Lua (zero Luanti core calls, zero global writes): decor.lua merges placements and keep-out
+-- boxes before scattering trees and crystal formations; worlds.lua mounts signs and lectern books.
+
+local WB = {}
+
+local FACE = { n = 0, e = 1, s = 2, w = 3 }
+local MIRROR_X_P2 = { [0] = 0, [1] = 3, [2] = 2, [3] = 1 }
+local MIRROR_Z_P2 = { [0] = 2, [1] = 1, [2] = 0, [3] = 3 }
+local ROT180_P2 = { [0] = 2, [1] = 3, [2] = 0, [3] = 1 }
+
+-- Exact (b.cx, cz) world centres from content.lua, used when D.island is called without area_id.
+local CENTRES = {
+	{ id = "mirror_plaza",       cx = 400,  cz = 400 },
+	{ id = "twofold_yard",       cx = 560,  cz = 400 },
+	{ id = "fourfold_tower",     cx = 720,  cz = 400 },
+	{ id = "inversion_core",     cx = 880,  cz = 400 },
+	{ id = "translation_hall",   cx = 1039, cz = 399 },
+	{ id = "twin_mirrors",       cx = 400,  cz = 560 },
+	{ id = "monoclinic_cube",    cx = 560,  cz = 560 },
+	{ id = "square_court",       cx = 720,  cz = 560 },
+	{ id = "orthorhombic_cube",  cx = 880,  cz = 560 },
+	{ id = "diagonal_cube",      cx = 1040, cz = 560 },
+	{ id = "rotoinversion_room", cx = 400,  cz = 720 },
+	{ id = "bar_three_room",     cx = 560,  cz = 720 },
+	{ id = "kaleidoscope",       cx = 720,  cz = 720 },
+	{ id = "impossible_room",    cx = 880,  cz = 720 },
+	{ id = "screw_hall",         cx = 1039, cz = 719 },
+	{ id = "glide_hall",         cx = 399,  cz = 879 },
+	{ id = "spiral_tower",       cx = 559,  cz = 879 },
+	{ id = "mystery_lab",        cx = 720,  cz = 880 },
+	{ id = "free_lab",           cx = 880,  cz = 880 },
+	{ id = "mirror_tiles",       cx = 1039, cz = 879 },
+	{ id = "glide_tiles",        cx = 399,  cz = 1039 },
+	{ id = "pinwheel_tiles",     cx = 559,  cz = 1039 },
+	{ id = "weave_tiles",        cx = 719,  cz = 1039 },
+}
+
+WB.ALL_IDS = {}
+for i, c in ipairs(CENTRES) do WB.ALL_IDS[i] = c.id end
+
+--- Resolves an area_id from a decor.extent(r) bounding table.
+function WB.resolve(b)
+	if not b then return nil end
+	local cz = math.floor((b.z0 + b.z1) / 2)
+	for _, c in ipairs(CENTRES) do
+		if math.abs(b.cx - c.cx) <= 4 and math.abs(cz - c.cz) <= 4 then
+			return c.id
+		end
+	end
+	return nil
+end
+
+---------------------------------------------------------------------------- builder context
+
+local function is_crystal(n)
+	return type(n) == "string" and n:sub(1, 8) == "crystal_"
+end
+
+local function new_ctx()
+	local placements, keep, signs, lecterns = {}, {}, {}, {}
+	local index = {}
+	local ctx = { placements = placements, keep = keep, signs = signs, lecterns = lecterns }
+
+	function ctx:put(x, y, z, n, p2)
+		local k = x .. "," .. y .. "," .. z
+		local existing = index[k]
+		if existing then
+			local prev = placements[existing].n
+			if (prev == "display_case" and is_crystal(n)) or (is_crystal(prev) and n == "display_case") then
+				error("vitrine voxel collision between " .. prev .. " and " .. n .. " at " .. k)
+			end
+			placements[existing] = { x = x, y = y, z = z, n = n, p2 = p2 }
+		else
+			local idx = #placements + 1
+			placements[idx] = { x = x, y = y, z = z, n = n, p2 = p2 }
+			index[k] = idx
+		end
+	end
+
+	function ctx:clear(x, y, z)
+		local k = x .. "," .. y .. "," .. z
+		local existing = index[k]
+		if existing then
+			placements[existing].removed = true
+			index[k] = nil
+		end
+	end
+
+	function ctx:fill(x0, x1, y0, y1, z0, z1, n, p2)
+		for x = x0, x1 do
+			for y = y0, y1 do
+				for z = z0, z1 do self:put(x, y, z, n, p2) end
+			end
+		end
+	end
+
+	function ctx:reserve(x0, x1, z0, z1, pad)
+		pad = pad or 1
+		keep[#keep + 1] = { x0 - pad, x1 + pad, z0 - pad, z1 + pad }
+	end
+
+	function ctx:sign_wall(wx, wy, wz, dir, format, text, dy, opts)
+		signs[#signs + 1] = { wall = { x = wx, y = wy, z = wz }, dir = dir, format = format, text = text, dy = dy, opts = opts }
+	end
+
+	function ctx:lectern(x, y, z, face, book_id, infotext)
+		local p2 = FACE[face] or 0
+		self:put(x, y, z, "lectern", p2)
+		lecterns[#lecterns + 1] = { x = x, y = y, z = z, p2 = p2, book_id = book_id, infotext = infotext }
+	end
+
+	-- Strict 1-node-per-voxel vitrine: marble plinth at y, display_case at y+1, crystal at y+2.
+	function ctx:vitrine(x, y, z, crystal_name)
+		self:put(x, y, z, "marble")
+		self:put(x, y + 1, z, "display_case")
+		self:put(x, y + 2, z, crystal_name)
+	end
+
+	function ctx:lantern_post(x, z, h, post)
+		self:put(x, 1, z, "slate")
+		for y = 2, h do self:put(x, y, z, post or "pillar") end
+		self:put(x, h + 1, z, "lantern")
+	end
+
+	function ctx:pool(x0, x1, z0, z1, bed)
+		for x = x0, x1 do
+			for z = z0, z1 do
+				local edge = (x == x0 or x == x1 or z == z0 or z == z1)
+				self:put(x, 0, z, edge and "slate_tile" or (bed or "slate_tile"))
+				self:put(x, 1, z, edge and "marble" or "water_tile")
+			end
+		end
+	end
+
+	-- Compact 3-wide solid plaque wall (y=1..3) facing dir ("n","s","e","w").
+	function ctx:plaque_wall(wx, wz, dir, mat, text)
+		mat = mat or "stone_brick"
+		if dir == "n" or dir == "s" then
+			for x = wx - 1, wx + 1 do
+				self:put(x, 0, wz, "slate_tile")
+				self:put(x, 1, wz, "slate")
+				self:put(x, 2, wz, mat)
+				self:put(x, 3, wz, "slate")
+			end
+		else
+			for z = wz - 1, wz + 1 do
+				self:put(wx, 0, z, "slate_tile")
+				self:put(wx, 1, z, "slate")
+				self:put(wx, 2, z, mat)
+				self:put(wx, 3, z, "slate")
+			end
+		end
+		self:sign_wall(wx, 2.0, wz, dir, "plaque", text)
+	end
+
+	function ctx:result()
+		local clean = {}
+		for _, p in ipairs(placements) do
+			if not p.removed then clean[#clean + 1] = p end
+		end
+		return { placements = clean, keep = keep, signs = signs, lecterns = lecterns }
+	end
+
+	return ctx
+end
+
+---------------------------------------------------------------------------- reusable architectural kits
+
+-- Open-sided pavilion with corner piers, optional low parapet, pitched/flat roof and skylight.
+local function pavilion(ctx, x0, x1, z0, z1, opts)
+	local floor_mat = opts.floor or "plaza"
+	local trim_mat = opts.trim or "slate_tile"
+	local wall_mat = opts.wall or "stone_brick"
+	local col_mat = opts.col or "pillar"
+	local roof_mat = opts.roof or "copper_roof"
+	local h = opts.h or 4
+	local open_dir = opts.open -- side kept fully open ("n","s","e","w")
+	local cx = math.floor((x0 + x1) / 2)
+	local cz = math.floor((z0 + z1) / 2)
+
+	for x = x0, x1 do
+		for z = z0, z1 do
+			local edge = (x == x0 or x == x1 or z == z0 or z == z1)
+			ctx:put(x, 0, z, edge and trim_mat or floor_mat)
+		end
+	end
+	for x = x0, x1 do
+		for z = z0, z1 do
+			local edge = (x == x0 or x == x1 or z == z0 or z == z1)
+			local corner = (x == x0 or x == x1) and (z == z0 or z == z1)
+			if corner then
+				ctx:put(x, 1, z, "slate")
+				for y = 2, h do ctx:put(x, y, z, col_mat) end
+			elseif edge then
+				local on_open = (open_dir == "e" and x == x1)
+					or (open_dir == "w" and x == x0)
+					or (open_dir == "n" and z == z1)
+					or (open_dir == "s" and z == z0)
+				local door_gap = (open_dir == "e" or open_dir == "w") and math.abs(z - cz) <= 1
+					or (open_dir == "n" or open_dir == "s") and math.abs(x - cx) <= 1
+				if opts.walled then
+					if not (on_open and door_gap) then
+						ctx:put(x, 1, z, "slate")
+						for y = 2, h - 1 do
+							local win = opts.windows and ((x == x0 or x == x1) and math.abs(z - cz) == 2
+								or (z == z0 or z == z1) and math.abs(x - cx) == 2)
+							ctx:put(x, y, z, win and "roof_glass" or wall_mat)
+						end
+						ctx:put(x, h, z, "slate")
+					else
+						ctx:put(x, h, z, "slate")
+					end
+				else
+					if not on_open and not door_gap then
+						ctx:put(x, 1, z, wall_mat)
+					end
+				end
+			end
+		end
+	end
+	-- Roof layer at h+1, optional stepped crown at h+2.
+	for x = x0, x1 do
+		for z = z0, z1 do
+			local edge = (x == x0 or x == x1 or z == z0 or z == z1)
+			local inner = (x >= x0 + 2 and x <= x1 - 2 and z >= z0 + 2 and z <= z1 - 2)
+			if opts.skylight and inner then
+				ctx:put(x, h + 1, z, "roof_glass")
+			elseif opts.pitched and not edge then
+				ctx:put(x, h + 2, z, opts.skylight and inner and "roof_glass" or roof_mat)
+			else
+				ctx:put(x, h + 1, z, roof_mat)
+			end
+		end
+	end
+	if opts.lanterns ~= false then
+		ctx:put(x0, h + 2, z0, "lantern")
+		ctx:put(x1, h + 2, z0, "lantern")
+		ctx:put(x0, h + 2, z1, "lantern")
+		ctx:put(x1, h + 2, z1, "lantern")
+	end
+	ctx:reserve(x0, x1, z0, z1, 1)
+end
+
+-- Walkable raised viewing terrace / balcony with stairs climbing cleanly 1 block per step.
+-- stair_dir: direction player walks while climbing ("n" = z increases, "s" = z decreases).
+local function viewing_balcony(ctx, x0, x1, z0, z1, deck_y, opts)
+	local deck_mat = opts.deck or "plaza"
+	local trim_mat = opts.trim or "slate_tile"
+	local col_mat = opts.col or "pillar"
+	local rail_mat = opts.rail or "marble"
+	local step_mat = opts.step or "stone_brick"
+	local face_dir = opts.face or "w" -- side facing the region (kept open to the view)
+	-- Ground paving + corner support pillars.
+	for x = x0, x1 do
+		for z = z0, z1 do
+			local edge = (x == x0 or x == x1 or z == z0 or z == z1)
+			ctx:put(x, 0, z, edge and trim_mat or deck_mat)
+		end
+	end
+	local corners = { { x0, z0 }, { x1, z0 }, { x0, z1 }, { x1, z1 } }
+	for _, c in ipairs(corners) do
+		ctx:put(c[1], 1, c[2], "slate")
+		for y = 2, deck_y - 1 do ctx:put(c[1], y, c[2], col_mat) end
+	end
+	-- Deck slab at deck_y + balustrade at deck_y + 1.
+	for x = x0, x1 do
+		for z = z0, z1 do
+			local edge = (x == x0 or x == x1 or z == z0 or z == z1)
+			ctx:put(x, deck_y, z, edge and trim_mat or deck_mat)
+			if edge then
+				ctx:put(x, deck_y + 1, z, rail_mat)
+			end
+		end
+	end
+	for _, c in ipairs(corners) do
+		ctx:put(c[1], deck_y + 2, c[2], "lantern")
+	end
+	-- Walkable staircase along the back edge (opposite face_dir), climbing north (+z).
+	local sx = (face_dir == "w") and (x1 - 1) or (face_dir == "e") and (x0 + 1) or (x1 - 1)
+	local stair_len = deck_y - 1
+	local sz0 = z0 + 1
+	for step = 1, stair_len do
+		local sz = sz0 + step - 1
+		if sz <= z1 - 1 then
+			for y = 1, step do ctx:put(sx, y, sz, step_mat) end
+			-- Keep headroom through the deck slab above each stair step!
+			for y = step + 1, deck_y + 2 do ctx:clear(sx, y, sz) end
+		end
+	end
+	-- Clear entry onto deck at top of stairs.
+	local top_z = sz0 + stair_len
+	if top_z <= z1 - 1 then
+		ctx:clear(sx, deck_y + 1, top_z)
+		ctx:clear(sx, deck_y + 2, top_z)
+	end
+	-- Bench on the viewing edge.
+	local bx = (face_dir == "w") and (x0 + 2) or (face_dir == "e") and (x1 - 2) or math.floor((x0 + x1) / 2)
+	local bz = (face_dir == "s") and (z0 + 2) or math.floor((z0 + z1) / 2)
+	if face_dir == "w" or face_dir == "e" then
+		for z = bz - 1, bz + 1 do ctx:put(bx, deck_y + 1, z, "bench", FACE[face_dir]) end
+	else
+		for x = bx - 1, bx + 1 do ctx:put(x, deck_y + 1, bz, "bench", FACE[face_dir]) end
+	end
+	-- Ground floor sheltered bench / lanterns.
+	ctx:put(math.floor((x0 + x1) / 2), 1, z0 + 1, "lantern")
+	ctx:reserve(x0, x1, z0, z1, 1)
+end
+
+-- Copies a list of relative block specs { dx, y, dz, n, p2 } with a transform into ctx.
+local function emit_transformed(ctx, list, origin_x, origin_z, mode)
+	for _, b in ipairs(list) do
+		local dx, y, dz, n, p2 = b[1], b[2], b[3], b[4], b[5]
+		if mode == "id" then
+			ctx:put(origin_x + dx, y, origin_z + dz, n, p2)
+		elseif mode == "mx" then
+			ctx:put(origin_x - dx, y, origin_z + dz, n, p2 and MIRROR_X_P2[p2] or p2)
+		elseif mode == "mz" then
+			ctx:put(origin_x + dx, y, origin_z - dz, n, p2 and MIRROR_Z_P2[p2] or p2)
+		elseif mode == "rot180" then
+			ctx:put(origin_x - dx, y, origin_z - dz, n, p2 and ROT180_P2[p2] or p2)
+		end
+	end
+end
+
+-- Exact 4-fold CHIRAL L-arm pinwheel bed (point group 4, zero mirrors).
+local function chiral_pinwheel_bed(ctx, cx, cz, r, flower, crystal_col)
+	for dx = -r, r do
+		for dz = -r, r do
+			local edge = (math.abs(dx) == r or math.abs(dz) == r)
+			ctx:put(cx + dx, 0, cz + dz, edge and "slate_tile" or "path")
+		end
+	end
+	-- Central hub (exact 4-fold).
+	ctx:put(cx, 1, cz, "marble")
+	ctx:put(cx, 2, cz, "crystal_block_" .. crystal_col)
+	ctx:put(cx, 3, cz, "crystal_" .. crystal_col)
+	-- One chiral L-arm motif in quadrant (+dx, +dz), rotated 4 times by (dx, dz) -> (-dz, dx).
+	local arm = {
+		{ 1, 0, "hedge" }, { 2, 0, "hedge" }, { 3, 0, "hedge" },
+		{ 3, 1, "hedge" }, { 3, 2, "topiary" },
+		{ 1, 1, flower }, { 2, 1, flower }, { 2, 2, flower },
+	}
+	if r >= 5 then
+		arm[#arm + 1] = { 4, 0, "hedge" }
+		arm[#arm + 1] = { 4, 1, "hedge" }
+		arm[#arm + 1] = { 4, 2, "lantern" }
+	end
+	for _, m in ipairs(arm) do
+		local x, z, n = m[1], m[2], m[3]
+		for _ = 1, 4 do
+			ctx:put(cx + x, 1, cz + z, n)
+			x, z = -z, x
+		end
+	end
+	-- Corner lanterns (4-fold symmetric).
+	for _, c in ipairs({ { -r, -r }, { r, -r }, { -r, r }, { r, r } }) do
+		ctx:put(cx + c[1], 1, cz + c[2], "slate")
+		ctx:put(cx + c[1], 2, cz + c[2], "lantern")
+	end
+	ctx:reserve(cx - r, cx + r, cz - r, cz + r, 1)
+end
+
+---------------------------------------------------------------------------- all 23 world builders
+
+local BUILDERS = {}
+
+-- 1. Mirror Plaza (m): exact-mirror East/West twin gazebos (IDENTICAL colours, swapped handedness)
+--    + North mirror reflecting pool.
+BUILDERS.mirror_plaza = function(ctx, b)
+	local cx, cz = b.cx, math.floor((b.z0 + b.z1) / 2)
+	-- Build West gazebo as offsets relative to (cx, cz), then emit both identity and exact x-mirror!
+	-- West gazebo spans dx = -34..-24 (width 11), dz = -5..5 (depth 11).
+	local motif = {}
+	local function add(dx, y, dz, n, p2) motif[#motif + 1] = { dx, y, dz, n, p2 } end
+	for dx = -34, -24 do
+		for dz = -5, 5 do
+			local edge = (dx == -34 or dx == -24 or dz == -5 or dz == 5)
+			local corner = (dx == -34 or dx == -24) and (dz == -5 or dz == 5)
+			add(dx, 0, dz, edge and "slate_tile" or "plaza")
+			if corner then
+				add(dx, 1, dz, "slate")
+				for y = 2, 4 do add(dx, y, dz, "pillar") end
+				add(dx, 5, dz, "copper_roof")
+				add(dx, 6, dz, "lantern")
+			elseif edge then
+				-- Keep inner side (dx == -24) open toward the mirror plane; solid back wall at dx == -34.
+				if dx == -34 then
+					add(dx, 1, dz, "slate")
+					add(dx, 2, dz, "stone_brick")
+					add(dx, 3, dz, "stone_brick")
+					add(dx, 4, dz, "slate")
+				elseif math.abs(dz) == 5 and dx >= -33 and dx <= -25 then
+					if math.abs(dx + 29) >= 2 then add(dx, 1, dz, "stone_brick") end
+				end
+				add(dx, 5, dz, "copper_roof")
+			else
+				local inner = (dx >= -32 and dx <= -26 and dz >= -3 and dz <= 3)
+				add(dx, 6, dz, inner and "roof_glass" or "copper_roof")
+			end
+		end
+	end
+	-- Chiral interior furniture (IDENTICAL colours across m: teal rug + cyan crystal vitrine!).
+	for dx = -31, -27 do
+		for dz = -1, 1 do add(dx, 1, dz, "rug_teal", FACE.e) end
+	end
+	-- Bookshelves asymmetrically along the SW corner; table+chair on NW; cyan vitrine on SE.
+	add(-33, 1, -4, "bookshelf"); add(-33, 2, -4, "bookshelf")
+	add(-32, 1, -4, "bookshelf"); add(-32, 2, -4, "bookshelf")
+	add(-31, 1, 3, "table")
+	add(-30, 1, 3, "chair_node", FACE.w)
+	add(-32, 1, 3, "chair_node", FACE.e)
+	-- Strict 1-node-per-voxel cyan crystal vitrine on the SE corner.
+	add(-26, 1, -3, "marble")
+	add(-26, 2, -3, "display_case")
+	add(-26, 3, -3, "crystal_cyan")
+	-- Topiary on the NE corner + glowing cyan finial on roof centre.
+	add(-26, 1, 3, "topiary")
+	add(-29, 7, 0, "crystal_block_cyan")
+	add(-29, 8, 0, "crystal_cyan")
+	-- Emit West (identity) and East (exact x-mirror across x = cx!).
+	emit_transformed(ctx, motif, cx, cz, "id")
+	emit_transformed(ctx, motif, cx, cz, "mx")
+	ctx:reserve(cx - 34, cx - 24, cz - 5, cz + 5, 1)
+	ctx:reserve(cx + 24, cx + 34, cz - 5, cz + 5, 1)
+	-- Mount plaques on the inner face of each back wall (clear open corridor in front!).
+	ctx:sign_wall(cx - 34, 2.5, cz, "e", "plaque",
+		"# West Mirror Gazebo\nCheck the desk, shelves, and cyan vitrine. Cross east: the mirror swaps left and right, keeping every colour identical.")
+	ctx:sign_wall(cx + 34, 2.5, cz, "w", "plaque",
+		"# East Mirror Gazebo\nTrue reflection m keeps every colour unchanged while reversing handedness—just like your own reflection.")
+	-- North mirror reflecting pool (symmetric across x = cx).
+	ctx:pool(cx - 5, cx + 5, cz + 26, cz + 32, "slate_tile")
+	ctx:put(cx - 6, 1, cz + 29, "topiary")
+	ctx:put(cx + 6, 1, cz + 29, "topiary")
+	ctx:lantern_post(cx - 6, cz + 26, 3)
+	ctx:lantern_post(cx + 6, cz + 26, 3)
+	for x = cx - 2, cx + 2 do ctx:put(x, 1, cz + 34, "bench", FACE.s) end
+	ctx:reserve(cx - 6, cx + 6, cz + 26, cz + 34, 1)
+end
+
+-- 2. Twofold Yard (2): West open-air Twofold Bistro + East 180-degree rotated twin shed + mosaic_2 walk.
+BUILDERS.twofold_yard = function(ctx, b)
+	local cx, cz = b.cx, math.floor((b.z0 + b.z1) / 2)
+	-- Define an asymmetric 11x11 bistro motif around local (0,0), then place at West (id) & East (rot180)!
+	local motif = {}
+	local function add(dx, y, dz, n, p2) motif[#motif + 1] = { dx, y, dz, n, p2 } end
+	for dx = -5, 5 do
+		for dz = -5, 5 do
+			local edge = (dx == -5 or dx == 5 or dz == -5 or dz == 5)
+			local corner = (dx == -5 or dx == 5) and (dz == -5 or dz == 5)
+			local floor_n = edge and "slate_tile" or ((dx + dz) % 2 == 0 and "mosaic_2" or "plaza")
+			add(dx, 0, dz, floor_n)
+			if corner then
+				add(dx, 1, dz, "slate")
+				for y = 2, 4 do add(dx, y, dz, "wood_beam") end
+				add(dx, 5, dz, "copper_roof")
+				add(dx, 6, dz, "lantern")
+			elseif edge then
+				if dx == -5 then
+					add(dx, 1, dz, "slate")
+					add(dx, 2, dz, "brick_warm")
+					add(dx, 3, dz, "brick_warm")
+					add(dx, 4, dz, "wood_beam")
+				elseif dz == 5 and math.abs(dx) <= 3 then
+					add(dx, 1, dz, "brick_warm")
+					add(dx, 2, dz, "brick_warm")
+				elseif dz == -5 and math.abs(dx) >= 2 then
+					add(dx, 1, dz, "brick_warm")
+				end
+				add(dx, 5, dz, "wood_beam")
+			else
+				add(dx, 5, dz, ((dx + dz) % 2 == 0) and "roof_glass" or "wood_beam")
+			end
+		end
+	end
+	-- Bistro interior: north espresso bar + chalkboard, south-east bistro table on amber rug, topiary.
+	for dx = -2, 2 do add(dx, 1, 3, "cafe_counter", FACE.s) end
+	add(0, 2, 5, "chalkboard")
+	for dx = 0, 2 do
+		for dz = -3, -1 do add(dx, 1, dz, "rug_amber", FACE.n) end
+	end
+	add(1, 1, -2, "table")
+	add(1, 1, -3, "chair_node", FACE.n)
+	add(1, 1, -1, "chair_node", FACE.s)
+	add(-3, 1, -3, "bookshelf")
+	add(-3, 2, -3, "bookshelf")
+	add(4, 1, 3, "topiary")
+	-- Place West Bistro at (cx-29, cz) and East 180-degree rotated twin shed at (cx+29, cz).
+	emit_transformed(ctx, motif, cx - 29, cz, "id")
+	emit_transformed(ctx, motif, cx + 29, cz, "rot180")
+	ctx:reserve(cx - 34, cx - 24, cz - 5, cz + 5, 1)
+	ctx:reserve(cx + 24, cx + 34, cz - 5, cz + 5, 1)
+	ctx:sign_wall(cx - 34, 2.5, cz, "e", "plaque",
+		"# Twofold Bistro (2)\nCoffee bar on the north, books on the southwest. Walk east: the twin shed is rotated 180°, not mirrored.")
+	ctx:sign_wall(cx + 34, 2.5, cz, "w", "plaque",
+		"# 180° Rotated Twin Shed\nA half turn sends north to south and east to west, while keeping every left- and right-handed layout unchanged.")
+	-- North mosaic_2 walk.
+	for x = cx - 6, cx + 6 do
+		for z = cz + 26, cz + 30 do
+			local edge = (x == cx - 6 or x == cx + 6 or z == cz + 26 or z == cz + 30)
+			ctx:put(x, 0, z, edge and "slate_tile" or ((x + z) % 2 == 0 and "mosaic_2" or "plaza"))
+		end
+	end
+	ctx:lantern_post(cx - 6, cz + 26, 3, "wood_beam")
+	ctx:lantern_post(cx + 6, cz + 26, 3, "wood_beam")
+	for x = cx - 2, cx + 2 do ctx:put(x, 1, cz + 30, "bench", FACE.s) end
+	ctx:reserve(cx - 6, cx + 6, cz + 26, cz + 30, 1)
+end
+
+-- 3. Fourfold Tower (4): West Windmill Keeper's Cottage + East chiral 4-fold pinwheel garden + North gazebo.
+BUILDERS.fourfold_tower = function(ctx, b)
+	local cx, cz = b.cx, math.floor((b.z0 + b.z1) / 2)
+	-- West Windmill Keeper's Cottage (11x11).
+	local wx0, wx1, wz0, wz1 = cx - 34, cx - 24, cz - 5, cz + 5
+	pavilion(ctx, wx0, wx1, wz0, wz1, {
+		floor = "planks", trim = "slate_tile", wall = "brick_warm", col = "wood_beam",
+		roof = "copper_roof", h = 4, open = "e", walled = true, windows = true, pitched = true,
+	})
+	-- Decorative wooden 4-blade windmill vane on the west roof crest (purely chiral 4-fold motif!).
+	local vx, vy, vz = wx0 + 5, 9, cz
+	ctx:put(vx, 7, vz, "wood_beam")
+	ctx:put(vx, 8, vz, "wood_beam")
+	ctx:put(vx, vy, vz, "slate")
+	local vane = { { 1, 0 }, { 2, 0 }, { 2, 1 } }
+	for _, v in ipairs(vane) do
+		local dx, dz = v[1], v[2]
+		for _ = 1, 4 do
+			ctx:put(vx + dx, vy, vz + dz, "planks")
+			dx, dz = -dz, dx
+		end
+	end
+	-- Interior cottage furnishings.
+	for x = wx0 + 3, wx0 + 7 do
+		for z = cz - 1, cz + 1 do ctx:put(x, 1, z, "rug_amber", FACE.e) end
+	end
+	ctx:put(wx0 + 1, 1, wz0 + 1, "bookshelf"); ctx:put(wx0 + 1, 2, wz0 + 1, "bookshelf")
+	ctx:put(wx0 + 1, 1, wz0 + 2, "bookshelf"); ctx:put(wx0 + 1, 2, wz0 + 2, "bookshelf")
+	ctx:put(wx0 + 4, 1, wz1 - 2, "table")
+	ctx:put(wx0 + 3, 1, wz1 - 2, "chair_node", FACE.e)
+	ctx:put(wx0 + 5, 1, wz1 - 2, "chair_node", FACE.w)
+	ctx:put(wx0 + 2, 2, wz0, "chalkboard")
+	ctx:sign_wall(wx0, 2.5, cz, "e", "plaque",
+		"# Windmill Keeper's Cottage\nOne sail built inside the tower spins into four by 90° steps. Every 4-fold axis hides a 2-fold axis inside.")
+	-- East chiral 4-fold compass-pinwheel garden (exact point group 4, zero mirrors).
+	chiral_pinwheel_bed(ctx, cx + 29, cz, 5, "flower_blue", "cyan")
+	ctx:plaque_wall(cx + 22, cz, "w", "stone_brick",
+		"# Chiral Pinwheel Garden\nExact 4-fold symmetry with zero mirrors: turn it 90° and it matches, mirror it and every blade spins backwards.")
+	ctx:reserve(cx + 21, cx + 23, cz - 2, cz + 2, 1)
+	-- North open Wind-Watch Gazebo (no mirrors claimed; neutral travertine/slate floor).
+	pavilion(ctx, cx - 4, cx + 4, cz + 25, cz + 33, {
+		floor = "plaza", trim = "slate_tile", wall = "stone_brick", col = "pillar",
+		roof = "copper_roof", h = 4, open = "s", skylight = true,
+	})
+	for x = cx - 2, cx + 2 do ctx:put(x, 1, cz + 31, "bench", FACE.s) end
+end
+
+-- 4. Inversion Core (-1): West Study Pavilion + East "Upside-Down" folly + North stargazer deck.
+BUILDERS.inversion_core = function(ctx, b)
+	local cx, cz = b.cx, math.floor((b.z0 + b.z1) / 2)
+	-- West Study Pavilion (dark slate base, light plaster walls, bright marble cornice).
+	local wx0, wx1, wz0, wz1 = cx - 35, cx - 25, cz - 5, cz + 5
+	pavilion(ctx, wx0, wx1, wz0, wz1, {
+		floor = "plaza", trim = "slate_tile", wall = "plaster", col = "pillar",
+		roof = "marble", h = 4, open = "e", walled = true, windows = true, skylight = true,
+	})
+	for x = wx0 + 3, wx0 + 7 do
+		for z = cz - 1, cz + 1 do ctx:put(x, 1, z, "rug_teal", FACE.e) end
+	end
+	ctx:put(wx0 + 1, 1, wz0 + 1, "bookshelf"); ctx:put(wx0 + 1, 2, wz0 + 1, "bookshelf")
+	ctx:put(wx0 + 1, 1, wz1 - 1, "bookshelf"); ctx:put(wx0 + 1, 2, wz1 - 1, "bookshelf")
+	ctx:put(wx0 + 5, 1, wz0 + 2, "table")
+	ctx:put(wx0 + 4, 1, wz0 + 2, "chair_node", FACE.e)
+	ctx:lectern(wx0 + 7, 1, cz, "w", "mirror_inversion_riddles", "Field Book: Mirror & Inversion Riddles (click to read)")
+	ctx:sign_wall(wx0, 2.5, cz, "e", "plaque",
+		"# Inversion Study Pavilion\nInversion (-1) sends (x, y, z) straight through the centre to (-x, -y, -z), reversing every direction at once.")
+	-- East "Upside-Down" Folly (bright marble plinth below, dark heavy slate foundation on top!).
+	local ex0, ex1, ez0, ez1 = cx + 25, cx + 35, cz - 5, cz + 5
+	for x = ex0, ex1 do
+		for z = ez0, ez1 do
+			local edge = (x == ex0 or x == ex1 or z == ez0 or z == ez1)
+			local corner = (x == ex0 or x == ex1) and (z == ez0 or z == ez1)
+			ctx:put(x, 0, z, edge and "marble" or "plaza")
+			if corner then
+				ctx:put(x, 1, z, "marble")
+				for y = 2, 4 do ctx:put(x, y, z, "pillar") end
+				ctx:put(x, 5, z, "slate")
+				ctx:put(x, 6, z, "slate")
+			elseif edge then
+				if x == ex1 then
+					ctx:put(x, 1, z, "marble")
+					ctx:put(x, 2, z, "plaster")
+					ctx:put(x, 3, z, "plaster")
+					ctx:put(x, 4, z, "slate")
+				elseif x ~= ex0 and math.abs(x - (ex0 + 5)) >= 2 then
+					ctx:put(x, 4, z, "slate")
+				end
+				ctx:put(x, 5, z, "slate")
+			else
+				ctx:put(x, 5, z, "slate_tile")
+				ctx:put(x, 6, z, "slate")
+			end
+		end
+	end
+	ctx:put(ex0 + 2, 1, ez0 + 2, "crystal_block_purple")
+	ctx:put(ex0 + 2, 1, ez1 - 2, "crystal_block_purple")
+	ctx:put(ex0 + 5, 1, ez0 + 2, "bench", FACE.n)
+	ctx:put(ex0 + 5, 1, ez1 - 2, "bench", FACE.s)
+	ctx:put(ex0 + 5, 7, cz, "lantern")
+	ctx:put(ex0 + 1, 7, ez0 + 1, "lantern")
+	ctx:put(ex0 + 1, 7, ez1 - 1, "lantern")
+	ctx:sign_wall(ex1, 2.5, cz, "w", "plaque",
+		"# The Upside-Down Folly\nHeavy dark slate on the roof, bright marble underfoot: what happens when an architect applies -1 to the blueprints.")
+	ctx:reserve(ex0, ex1, ez0, ez1, 1)
+	-- North Stargazer Deck.
+	for x = cx - 4, cx + 4 do
+		for z = cz + 26, cz + 32 do
+			local edge = (x == cx - 4 or x == cx + 4 or z == cz + 26 or z == cz + 32)
+			ctx:put(x, 0, z, "slate_tile")
+			ctx:put(x, 1, z, edge and "marble" or "plaza")
+			if edge and z ~= cz + 26 then ctx:put(x, 2, z, "marble") end
+		end
+	end
+	ctx:put(cx - 4, 3, cz + 32, "lantern")
+	ctx:put(cx + 4, 3, cz + 32, "lantern")
+	for x = cx - 2, cx + 2 do ctx:put(x, 2, cz + 30, "bench", FACE.s) end
+	ctx:reserve(cx - 4, cx + 4, cz + 26, cz + 32, 1)
+end
+
+-- 5. Translation Hall (P1): East periodic row of 3 identical kiosks (spaced 10 along z)
+--    + West Field Library (lectern: space_groups_230).
+BUILDERS.translation_hall = function(ctx, b)
+	local cx, cz = b.cx, math.floor((b.z0 + b.z1) / 2)
+	-- East periodic row of 3 strictly identical 7x7 kiosks spaced by delta_z = 10.
+	local kx = cx + 29
+	for _, dz0 in ipairs({ -10, 0, 10 }) do
+		local kz = cz + dz0
+		for dx = -3, 3 do
+			for dz = -3, 3 do
+				local edge = (math.abs(dx) == 3 or math.abs(dz) == 3)
+				local corner = (math.abs(dx) == 3 and math.abs(dz) == 3)
+				ctx:put(kx + dx, 0, kz + dz, edge and "slate_tile" or "plaza")
+				if corner then
+					ctx:put(kx + dx, 1, kz + dz, "slate")
+					for y = 2, 3 do ctx:put(kx + dx, y, kz + dz, "wood_beam") end
+					ctx:put(kx + dx, 4, kz + dz, "copper_roof")
+					ctx:put(kx + dx, 5, kz + dz, "lantern")
+				elseif edge then
+					if dx == 3 then
+						ctx:put(kx + dx, 1, kz + dz, "slate")
+						ctx:put(kx + dx, 2, kz + dz, "brick_warm")
+						ctx:put(kx + dx, 3, kz + dz, "slate")
+					end
+					ctx:put(kx + dx, 4, kz + dz, "copper_roof")
+				else
+					ctx:put(kx + dx, 4, kz + dz, "roof_glass")
+				end
+			end
+		end
+		ctx:put(kx, 1, kz, "table")
+		ctx:put(kx - 1, 1, kz, "chair_node", FACE.e)
+		ctx:put(kx + 1, 1, kz + 2, "topiary")
+		ctx:put(kx + 1, 1, kz - 2, "bookshelf")
+		ctx:reserve(kx - 3, kx + 3, kz - 3, kz + 3, 1)
+	end
+	ctx:sign_wall(kx + 3, 2.0, cz, "w", "plaque",
+		"# Periodic Kiosks (a = 10)\nThree identical booths spaced 10 blocks apart along z. Pure lattice translation, zero rotation: a 1D P1 crystal.")
+	-- West Field Library (11x11) with lectern: space_groups_230.
+	local wx0, wx1, wz0, wz1 = cx - 35, cx - 25, cz - 5, cz + 5
+	pavilion(ctx, wx0, wx1, wz0, wz1, {
+		floor = "plaza", trim = "slate_tile", wall = "brick_warm", col = "wood_beam",
+		roof = "copper_roof", h = 4, open = "e", walled = true, windows = true, pitched = true, skylight = true,
+	})
+	for x = wx0 + 3, wx0 + 7 do
+		for z = cz - 2, cz + 2 do ctx:put(x, 1, z, "rug_teal", FACE.e) end
+	end
+	for z = wz0 + 1, wz0 + 3 do
+		ctx:put(wx0 + 1, 1, z, "bookshelf"); ctx:put(wx0 + 1, 2, z, "bookshelf"); ctx:put(wx0 + 1, 3, z, "bookshelf")
+	end
+	for z = wz1 - 3, wz1 - 1 do
+		ctx:put(wx0 + 1, 1, z, "bookshelf"); ctx:put(wx0 + 1, 2, z, "bookshelf"); ctx:put(wx0 + 1, 3, z, "bookshelf")
+	end
+	ctx:put(wx0 + 5, 1, wz0 + 2, "table")
+	ctx:put(wx0 + 4, 1, wz0 + 2, "chair_node", FACE.e)
+	ctx:put(wx0 + 5, 2, wz0, "chalkboard")
+	ctx:lectern(wx0 + 7, 1, cz, "w", "space_groups_230", "Field Book: The 230 Space Groups (click to read)")
+	ctx:sign_wall(wx0, 2.5, cz, "e", "plaque",
+		"# Translation Field Library\nA crystal is a motif repeated on a lattice. Read the lectern for how 14 Bravais lattices yield 230 space groups.")
+end
+
+-- 6. Twin Mirrors (mm2): 4 symmetrical corner cloister alcoves (reflecting across N-S & E-W)
+--    + North H2O pergola.
+BUILDERS.twin_mirrors = function(ctx, b)
+	local cx, cz = b.cx, math.floor((b.z0 + b.z1) / 2)
+	-- Define NW corner alcove at dx = -33..-25, dz = 25..33, then emit all 4 mm2 images!
+	local motif = {}
+	local function add(dx, y, dz, n, p2) motif[#motif + 1] = { dx, y, dz, n, p2 } end
+	for dx = -33, -25 do
+		for dz = 25, 33 do
+			local edge = (dx == -33 or dx == -25 or dz == 25 or dz == 33)
+			local corner = (dx == -33 or dx == -25) and (dz == 25 or dz == 33)
+			add(dx, 0, dz, edge and "slate_tile" or "plaza")
+			if corner then
+				add(dx, 1, dz, "slate")
+				for y = 2, 4 do add(dx, y, dz, "pillar") end
+				add(dx, 5, dz, "copper_roof")
+				add(dx, 6, dz, "lantern")
+			elseif edge then
+				if dx == -33 or dz == 33 then
+					add(dx, 1, dz, "slate")
+					add(dx, 2, dz, "stone_brick")
+					add(dx, 3, dz, "stone_brick")
+					add(dx, 4, dz, "slate")
+				end
+				add(dx, 5, dz, "copper_roof")
+			else
+				add(dx, 5, dz, "roof_glass")
+			end
+		end
+	end
+	for dx = -30, -28 do
+		for dz = 28, 30 do add(dx, 1, dz, "rug_teal") end
+	end
+	add(-31, 1, 31, "topiary")
+	add(-29, 1, 31, "bench", FACE.s)
+	add(-28, 1, 31, "bench", FACE.s)
+	add(-31, 1, 29, "bench", FACE.e)
+	add(-31, 1, 28, "bench", FACE.e)
+	-- Emit all 4 mm2 images: NW (id), NE (mx), SW (mz), SE (rot180).
+	emit_transformed(ctx, motif, cx, cz, "id")
+	emit_transformed(ctx, motif, cx, cz, "mx")
+	emit_transformed(ctx, motif, cx, cz, "mz")
+	emit_transformed(ctx, motif, cx, cz, "rot180")
+	for _, sx in ipairs({ -1, 1 }) do
+		for _, sz in ipairs({ -1, 1 }) do
+			local ax0, ax1 = math.min(cx + sx * 33, cx + sx * 25), math.max(cx + sx * 33, cx + sx * 25)
+			local az0, az1 = math.min(cz + sz * 33, cz + sz * 25), math.max(cz + sz * 33, cz + sz * 25)
+			ctx:reserve(ax0, ax1, az0, az1, 1)
+		end
+	end
+	ctx:sign_wall(cx - 33, 2.5, cz + 29, "e", "plaque",
+		"# Cloister of Four Corners\nOne alcove reflected across north-south and east-west mirrors creates all four corners in exact mm2 symmetry.")
+	-- North H2O Pergola centered at (cx, cz + 29), symmetric across x = cx.
+	local px0, px1, pz0, pz1 = cx - 5, cx + 5, cz + 26, cz + 32
+	for x = px0, px1 do
+		for z = pz0, pz1 do
+			local edge = (x == px0 or x == px1 or z == pz0 or z == pz1)
+			local corner = (x == px0 or x == px1) and (z == pz0 or z == pz1)
+			ctx:put(x, 0, z, edge and "slate_tile" or "plaza")
+			if corner then
+				ctx:put(x, 1, z, "slate")
+				for y = 2, 4 do ctx:put(x, y, z, "wood_beam") end
+				ctx:put(x, 5, z, "lantern")
+			end
+			if edge then ctx:put(x, 4, z, "wood_beam") end
+		end
+	end
+	for x = px0 + 1, px1 - 1, 2 do
+		for z = pz0 + 1, pz1 - 1 do ctx:put(x, 4, z, "wood_beam") end
+	end
+	ctx:pool(cx - 3, cx + 3, cz + 27, cz + 31, "slate_tile")
+	ctx:put(cx - 1, 1, pz1, "slate"); ctx:put(cx, 1, pz1, "slate"); ctx:put(cx + 1, 1, pz1, "slate")
+	ctx:put(cx - 1, 2, pz1, "stone_brick"); ctx:put(cx, 2, pz1, "stone_brick"); ctx:put(cx + 1, 2, pz1, "stone_brick")
+	ctx:put(cx - 1, 3, pz1, "slate"); ctx:put(cx, 3, pz1, "slate"); ctx:put(cx + 1, 3, pz1, "slate")
+	ctx:sign_wall(cx, 2.0, pz1, "s", "plaque",
+		"# H₂O Mirror Pergola (mm2)\nA water molecule has mm2 symmetry: two mirrors at 90° always create a 2-fold axis along the line where they meet.")
+	ctx:reserve(px0, px1, pz0, pz1, 1)
+end
+
+-- 7. Monoclinic Cube (2/m): West Gypsum Conservatory (crystal_amber vitrines) + East two-level balcony (y=5).
+BUILDERS.monoclinic_cube = function(ctx, b)
+	local cx, cz = b.cx, math.floor((b.z0 + b.z1) / 2)
+	local wx0, wx1, wz0, wz1 = cx - 35, cx - 25, cz - 5, cz + 5
+	pavilion(ctx, wx0, wx1, wz0, wz1, {
+		floor = "plaza", trim = "slate_tile", wall = "stone_brick", col = "pillar",
+		roof = "copper_roof", h = 4, open = "e", walled = true, windows = true, skylight = true,
+	})
+	for x = wx0 + 4, wx0 + 6 do
+		for z = cz - 1, cz + 1 do ctx:put(x, 0, z, "mosaic_2") end
+	end
+	ctx:vitrine(wx0 + 3, 1, wz0 + 2, "crystal_amber")
+	ctx:vitrine(wx0 + 3, 1, wz1 - 2, "crystal_amber")
+	ctx:put(wx0 + 7, 1, wz0 + 2, "topiary")
+	ctx:put(wx0 + 7, 1, wz1 - 2, "topiary")
+	ctx:put(wx0 + 1, 1, wz0 + 1, "bookshelf"); ctx:put(wx0 + 1, 2, wz0 + 1, "bookshelf")
+	ctx:put(wx0 + 1, 1, wz1 - 1, "bookshelf"); ctx:put(wx0 + 1, 2, wz1 - 1, "bookshelf")
+	ctx:sign_wall(wx0, 2.5, cz, "e", "plaque",
+		"# Gypsum Conservatory (2/m)\nGypsum crystals belong to class 2/m: a 2-fold axis perpendicular to a mirror plane always creates an inversion centre.")
+	-- East two-level viewing balcony (y = 5).
+	local ex0, ex1, ez0, ez1 = cx + 25, cx + 35, cz - 5, cz + 5
+	viewing_balcony(ctx, ex0, ex1, ez0, ez1, 5, { face = "w", deck = "plaza", rail = "marble" })
+	ctx:plaque_wall(ex0 - 2, cz, "w", "stone_brick",
+		"# Monoclinic Viewing Balcony\nClimb the stairs to level 5 for an eye-level look at the horizontal mirror plane and vertical 2-fold axis.")
+	ctx:reserve(ex0 - 3, ex0 - 1, cz - 2, cz + 2, 1)
+end
+
+-- 8. Square Court (4mm): North/East/West formal mosaic_4 star pavilions + 8-lantern ring.
+BUILDERS.square_court = function(ctx, b)
+	local cx, cz = b.cx, math.floor((b.z0 + b.z1) / 2)
+	local function star_pavilion(pcx, pcz, open_dir)
+		local x0, x1, z0, z1 = pcx - 4, pcx + 4, pcz - 4, pcz + 4
+		for x = x0, x1 do
+			for z = z0, z1 do
+				local edge = (x == x0 or x == x1 or z == z0 or z == z1)
+				local corner = (x == x0 or x == x1) and (z == z0 or z == z1)
+				local center3 = math.abs(x - pcx) <= 1 and math.abs(z - pcz) <= 1
+				ctx:put(x, 0, z, edge and "slate_tile" or (center3 and "mosaic_4" or "plaza"))
+				if corner then
+					ctx:put(x, 1, z, "slate")
+					for y = 2, 4 do ctx:put(x, y, z, "slate_pillar") end
+					ctx:put(x, 5, z, "copper_roof")
+					ctx:put(x, 6, z, "lantern")
+				elseif edge then
+					ctx:put(x, 5, z, "copper_roof")
+				else
+					local inner = math.abs(x - pcx) <= 1 and math.abs(z - pcz) <= 1
+					ctx:put(x, 6, z, inner and "roof_glass" or "copper_roof")
+				end
+			end
+		end
+		ctx:put(pcx, 7, pcz, "crystal_block_cyan")
+		ctx:put(pcx, 8, pcz, "crystal_cyan")
+		if open_dir == "s" then
+			for x = pcx - 1, pcx + 1 do ctx:put(x, 1, z1 - 1, "bench", FACE.s) end
+		elseif open_dir == "e" then
+			for z = pcz - 1, pcz + 1 do ctx:put(x0 + 1, 1, z, "bench", FACE.e) end
+		elseif open_dir == "w" then
+			for z = pcz - 1, pcz + 1 do ctx:put(x1 - 1, 1, z, "bench", FACE.w) end
+		end
+		ctx:reserve(x0, x1, z0, z1, 1)
+	end
+	star_pavilion(cx, cz + 29, "s")
+	star_pavilion(cx - 29, cz, "e")
+	star_pavilion(cx + 29, cz, "w")
+	-- 8-lantern formal ring around Square Court (4 intercardinal + 4 flanking south/cardinal).
+	local ring_pts = {
+		{ cx - 26, cz + 26 }, { cx + 26, cz + 26 }, { cx - 26, cz - 26 }, { cx + 26, cz - 26 },
+		{ cx - 24, cz + 12 }, { cx + 24, cz + 12 }, { cx - 24, cz - 12 }, { cx + 24, cz - 12 },
+	}
+	for _, pt in ipairs(ring_pts) do
+		ctx:lantern_post(pt[1], pt[2], 3, "pillar")
+		ctx:reserve(pt[1], pt[1], pt[2], pt[2], 1)
+	end
+	ctx:plaque_wall(cx, cz + 35, "s", "stone_brick",
+		"# Formal 4mm Star Pavilions\nA 4-fold axis plus one mirror generates four mirrors: two along the sides and two along the diagonals.")
+	ctx:reserve(cx - 2, cx + 2, cz + 34, cz + 36, 1)
+	ctx:plaque_wall(cx - 35, cz, "e", "stone_brick",
+		"# Symmetry of a Square\nPoint group 4mm has 8 operations—4 rotations and 4 mirrors—echoed by the star inlays and eight-lantern ring.")
+	ctx:reserve(cx - 36, cx - 34, cz - 2, cz + 2, 1)
+end
+
+-- 9. Orthorhombic Cube (mmm): West Olivine Pavilion (crystal_emerald vitrines) + East viewing terrace (y=4).
+BUILDERS.orthorhombic_cube = function(ctx, b)
+	local cx, cz = b.cx, math.floor((b.z0 + b.z1) / 2)
+	local wx0, wx1, wz0, wz1 = cx - 35, cx - 25, cz - 5, cz + 5
+	pavilion(ctx, wx0, wx1, wz0, wz1, {
+		floor = "plaza", trim = "slate_tile", wall = "stone_brick", col = "marble",
+		roof = "copper_roof", h = 4, open = "e", walled = true, windows = true, skylight = true,
+	})
+	for x = wx0 + 3, wx0 + 7 do
+		for z = cz - 1, cz + 1 do ctx:put(x, 1, z, "rug_teal", FACE.e) end
+	end
+	ctx:vitrine(wx0 + 3, 1, wz0 + 2, "crystal_emerald")
+	ctx:vitrine(wx0 + 3, 1, wz1 - 2, "crystal_emerald")
+	ctx:put(wx0 + 7, 1, wz0 + 2, "topiary")
+	ctx:put(wx0 + 7, 1, wz1 - 2, "topiary")
+	ctx:lectern(wx0 + 6, 1, cz, "w", "field_guide_habits", "Field Book: Crystal Habits & Minerals (click to read)")
+	ctx:sign_wall(wx0, 2.5, cz, "e", "plaque",
+		"# Olivine Pavilion (mmm)\nOlivine belongs to orthorhombic class mmm (2/m 2/m 2/m): three mirrors at right angles, three 2-fold axes, and -1.")
+	-- East viewing terrace (y = 4).
+	local ex0, ex1, ez0, ez1 = cx + 25, cx + 35, cz - 5, cz + 5
+	viewing_balcony(ctx, ex0, ex1, ez0, ez1, 4, { face = "w", deck = "plaza", rail = "marble" })
+	ctx:plaque_wall(ex0 - 2, cz, "w", "stone_brick",
+		"# Shoebox Viewing Terrace\nClimb to level 4. An ordinary shoebox shares orthorhombic mmm symmetry: 8 operations pairing opposite faces.")
+	ctx:reserve(ex0 - 3, ex0 - 1, cz - 2, cz + 2, 1)
+end
+
+-- 10. Diagonal Cube (3): NE & SW cube-diagonal lookout towers + West mosaic_3 trigonal garden.
+BUILDERS.diagonal_cube = function(ctx, b)
+	local cx, cz = b.cx, math.floor((b.z0 + b.z1) / 2)
+	local function lookout_tower(tcx, tcz, view_dir)
+		local x0, x1, z0, z1 = tcx - 4, tcx + 4, tcz - 4, tcz + 4
+		viewing_balcony(ctx, x0, x1, z0, z1, 6, {
+			face = view_dir, deck = "plaza", trim = "slate_tile", col = "wood_beam",
+			rail = "marble", step = "stone_brick",
+		})
+		-- Diagonal beacon crystal crowning the outer corner along the cube diagonal.
+		local bx = (view_dir == "w") and x1 or x0
+		local bz = (view_dir == "w") and z1 or z0
+		ctx:put(bx, 8, bz, "crystal_block_cyan")
+		ctx:put(bx, 9, bz, "crystal_cyan")
+	end
+	lookout_tower(cx + 26, cz + 26, "w")
+	lookout_tower(cx - 26, cz - 26, "e")
+	ctx:plaque_wall(cx + 20, cz + 26, "w", "stone_brick",
+		"# Northeast Diagonal Tower\nLook southwest along the body diagonal: a 3-fold axis turns the cube 120°, cycling (x, y, z) to (z, x, y).")
+	ctx:reserve(cx + 19, cx + 21, cz + 24, cz + 28, 1)
+	-- West mosaic_3 trigonal garden centered at (cx - 29, cz + 8), well clear of SW tower (z <= cz - 22).
+	local gx, gz = cx - 29, cz + 8
+	for dx = -4, 4 do
+		for dz = -4, 4 do
+			local edge = (math.abs(dx) == 4 or math.abs(dz) == 4)
+			ctx:put(gx + dx, 0, gz + dz, edge and "slate_tile" or ((dx + dz) % 2 == 0 and "mosaic_3" or "path"))
+		end
+	end
+	ctx:vitrine(gx, 1, gz, "crystal_cyan")
+	for _, off in ipairs({ { -3, -3 }, { 3, -3 }, { -3, 3 }, { 3, 3 } }) do
+		ctx:put(gx + off[1], 1, gz + off[2], "topiary")
+	end
+	for _, off in ipairs({ { -2, 0 }, { 2, 0 }, { 0, -2 }, { 0, 2 } }) do
+		ctx:put(gx + off[1], 1, gz + off[2], "flower_blue")
+	end
+	for z = gz - 1, gz + 1 do ctx:put(gx - 3, 1, z, "bench", FACE.e) end
+	ctx:lantern_post(gx + 4, gz - 4, 2)
+	ctx:lantern_post(gx + 4, gz + 4, 2)
+	ctx:reserve(gx - 4, gx + 4, gz - 4, gz + 4, 1)
+	ctx:plaque_wall(gx - 5, gz, "e", "stone_brick",
+		"# Trigonal Mosaic Garden\nThree 120° turns bring a cube back onto itself. Four body diagonals are what define cubic crystal symmetry.")
+	ctx:reserve(gx - 6, gx - 4, gz - 2, gz + 2, 1)
+end
+
+-- 11. Rotoinversion Room (-4): West Chalcopyrite Study (-42m contains -4) + East alternating high-low pergola.
+BUILDERS.rotoinversion_room = function(ctx, b)
+	local cx, cz = b.cx, math.floor((b.z0 + b.z1) / 2)
+	local wx0, wx1, wz0, wz1 = cx - 35, cx - 25, cz - 5, cz + 5
+	pavilion(ctx, wx0, wx1, wz0, wz1, {
+		floor = "plaza", trim = "slate_tile", wall = "brick_warm", col = "slate_pillar",
+		roof = "copper_roof", h = 4, open = "e", walled = true, windows = true, skylight = true,
+	})
+	for x = wx0 + 3, wx0 + 7 do
+		for z = cz - 1, cz + 1 do ctx:put(x, 1, z, "rug_amber", FACE.e) end
+	end
+	ctx:vitrine(wx0 + 3, 1, wz0 + 2, "crystal_amber")
+	ctx:vitrine(wx0 + 3, 1, wz1 - 2, "crystal_amber")
+	ctx:put(wx0 + 1, 1, wz0 + 1, "bookshelf"); ctx:put(wx0 + 1, 2, wz0 + 1, "bookshelf")
+	ctx:put(wx0 + 5, 2, wz0, "chalkboard")
+	ctx:lectern(wx0 + 7, 1, cz, "w", "symmetry_cheat_sheet", "Field Book: Symmetry Cheat Sheet (click to read)")
+	ctx:sign_wall(wx0, 2.5, cz, "e", "plaque",
+		"# Chalcopyrite Study (-42m)\nChalcopyrite crystallizes in class -42m, which contains a -4 axis: a quarter turn plus inversion, never either alone.")
+	-- East alternating high-low pergola (11x11): tall piers at NE/SW (y=6), low piers at NW/SE (y=3).
+	local ex, ez = cx + 30, cz
+	for dx = -5, 5 do
+		for dz = -5, 5 do
+			local edge = (math.abs(dx) == 5 or math.abs(dz) == 5)
+			ctx:put(ex + dx, 0, ez + dz, edge and "slate_tile" or "plaza")
+		end
+	end
+	local piers = {
+		{ -4, -4, 5, "purple" }, { 4, 4, 5, "purple" }, -- high pair (related by 2-fold = (-4)^2)
+		{ -4, 4, 2, "pink" },    { 4, -4, 2, "pink" }, -- low pair (related by 2-fold = (-4)^2)
+	}
+	for _, pr in ipairs(piers) do
+		local px, pz, h, col = ex + pr[1], ez + pr[2], pr[3], pr[4]
+		ctx:put(px, 1, pz, "slate")
+		for y = 2, h do ctx:put(px, y, pz, "pillar") end
+		ctx:put(px, h + 1, pz, "crystal_block_" .. col)
+		ctx:put(px, h + 2, pz, "crystal_" .. col)
+	end
+	-- Central pillar + alternating overhead crossbeams.
+	ctx:put(ex, 1, ez, "marble")
+	for y = 2, 4 do ctx:put(ex, y, ez, "slate_pillar") end
+	ctx:put(ex, 5, ez, "lantern")
+	for d = -4, 4 do
+		ctx:put(ex + d, 5, ez, "wood_beam")
+		ctx:put(ex, 3, ez + d, "wood_beam")
+	end
+	for z = ez - 1, ez + 1 do ctx:put(ex + 3, 1, z, "bench", FACE.w) end
+	ctx:reserve(ex - 5, ex + 5, ez - 5, ez + 5, 1)
+	ctx:plaque_wall(ex - 7, ez, "w", "stone_brick",
+		"# High-Low Pergola (-4)\nTall and low piers alternate around the centre: doing -4 twice gives a 2-fold axis, with no mirror and no inversion.")
+	ctx:reserve(ex - 8, ex - 6, ez - 2, ez + 2, 1)
+end
+
+-- 12. Bar-Three Room (-3): West Dolomite (-3) & Calcite (-3m) marble cloister + East diagonal viewing deck (y=5).
+BUILDERS.bar_three_room = function(ctx, b)
+	local cx, cz = b.cx, math.floor((b.z0 + b.z1) / 2)
+	local wx0, wx1, wz0, wz1 = cx - 35, cx - 25, cz - 5, cz + 5
+	pavilion(ctx, wx0, wx1, wz0, wz1, {
+		floor = "plaza", trim = "marble", wall = "marble", col = "pillar",
+		roof = "copper_roof", h = 4, open = "e", walled = true, windows = true, skylight = true,
+	})
+	for x = wx0 + 4, wx0 + 6 do
+		for z = cz - 1, cz + 1 do ctx:put(x, 0, z, "mosaic_3") end
+	end
+	ctx:vitrine(wx0 + 3, 1, wz0 + 2, "crystal_emerald")
+	ctx:vitrine(wx0 + 3, 1, wz1 - 2, "crystal_cyan")
+	ctx:put(wx0 + 1, 1, wz0 + 1, "bookshelf"); ctx:put(wx0 + 1, 2, wz0 + 1, "bookshelf")
+	ctx:put(wx0 + 1, 1, wz1 - 1, "bookshelf"); ctx:put(wx0 + 1, 2, wz1 - 1, "bookshelf")
+	ctx:lectern(wx0 + 7, 1, cz, "w", "hauy_dropped_calcite", "Field Book: Haüy's Dropped Calcite (click to read)")
+	ctx:sign_wall(wx0, 2.5, cz, "e", "plaque",
+		"# Dolomite (-3) & Calcite (-3m)\nDolomite belongs to crystal class -3; calcite adds mirrors for -3m. Both contain a 3-fold axis and an inversion centre.")
+	-- East diagonal viewing deck (y = 5).
+	local ex0, ex1, ez0, ez1 = cx + 25, cx + 35, cz - 5, cz + 5
+	viewing_balcony(ctx, ex0, ex1, ez0, ez1, 5, { face = "w", deck = "plaza", rail = "marble" })
+	for d = -2, 2 do ctx:put(ex0 + 5 + d, 5, cz + d, "slate_tile") end
+	ctx:plaque_wall(ex0 - 2, cz, "w", "marble",
+		"# Bar-Three Viewing Deck\nClimb to level 5: -3 turns 120° around the cube diagonal and inverts, producing 6 copies including plain inversion.")
+	ctx:reserve(ex0 - 3, ex0 - 1, cz - 2, cz + 2, 1)
+end
+
+-- 13. Kaleidoscope (m-3m): East/West twin prismatic crystal conservatories + North grand viewing balcony (y=6).
+BUILDERS.kaleidoscope = function(ctx, b)
+	local cx, cz = b.cx, math.floor((b.z0 + b.z1) / 2)
+	local function conservatory(x0, x1, z0, z1, open_dir, c1, c2, c3)
+		pavilion(ctx, x0, x1, z0, z1, {
+			floor = "plaza", trim = "marble", wall = "marble", col = "pillar",
+			roof = "copper_roof", h = 4, open = open_dir, walled = true, windows = true, skylight = true,
+		})
+		local pcx = math.floor((x0 + x1) / 2)
+		for x = pcx - 1, pcx + 1 do
+			for z = cz - 1, cz + 1 do ctx:put(x, 0, z, "mosaic_4") end
+		end
+		ctx:vitrine(pcx, 1, z0 + 2, c1)
+		ctx:vitrine(pcx, 1, z1 - 2, c2)
+		local vx = (open_dir == "e") and (x0 + 2) or (x1 - 2)
+		ctx:vitrine(vx, 1, cz, c3)
+	end
+	conservatory(cx - 35, cx - 25, cz - 5, cz + 5, "e", "crystal_cyan", "crystal_amber", "crystal_emerald")
+	conservatory(cx + 25, cx + 35, cz - 5, cz + 5, "w", "crystal_purple", "crystal_pink", "crystal_cyan")
+	ctx:lectern(cx - 28, 1, cz, "w", "space_groups_guide", "Field Book: Space Groups Guide (click to read)")
+	ctx:sign_wall(cx - 35, 2.5, cz, "e", "plaque",
+		"# West Prismatic Conservatory\nFull cubic symmetry m-3m has 48 operations: 3 four-fold axes, 4 three-fold, 6 two-fold, 9 mirrors, and inversion.")
+	ctx:sign_wall(cx + 35, 2.5, cz, "w", "plaque",
+		"# East Prismatic Conservatory\nCopper, iron, rock salt, and diamond crystals all share cubic point symmetry m-3m, yet differ in space group.")
+	-- North grand viewing balcony (y = 6).
+	local nx0, nx1, nz0, nz1 = cx - 6, cx + 6, cz + 25, cz + 33
+	viewing_balcony(ctx, nx0, nx1, nz0, nz1, 6, { face = "s", deck = "plaza", rail = "marble" })
+	ctx:plaque_wall(cx, nz0 - 2, "s", "marble",
+		"# Grand Kaleidoscope Balcony\nClimb to level 6 to watch one off-axis block bloom into 48 copies across the full symmetry of a cube.")
+	ctx:reserve(cx - 2, cx + 2, nz0 - 3, nz0 - 1, 1)
+end
+
+-- 14. Impossible Room (1): West stepped hexagonal folly (mosaic_6) + East Quasicrystal Nook
+--     (lectern: pentagon_tile_tragedy) with EXACT periodic-lattice wording!
+BUILDERS.impossible_room = function(ctx, b)
+	local cx, cz = b.cx, math.floor((b.z0 + b.z1) / 2)
+	-- West stepped hexagonal folly (11x11 octagonal/hexagonal stepped footprint).
+	local hx, hz = cx - 29, cz
+	for dx = -5, 5 do
+		for dz = -5, 5 do
+			local man = math.abs(dx) + math.abs(dz)
+			if man <= 7 then
+				local rim = (man == 7 or math.abs(dx) == 5 or math.abs(dz) == 5)
+				ctx:put(hx + dx, 0, hz + dz, rim and "slate_tile" or ((dx + dz) % 2 == 0 and "mosaic_6" or "plaza"))
+				if rim then
+					-- Open east doorway into the folly.
+					if not (dx == 5 and math.abs(dz) <= 1) then
+						local pier = (math.abs(dx) == 5 and math.abs(dz) == 2) or (math.abs(dz) == 5 and math.abs(dx) == 2)
+						ctx:put(hx + dx, 1, hz + dz, "slate")
+						if pier then
+							for y = 2, 4 do ctx:put(hx + dx, y, hz + dz, "pillar") end
+							ctx:put(hx + dx, 5, hz + dz, "lantern")
+						else
+							ctx:put(hx + dx, 2, hz + dz, "stone_brick")
+						end
+					end
+					ctx:put(hx + dx, 4, hz + dz, "copper_roof")
+				else
+					local inner = man <= 3
+					ctx:put(hx + dx, 5, hz + dz, inner and "roof_glass" or "copper_roof")
+				end
+			end
+		end
+	end
+	-- Solid 3-wide west back wall for plaque inside the stepped folly.
+	for dz = -1, 1 do
+		ctx:put(hx - 5, 1, hz + dz, "slate")
+		ctx:put(hx - 5, 2, hz + dz, "stone_brick")
+		ctx:put(hx - 5, 3, hz + dz, "stone_brick")
+	end
+	ctx:put(hx, 6, hz, "crystal_block_purple")
+	ctx:put(hx, 7, hz, "crystal_purple")
+	ctx:sign_wall(hx - 5, 2.5, hz, "e", "plaque",
+		"# Stepped Hexagonal Folly\nPeriodic lattices allow only 1-, 2-, 3-, 4-, and 6-fold axes. A 3D cubic block grid drops 6-fold too.")
+	ctx:reserve(hx - 5, hx + 5, hz - 5, hz + 5, 1)
+	-- East Quasicrystal Nook (11x11) with lectern: pentagon_tile_tragedy.
+	local ex0, ex1, ez0, ez1 = cx + 24, cx + 34, cz - 5, cz + 5
+	pavilion(ctx, ex0, ex1, ez0, ez1, {
+		floor = "plaza", trim = "slate_tile", wall = "brick_warm", col = "wood_beam",
+		roof = "copper_roof", h = 4, open = "w", walled = true, windows = true, skylight = true,
+	})
+	for x = ex0 + 3, ex0 + 7 do
+		for z = cz - 1, cz + 1 do ctx:put(x, 1, z, "rug_amber", FACE.w) end
+	end
+	ctx:put(ex1 - 1, 1, ez0 + 1, "bookshelf"); ctx:put(ex1 - 1, 2, ez0 + 1, "bookshelf")
+	ctx:put(ex1 - 1, 1, ez1 - 1, "bookshelf"); ctx:put(ex1 - 1, 2, ez1 - 1, "bookshelf")
+	ctx:put(ex0 + 5, 2, ez0, "chalkboard")
+	ctx:vitrine(ex0 + 7, 1, ez1 - 2, "crystal_amber")
+	ctx:lectern(ex0 + 3, 1, cz, "e", "pentagon_tile_tragedy", "Field Book: The Pentagon Tile Tragedy (click to read)")
+	ctx:sign_wall(ex1, 2.5, cz, "w", "plaque",
+		"# Quasicrystal Nook\nNo periodic crystal allows a 5-fold axis, yet Dan Shechtman found ordered non-periodic alloys with 10-fold diffraction.")
+end
+
+-- 15. Screw Hall (P2_1): West stepped screw-folly tower (y=10) + East Sucrose Tea Booth (cafe_counter).
+BUILDERS.screw_hall = function(ctx, b)
+	local cx, cz = b.cx, math.floor((b.z0 + b.z1) / 2)
+	-- West walkable stepped 2_1 screw-folly tower (9x9, y=1..10): alternating south-to-north and north-to-south flights!
+	local tx, tz = cx - 30, cz
+	local x0, x1, z0, z1 = tx - 4, tx + 4, tz - 4, tz + 4
+	for x = x0, x1 do
+		for z = z0, z1 do
+			ctx:put(x, 0, z, (x == x0 or x == x1 or z == z0 or z == z1) and "slate_tile" or "plaza")
+		end
+	end
+	-- Central 2_1 core column.
+	for y = 1, 9 do ctx:put(tx, y, tz, (y % 2 == 0) and "slate_pillar" or "pillar") end
+	ctx:put(tx, 10, tz, "crystal_block_amber")
+	ctx:put(tx, 11, tz, "crystal_amber")
+	-- Corner frame columns up to y=9.
+	for _, c in ipairs({ { x0, z0 }, { x1, z0 }, { x0, z1 }, { x1, z1 } }) do
+		ctx:put(c[1], 1, c[2], "slate")
+		for y = 2, 9 do ctx:put(c[1], y, c[2], "wood_beam") end
+		ctx:put(c[1], 10, c[2], "lantern")
+	end
+	-- Flight 1 (west lane x = tx-2, z = tz-2..tz+1, y = 1..4) -> North landing at y=4 (tx-2..tx+2, tz+2..tz+3).
+	for i = 0, 3 do ctx:put(tx - 2, 1 + i, tz - 2 + i, "stone_brick") end
+	for x = tx - 2, tx + 2 do
+		for z = tz + 2, tz + 3 do ctx:put(x, 4, z, "plaza") end
+	end
+	-- Flight 2 (east lane x = tx+2, z = tz+1..tz-2, y = 5..8) -> South top deck at y=8 (tx-2..tx+2, tz-3..tz-2).
+	for i = 0, 3 do ctx:put(tx + 2, 5 + i, tz + 1 - i, "stone_brick") end
+	for x = tx - 3, tx + 3 do
+		for z = tz - 3, tz - 2 do ctx:put(x, 8, z, "plaza") end
+	end
+	-- Upper safety rail along south deck.
+	for x = tx - 3, tx + 3 do ctx:put(x, 9, tz - 3, "marble") end
+	ctx:reserve(x0, x1, z0, z1, 1)
+	ctx:plaque_wall(x1 + 2, tz, "e", "stone_brick",
+		"# Screw-Folly Tower (2₁)\nClimb one flight, turn 180°, climb again: two half turns and two half-cell rises land you one whole cell up.")
+	ctx:reserve(x1 + 1, x1 + 3, tz - 2, tz + 2, 1)
+	-- East Sucrose Tea Booth (11x9, cafe_counter).
+	local ex0, ex1, ez0, ez1 = cx + 24, cx + 34, cz - 4, cz + 4
+	pavilion(ctx, ex0, ex1, ez0, ez1, {
+		floor = "plaza", trim = "slate_tile", wall = "brick_warm", col = "wood_beam",
+		roof = "copper_roof", h = 4, open = "w", walled = true, windows = true, pitched = true,
+	})
+	for z = cz - 2, cz + 2 do ctx:put(ex1 - 2, 1, z, "cafe_counter", FACE.w) end
+	ctx:put(ex0 + 5, 2, ez0, "chalkboard")
+	for x = ex0 + 2, ex0 + 4 do
+		for z = cz - 1, cz + 1 do ctx:put(x, 1, z, "rug_amber", FACE.w) end
+	end
+	ctx:put(ex0 + 3, 1, cz - 2, "table")
+	ctx:put(ex0 + 2, 1, cz - 2, "chair_node", FACE.e)
+	ctx:put(ex0 + 3, 1, cz + 2, "table")
+	ctx:put(ex0 + 2, 1, cz + 2, "chair_node", FACE.e)
+	ctx:put(ex0 + 1, 1, ez0 + 1, "topiary")
+	ctx:put(ex0 + 1, 1, ez1 - 1, "topiary")
+	ctx:sign_wall(ex1, 2.5, cz, "w", "plaque",
+		"# Sucrose Tea Booth (P2₁)\nTable sugar crystallizes in chiral space group P2₁: handed molecules climbing a 2₁ screw axis with every cup.")
+end
+
+-- 16. Glide Hall (Pa): East/West staggered footprint pergolas (mosaic_2) + North coastal shelter.
+BUILDERS.glide_hall = function(ctx, b)
+	local cx, cz = b.cx, math.floor((b.z0 + b.z1) / 2)
+	-- Build West pergola centered at (cx - 29, cz - 3), then emit its exact glide reflection at (cx + 29, cz + 3)!
+	local motif = {}
+	local function add(dx, y, dz, n, p2) motif[#motif + 1] = { dx, y, dz, n, p2 } end
+	for dx = -33, -25 do
+		for dz = -9, 3 do
+			local edge = (dx == -33 or dx == -25 or dz == -9 or dz == 3)
+			local corner = (dx == -33 or dx == -25) and (dz == -9 or dz == 3)
+			add(dx, 0, dz, edge and "slate_tile" or ((dx + dz) % 2 == 0 and "mosaic_2" or "plaza"))
+			if corner or ((dx == -33 or dx == -25) and dz == -3) then
+				add(dx, 1, dz, "slate")
+				for y = 2, 4 do add(dx, y, dz, "wood_beam") end
+				add(dx, 5, dz, "lantern")
+			end
+			if edge then add(dx, 4, dz, "wood_beam") end
+		end
+	end
+	for dz = -8, 2, 2 do
+		for dx = -32, -26 do add(dx, 4, dz, "wood_beam") end
+	end
+	-- Staggered footprint stepping-stone rugs inside the pergola (alternating left/right!).
+	add(-30, 1, -7, "rug_teal"); add(-28, 1, -4, "rug_teal")
+	add(-30, 1, -1, "rug_teal"); add(-28, 1, 1, "rug_teal")
+	add(-31, 1, -5, "topiary");  add(-27, 1, 0, "topiary")
+	add(-32, 1, -3, "bench", FACE.e); add(-32, 1, -2, "bench", FACE.e)
+	-- Emit West (id at cz) and East (x-mirrored + shifted +6 in z: exact glide reflection!).
+	emit_transformed(ctx, motif, cx, cz, "id")
+	emit_transformed(ctx, motif, cx, cz + 6, "mx")
+	ctx:reserve(cx - 33, cx - 25, cz - 9, cz + 3, 1)
+	ctx:reserve(cx + 25, cx + 33, cz - 3, cz + 9, 1)
+	ctx:plaque_wall(cx - 35, cz - 3, "e", "wood_beam",
+		"# Staggered Glide Pergolas\nReflect across the hall and slide 6 blocks north: the east pergola is a glide image of this one, like footprints.")
+	ctx:reserve(cx - 36, cx - 34, cz - 5, cz - 1, 1)
+	-- North Coastal Shelter.
+	local nx0, nx1, nz0, nz1 = cx - 5, cx + 5, cz + 26, cz + 32
+	pavilion(ctx, nx0, nx1, nz0, nz1, {
+		floor = "planks", trim = "slate_tile", wall = "wood_beam", col = "wood_beam",
+		roof = "copper_roof", h = 4, open = "s", walled = true,
+	})
+	for x = cx - 2, cx + 2 do ctx:put(x, 1, nz1 - 2, "bench", FACE.s) end
+	ctx:sign_wall(cx, 2.5, nz1, "s", "plaque",
+		"# Coastal Footprint Shelter\nApply a glide plane twice: the reflections cancel, leaving a pure shift of one full cell along the plane.")
+end
+
+-- 17. Spiral Tower (P4_1): West walkable 4-turn helical viewing tower (y=11)
+--     + East Quartz (3_1/3_2 screw analogue) specimen pavilion.
+BUILDERS.spiral_tower = function(ctx, b)
+	local cx, cz = b.cx, math.floor((b.z0 + b.z1) / 2)
+	-- West walkable 4-turn helical viewing tower (9x9, y=1..11):
+	-- Every quarter turn climbs 2 blocks around the central core -> 4 quarter turns = 8 blocks!
+	local tx, tz = cx - 30, cz
+	local x0, x1, z0, z1 = tx - 4, tx + 4, tz - 4, tz + 4
+	for x = x0, x1 do
+		for z = z0, z1 do
+			ctx:put(x, 0, z, (x == x0 or x == x1 or z == z0 or z == z1) and "slate_tile" or "plaza")
+		end
+	end
+	-- Central helical core shaft.
+	for y = 1, 10 do ctx:put(tx, y, tz, (y % 2 == 0) and "slate_pillar" or "pillar") end
+	ctx:put(tx, 11, tz, "crystal_block_cyan")
+	ctx:put(tx, 12, tz, "crystal_cyan")
+	-- Outer corner columns up to y=10.
+	for _, c in ipairs({ { x0, z0 }, { x1, z0 }, { x0, z1 }, { x1, z1 } }) do
+		ctx:put(c[1], 1, c[2], "slate")
+		for y = 2, 10 do ctx:put(c[1], y, c[2], "pillar") end
+		ctx:put(c[1], 11, c[2], "lantern")
+	end
+	-- Walkable 9-step clockwise helical path climbing from y=1 (south-east) to y=9 (top deck)!
+	local steps = {
+		-- Turn 1 (South -> West): y=1, 2
+		{ 1, -2, 1 }, { 0, -2, 1 }, { -1, -2, 2 }, { -2, -2, 2 },
+		-- Turn 2 (West -> North): y=3, 4
+		{ -2, -1, 3 }, { -2, 0, 3 }, { -2, 1, 4 }, { -2, 2, 4 },
+		-- Turn 3 (North -> East): y=5, 6
+		{ -1, 2, 5 }, { 0, 2, 5 }, { 1, 2, 6 }, { 2, 2, 6 },
+		-- Turn 4 (East -> South): y=7, 8 -> connects to y=9 top deck!
+		{ 2, 1, 7 }, { 2, 0, 7 }, { 2, -1, 8 }, { 2, -2, 8 },
+	}
+	for _, st in ipairs(steps) do
+		local sx, sz, sy = tx + st[1], tz + st[2], st[3]
+		ctx:put(sx, sy, sz, "stone_brick")
+		if sy > 1 then ctx:put(sx, sy - 1, sz, "slate") end
+	end
+	-- Top observation deck at y=9 around perimeter (leaving east stair well open for full headroom).
+	for dx = -3, 3 do
+		for dz = -3, 3 do
+			local on_rim = (math.abs(dx) == 3 or math.abs(dz) == 3)
+			local stair_hole = (dx == 2 and dz >= -2 and dz <= 2)
+			if not stair_hole and not (dx == 0 and dz == 0) then
+				ctx:put(tx + dx, 9, tz + dz, on_rim and "slate_tile" or "plaza")
+			end
+			if on_rim then
+				ctx:put(tx + dx, 10, tz + dz, "marble")
+			end
+		end
+	end
+	-- Clear headroom on upper stair steps into deck.
+	for dz = -2, 2 do
+		ctx:clear(tx + 2, 9, tz + dz)
+		ctx:clear(tx + 2, 10, tz + dz)
+	end
+	ctx:reserve(x0, x1, z0, z1, 1)
+	ctx:plaque_wall(x1 + 2, tz, "e", "stone_brick",
+		"# Helical Viewing Tower (4₁)\nTurn 90° and rise 2 blocks per corner: four quarter turns lift you one full 8-block cell to the deck.")
+	ctx:reserve(x1 + 1, x1 + 3, tz - 2, tz + 2, 1)
+	-- East Quartz specimen pavilion (11x11) with lectern: chirality_hands.
+	local ex0, ex1, ez0, ez1 = cx + 24, cx + 34, cz - 5, cz + 5
+	pavilion(ctx, ex0, ex1, ez0, ez1, {
+		floor = "plaza", trim = "marble", wall = "marble", col = "pillar",
+		roof = "copper_roof", h = 4, open = "w", walled = true, windows = true, skylight = true,
+	})
+	for x = ex0 + 3, ex0 + 7 do
+		for z = cz - 1, cz + 1 do ctx:put(x, 1, z, "rug_teal", FACE.w) end
+	end
+	ctx:vitrine(ex1 - 3, 1, ez0 + 2, "crystal_purple")
+	ctx:vitrine(ex1 - 3, 1, ez1 - 2, "crystal_cyan")
+	ctx:put(ex1 - 1, 1, ez0 + 1, "bookshelf"); ctx:put(ex1 - 1, 2, ez0 + 1, "bookshelf")
+	ctx:lectern(ex0 + 3, 1, cz, "e", "chirality_hands", "Field Book: Chirality & Handedness (click to read)")
+	ctx:sign_wall(ex1, 2.5, cz, "w", "plaque",
+		"# Quartz Specimen Pavilion\nQuartz has 3₁ or 3₂ screw axes—handed trigonal analogues of the 4₁ and 4₃ staircases built inside this tower.")
+end
+
+-- 18. Mystery Lab (?, hidden 4/m): West neutral Detective's Study Manor + East neutral wooden veranda (y=5).
+--     STRICT ZERO SYMMETRY LEAK: neutral rectangular geometry, no mosaic_* tiles, zero symmetry clues!
+BUILDERS.mystery_lab = function(ctx, b)
+	local cx, cz = b.cx, math.floor((b.z0 + b.z1) / 2)
+	-- West neutral Detective's Study Manor (11x11).
+	local wx0, wx1, wz0, wz1 = cx - 35, cx - 25, cz - 5, cz + 5
+	pavilion(ctx, wx0, wx1, wz0, wz1, {
+		floor = "planks", trim = "slate_tile", wall = "brick_warm", col = "wood_beam",
+		roof = "copper_roof", h = 4, open = "e", walled = true, windows = true, pitched = true,
+	})
+	for x = wx0 + 3, wx0 + 7 do
+		for z = cz - 1, cz + 1 do ctx:put(x, 1, z, "rug_amber", FACE.e) end
+	end
+	ctx:put(wx0 + 1, 1, wz0 + 1, "bookshelf"); ctx:put(wx0 + 1, 2, wz0 + 1, "bookshelf")
+	ctx:put(wx0 + 1, 1, wz0 + 2, "bookshelf"); ctx:put(wx0 + 1, 2, wz0 + 2, "bookshelf")
+	ctx:put(wx0 + 5, 1, wz1 - 2, "table")
+	ctx:put(wx0 + 4, 1, wz1 - 2, "chair_node", FACE.e)
+	ctx:put(wx0 + 6, 1, wz1 - 2, "chair_node", FACE.w)
+	ctx:put(wx0 + 5, 2, wz0, "chalkboard")
+	ctx:put(wx0 + 8, 1, wz0 + 2, "topiary")
+	ctx:put(wx0 + 8, 1, wz1 - 2, "topiary")
+	ctx:sign_wall(wx0, 2.5, cz, "e", "plaque",
+		"# Detective's Study Manor\nPlace one test block near a corner, count the copies, and trace where each lands. When ready, run /quiz.")
+	-- East neutral wooden veranda (11x9, y=5).
+	local ex0, ex1, ez0, ez1 = cx + 25, cx + 35, cz - 4, cz + 4
+	viewing_balcony(ctx, ex0, ex1, ez0, ez1, 5, {
+		face = "w", deck = "planks", trim = "wood_beam", col = "wood_beam",
+		rail = "wood_beam", step = "planks",
+	})
+	ctx:plaque_wall(ex0 - 2, cz, "w", "brick_warm",
+		"# Observation Veranda\nClimb to level 5 for an unobstructed view of the chamber. Test one block at a time and keep careful case notes.")
+	ctx:reserve(ex0 - 3, ex0 - 1, cz - 2, cz + 2, 1)
+end
+
+-- 19. Free Lab (1): West Architect's Drafting Studio (lectern: mirror_inversion_riddles)
+--     + East Espresso Critique Terrace + North balcony.
+BUILDERS.free_lab = function(ctx, b)
+	local cx, cz = b.cx, math.floor((b.z0 + b.z1) / 2)
+	-- West Architect's Drafting Studio (11x11).
+	local wx0, wx1, wz0, wz1 = cx - 35, cx - 25, cz - 5, cz + 5
+	pavilion(ctx, wx0, wx1, wz0, wz1, {
+		floor = "plaza", trim = "slate_tile", wall = "stone_brick", col = "wood_beam",
+		roof = "copper_roof", h = 4, open = "e", walled = true, windows = true, skylight = true,
+	})
+	for x = wx0 + 3, wx0 + 7 do
+		for z = cz - 1, cz + 1 do ctx:put(x, 1, z, "rug_teal", FACE.e) end
+	end
+	ctx:put(wx0 + 1, 1, wz0 + 1, "bookshelf"); ctx:put(wx0 + 1, 2, wz0 + 1, "bookshelf")
+	ctx:put(wx0 + 5, 2, wz0, "chalkboard")
+	ctx:put(wx0 + 4, 1, wz1 - 2, "table"); ctx:put(wx0 + 5, 1, wz1 - 2, "table")
+	ctx:put(wx0 + 4, 1, wz1 - 3, "chair_node", FACE.n)
+	ctx:vitrine(wx0 + 7, 1, wz0 + 2, "crystal_emerald")
+	ctx:lectern(wx0 + 7, 1, cz, "w", "mirror_inversion_riddles", "Field Book: Mirror & Inversion Riddles (click to read)")
+	ctx:sign_wall(wx0, 2.5, cz, "e", "plaque",
+		"# Architect's Drafting Studio\nBuild freely in the lab, run /whatsymmetry for your exact point group, or /symmetry 4mm to test a group live.")
+	-- East Espresso Critique Terrace (11x9).
+	local ex0, ex1, ez0, ez1 = cx + 25, cx + 35, cz - 4, cz + 4
+	pavilion(ctx, ex0, ex1, ez0, ez1, {
+		floor = "plaza", trim = "slate_tile", wall = "brick_warm", col = "wood_beam",
+		roof = "copper_roof", h = 4, open = "w", walled = true, windows = true,
+	})
+	for z = cz - 2, cz + 2 do ctx:put(ex1 - 2, 1, z, "cafe_counter", FACE.w) end
+	for x = ex0 + 2, ex0 + 4 do
+		for z = cz - 1, cz + 1 do ctx:put(x, 1, z, "rug_amber", FACE.w) end
+	end
+	ctx:put(ex0 + 3, 1, cz - 2, "table"); ctx:put(ex0 + 2, 1, cz - 2, "chair_node", FACE.e)
+	ctx:put(ex0 + 3, 1, cz + 2, "table"); ctx:put(ex0 + 2, 1, cz + 2, "chair_node", FACE.e)
+	ctx:put(ex0 + 1, 1, ez0 + 1, "topiary"); ctx:put(ex0 + 1, 1, ez1 - 1, "topiary")
+	ctx:sign_wall(ex1, 2.5, cz, "w", "plaque",
+		"# Espresso Critique Terrace\nTake a break and try /challenge in crystalminer's Free Lab—or ask /symmetry for a 6-fold axis to test the grid.")
+	-- North Critique Balcony (y = 4).
+	viewing_balcony(ctx, cx - 5, cx + 5, cz + 26, cz + 32, 4, { face = "s", deck = "plaza", rail = "marble" })
+end
+
+-- 20. Mirror Tiles (pmm, 36x36 garden): East/West compact Alhambra brick cloister loggias (9x13)
+--     + North courtyard fountain.
+BUILDERS.mirror_tiles = function(ctx, b, reach)
+	local cx, cz = b.cx, math.floor((b.z0 + b.z1) / 2)
+	local kx0, kx1, kz1 = b.x0 - reach - 3, b.x1 + reach + 3, b.z1 + reach + 3
+	local function loggia(x0, x1, open_dir)
+		local z0, z1 = cz - 6, cz + 6
+		for x = x0, x1 do
+			for z = z0, z1 do
+				local edge = (x == x0 or x == x1 or z == z0 or z == z1)
+				local corner = (x == x0 or x == x1) and (z == z0 or z == z1)
+				local on_back = (open_dir == "e" and x == x0) or (open_dir == "w" and x == x1)
+				local on_open = (open_dir == "e" and x == x1) or (open_dir == "w" and x == x0)
+				ctx:put(x, 0, z, edge and "slate_tile" or ((x + z) % 2 == 0 and "mosaic_2" or "plaza"))
+				if corner or (on_open and (z - z0) % 4 == 0) then
+					ctx:put(x, 1, z, "marble")
+					for y = 2, 4 do ctx:put(x, y, z, "pillar") end
+					ctx:put(x, 5, z, "copper_roof")
+					if corner then ctx:put(x, 6, z, "lantern") end
+				elseif on_back or z == z0 or z == z1 then
+					ctx:put(x, 1, z, "slate")
+					ctx:put(x, 2, z, "brick_warm")
+					ctx:put(x, 3, z, "brick_warm")
+					ctx:put(x, 4, z, "marble")
+					ctx:put(x, 5, z, "copper_roof")
+				elseif edge then
+					ctx:put(x, 4, z, "marble")
+					ctx:put(x, 5, z, "copper_roof")
+				else
+					ctx:put(x, 5, z, "copper_roof")
+				end
+			end
+		end
+		local bx = (open_dir == "e") and (x0 + 2) or (x1 - 2)
+		for z = cz - 4, cz - 2 do ctx:put(bx, 1, z, "bench", FACE[open_dir]) end
+		for z = cz + 2, cz + 4 do ctx:put(bx, 1, z, "bench", FACE[open_dir]) end
+		local rx = (open_dir == "e") and (x0 + 4) or (x1 - 4)
+		for z = cz - 2, cz + 2 do ctx:put(rx, 1, z, "rug_amber", FACE[open_dir]) end
+		ctx:reserve(x0, x1, z0, z1, 1)
+	end
+	local wx0, wx1 = kx0 - 11, kx0 - 3
+	local ex0, ex1 = kx1 + 3, kx1 + 11
+	loggia(wx0, wx1, "e")
+	loggia(ex0, ex1, "w")
+	ctx:sign_wall(wx0, 2.5, cz, "e", "plaque",
+		"# Alhambra Brick Loggia (pmm)\nPerpendicular mirror lines tile every cell of the floor. Where two mirrors cross, a 2-fold rotation point appears.")
+	ctx:sign_wall(ex1, 2.5, cz, "w", "plaque",
+		"# Plane Groups on a Grid\nThere are 17 wallpaper plane groups; 12 fit a square block grid. The other 5 require 3-fold or 6-fold floor turns.")
+	-- North courtyard fountain (9x9, z = kz1+3 .. kz1+11).
+	local nz0, nz1 = kz1 + 3, kz1 + 11
+	local ncz = kz1 + 7
+	ctx:pool(cx - 4, cx + 4, nz0, nz1, "slate_tile")
+	ctx:put(cx, 1, ncz, "marble")
+	ctx:put(cx, 2, ncz, "crystal_block_cyan")
+	ctx:put(cx, 3, ncz, "crystal_cyan")
+	ctx:put(cx - 5, 1, ncz, "topiary")
+	ctx:put(cx + 5, 1, ncz, "topiary")
+	ctx:lantern_post(cx - 5, nz0, 2)
+	ctx:lantern_post(cx + 5, nz0, 2)
+	ctx:reserve(cx - 5, cx + 5, nz0, nz1, 1)
+end
+
+-- 21. Glide Tiles (pgg, 36x36 garden): West timber herringbone tea-house + East staggered mirror-free trellis walk.
+BUILDERS.glide_tiles = function(ctx, b, reach)
+	local cz = math.floor((b.z0 + b.z1) / 2)
+	local kx0, kx1 = b.x0 - reach - 3, b.x1 + reach + 3
+	-- West timber herringbone tea-house (9x13).
+	local wx0, wx1, wz0, wz1 = kx0 - 11, kx0 - 3, cz - 6, cz + 6
+	pavilion(ctx, wx0, wx1, wz0, wz1, {
+		floor = "planks", trim = "slate_tile", wall = "wood_beam", col = "wood_beam",
+		roof = "copper_roof", h = 4, open = "e", walled = true, windows = true,
+	})
+	-- Herringbone-like staggered floor strips inside tea-house.
+	for x = wx0 + 1, wx1 - 1 do
+		for z = wz0 + 1, wz1 - 1 do
+			local stag = ((x + math.floor(z / 2)) % 2 == 0)
+			ctx:put(x, 0, z, stag and "planks" or "slate_tile")
+		end
+	end
+	ctx:put(wx0 + 4, 1, cz - 3, "table"); ctx:put(wx0 + 3, 1, cz - 3, "chair_node", FACE.e)
+	ctx:put(wx0 + 4, 1, cz + 3, "table"); ctx:put(wx0 + 3, 1, cz + 3, "chair_node", FACE.e)
+	for x = wx0 + 3, wx0 + 5 do
+		for z = cz - 1, cz + 1 do ctx:put(x, 1, z, "rug_amber", FACE.e) end
+	end
+	ctx:put(wx0 + 7, 1, wz0 + 2, "topiary"); ctx:put(wx0 + 7, 1, wz1 - 2, "topiary")
+	ctx:sign_wall(wx0, 2.5, cz, "e", "plaque",
+		"# Herringbone Tea-House (pgg)\nHerringbone brick and pgg tilings have two glide directions and 2-fold points, yet zero plain mirror lines.")
+	-- East staggered mirror-free trellis walk (9x13).
+	local ex0, ex1, ez0, ez1 = kx1 + 3, kx1 + 11, cz - 6, cz + 6
+	for x = ex0, ex1 do
+		for z = ez0, ez1 do
+			local edge = (x == ex0 or x == ex1 or z == ez0 or z == ez1)
+			ctx:put(x, 0, z, edge and "slate_tile" or "path")
+		end
+	end
+	-- Alternating left/right staggered trellis arches (glide rhythm along z!).
+	for i, z in ipairs({ cz - 5, cz - 2, cz + 1, cz + 4 }) do
+		local west_bay = (i % 2 == 1)
+		local px = west_bay and (ex0 + 1) or (ex1 - 1)
+		for y = 1, 3 do ctx:put(px, y, z, "wood_beam") end
+		ctx:put(px, 4, z, "leaves")
+		local arm_dir = west_bay and 1 or -1
+		for d = 1, 4 do
+			ctx:put(px + arm_dir * d, 4, z, (d % 2 == 0) and "wood_beam" or "leaves")
+		end
+		ctx:put(px + arm_dir, 1, z, "hedge")
+		ctx:put(px + arm_dir * 2, 1, z, "flower_blue")
+	end
+	ctx:lantern_post(ex0, ez0, 2, "wood_beam")
+	ctx:lantern_post(ex1, ez1, 2, "wood_beam")
+	ctx:plaque_wall(ex1, cz, "w", "wood_beam",
+		"# Mirror-Free Trellis Walk\nEvery reflection in pgg carries a half-cell slide—try building a plain mirror shape and watch the bays stagger.")
+	ctx:reserve(ex0, ex1, ez0, ez1, 1)
+end
+
+-- 22. Pinwheel Tiles (p4, 36x36 garden): West Wind-Vane Pavilion + East chiral L-arm pinwheel topiary bed.
+BUILDERS.pinwheel_tiles = function(ctx, b, reach)
+	local cz = math.floor((b.z0 + b.z1) / 2)
+	local kx0, kx1 = b.x0 - reach - 3, b.x1 + reach + 3
+	-- West Wind-Vane Pavilion (9x11).
+	local wx0, wx1, wz0, wz1 = kx0 - 11, kx0 - 3, cz - 5, cz + 5
+	pavilion(ctx, wx0, wx1, wz0, wz1, {
+		floor = "plaza", trim = "slate_tile", wall = "stone_brick", col = "pillar",
+		roof = "copper_roof", h = 4, open = "e", walled = true, windows = true, skylight = true,
+	})
+	-- Chiral 4-vane rooftop spinner above the pavilion!
+	local vx, vz = wx0 + 4, cz
+	ctx:put(vx, 6, vz, "wood_beam")
+	ctx:put(vx, 7, vz, "slate")
+	local arm = { { 1, 0 }, { 2, 0 }, { 2, 1 } }
+	for _, a in ipairs(arm) do
+		local dx, dz = a[1], a[2]
+		for _ = 1, 4 do
+			ctx:put(vx + dx, 7, vz + dz, "wood_beam")
+			dx, dz = -dz, dx
+		end
+	end
+	ctx:put(vx, 8, vz, "crystal_purple")
+	for z = cz - 1, cz + 1 do ctx:put(wx0 + 2, 1, z, "bench", FACE.e) end
+	ctx:sign_wall(wx0, 2.5, cz, "e", "plaque",
+		"# Wind-Vane Pavilion (p4)\nPlane group p4 repeats 4-fold centres across the floor with zero mirrors or glides—every pinwheel keeps one spin.")
+	-- East chiral L-arm pinwheel topiary bed (9x9, exact chiral 4-fold).
+	local ecx = kx1 + 7
+	chiral_pinwheel_bed(ctx, ecx, cz, 4, "flower_pink", "purple")
+	ctx:plaque_wall(ecx + 5, cz, "w", "stone_brick",
+		"# Chiral Pinwheel Topiary\nTurn this bed 90° and every hedge arm matches; mirror it and the whole pinwheel spins the opposite way.")
+	ctx:reserve(ecx + 4, ecx + 6, cz - 2, cz + 2, 1)
+end
+
+-- 23. Weave Tiles (p4g, 36x36 garden): West Weaver's Studio Pavilion + East interlaced trellis garden.
+BUILDERS.weave_tiles = function(ctx, b, reach)
+	local cz = math.floor((b.z0 + b.z1) / 2)
+	local kx0, kx1 = b.x0 - reach - 3, b.x1 + reach + 3
+	-- West Weaver's Studio Pavilion (9x11).
+	local wx0, wx1, wz0, wz1 = kx0 - 11, kx0 - 3, cz - 5, cz + 5
+	pavilion(ctx, wx0, wx1, wz0, wz1, {
+		floor = "plaza", trim = "slate_tile", wall = "brick_warm", col = "wood_beam",
+		roof = "copper_roof", h = 4, open = "e", walled = true, windows = true, skylight = true,
+	})
+	-- Woven checkered rug pattern inside the studio.
+	for x = wx0 + 3, wx0 + 6 do
+		for z = cz - 2, cz + 2 do
+			ctx:put(x, 1, z, ((x + z) % 2 == 0) and "rug_amber" or "rug_teal")
+		end
+	end
+	ctx:put(wx0 + 1, 1, wz0 + 1, "bookshelf"); ctx:put(wx0 + 1, 2, wz0 + 1, "bookshelf")
+	ctx:put(wx0 + 4, 1, wz1 - 2, "table"); ctx:put(wx0 + 3, 1, wz1 - 2, "chair_node", FACE.e)
+	ctx:put(wx0 + 7, 1, wz0 + 2, "topiary"); ctx:put(wx0 + 7, 1, wz1 - 2, "topiary")
+	ctx:sign_wall(wx0, 2.5, cz, "e", "plaque",
+		"# Weaver's Studio (p4g)\nAdd diagonal mirrors and glides between 4-fold points: p4g doubles p4's 4 copies per cell into an 8-copy weave.")
+	-- East interlaced trellis garden (9x11).
+	local ex0, ex1, ez0, ez1 = kx1 + 3, kx1 + 11, cz - 5, cz + 5
+	local ecx = kx1 + 7
+	for x = ex0, ex1 do
+		for z = ez0, ez1 do
+			local edge = (x == ex0 or x == ex1 or z == ez0 or z == ez1)
+			local diag = (math.abs(x - ecx) == math.abs(z - cz))
+			ctx:put(x, 0, z, edge and "slate_tile" or (diag and "mosaic_4" or "path"))
+		end
+	end
+	-- Four 4-fold topiary hubs off the diagonal mirrors + overhead interlaced wood_beam lattice.
+	for _, off in ipairs({ { -2, 0 }, { 2, 0 }, { 0, -2 }, { 0, 2 } }) do
+		ctx:put(ecx + off[1], 1, cz + off[2], "topiary")
+	end
+	for _, off in ipairs({ { -3, -3 }, { 3, -3 }, { -3, 3 }, { 3, 3 } }) do
+		ctx:put(ecx + off[1], 1, cz + off[2], "slate")
+		for y = 2, 3 do ctx:put(ecx + off[1], y, cz + off[2], "wood_beam") end
+		ctx:put(ecx + off[1], 4, cz + off[2], "lantern")
+	end
+	for d = -3, 3 do
+		ctx:put(ecx + d, 3, cz - 3, "wood_beam")
+		ctx:put(ecx + d, 3, cz + 3, "wood_beam")
+		ctx:put(ecx - 3, 3, cz + d, "wood_beam")
+		ctx:put(ecx + 3, 3, cz + d, "wood_beam")
+		if d ~= 0 then
+			ctx:put(ecx + d, 3, cz, (d % 2 == 0) and "wood_beam" or "leaves")
+			ctx:put(ecx, 3, cz + d, (d % 2 == 0) and "wood_beam" or "leaves")
+		end
+	end
+	ctx:put(ecx, 1, cz, "marble")
+	ctx:put(ecx, 2, cz, "crystal_amber")
+	ctx:plaque_wall(ex1 + 1, cz, "w", "brick_warm",
+		"# Interlaced Trellis Garden\nWhat makes p4g special: every mirror line threads cleanly between the 4-fold centres, never straight through them.")
+	ctx:reserve(ex0, ex1 + 2, ez0, ez1, 1)
+end
+
+--- Builds all themed scenery for one symmetry world.
+-- Returns { placements = {...}, keep = {...}, signs = {...}, lecterns = {...} }.
+function WB.build(area_id, b, reach, plaza)
+	local fn = BUILDERS[area_id]
+	if not fn then return { placements = {}, keep = {}, signs = {}, lecterns = {} } end
+	local ctx = new_ctx()
+	fn(ctx, b, reach, plaza)
+	return ctx:result()
+end
+
+return WB
