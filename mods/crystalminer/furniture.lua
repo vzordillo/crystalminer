@@ -62,6 +62,59 @@ local function carpet(x0, x1, z0, z1)
 	end
 end
 
+local function rug(x0, x1, z0, z1, kind)
+	local node_name = "crystalminer:rug_" .. kind
+	for x = x0, x1 do
+		for z = z0, z1 do
+			if core.get_node({ x = x, y = GROUND + 1, z = z }).name == "air" then set(x, GROUND + 1, z, node_name) end
+		end
+	end
+end
+
+local function lantern_post(x, z)
+	set(x, GROUND + 1, z, "crystalminer:slate")
+	set(x, GROUND + 2, z, "crystalminer:lantern")
+end
+
+-- 1-node-per-voxel vitrine: marble plinth (y=1), brass-framed glass display_case (y=2), crystal cluster (y=3).
+local function vitrine(x, z, crystal_kind)
+	set(x, GROUND + 1, z, "crystalminer:marble")
+	set(x, GROUND + 2, z, "crystalminer:display_case")
+	set(x, GROUND + 3, z, "crystalminer:crystal_" .. crystal_kind)
+end
+
+local function bookshelf_stack(x, z, height)
+	for dy = 1, height do set(x, GROUND + dy, z, "crystalminer:bookshelf") end
+end
+
+local function lectern(x, z, face, book_id, fallback_title)
+	local pos = { x = x, y = GROUND + 1, z = z }
+	set(x, GROUND + 1, z, "crystalminer:lectern", FACE[face])
+	local meta = core.get_meta(pos)
+	meta:set_string("book_id", book_id)
+	local book = cm.BOOKS and cm.BOOKS.get and cm.BOOKS.get(book_id)
+	local title = (book and book.title) or fallback_title or book_id
+	meta:set_string("infotext", "Book: " .. title .. " (right-click to read)")
+end
+
+local INTERIOR_PLAQUES = {
+	{
+		id = "help_desk",
+		wall = { x = 15.5, y = GROUND + 3.6, z = -50 },
+		dir = "n",
+		format = "plaque",
+		text = "# Help & AI Support Desk\nAsk Concierge Aura or type /support for controls, /goto waypoints, offline FAQ, and local or API AI setup.",
+	},
+	{
+		id = "unit_cell_shop",
+		wall = { x = -16.5, y = GROUND + 3.2, z = -50 },
+		dir = "n",
+		format = "plaque",
+		text = "# The Unit Cell Shop\nOrder one unit cell; a mole brings 6.02 x 10^23 formula units (terms: Avogadro).",
+	},
+}
+cm.interior_plaques = INTERIOR_PLAQUES
+
 --- A sculpture on a 3 x 3 marble plinth (or 5 x 5 for a wide one), with its plaque in front (south).
 local function sculpture(s)
 	local cx, cz = s.at[1], s.at[2]
@@ -78,16 +131,50 @@ local function sculpture(s)
 end
 
 local function furnish()
-	-- Foyer: a red carpet from the front door to Gallery 1, plants by both doors, two sculptures.
+	-- Foyer: red carpet from the front door to Gallery 1, plants, relocated north-end benches,
+	-- Help & AI Support Desk (east-south), The Unit Cell Shop (west-south), floor mosaics, lanterns, and primer lectern.
 	carpet(-1, 0, -49, -31)
 	for _, p in ipairs({ { -3, -49 }, { 2, -49 }, { -3, -31 }, { 2, -31 }, { -20, -49 }, { 20, -49 } }) do plant(p[1], p[2]) end
-	bench(-17, -15, -46, -46, "n")
-	bench(15, 17, -46, -46, "n")
-	-- Workshop: plants in the corners, benches behind the levers.
+	bench(-19, -17, -33, -33, "s")
+	bench(17, 19, -33, -33, "s")
+	-- Help & AI Support Desk (leaves Aura at (16,1,-49) and /goto help_desk at (16,1,-46) strictly air/air).
+	for x = 14, 17 do set(x, GROUND + 1, -48, "crystalminer:cafe_counter", FACE.n) end
+	set(14, GROUND + 2, -48, "crystalminer:lantern")
+	set(17, GROUND + 2, -48, "crystalminer:lantern")
+	rug(14, 17, -47, -47, "teal")
+	-- The Unit Cell Shop (leaves Shopkeeper Toby at (-14,1,-48) strictly air/air).
+	for x = -18, -15 do set(x, GROUND + 1, -49, "crystalminer:cafe_counter", FACE.n) end
+	set(-18, GROUND + 2, -49, "crystalminer:lantern")
+	vitrine(-19, -48, "amber")
+	vitrine(-19, -47, "emerald")
+	for z = -47, -45 do bookshelf_stack(-20, z, 2) end
+	rug(-18, -15, -48, -47, "amber")
+	for _, pq in ipairs(INTERIOR_PLAQUES) do SG.on_wall(pq.wall, pq.dir, pq.format, pq.text) end
+	set(-6, GROUND, -40, "crystalminer:mosaic_4")
+	set(6, GROUND, -40, "crystalminer:mosaic_4")
+	lantern_post(-4, -32)
+	lantern_post(3, -32)
+	lectern(-5, -34, "s", "museum_primer", "A Field Primer to crystalminer")
+
+	-- Workshop: plants in the corners, benches behind the levers, west-margin craft nook (clear of Try-it Pad & padsigns).
 	for _, p in ipairs({ { -59, -49 }, { -22, -49 }, { -59, -31 }, { -22, -31 } }) do plant(p[1], p[2]) end
 	bench(-33, -31, -33, -33, "s")
 	bench(-57, -55, -33, -33, "s")
-	-- Visitor information: a desk and plants. Prism, the AI tutor, sits on the desk (tutor_window.lua), with its billboard high on the wall behind (billboard.lua); the banner is on the desk's front, below Prism's screen.
+	bookshelf_stack(-59, -44, 2)
+	bookshelf_stack(-59, -43, 2)
+	for z = -41, -40 do
+		set(-59, GROUND + 1, z, "crystalminer:slate")
+		set(-59, GROUND + 2, z, "crystalminer:chalkboard")
+	end
+	set(-57, GROUND + 1, -40, "crystalminer:table")
+	set(-57, GROUND + 1, -39, "crystalminer:chair_node", FACE.s)
+	set(-57, GROUND + 1, -41, "crystalminer:chair_node", FACE.n)
+	rug(-58, -56, -42, -38, "amber")
+	lectern(-56, -35, "e", "chirality_hands", "Left Hand, Right Hand, Mirror Twin")
+	lantern_post(-58, -33)
+	lantern_post(-24, -33)
+
+	-- Visitor information: Prism's desk, plants, east reading corner, mosaic strip, and cheat-sheet lectern.
 	for x = 36, 44 do
 		set(x, GROUND + 1, -45, "crystalminer:slate")
 		set(x, GROUND + 2, -45, "crystalminer:marble")
@@ -95,19 +182,54 @@ local function furnish()
 	SG.place({ x = 40, y = GROUND + 1.5, z = -45 + 0.52 }, "n", "banner", cm.content.tutor.desk)
 	for _, p in ipairs({ { 22, -49 }, { 59, -49 }, { 59, -31 } }) do plant(p[1], p[2]) end
 	bench(26, 28, -36, -36, "n")
-	-- Gallery 1: benches facing the displays, plants in the corners.
-	-- (between the lines of sight to the displays, which run north from x = -21, -7, 7 and 21)
+	for z = -42, -38 do bookshelf_stack(59, z, 2) end
+	set(57, GROUND + 1, -37, "crystalminer:table")
+	set(57, GROUND + 1, -36, "crystalminer:chair_node", FACE.s)
+	set(57, GROUND + 1, -38, "crystalminer:chair_node", FACE.n)
+	lantern_post(58, -34)
+	rug(56, 58, -41, -35, "teal")
+	lectern(47, -34, "s", "symmetry_cheat_sheet", "Hermann-Mauguin Without Tears")
+	for x = 37, 43 do set(x, GROUND, -41, "crystalminer:mosaic_2") end
+
+	-- Gallery 1: benches facing the displays, corner plants & topiaries, and side-door lanterns
+	-- (strictly clear of Display A-D sightlines from x = -21, -7, 7, 21 and side doors at x = +/-60, z = -17..-16).
 	bench(-16, -12, -9, -9, "s")
 	bench(-2, 2, -9, -9, "s")
 	bench(12, 16, -9, -9, "s")
 	for _, p in ipairs({ { -59, -29 }, { 59, -29 }, { -59, -5 }, { 59, -5 } }) do plant(p[1], p[2]) end
-	-- Gallery 2: a carpet along the timeline, benches facing the panels, plants.
+	for _, p in ipairs({ { -58, -28 }, { 58, -28 }, { -58, -6 }, { 58, -6 } }) do
+		set(p[1], GROUND + 1, p[2], "crystalminer:topiary")
+	end
+	for _, p in ipairs({ { -58, -19 }, { -58, -14 }, { 58, -19 }, { 58, -14 } }) do lantern_post(p[1], p[2]) end
+
+	-- Gallery 2: widened carpet, benches, corner plants, safe corner bookshelves, entry/exit lanterns,
+	-- and history lectern (preserves carpet, old bench air cells, old hologram air cells, pedestals, and Dr. Steno).
 	carpet(LAYOUT.carpet.x0, LAYOUT.carpet.x1, LAYOUT.carpet.z0, LAYOUT.carpet.z1)
 	for _, b in ipairs(LAYOUT.benches) do bench(b.x0, b.x1, b.z0, b.z1, b.face) end
 	for _, p in ipairs({ { -59, -3 }, { -17, -3 }, { -59, 59 }, { -17, 59 } }) do plant(p[1], p[2]) end
-	-- Gallery 3: plants in the corners (the models fill the room).
+	bookshelf_stack(-58, 0, 2)
+	bookshelf_stack(-18, 58, 2)
+	for _, p in ipairs({ { -42, -2 }, { -34, -2 }, { -42, 58 }, { -34, 58 } }) do lantern_post(p[1], p[2]) end
+	lectern(-53, 19, "e", "timeline_footnotes", "Footnotes to Three Centuries of Crystals")
+
+	-- Gallery 3: corner plants and north study promenade (z = 54..58, well north of models ending at z = 48;
+	-- split study rugs leave Dr. Ada Miller at (14,1,55) strictly air/air and lectern off door centerline x=21..22).
 	for _, p in ipairs({ { -15, -3 }, { -15, 59 } }) do plant(p[1], p[2]) end
-	-- Portal Hall: three seating and crystal-prism islands down the concourse, plus corner plants.
+	set(4, GROUND + 1, 55, "crystalminer:table")
+	set(3, GROUND + 1, 55, "crystalminer:chair_node", FACE.e)
+	set(5, GROUND + 1, 55, "crystalminer:chair_node", FACE.w)
+	rug(1, 7, 54, 56, "teal")
+	set(40, GROUND + 1, 55, "crystalminer:table")
+	set(39, GROUND + 1, 55, "crystalminer:chair_node", FACE.e)
+	set(41, GROUND + 1, 55, "crystalminer:chair_node", FACE.w)
+	rug(37, 43, 54, 56, "teal")
+	vitrine(-6, 55, "amber")
+	vitrine(52, 55, "emerald")
+	for _, p in ipairs({ { -10, 55 }, { 19, 58 }, { 24, 58 }, { 56, 55 } }) do lantern_post(p[1], p[2]) end
+	lectern(18, 54, "s", "space_groups_guide", "Same Cube, Different Crystal")
+
+	-- Portal Hall: three seating and crystal-prism islands, floor mosaics, doorway lanterns & topiaries,
+	-- corner plants, and field-guide lectern (leaves Scout Nova at (-8,1,63) strictly air/air).
 	for _, isl in ipairs({ { -35, "cyan" }, { 0, "purple" }, { 35, "pink" } }) do
 		local cx, col = isl[1], isl[2]
 		for x = cx - 1, cx + 1 do
@@ -125,6 +247,16 @@ local function furnish()
 		bench(cx - 2, cx + 2, 71, 71, "s")
 	end
 	for _, p in ipairs({ { -59, 61 }, { 59, 61 } }) do plant(p[1], p[2]) end
+	set(-45, GROUND, 68, "crystalminer:mosaic_2")
+	set(-23, GROUND, 68, "crystalminer:mosaic_3")
+	set(-1, GROUND, 68, "crystalminer:mosaic_4")
+	set(35, GROUND, 68, "crystalminer:mosaic_6")
+	for _, p in ipairs({ { -44, 61 }, { -37, 61 }, { 18, 61 }, { 25, 61 } }) do
+		set(p[1], GROUND + 1, p[2], "crystalminer:topiary")
+	end
+	for _, p in ipairs({ { -43, 62 }, { -38, 62 }, { 19, 62 }, { 24, 62 } }) do lantern_post(p[1], p[2]) end
+	lectern(5, 63, "n", "portal_field_guide", "Portal Hall Traveler's Field Guide")
+
 	for _, s in ipairs(SC.list) do sculpture(s) end
 	-- The plan of the museum, at eye level in the foyer just east of the front door, where its small lettering can be read (tools/make_figures.py marks "you are here" there).
 	SG.place_picture({ x = 5.5, y = GROUND + 3.4, z = cm.lobby.Z0 + 0.52 }, "n", "crystalminer_art_plan.png", 4, 3)

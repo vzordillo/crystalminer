@@ -1,0 +1,686 @@
+-- Interactive crystallography books for crystalminer: 14 short, cheeky, scientifically accurate
+-- field guides and stories placed on lecterns throughout the museum, campus, and symmetry worlds.
+--
+-- Pure Lua data + layout helpers when required outside Luanti (tests/test_books.lua); attaches
+-- cm.BOOKS, cm.open_book, the paginated "crystalminer:book" formspec, and /books when running
+-- inside Luanti. Strictly refuses to overwrite active quiz, assessment, prediction, or clue
+-- dialogs.
+
+local B = {}
+
+B.FORM = "crystalminer:book"
+
+-- Dialogs that must never be interrupted or overwritten by a lectern click or /books.
+B.BLOCKED_FORMS = {
+	["crystalminer:quiz"] = true,
+	["crystalminer:test"] = true,
+	["crystalminer:predict"] = true,
+	["crystalminer:predict_count"] = true,
+	["crystalminer:clue"] = true,
+}
+
+B.list = {
+	{
+		id = "museum_primer",
+		title = "A Field Primer to crystalminer",
+		subtitle = "How to read a museum built out of symmetry",
+		author = "Curatorial Staff, Museum of Crystals and Symmetry",
+		location = "Foyer",
+		pages = {
+			"## Welcome to the Building\n\n"
+				.. "Inside crystalminer, symmetry is not a poster on a wall — it is a live rule of physics. "
+				.. "Step through any portal in the north hall and every block you place is instantly echoed "
+				.. "by the mathematical symmetry of that world.\n\n"
+				.. "Before you charge straight into a kaleidoscope, start in the Foyer. West is the Workshop "
+				.. "with the hands-on Try-it Pad; east is Visitor Information with Prism the AI tutor; north "
+				.. "lies Gallery 1, where four displays test your eye on translation, rotation, reflection, "
+				.. "and inversion.",
+			"## House Rules & Etiquette\n\n"
+				.. "1. Walk with W A S D, press K to fly, J to go fast, and I to check your progress.\n"
+				.. "2. Every block in your hotbar is free, and none of the museum walls can be pocketed as souvenirs.\n"
+				.. "3. Please do not lick the halite sculpture in Visitor Information. Yes, rock salt is NaCl, "
+				.. "and no, it is not a condiment.\n"
+				.. "4. Need directions, waypoints, or AI setup? Visit Concierge Aura at the Foyer Help Desk "
+				.. "or type /support.",
+			"## Beyond the Front Doors\n\n"
+				.. "Exit south or slip through the side doors in Gallery 1 to explore the wider campus: "
+				.. "South Grand Symmetry Park and the Bragg Reflecting Pool, Café Lattice and the 2-fold Hedge "
+				.. "Maze to the west, the two-story Royal Crystallographic Library and X-Ray Diffraction "
+				.. "Observatory to the east, and the North Crystal Promenade.\n\n"
+				.. "Whenever you want to read any of our 14 volumes from anywhere in crystalminer, type /books.",
+		},
+	},
+	{
+		id = "chirality_hands",
+		title = "Left Hand, Right Hand, Mirror Twin",
+		subtitle = "A Workshop guide to chirality and handedness",
+		author = "Workshop Bench Notes",
+		location = "Workshop",
+		pages = {
+			"## Why Gloves Do Not Swap\n\n"
+				.. "Hold your left hand in front of your face and rotate it any way you like. Spin it, flip it, "
+				.. "carry it across the room — it stubbornly remains a left hand. Translations and rotations are "
+				.. "**proper** operations: they preserve handedness.\n\n"
+				.. "Now hold your left hand up to a mirror. A right hand waves back. Reflections, inversions (-1), "
+				.. "and rotoinversions (-4, -3, -6) are **improper** operations: they reverse handedness.",
+			"## Testing Chirality at the Try-it Pad\n\n"
+				.. "An object is **chiral** if no rotation or translation can ever make it match its own mirror "
+				.. "image. Try building a lopsided L-shape with a sideways bump in the YOUR SHAPE box and punch "
+				.. "lever M (mirror) or I (inversion): the COPY box shows an opposite-handed twin.\n\n"
+				.. "Now replace it with a plain straight row of three blocks and punch M again. Because the row "
+				.. "already has an improper symmetry of its own, it is **achiral** — the copy matches the original.",
+			"## The -4 Plot Twist\n\n"
+				.. "Many textbooks tempt beginners into thinking 'achiral means it has a mirror plane or an "
+				.. "inversion centre.' Close, but not quite! A shape with exact rotoinversion symmetry **-4** "
+				.. "(like the sculpture in Gallery 1) has NO mirror plane and NO inversion centre, yet it is "
+				.. "still achiral because -4 itself is an improper operation.\n\n"
+				.. "In real minerals, quartz grows in genuinely chiral left- and right-handed forms built around "
+				.. "3_1 and 3_2 screw axes, so Nature herself keeps separate left and right drawers.",
+		},
+	},
+	{
+		id = "symmetry_cheat_sheet",
+		title = "Hermann-Mauguin Without Tears",
+		subtitle = "Pocket decoder for crystal symmetry symbols",
+		author = "Visitor Information Desk",
+		location = "Visitor Information",
+		pages = {
+			"## Reading the Code\n\n"
+				.. "Crystallographers use **Hermann-Mauguin** notation so they do not have to write a paragraph "
+				.. "every time they name a crystal:\n"
+				.. "- **1, 2, 3, 4, 6**: n-fold rotation axes (turn by 360/n degrees).\n"
+				.. "- **m**: a mirror plane.\n"
+				.. "- **-1**: an inversion centre, sending (x, y, z) to (-x, -y, -z).\n"
+				.. "- **-3, -4, -6**: rotoinversion (rotate by 360/n degrees, then invert). Note that -2 is the same as m.\n"
+				.. "- **/** : 'with a mirror perpendicular to', as in **2/m**.",
+			"## Counting the Families\n\n"
+				.. "In three dimensions, exactly **32 crystallographic point groups** (crystal classes) can "
+				.. "coexist with a periodic lattice. On the cubic block grid of crystalminer, **25** of those "
+				.. "32 point groups can be built exactly; the 7 hexagonal classes need a 6-fold or -6 axis, "
+				.. "which rotates a square grid off its own lattice points.\n\n"
+				.. "For repeating 2D patterns like tiled floors, there are **17 plane groups** in total — and "
+				.. "**12** of them fit a square block grid.",
+			"## Handy Commands in crystalminer\n\n"
+				.. "- **/step** watches each symmetry copy appear one operation at a time, labelled by name.\n"
+				.. "- **/byhand** turns off automatic copying so you can place every image yourself.\n"
+				.. "- **/whatsymmetry** computes the exact 3D point group of whatever cluster you built.\n"
+				.. "- **/elements** toggles glowing symmetry markers (lenses for 2-fold, triangles for 3-fold, "
+				.. "squares for 4-fold, blue sheets for mirrors, white discs for -1).\n"
+				.. "- **/explain** reopens the guide for your current room or world.",
+		},
+	},
+	{
+		id = "timeline_footnotes",
+		title = "Footnotes to Three Centuries of Crystals",
+		subtitle = "The cheeky margin notes behind Gallery 2",
+		author = "Dr. Steno's Archive",
+		location = "Gallery 2",
+		pages = {
+			"## 1669 to 1891: Angles Before Atoms\n\n"
+				.. "Long before anyone could see an atom, crystallographers had already deduced the complete "
+				.. "geometry of crystal symmetry purely from flat faces and stubbornly constant angles:\n"
+				.. "- **1669, Nicolas Steno**: quartz faces may grow fat or skinny, yet the angles between "
+				.. "matching faces never budge.\n"
+				.. "- **1784, René-Just Haüy**: stacking identical little building blocks explains cleavage.\n"
+				.. "- **1830, Johann Hessel**: proved only **32** point groups fit crystals.\n"
+				.. "- **1848, Auguste Bravais**: proved there are exactly **14** 3D lattices.\n"
+				.. "- **1891, Fedorov & Schoenflies**: independently enumerated all **230** space groups.",
+			"## 1912 to 1964: X-Rays Turn the Lights On\n\n"
+				.. "- **1912, Max von Laue** (with Friedrich and Knipping) fired X-rays through a crystal and "
+				.. "captured crisp diffraction spots — proving both that X-rays are waves and that crystals are "
+				.. "periodic atomic arrays.\n"
+				.. "- **1913, W. H. & W. L. Bragg** solved the first atomic structures, including NaCl and diamond.\n"
+				.. "- **1935**: the first International Tables standardized Hermann-Mauguin symbols.\n"
+				.. "- **1953**: X-ray diffraction of DNA (including Photo 51 by Rosalind Franklin and Raymond Gosling) "
+				.. "helped reveal the helical double strand.\n"
+				.. "- **1964, Dorothy Crowfoot Hodgkin**: Nobel Prize for solving penicillin and vitamin B12.",
+			"## 1982 to 2014: Breaking the Oldest Rule\n\n"
+				.. "- **1982, Dan Shechtman** recorded a sharp 10-fold electron diffraction pattern from an "
+				.. "aluminium-manganese alloy — revealing 5-fold rotational symmetry in an **ordered but "
+				.. "non-periodic** solid: a **quasicrystal** (Nobel Prize in Chemistry, 2011).\n"
+				.. "- **2014**: UNESCO celebrated the International Year of Crystallography, a full century "
+				.. "after Laue and the Braggs opened the atomic world.\n\n"
+				.. "Walk north along the Gallery 2 carpet to see every panel paired with its own diagram.",
+		},
+	},
+	{
+		id = "space_groups_guide",
+		title = "Same Cube, Different Crystal",
+		subtitle = "How space groups tell atomic structures apart",
+		author = "Dr. Ada Miller, Gallery 3",
+		location = "Gallery 3",
+		pages = {
+			"## Why Point Group m-3m Is Not Enough\n\n"
+				.. "Look around Gallery 3. Copper, Iron, Rock salt (NaCl), Caesium chloride (CsCl), Perovskite "
+				.. "(SrTiO3), and Diamond all share the full cubic point group **m-3m** (48 operations). Yet "
+				.. "copper conducts electricity, salt dissolves in soup, and diamond scratches steel.\n\n"
+				.. "What separates them is their **space group**: the full recipe combining a Bravais lattice "
+				.. "(primitive **P**, body-centred **I**, or face-centred **F**) with point operations, screw "
+				.. "axes, and glide planes.",
+			"## The Caesium Chloride Trap\n\n"
+				.. "Every first-year student falls for this once — let us save you the trip. Iron has iron atoms "
+				.. "at the cube corners AND an identical iron atom at the cube centre, so its lattice is genuinely "
+				.. "body-centred (**Im-3m**, 8 nearest neighbours).\n\n"
+				.. "Caesium chloride has chloride ions at the corners and a caesium ion at the centre. Because "
+				.. "the centre holds a DIFFERENT species, sliding from corner to centre is NOT a lattice "
+				.. "translation. CsCl has a **primitive** cubic lattice (**Pm-3m**), with a two-ion motif!",
+			"## Diamond and the -43m Carbon Site\n\n"
+				.. "Copper (**Fm-3m**, 12 neighbours) and Rock salt (**Fm-3m**, 6 Cl around each Na) share a "
+				.. "face-centred cubic lattice, while Perovskite (**Pm-3m**) nests each Ti inside an octahedron "
+				.. "of 6 oxygens.\n\n"
+				.. "Diamond lives in space group **Fd-3m**: its 'd' denotes diamond glide planes, and every "
+				.. "carbon atom sits at a tetrahedral site of local symmetry **-43m**, bonded tightly to 4 "
+				.. "neighbours. Punch the gold clue crystals in Gallery 3 to test your neighbour counts!",
+		},
+	},
+	{
+		id = "portal_field_guide",
+		title = "Portal Hall Traveler's Field Guide",
+		subtitle = "Packing list for all 23 symmetry worlds",
+		author = "Scout Nova, Portal Hall",
+		location = "Portal Hall",
+		pages = {
+			"## Tiers 1 & 2: Building Your Intuition\n\n"
+				.. "The Portal Hall arranges all 23 worlds from west to east in four tiers:\n"
+				.. "- **Tier 1 (Single Operations)**: Mirror Plaza (m), Twofold Yard (2), Fourfold Tower (4), "
+				.. "Inversion Core (-1), and Translation Hall (P1). One symmetry rule at a time.\n"
+				.. "- **Tier 2 (Combining Operations)**: Twin Mirrors (mm2 — two perpendicular mirrors create "
+				.. "a 2-fold axis!), Monoclinic Cube (2/m — axis plus mirror creates -1!), Square Court (4mm), "
+				.. "and Orthorhombic Cube (mmm).",
+			"## Tier 3: Three Dimensions & Forbidden Turns\n\n"
+				.. "- **Diagonal Cube (3)**: a 3-fold axis running straight along the cube body diagonal.\n"
+				.. "- **Rotoinversion Room (-4)**: turn 90 degrees, then invert. Real mineral chalcopyrite "
+				.. "(class -42m) contains this exact -4 symmetry!\n"
+				.. "- **Bar-Three Room (-3)**: 3-fold plus inversion, seen in dolomite (-3; calcite adds mirrors "
+				.. "to reach -3m).\n"
+				.. "- **Kaleidoscope (m-3m)**: all 48 operations of the cube.\n"
+				.. "- **Impossible Room (1)**: why periodic lattices forbid 5-fold turns and cubic grids drop 6-fold.",
+			"## Tier 4: Lattices, Tiles, Free Lab & One Mystery\n\n"
+				.. "- **Screws & Glides**: Screw Hall (P2_1), Glide Hall (Pa), and Spiral Tower (P4_1 — a handed "
+				.. "4-step helix analogous to quartz's 3_1/3_2 screws and matched in proteins like lysozyme, P4_3 2_1 2).\n"
+				.. "- **Floor Tilings**: Mirror Tiles (pmm), Glide Tiles (pgg), Pinwheel Tiles (p4), Weave Tiles (p4g).\n"
+				.. "- **Free Lab (1)**: dial in any grid-compatible symmetry with /symmetry <symbol>.\n"
+				.. "- **Mystery Lab (?)**: its point group is strictly classified! Place a block near the centre, "
+				.. "then off-axis, count the copies, and use /whatsymmetry to crack the case yourself.",
+		},
+	},
+	{
+		id = "space_groups_230",
+		title = "Why 230 — and Why Shelf 231 Is Empty",
+		subtitle = "A complete census of three-dimensional crystal symmetries",
+		author = "Archivist Clara, Royal Crystallographic Library",
+		location = "Royal Library (Ground Floor) & Translation Hall",
+		pages = {
+			"## The Pyramid of Crystal Counts\n\n"
+				.. "Tourists in the South Park occasionally ask where to find Space Group #231. Save them the "
+				.. "hike: it does not exist. In three-dimensional Euclidean space, every periodic crystal obeys "
+				.. "a remarkably tight ladder of exact numbers:\n"
+				.. "- **7** crystal systems (triclinic, monoclinic, orthorhombic, tetragonal, trigonal, "
+				.. "hexagonal, cubic).\n"
+				.. "- **14** Bravais lattices (Auguste Bravais, 1848).\n"
+				.. "- **32** crystallographic point groups (Johann Hessel, 1830).\n"
+				.. "- **230** crystallographic space groups (Fedorov & Schoenflies, 1891; Barlow, 1894).",
+			"## Adding Screws and Glides\n\n"
+				.. "If you simply plug each of the 32 point groups onto compatible Bravais lattices, you get "
+				.. "only **73 symmorphic** space groups — those built purely from lattice translations, "
+				.. "rotations, mirrors, inversions, and rotoinversions.\n\n"
+				.. "Allowing **screw axes** (rotate + fractional shift) and **glide planes** (reflect + "
+				.. "fractional shift) unlocks the remaining **157 nonsymmorphic** space groups: 73 + 157 = 230!",
+			"## 219 vs 230: Mind Your Handedness\n\n"
+				.. "Of the 230 space groups, **65** contain only proper operations (no mirrors, glides, or "
+				.. "inversions) — the **Sohncke groups**, where chiral molecules like proteins and sugars can "
+				.. "crystallize.\n\n"
+				.. "Within those 65 sit **11 enantiomorphic pairs** of opposite-handed screw groups, such as "
+				.. "P4_1 with P4_3 and quartz's P3_1 2 1 with P3_2 2 1. Counted up to mirror reflection, there "
+				.. "are 219 affine types; distinguishing left- from right-handed crystals gives the famous **230**.",
+		},
+	},
+	{
+		id = "pentagon_tile_tragedy",
+		title = "The Tragedy of the Regular Pentagon",
+		subtitle = "Why periodic crystals ban 5-fold symmetry",
+		author = "Royal Library Geometry Desk",
+		location = "Royal Library (Ground Floor) & Impossible Room",
+		pages = {
+			"## The Tile Layer's Lament\n\n"
+				.. "Try paving your kitchen floor with identical regular pentagons without leaving gaps or "
+				.. "crushing corners. Each interior angle of a regular pentagon is 108 degrees. Three meet at "
+				.. "324 degrees (leaving a 36-degree wedge of crumbs); four demand 432 degrees (overlapping "
+				.. "into an architectural lawsuit).\n\n"
+				.. "Equilateral triangles (60 deg), squares (90 deg), and regular hexagons (120 deg) divide "
+				.. "360 degrees cleanly. Pentagons do not — and Café Lattice strictly refuses to bake 5-fold croissants.",
+			"## The 3-Line Proof\n\n"
+				.. "Let **a** be the shortest nonzero translation vector of a periodic lattice, and suppose the "
+				.. "lattice stays unchanged under a rotation by angle theta = 360/n degrees.\n\n"
+				.. "Rotating **a** by +theta and -theta gives two more lattice vectors of length |a|. Their "
+				.. "sum points along **a** with length **|2 cos(theta)| * |a|**, so **2 cos(theta)** MUST be "
+				.. "an integer! The only integers between -2 and +2 are -2, -1, 0, 1, 2, which allow ONLY:\n"
+				.. "**n = 1, 2, 3, 4, or 6**. Never 5, never 7, never 8!",
+			"## Why crystalminer Drops 6-Fold Too\n\n"
+				.. "Our world is built on a 3D **cubic grid of square blocks**. You can turn a cubic grid by "
+				.. "90 degrees (4-fold), 180 degrees (2-fold), or 120 degrees about a cube diagonal (3-fold) "
+				.. "and every corner lands cleanly on another block.\n\n"
+				.. "A 60-degree turn (6-fold) needs a hexagonal lattice — on a square grid it sends corners to "
+				.. "irrational coordinates involving sqrt(3)/2. That is why 25 of the 32 point groups and 12 of "
+				.. "the 17 plane groups fit a cubic block world exactly.",
+		},
+	},
+	{
+		id = "bragg_dinner_table",
+		title = "Bragg's Law at the Dinner Table",
+		subtitle = "How a father and his 22-year-old son read atoms",
+		author = "Bragg Pool & Library Archive",
+		location = "Royal Library (Ground Floor)",
+		pages = {
+			"## The Simplest Formula in X-Ray Science\n\n"
+				.. "In 1912, Max von Laue's diffraction photographs electrified physics, yet interpreting the "
+				.. "constellation of spots looked daunting. Then 22-year-old William Lawrence Bragg pictured "
+				.. "crystal layers acting like partly silvered parallel mirrors spaced a distance **d** apart.\n\n"
+				.. "Waves bouncing off neighbouring planes reinforce only when the extra path length equals a "
+				.. "whole number of wavelengths:\n"
+				.. "**2 d sin(theta) = n * lambda**\n"
+				.. "where theta is the grazing angle, lambda the X-ray wavelength, and n = 1, 2, 3, ...",
+			"## Solving Rock Salt and Diamond\n\n"
+				.. "Together with his father, William Henry Bragg — who built the X-ray spectrometer — the "
+				.. "younger Bragg turned diffraction angles into exact atomic coordinates. In 1913 they solved "
+				.. "rock salt (NaCl), startling chemists who expected isolated 'NaCl molecules' inside the salt "
+				.. "crystal: instead, every Na ion sat surrounded symmetrically by 6 Cl ions!\n\n"
+				.. "Soon after, they solved diamond's tetrahedral carbon network. In 1915 father and son shared "
+				.. "the Nobel Prize in Physics — Lawrence remains the youngest science laureate in history.",
+			"## Standing by the Reflecting Pool\n\n"
+				.. "Out in South Park, the Bragg Reflecting Pool honours their equation in marble and water. "
+				.. "Visible light ripples nicely on its surface, though its wavelength (4,000 to 7,000 Å) is "
+				.. "thousands of times too wide to satisfy Bragg's law for atomic planes ~2 Å apart.\n\n"
+				.. "When you visit the X-Ray Diffraction Observatory to the east, look up at the dome skylight "
+				.. "inspired by a real Laue spot pattern.",
+		},
+	},
+	{
+		id = "mirror_inversion_riddles",
+		title = "Five Symmetry Riddles to Argue Over Coffee",
+		subtitle = "Brain-teasers for Free Lab builders",
+		author = "Café Lattice Napkin Collection",
+		location = "Royal Library (Ground Floor) & Free Lab",
+		pages = {
+			"## Riddle 1: The Sneaky Bathroom Mirror\n\n"
+				.. "Q: Why does a flat mirror seem to swap left and right, yet leave your head at the top and "
+				.. "your feet at the bottom?\n\n"
+				.. "A: It does NOT swap left and right! A mirror strictly reverses **front and back** along the "
+				.. "direction perpendicular to the glass. Your east hand stays east and your head stays up; it "
+				.. "is our habit of mentally spinning ourselves around to stand inside the mirror that makes "
+				.. "left and right appear traded.",
+			"## Riddle 2 & 3: Hidden Freebies\n\n"
+				.. "Q2: Stand between two mirror walls meeting at 90 degrees (like Twin Mirrors, mm2). What "
+				.. "third symmetry operation sneaks in for free?\n"
+				.. "A2: A **2-fold rotation** (180 degrees) around the line where the two mirrors meet! Two "
+				.. "reflections compose into a rotation by twice the angle between the planes.\n\n"
+				.. "Q3: Combine a 2-fold axis with a mirror perpendicular to it (2/m). What arrives uninvited?\n"
+				.. "A3: An **inversion centre (-1)** right where the axis pierces the mirror!",
+			"## Riddle 4 & 5: Achiral Without Mirrors, Chiral With Three Axes\n\n"
+				.. "Q4: Can a 3D sculpture have NO mirror plane and NO inversion centre, yet still be achiral?\n"
+				.. "A4: YES! Rotoinversion **-4** (see our sculpture in Gallery 1) maps the sculpture onto its "
+				.. "own mirror image in a single combined turn-and-invert move.\n\n"
+				.. "Q5: Does **222** (three perpendicular 2-fold axes, Portal Hall) create an inversion centre?\n"
+				.. "A5: NO! Combining proper rotations ONLY ever produces proper rotations, so 222 is purely "
+				.. "chiral. Test all five riddles in the Free Lab with /whatsymmetry!",
+		},
+	},
+	{
+		id = "hauy_dropped_calcite",
+		title = "The Day Haüy Dropped the Calcite",
+		subtitle = "How one clumsy moment invented the unit cell",
+		author = "Rare Book Mezzanine",
+		location = "Royal Library (2F Mezzanine)",
+		pages = {
+			"## The Most Productive Accident in Mineralogy\n\n"
+				.. "Around 1781, Abbé René-Just Haüy was admiring a friend's prized six-sided prism of calcite "
+				.. "(CaCO3) when it slipped from his fingers and shattered on the floor. Mortified, Haüy knelt "
+				.. "to gather the pieces — and froze.\n\n"
+				.. "Every broken shard was bounded by smooth, tilted rhombohedral faces matching the exact "
+				.. "cleavage angles of classic Iceland spar. Haüy deliberately broke more crystals (of his own "
+				.. "this time) and found the same rhombohedral nucleus hiding inside every calcite habit.",
+			"## Little Blocks, Smooth Faces\n\n"
+				.. "In 1784 Haüy proposed that every crystal is built by stacking identical microscopic blocks "
+				.. "— *molécules intégrantes* — in neat rows. Drop one row per layer as you stack cubes, and "
+				.. "a stepped pyramid forms an octahedron, just like the large light-grey model in Gallery 2.\n\n"
+				.. "Because real atoms are only a few angstroms wide, billions of tiny steps vanish to the "
+				.. "human eye, producing razor-sharp flat faces at fixed rational angles.",
+			"## Calcite (-3m) vs Dolomite (-3)\n\n"
+				.. "Modern crystallography replaced Haüy's solid bricks with a **periodic lattice plus a motif** "
+				.. "of atoms, which even explains subtle symmetry cousins.\n\n"
+				.. "Calcite (CaCO3) belongs to trigonal point group **-3m** (3-fold rotoinversion plus mirror "
+				.. "planes). Replace every second calcium layer with magnesium to get **dolomite** (CaMg(CO3)2), "
+				.. "and the slightly twisted carbonate layers break those vertical mirrors, lowering dolomite "
+				.. "to point group **-3**!",
+		},
+	},
+	{
+		id = "shechtman_impossible_spot",
+		title = "Shechtman's Impossible Spot",
+		subtitle = "Ordered, sharp, fivefold, and completely non-periodic",
+		author = "Rare Book Mezzanine",
+		location = "Royal Library (2F Mezzanine)",
+		pages = {
+			"## April 8, 1982: '10 Fold???'\n\n"
+				.. "Working with a rapidly quenched aluminium-manganese alloy under an electron microscope, "
+				.. "materials scientist Dan Shechtman saw a crystal-sharp diffraction pattern arranged in "
+				.. "concentric rings of **ten** bright spots. In his lab notebook he scribbled: *10 Fold???*\n\n"
+				.. "Because normal diffraction automatically adds inversion symmetry (Friedel's law), a 5-fold "
+				.. "rotational symmetry produces a 10-fold diffraction pattern — something a century of "
+				.. "crystallography textbooks declared mathematically impossible.",
+			"## Ordered Without Repeating\n\n"
+				.. "For years skeptics insisted the alloy must be twinned ordinary crystals; Linus Pauling "
+				.. "famously quipped there were 'no quasi-crystals, only quasi-scientists.' Yet sharper "
+				.. "experiments proved Shechtman right.\n\n"
+				.. "The escape hatch was hiding in the definition itself: the crystallographic restriction bans "
+				.. "5-fold symmetry ONLY in **periodic** lattices. **Quasicrystals** have strict long-range "
+				.. "order — like Penrose tilings of fat and thin rhombi spaced by the golden ratio — yet they "
+				.. "never repeat by any fixed translation!",
+			"## Redefining 'Crystal'\n\n"
+				.. "In 1992 the International Union of Crystallography quietly rewrote the official definition "
+				.. "of a crystal to mean any solid yielding an essentially discrete diffraction diagram — "
+				.. "making room for periodic crystals AND quasicrystals alike.\n\n"
+				.. "In 2011 Dan Shechtman received the Nobel Prize in Chemistry. Next time someone tells you "
+				.. "fivefold order cannot exist in Nature, send them to the Impossible Room — and remind them "
+				.. "to read the fine print on periodicity.",
+		},
+	},
+	{
+		id = "xray_invisible_atoms",
+		title = "Seeing Invisible Atoms with X-Rays",
+		subtitle = "Why your eyes cannot spot a unit cell",
+		author = "Astronomer Astrid, Diffraction Observatory",
+		location = "X-Ray Diffraction Observatory",
+		pages = {
+			"## Picking the Right Ruler\n\n"
+				.. "Trying to see individual atoms with visible light is like trying to read Braille while "
+				.. "wearing boxing gloves. Atoms in crystals sit about **1 to 3 angstroms (Å)** apart "
+				.. "(1 Å = 10^-10 m), whereas visible light has wavelengths from 4,000 to 7,000 Å — thousands "
+				.. "of times too clumsy to notice atomic rows.\n\n"
+				.. "**X-rays** have wavelengths right around **1 Å**. Shine a narrow X-ray beam onto a crystal, "
+				.. "and the electrons around its atoms scatter waves that interfere into sharp bright beams.",
+			"## Reading the Sky of Spots\n\n"
+				.. "When Max von Laue's team directed white X-rays through copper sulfate and zinc blende in "
+				.. "1912, the photographic plate caught a symmetric constellation of dots — a **Laue pattern**.\n\n"
+				.. "The geometry of the spot positions reveals the size, shape, and symmetry of the repeating "
+				.. "unit cell (a reciprocal-space fingerprint!), while the **brightness** of each spot encodes "
+				.. "where the atoms sit inside the cell.",
+			"## From Spots to Molecules of Life\n\n"
+				.. "To turn diffraction intensities back into a 3D map of electron density, crystallographers "
+				.. "use a mathematical lens called a **Fourier transform** — after solving the subtle 'phase "
+				.. "problem' because detectors measure wave brightness, not wave crest timing.\n\n"
+				.. "That single method unlocked rock salt, diamond, penicillin, vitamin B12, DNA, ribosomes, "
+				.. "and over two hundred thousand biological proteins. Not bad for shadows cast by invisible waves.",
+		},
+	},
+	{
+		id = "field_guide_habits",
+		title = "A Field Guide to Real Crystal Habits",
+		subtitle = "From fool's gold cubes to handed quartz spirals",
+		author = "Promenade Naturalist Notes",
+		location = "North Promenade & Symmetry Amphitheatre",
+		pages = {
+			"## Habit vs Symmetry\n\n"
+				.. "Why does fluorite (CaF2, space group Fm-3m) grow as crisp cubes in one mine and glowing "
+				.. "purple octahedra in another? Temperature and chemistry change which crystal faces grow "
+				.. "fastest (the fastest-growing faces vanish, leaving the slow-growing faces broad), altering "
+				.. "the outward **habit** without ever changing the internal atomic symmetry.\n\n"
+				.. "Even pyrite ('fool's gold', FeS2) looks like a plain cube until you spot fine grooves "
+				.. "running at right angles on adjacent faces: those striations reveal its true point group is "
+				.. "**m-3** (space group Pa-3), NOT full cubic m-3m!",
+			"## Symmetry Cousins in Stone\n\n"
+				.. "Real minerals bring almost every gallery in crystalminer to life:\n"
+				.. "- **Halite (NaCl)** & **Copper (Cu)**: cubic Fm-3m (m-3m).\n"
+				.. "- **Diamond (C)**: cubic Fd-3m, with tetrahedral **-43m** carbon sites.\n"
+				.. "- **Gypsum (CaSO4·2H2O)**: classic monoclinic **2/m** blades.\n"
+				.. "- **Olivine ((Mg,Fe)2SiO4)**: orthorhombic **mmm** gems.\n"
+				.. "- **Chalcopyrite (CuFeS2)**: tetragonal class **-42m**, which contains a **-4** axis.\n"
+				.. "- **Calcite (-3m)** vs **Dolomite (-3)**: ordered Mg layers remove calcite's mirrors.",
+			"## Spirals Carved in Silica and Protein\n\n"
+				.. "Some crystals wear their screw axes right on their sleeves. Common **alpha-quartz** (SiO2) "
+				.. "crystallizes in one of two mirror-image space groups — **P3_1 2 1** (right-handed 3_1 "
+				.. "spiral) or **P3_2 2 1** (left-handed 3_2 spiral) — twisting polarized light in opposite "
+				.. "directions.\n\n"
+				.. "Those 3_1/3_2 helices are the trigonal cousins of the 4_1/4_3 staircases you climb in our "
+				.. "Spiral Tower — and real hen egg-white lysozyme crystals build their own fourfold screw "
+				.. "staircases in space group **P4_3 2_1 2**.",
+		},
+	},
+}
+
+B.by_id = {}
+for _, book in ipairs(B.list) do
+	B.by_id[book.id] = book
+end
+
+function B.get(book_id)
+	if type(book_id) ~= "string" then return nil end
+	return B.by_id[book_id]
+end
+
+function B.ids()
+	local out = {}
+	for i, book in ipairs(B.list) do out[i] = book.id end
+	return out
+end
+
+function B.is_blocked_window(formname)
+	return type(formname) == "string" and B.BLOCKED_FORMS[formname] == true
+end
+
+--- Non-interference guard: refuses to open a book whenever an active quiz, assessment test,
+-- Try-it Pad prediction, multiplicity prediction, or Gallery 3 clue dialog is open.
+function B.can_open(name, window_open_fn)
+	local active = type(window_open_fn) == "function" and window_open_fn(name) or nil
+	if B.is_blocked_window(active) then
+		return false, "Finish your active quiz, test, clue, or prediction before opening a book.", active
+	end
+	return true, nil, active
+end
+
+local function pure_formspec_escape(s)
+	return (tostring(s or ""):gsub("\\", "\\\\"):gsub("%[", "\\["):gsub("%]", "\\]"):gsub(";", "\\;"):gsub(",", "\\,"))
+end
+
+function B.formspec_escape(s)
+	local c = rawget(_G, "core")
+	if c and c.formspec_escape then return c.formspec_escape(tostring(s or "")) end
+	return pure_formspec_escape(s)
+end
+
+local function ht_escape(text)
+	return B.formspec_escape((tostring(text or ""):gsub("\\", "\\\\"):gsub("<", "\\<")))
+end
+
+local function format_page_hypertext(page_text)
+	local out = { "<global size=15 color=#F0F0F0>" }
+	local first = true
+	for line in (tostring(page_text or "") .. "\n"):gmatch("(.-)\n") do
+		if not first then out[#out + 1] = "\n" end
+		first = false
+		local h2 = line:match("^##%s+(.+)$")
+		local h1 = not h2 and line:match("^#%s+(.+)$")
+		if h2 or h1 then
+			out[#out + 1] = "<style size=19 color=#9FD8FF><b>" .. ht_escape(h2 or h1) .. "</b></style>"
+		else
+			local rich = ht_escape(line):gsub("%*%*(.-)%*%*", "<b>%1</b>")
+			out[#out + 1] = rich
+		end
+	end
+	return table.concat(out)
+end
+
+--- Builds the catalog index formspec listing all 14 books.
+function B.catalog_formspec()
+	local fs = {
+		"formspec_version[4]size[16.6,10.6]",
+		"bgcolor[#151A26F5;true]",
+		"style_type[button;bgcolor=#28324A;textcolor=#F2F4FA]",
+		"style[close;bgcolor=#3D4356]",
+		"box[0.3,0.3;16.0,1.15;#1E2638FF]",
+		"hypertext[0.55,0.42;15.5,0.95;hdr;<global size=14 color=#C8D4EA>"
+			.. "<style size=21 color=#FFD866><b>Library of crystalminer</b></style>   "
+			.. "14 crystallography field guides and stories. Click any volume to read.]",
+	}
+	for i, book in ipairs(B.list) do
+		local col = (i - 1) % 2
+		local row = math.floor((i - 1) / 2)
+		local x = 0.4 + col * 8.05
+		local y = 1.7 + row * 1.08
+		local label = i .. ". " .. book.title
+		fs[#fs + 1] = string.format("button[%.2f,%.2f;7.75,0.92;open_%s;%s]",
+			x, y, book.id, B.formspec_escape(label))
+	end
+	fs[#fs + 1] = "label[0.45,9.95;" .. B.formspec_escape("Find these books on lecterns across the museum, campus, and symmetry worlds.") .. "]"
+	fs[#fs + 1] = "button_exit[12.8,9.55;3.4,0.75;close;Close]"
+	return table.concat(fs)
+end
+
+--- Builds the paginated book reader formspec for a given book_id and 1-based page number.
+function B.book_formspec(book_id, page)
+	local book = B.get(book_id)
+	if not book then return B.catalog_formspec() end
+	local total = #book.pages
+	local p = math.max(1, math.min(total, math.floor(tonumber(page) or 1)))
+	local header = "<global size=13 color=#B8C4DC>"
+		.. "<style size=21 color=#FFD866><b>" .. ht_escape(book.title) .. "</b></style>\n"
+		.. "<i>" .. ht_escape(book.subtitle) .. "</i>   |   "
+		.. ht_escape(book.author) .. "   (" .. ht_escape(book.location) .. ")"
+	local fs = {
+		"formspec_version[4]size[15.6,10.2]",
+		"bgcolor[#151A26F5;true]",
+		"style_type[button;bgcolor=#2D3954;textcolor=#F4F6FC]",
+		"style[close;bgcolor=#3D4356]",
+		"box[0.35,0.35;14.9,1.35;#1E2638FF]",
+		"hypertext[0.55,0.45;14.5,1.2;book_hdr;" .. header .. "]",
+		"box[0.35,1.9;14.9,6.8;#101521FF]",
+		"hypertext[0.65,2.15;14.3,6.3;book_body;" .. format_page_hypertext(book.pages[p]) .. "]",
+		"label[6.6,9.25;" .. B.formspec_escape("Page " .. p .. " of " .. total) .. "]",
+	}
+	if p > 1 then
+		fs[#fs + 1] = "button[0.35,8.95;2.7,0.8;prev;< Previous]"
+	end
+	fs[#fs + 1] = "button[3.25,8.95;2.9,0.8;catalog;All 14 Books]"
+	if p < total then
+		fs[#fs + 1] = "button[9.45,8.95;2.7,0.8;next;Next >]"
+	end
+	fs[#fs + 1] = "button_exit[12.45,8.95;2.8,0.8;close;Close]"
+	return table.concat(fs)
+end
+
+--- Pure state transition for fields submitted from "crystalminer:book".
+function B.step_fields(state, fields)
+	if type(fields) ~= "table" then return { action = "ignore" } end
+	if fields.quit then return { action = "close" } end
+	if fields.catalog then return { action = "catalog" } end
+	for k in pairs(fields) do
+		local id = type(k) == "string" and k:match("^open_([%w_]+)$")
+		if id and B.by_id[id] then
+			return { action = "page", id = id, page = 1 }
+		end
+	end
+	if state and state.id and B.by_id[state.id] then
+		local book = B.by_id[state.id]
+		local p = math.max(1, math.min(#book.pages, math.floor(tonumber(state.page) or 1)))
+		if fields.prev then return { action = "page", id = state.id, page = math.max(1, p - 1) } end
+		if fields.next then return { action = "page", id = state.id, page = math.min(#book.pages, p + 1) } end
+	end
+	return { action = "ignore" }
+end
+
+---------------------------------------------------------------------------- Luanti UI hook
+
+local bound_targets = setmetatable({}, { __mode = "k" })
+
+--- Attaches cm.BOOKS, cm.open_book, /books, and formspec callbacks to a Luanti core + cm table.
+-- Safe to call more than once on the same cm table (idempotent).
+function B.bind(engine_core, cm_table)
+	if not engine_core or not cm_table then return B end
+	cm_table.BOOKS = B
+	if bound_targets[cm_table] then return B end
+	bound_targets[cm_table] = true
+
+	local reading = {}
+
+	local function open_book(name, book_id, page)
+		if type(name) ~= "string" or name == "" then return false, "Missing player name." end
+		if engine_core.get_player_by_name and not engine_core.get_player_by_name(name) then
+			return false, "Player is not online."
+		end
+		local ok, reason = B.can_open(name, cm_table.window_open)
+		if not ok then
+			if cm_table.say then cm_table.say(name, reason, "#FFFF60") end
+			return false, reason
+		end
+		local id = type(book_id) == "string" and book_id:match("^%s*(.-)%s*$") or ""
+		if id == "" or id == "list" or id == "index" then
+			reading[name] = { mode = "catalog" }
+			engine_core.show_formspec(name, B.FORM, B.catalog_formspec())
+			return true
+		end
+		local book = B.get(id)
+		if not book then
+			local msg = "Unknown book '" .. id .. "'. Type /books to browse all 14 books."
+			if cm_table.say then cm_table.say(name, msg, "#FFFF60") end
+			return false, msg
+		end
+		local p = math.max(1, math.min(#book.pages, math.floor(tonumber(page) or 1)))
+		reading[name] = { mode = "book", id = id, page = p }
+		engine_core.show_formspec(name, B.FORM, B.book_formspec(id, p))
+		return true
+	end
+	cm_table.open_book = open_book
+
+	if engine_core.register_chatcommand then
+		engine_core.register_chatcommand("books", {
+			params = "[book_id]",
+			description = "Browse or read the 14 crystallography books of crystalminer",
+			func = function(name, param)
+				local ok, err = open_book(name, param)
+				if not ok then return false, err end
+				return true
+			end,
+		})
+	end
+
+	if engine_core.register_on_player_receive_fields then
+		engine_core.register_on_player_receive_fields(function(player, formname, fields)
+			if formname ~= B.FORM then return false end
+			local name = player and player:get_player_name()
+			if not name then return true end
+			local res = B.step_fields(reading[name], fields)
+			if res.action == "close" then
+				reading[name] = nil
+				return true
+			end
+			if res.action == "ignore" then return true end
+			local ok = B.can_open(name, cm_table.window_open)
+			if not ok then
+				reading[name] = nil
+				return true
+			end
+			if res.action == "catalog" then
+				reading[name] = { mode = "catalog" }
+				engine_core.show_formspec(name, B.FORM, B.catalog_formspec())
+			elseif res.action == "page" then
+				reading[name] = { mode = "book", id = res.id, page = res.page }
+				engine_core.show_formspec(name, B.FORM, B.book_formspec(res.id, res.page))
+			end
+			return true
+		end)
+	end
+
+	if engine_core.register_on_leaveplayer then
+		engine_core.register_on_leaveplayer(function(player)
+			if player then reading[player:get_player_name()] = nil end
+		end)
+	end
+
+	return B
+end
+
+if rawget(_G, "core") and rawget(_G, "crystalminer") then
+	B.bind(core, crystalminer)
+end
+
+return B
