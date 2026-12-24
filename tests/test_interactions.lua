@@ -168,10 +168,17 @@ local function make_mock_env()
 	env.cm = {
 		GROUND_Y = 0,
 		on_clear = {},
+		teleports = {},
+		tiers = {},
 		window_open = function(n) return env.active_window[n] end,
 		say = function(n, msg) env.says[#env.says + 1] = { name = n, msg = msg } end,
 		sound = function(snd, n) env.sounds[#env.sounds + 1] = { sound = snd, name = n } end,
 		show_title = function(pl, title, sub) env.titles[#env.titles + 1] = { name = pl:get_player_name(), title = title, sub = sub } end,
+		progress = function(n) return { tier = env.cm.tiers[n] or 0 } end,
+		teleport = function(n, dest)
+			env.cm.teleports[#env.cm.teleports + 1] = { name = n, dest = dest }
+			return true
+		end,
 		open_support = function(n)
 			env.core.show_formspec(n, "crystalminer:support", "support_window")
 		end,
@@ -577,7 +584,14 @@ T.run("Mystery Lab Detective's Elimination Notebook persistence & STRICT zero-sp
 
 	-- STRICT ZERO "4/m" & ZERO uppercase CrystalMiner across BOTH source files AND all rendered formspecs!
 	local forbidden_pg = "4" .. "/m"
-	for _, path in ipairs({ "mods/crystalminer/interactions.lua", "mods/crystalminer/library_books.lua" }) do
+	for _, path in ipairs({
+		"mods/crystalminer/interactions.lua",
+		"mods/crystalminer/library_books.lua",
+		"mods/crystalminer/furniture.lua",
+		"mods/crystalminer/npc_roster.lua",
+		"mods/crystalminer/npc.lua",
+		"mods/crystalminer/support.lua",
+	}) do
 		local f = assert(io.open(path, "rb"))
 		local src = f:read("*a")
 		f:close()
@@ -594,10 +608,19 @@ T.run("Mystery Lab Detective's Elimination Notebook persistence & STRICT zero-sp
 		I.maze_finish_formspec(14.5, 14.5, true),
 		I.stage_demo_formspec("roto_bar4", "Running"),
 		I.mystery_notebook_formspec({ r2 = "yes", r3 = "no", r4 = "yes", mv = "no", mh = "yes", inv = "yes", cnt = 8 }),
+		I.synchrotron_formspec(I.default_synchrotron_state()),
+		I.geode_lab_formspec(I.default_geode_state(1)),
+		I.geode_lab_formspec({ tab = "challenge", target_idx = 3, step_hardness = true, step_cleavage = true, step_habit = true }),
+		I.continent_atlas_formspec({ x = 480, y = 1, z = 480 }, 4, ""),
+		I.continent_atlas_formspec({ x = 720, y = 1, z = 880 }, 4, ""),
 		B.catalog_formspec({ read_map = { museum_primer = true }, read_count = 1, shelf_name = "Shelf 1-32" }),
 	}
 	for _, s in ipairs(I.LAUE_SAMPLES) do all_fs[#all_fs + 1] = I.diffractometer_formspec(s.id, true, 1) end
 	for _, sp in ipairs(I.SPECIMENS) do all_fs[#all_fs + 1] = I.specimen_formspec(sp.id) end
+	for _, sp in ipairs(I.GEODE_SPECIES) do
+		all_fs[#all_fs + 1] = I.geode_lab_formspec({ tab = "catalog", selected = sp.id })
+	end
+	for _, tp in ipairs(I.GLASSHOUSE_TOPICS) do all_fs[#all_fs + 1] = I.glasshouse_formspec(tp.id) end
 	for idx, fs in ipairs(all_fs) do
 		T.ok(fs:lower():find(forbidden_pg, 1, true) == nil, "rendered formspec #" .. idx .. " has ZERO 4/m")
 		T.ok(fs:find("CrystalMiner", 1, true) == nil, "rendered formspec #" .. idx .. " uses lowercase crystalminer")
@@ -676,6 +699,33 @@ T.run("Block dispatchers (bookshelf, chalkboard, counter, vitrine, landmark) and
 	T.eq(env.cm.interact_landmark(p_st, nil, alice.obj), true, "landmark -> stage_demo")
 	T.eq(env.shown[#env.shown].formname, I.FORMS.stage, "stage_demo opened")
 
+	-- New landmarks & counters: synchrotron, geode_lab, glasshouse, continent_atlas, mine_elevator
+	local p_sync = { x = 0, y = 2, z = 186 }
+	env.set_meta(p_sync, { interact = "synchrotron" })
+	T.eq(env.cm.interact_landmark(p_sync, nil, alice.obj), true, "landmark -> synchrotron")
+	T.eq(env.shown[#env.shown].formname, I.FORMS.synchrotron, "synchrotron_lab opened")
+
+	local p_geo = { x = 140, y = -18, z = -76 }
+	env.set_meta(p_geo, { interact = "geode_lab" })
+	T.eq(env.cm.interact_landmark(p_geo, nil, alice.obj), true, "landmark -> geode_lab")
+	T.eq(env.shown[#env.shown].formname, I.FORMS.geode_lab, "geode_lab opened")
+
+	local p_gh = { x = -147, y = 1, z = -80 }
+	env.set_meta(p_gh, { interact = "glasshouse" })
+	T.eq(env.cm.interact_landmark(p_gh, nil, alice.obj), true, "landmark -> glasshouse")
+	T.eq(env.shown[#env.shown].formname, I.FORMS.glasshouse, "glasshouse_guide opened")
+
+	local p_atlas = { x = 0, y = 1, z = 66 }
+	env.set_meta(p_atlas, { interact = "continent_atlas" })
+	T.eq(env.cm.interact_counter(p_atlas, nil, alice.obj), true, "counter -> continent_atlas")
+	T.eq(env.shown[#env.shown].formname, I.FORMS.continent_atlas, "continent_atlas opened via counter")
+	T.eq(env.cm.interact_landmark(p_atlas, nil, alice.obj), true, "landmark -> continent_atlas")
+
+	local p_elev = { x = 148, y = 1, z = -76 }
+	env.set_meta(p_elev, { interact = "mine_elevator" })
+	T.eq(env.cm.interact_landmark(p_elev, nil, alice.obj), true, "landmark -> mine_elevator")
+	T.eq(alice.pos.y, -18, "mine_elevator moved player underground to y=-18")
+
 	-- Non-interference across ALL 5 protected dialogs for EVERY opener & dispatcher!
 	for _, dlg in ipairs(BLOCKED_DIALOGS) do
 		env.active_window.alice = dlg
@@ -687,12 +737,354 @@ T.run("Block dispatchers (bookshelf, chalkboard, counter, vitrine, landmark) and
 		T.eq(env.cm.open_unit_cell_shop("alice"), false, "shop blocked during " .. dlg)
 		T.eq(env.cm.open_stage_demo("alice"), false, "stage blocked during " .. dlg)
 		T.eq(env.cm.open_mystery_notebook("alice"), false, "notebook blocked during " .. dlg)
+		T.eq(env.cm.open_synchrotron("alice"), false, "synchrotron blocked during " .. dlg)
+		T.eq(env.cm.open_geode_lab("alice"), false, "geode_lab blocked during " .. dlg)
+		T.eq(env.cm.open_glasshouse("alice"), false, "glasshouse blocked during " .. dlg)
+		T.eq(env.cm.open_continent_atlas("alice"), false, "continent_atlas blocked during " .. dlg)
+		T.eq(env.cm.use_mine_elevator("alice"), false, "mine_elevator blocked during " .. dlg)
 		T.eq(env.cm.interact_bookshelf(p_shelf, nil, alice.obj), false, "bookshelf blocked during " .. dlg)
 		T.eq(env.cm.interact_chalkboard(p_bragg, nil, alice.obj), false, "chalkboard blocked during " .. dlg)
 		T.eq(env.cm.interact_counter(p_cafe, nil, alice.obj), false, "counter blocked during " .. dlg)
+		T.eq(env.cm.interact_counter(p_atlas, nil, alice.obj), false, "atlas counter blocked during " .. dlg)
 		T.eq(env.cm.interact_vitrine(p_vit, nil, alice.obj), false, "vitrine blocked during " .. dlg)
 		T.eq(env.cm.interact_landmark(p_diff, nil, alice.obj), false, "landmark blocked during " .. dlg)
+		T.eq(env.cm.interact_landmark(p_sync, nil, alice.obj), false, "synchrotron landmark blocked during " .. dlg)
+		T.eq(env.cm.interact_landmark(p_elev, nil, alice.obj), false, "mine_elevator landmark blocked during " .. dlg)
 		T.eq(#env.shown, before, "ZERO formspecs shown while " .. dlg .. " is active")
+	end
+end)
+
+---------------------------------------------------------------------------- 9. Synchrotron X-Ray Beamline Console
+
+T.run("Synchrotron beamline console: exact CODATA 2018 lambda=12.3984198/E, Bragg 2*theta, d_min, and UI", function()
+	T.eq(I.HC_KEV_ANGSTROM, 12.3984198, "CODATA 2018 hc/e constant")
+	T.eq(#I.SYNCHROTRON_ENERGIES, 7, "7 selectable photon energies")
+	T.eq(#I.SYNCHROTRON_PLANES, 5, "5 selectable crystal planes")
+
+	-- Invalid energies return nil
+	T.eq(I.synchrotron_wavelength(0), nil, "0 keV returns nil")
+	T.eq(I.synchrotron_wavelength(-5), nil, "negative keV returns nil")
+
+	-- Exact wavelength for every selectable energy (6, 8, 10, 12.4, 15, 20, 25 keV)
+	for _, kev in ipairs({ 6, 8, 10, 12.4, 15, 20, 25 }) do
+		assert_near(I.synchrotron_wavelength(kev), 12.3984198 / kev, 1e-12, "lambda(" .. kev .. " keV)")
+	end
+	assert_near(I.synchrotron_wavelength(12.4), 0.9998725645, 1e-7, "12.4 keV ~ 1.00 A")
+
+	-- Exact Bragg 2*theta = 2 * arcsin(lambda / (2*d)) for all 5 planes at 12.4 keV and Cu-Ka (1.5406 A) / Mo-Ka (0.7107 A)
+	local expected_d = {
+		si_111 = 3.1355, nacl_200 = 2.8201, diamond_111 = 2.0593,
+		quartz_101 = 3.3435, lysozyme = 1.50,
+	}
+	local lam124 = I.synchrotron_wavelength(12.4)
+	for pid, d_val in pairs(expected_d) do
+		local pl = I.SYNCHROTRON_PLANE_BY_ID[pid]
+		T.ok(pl ~= nil, "plane exists: " .. pid)
+		assert_near(pl.d, d_val, 1e-9, pid .. " d-spacing")
+		local two_th = I.bragg_two_theta(pl.d, lam124)
+		assert_near(two_th, 2 * math.deg(math.asin(lam124 / (2 * pl.d))), 1e-9, pid .. " 2*theta at 12.4 keV")
+		local cu_2th = I.bragg_two_theta(pl.d, 1.5406)
+		assert_near(cu_2th, 2 * math.deg(math.asin(1.5406 / (2 * pl.d))), 1e-9, pid .. " Cu-Ka 2*theta")
+		local mo_2th = I.bragg_two_theta(pl.d, 0.7107)
+		assert_near(mo_2th, 2 * math.deg(math.asin(0.7107 / (2 * pl.d))), 1e-9, pid .. " Mo-Ka 2*theta")
+		T.ok(mo_2th < cu_2th, pid .. " shorter Mo-Ka gives smaller 2*theta than Cu-Ka")
+	end
+
+	-- Impossible Bragg reflection (lambda > 2*d) returns nil
+	T.eq(I.bragg_two_theta(0.5, 1.5406), nil, "impossible reflection returns nil")
+	T.eq(I.bragg_two_theta(0, 1.0), nil, "zero d returns nil")
+
+	-- Minimum resolvable d_min = lambda / (2 * sin(theta_max))
+	assert_near(I.synchrotron_d_min(lam124, 60), lam124 / (2 * math.sin(math.rad(60))), 1e-12, "d_min at 60 deg")
+	assert_near(I.synchrotron_d_min(lam124, 90), lam124 / 2, 1e-12, "d_min at 90 deg == lambda/2")
+
+	-- Bound UI test: tuning energy to 25 keV and plane to Lysozyme updates readout cleanly
+	local env = make_mock_env()
+	local alice = env.add_player("alice")
+	T.eq(env.cm.open_synchrotron("alice"), true, "open_synchrotron")
+	T.eq(env.shown[#env.shown].formname, I.FORMS.synchrotron, "synchrotron formname")
+	env.dispatch_fields(alice.obj, I.FORMS.synchrotron, { e_7 = "25 keV" })
+	env.dispatch_fields(alice.obj, I.FORMS.synchrotron, { pl_lysozyme = "Lysozyme" })
+	local fs = env.shown[#env.shown].fs
+	T.ok(fs:find("25.0 keV", 1, true) ~= nil, "displays 25.0 keV")
+	T.ok(fs:find("0.4959 A", 1, true) ~= nil, "displays exact 25 keV wavelength 0.4959 A")
+	T.ok(fs:find("Lysozyme protein", 1, true) ~= nil, "displays Lysozyme plane")
+	T.ok(fs:find("1.5406 A", 1, true) ~= nil and fs:find("0.7107 A", 1, true) ~= nil, "compares Cu-Ka and Mo-Ka")
+end)
+
+---------------------------------------------------------------------------- 10. Underground Mine Mineral Identifier
+
+T.run("Underground Crystal Mine Mineral Identifier: 8 crystal species & 3-step Field ID Challenge", function()
+	T.eq(#I.GEODE_SPECIES, 8, "8 geode mineral species")
+	local expected_sg = {
+		amethyst_quartz = "P3_1 2 1 / P3_2 2 1",
+		fluorite = "Fm-3m",
+		pyrite = "Pa-3",
+		emerald_beryl = "P6/mcc",
+		calcite = "R-3c",
+		halite = "Fm-3m",
+		chalcopyrite = "I-42d",
+		dolomite = "R-3",
+	}
+	for id, sg in pairs(expected_sg) do
+		local sp = I.GEODE_BY_ID[id]
+		T.ok(sp ~= nil, "geode species exists: " .. id)
+		T.eq(sp.space_group, sg, id .. " space group")
+		T.ok(#sp.formula > 0 and #sp.system > 0 and #sp.mohs > 0 and #sp.cleavage > 0 and #sp.luster > 0,
+			id .. " has complete mineralogical fields")
+	end
+
+	-- Bound UI test: switch to Field Identification Challenge, run all 3 steps, wrong guess vs right guess, next specimen
+	local env = make_mock_env()
+	local alice = env.add_player("alice")
+	T.eq(env.cm.open_geode_lab("alice"), true, "open_geode_lab")
+	T.eq(env.shown[#env.shown].formname, I.FORMS.geode_lab, "geode_lab formname")
+	env.dispatch_fields(alice.obj, I.FORMS.geode_lab, { tab_challenge = "x" })
+	env.dispatch_fields(alice.obj, I.FORMS.geode_lab, { test_hardness = "x" })
+	T.ok(env.shown[#env.shown].fs:find("Mohs 7", 1, true) ~= nil, "step 1 reveals Amethyst Mohs 7")
+	env.dispatch_fields(alice.obj, I.FORMS.geode_lab, { test_cleavage = "x" })
+	T.ok(env.shown[#env.shown].fs:find("conchoidal", 1, true) ~= nil, "step 2 reveals conchoidal fracture")
+	env.dispatch_fields(alice.obj, I.FORMS.geode_lab, { test_habit = "x" })
+	T.ok(env.shown[#env.shown].fs:find("P3_1 2 1", 1, true) ~= nil, "step 3 reveals quartz space group")
+
+	-- Wrong guess does not play chime or mark solved
+	local snd_before = #env.sounds
+	env.dispatch_fields(alice.obj, I.FORMS.geode_lab, { guess_pyrite = "x" })
+	T.eq(#env.sounds, snd_before, "wrong guess does not chime")
+	T.ok(env.shown[#env.shown].fs:find("Not Pyrite", 1, true) ~= nil, "wrong guess gives diagnostic feedback")
+
+	-- Correct guess plays chime & increments score
+	env.dispatch_fields(alice.obj, I.FORMS.geode_lab, { guess_amethyst_quartz = "x" })
+	T.ok(#env.sounds > snd_before and env.sounds[#env.sounds].sound == "crystalminer_right", "correct ID chimes")
+	T.ok(env.shown[#env.shown].fs:find("Exact match", 1, true) ~= nil, "shows exact match banner")
+
+	-- Next specimen loads #2 (Fluorite) and resets step flags
+	env.dispatch_fields(alice.obj, I.FORMS.geode_lab, { next_specimen = "x" })
+	T.ok(env.shown[#env.shown].fs:find("Unknown Geode #2", 1, true) ~= nil, "advanced to Unknown Geode #2")
+	T.ok(env.shown[#env.shown].fs:find("Untested", 1, true) ~= nil, "steps reset for new specimen")
+end)
+
+---------------------------------------------------------------------------- 11. Botanical Glasshouse Conservatory Guide
+
+T.run("Botanical Glasshouse Conservatory Guide: 5 biological/mineral symmetry phenomena & golden angle", function()
+	T.eq(#I.GLASSHOUSE_TOPICS, 5, "5 glasshouse phenomena")
+	local sun = I.GLASSHOUSE_BY_ID.sunflower_phyllotaxis
+	T.ok(sun ~= nil, "sunflower phyllotaxis present")
+	assert_near(sun.angle_deg, 137.507764, 1e-4, "exact golden angle 137.508 deg")
+	T.ok(I.GLASSHOUSE_BY_ID.honeycomb_tessellation.symmetry:find("p6m", 1, true) ~= nil, "honeycomb p6m")
+	T.ok(I.GLASSHOUSE_BY_ID.snowflake_dendrites.symmetry:find("6/mmm", 1, true) ~= nil, "snowflake 6/mmm")
+	T.ok(I.GLASSHOUSE_BY_ID.radiolaria_skeletons.symmetry:find("m-3-5", 1, true) ~= nil, "radiolaria m-3-5")
+	T.ok(I.GLASSHOUSE_BY_ID.nautilus_quartz_spirals.symmetry:find("P3_1 2 1", 1, true) ~= nil, "nautilus/quartz chirality")
+
+	local env = make_mock_env()
+	local alice = env.add_player("alice")
+	T.eq(env.cm.open_glasshouse("alice"), true, "open_glasshouse")
+	T.eq(env.shown[#env.shown].formname, I.FORMS.glasshouse, "glasshouse formname")
+	T.ok(env.shown[#env.shown].fs:find("137.508", 1, true) ~= nil, "displays golden angle")
+	for _, tp in ipairs(I.GLASSHOUSE_TOPICS) do
+		env.dispatch_fields(alice.obj, I.FORMS.glasshouse, { ["gh_" .. tp.id] = "x" })
+		T.ok(env.shown[#env.shown].fs:find(tp.title, 1, true) ~= nil, "renders topic " .. tp.id)
+	end
+end)
+
+---------------------------------------------------------------------------- 12. 5x5 Symmetry Continent Atlas & Mine Elevator
+
+T.run("5x5 Symmetry Continent Atlas (neighbors, distances, tier locks, one-click travel) & Mine Elevator", function()
+	T.eq(#I.CONTINENT_WORLDS, 23, "23 worlds on 5x5 continent grid")
+	T.eq(#I.CONTINENT_JUNCTIONS, 4, "4 continent tier junction plazas")
+	T.eq(I.CONTINENT_BY_ID.mystery_lab.symbol, "?", "Mystery Lab shows '?' with zero spoiler")
+
+	-- Cardinal neighbors along Crystal Avenues
+	local mp_nbs = I.continent_neighbors("mirror_plaza")
+	T.eq(#mp_nbs, 2, "Mirror Plaza corner has 2 cardinal neighbors (N & E)")
+	local kal_nbs = I.continent_neighbors("kaleidoscope")
+	T.eq(#kal_nbs, 4, "Kaleidoscope interior world has all 4 cardinal neighbors")
+
+	-- Location & distance helpers
+	local loc_junc = I.continent_location({ x = 480, y = 1, z = 480 })
+	T.eq(loc_junc.kind, "junction", "detects SW Tier-1/2 Junction Plaza")
+	T.eq(#loc_junc.neighbors, 4, "SW junction links 4 surrounding worlds")
+	local loc_mine = I.continent_location({ x = 146, y = -18, z = -76 })
+	T.eq(loc_mine.kind, "town", "mine sits in town zone")
+	T.ok(loc_mine.label:find("Underground", 1, true) ~= nil, "mine label reports underground")
+	assert_near(I.continent_distance({ x = 400, z = 400 }, { x = 560, z = 400 }), 160.0, 1e-9, "160m world spacing")
+
+	-- Bound Atlas UI: unlocked world teleports in 1 click; locked world blocks with tier message; hub travels cleanly
+	local env = make_mock_env()
+	local alice = env.add_player("alice", { x = 480, y = 1, z = 480 })
+	env.cm.tiers.alice = 1
+	T.eq(env.cm.open_continent_atlas("alice"), true, "open_continent_atlas")
+	T.eq(env.shown[#env.shown].formname, I.FORMS.continent_atlas, "continent_atlas formname")
+	T.ok(env.shown[#env.shown].fs:find("SW Tier-1/2 Junction Plaza", 1, true) ~= nil, "shows current junction position")
+
+	-- Locked Tier 3 world -> stays open with tier notice, zero teleport
+	env.dispatch_fields(alice.obj, I.FORMS.continent_atlas, { atlas_kaleidoscope = "x" })
+	T.eq(#env.cm.teleports, 0, "locked world does not teleport")
+	T.ok(env.shown[#env.shown].fs:find("unlocks at Tier 3", 1, true) ~= nil, "shows Tier 3 unlock hint")
+
+	-- Unlocked Tier 1 world -> closes form and teleports
+	env.dispatch_fields(alice.obj, I.FORMS.continent_atlas, { atlas_mirror_plaza = "x" })
+	T.eq(#env.cm.teleports, 1, "unlocked world teleports in 1 click")
+	T.eq(env.cm.teleports[1].dest, "mirror_plaza", "teleported to mirror_plaza")
+
+	-- Town hub quick travel
+	env.cm.open_continent_atlas("alice")
+	env.dispatch_fields(alice.obj, I.FORMS.continent_atlas, { hub_market = "x" })
+	T.eq(env.cm.teleports[#env.cm.teleports].dest, "market", "hub button teleports to market")
+
+	-- Mine Cage Elevator: surface -> underground (146,-18,-76) -> back up to surface (146,1,-76), clearing sit state!
+	alice.pos = { x = 8, y = 1, z = -126 } -- Canal Express surface kiosk
+	env.cm.sit_toggle({ x = 8, y = 1, z = -125 }, nil, alice.obj)
+	T.eq(env.cm.is_seated("alice"), true, "seated before elevator ride")
+	local ok_dn, tgt_dn, dir_dn = env.cm.use_mine_elevator("alice")
+	T.eq(ok_dn, true, "mine elevator descends from surface")
+	T.eq(dir_dn, "down", "direction down")
+	T.eq(env.cm.is_seated("alice"), false, "mine elevator safely clears sit state")
+	assert_near(alice.eye_offset.y, 0, 1e-6, "eye offset restored after elevator")
+	T.eq(tgt_dn.x, 146); T.eq(tgt_dn.y, -18); T.eq(tgt_dn.z, -76)
+	T.eq(alice.pos.x, 146); T.eq(alice.pos.y, -18); T.eq(alice.pos.z, -76)
+
+	local ok_up, tgt_up, dir_up = env.cm.use_mine_elevator("alice")
+	T.eq(ok_up, true, "mine elevator ascends from underground")
+	T.eq(dir_up, "up", "direction up")
+	T.eq(tgt_up.x, 146); T.eq(tgt_up.y, 1); T.eq(tgt_up.z, -76)
+	T.eq(alice.pos.x, 146); T.eq(alice.pos.y, 1); T.eq(alice.pos.z, -76)
+end)
+
+---------------------------------------------------------------------------- 13. Densified Museum Interior Sightlines & Collisions
+
+T.run("Densified museum interiors (furniture.lua): Compass Rose, Gallery 1-3 sightlines & Portal Hall Atlas Desk", function()
+	local content = require("content")
+	local G2 = require("gallery2_layout")
+	local nodes, metas = {}, {}
+	local function key(x, y, z) return x .. "," .. y .. "," .. z end
+	local function get(x, y, z)
+		local n = nodes[key(x, y, z)]
+		return n and n.name or "air"
+	end
+	for x = G2.haeuy.base.x0, G2.haeuy.base.x1 do
+		for z = G2.haeuy.base.z0, G2.haeuy.base.z1 do
+			nodes[key(x, 1, z)] = { name = "crystalminer:marble", param2 = 0 }
+		end
+	end
+	local mock_core = {
+		get_modpath = function() return "mods/crystalminer" end,
+		get_current_modname = function() return "crystalminer" end,
+		register_node = function() end,
+		set_node = function(pos, def) nodes[key(pos.x, pos.y, pos.z)] = { name = def.name, param2 = def.param2 or 0 } end,
+		get_node = function(pos) return nodes[key(pos.x, pos.y, pos.z)] or { name = "air", param2 = 0 } end,
+		get_meta = function(pos)
+			local k = key(pos.x, pos.y, pos.z)
+			metas[k] = metas[k] or {}
+			return {
+				set_string = function(_, f, v) metas[k][f] = v end,
+				get_string = function(_, f) return metas[k][f] or "" end,
+			}
+		end,
+	}
+	local mock_cm = {
+		GROUND_Y = 0, BOOKS = B, content = content, lobby = { Z0 = -50 },
+		on_build = {}, when_ready = function() end, node_sounds = function() return {} end,
+		load = function(n) return require(n) end,
+		SG = { on_wall = function() end, place = function() end, place_picture = function() end },
+	}
+	local chunk = assert(loadfile("mods/crystalminer/furniture.lua"))
+	setfenv(chunk, setmetatable({ core = mock_core, crystalminer = mock_cm }, { __index = _G }))
+	chunk({})
+	mock_cm.furnish()
+
+	-- Foyer: central red carpet x = -2..1 unobstructed (carpet at -1..0, air at -2 and 1), Compass Rose mosaics, slate vitrines
+	for z = -49, -31 do
+		T.eq(get(-1, 1, z), "crystalminer:carpet", "foyer carpet -1," .. z)
+		T.eq(get(0, 1, z), "crystalminer:carpet", "foyer carpet 0," .. z)
+		T.eq(get(-2, 1, z), "air", "foyer carpet border clear -2," .. z)
+		T.eq(get(1, 1, z), "air", "foyer carpet border clear 1," .. z)
+	end
+	T.eq(get(-6, 0, -40), "crystalminer:mosaic_4", "Foyer compass rose W center")
+	T.eq(get(6, 0, -40), "crystalminer:mosaic_4", "Foyer compass rose E center")
+	T.eq(get(-4, 0, -40), "crystalminer:mosaic_6", "Foyer compass rose W inner")
+	T.eq(get(3, 0, -40), "crystalminer:mosaic_6", "Foyer compass rose E inner")
+	T.eq(get(-14, 1, -32), "crystalminer:slate", "Foyer slate vitrine W")
+	T.eq(get(14, 2, -32), "crystalminer:display_case", "Foyer slate vitrine E case")
+
+	-- Gallery 1: Displays A-D sightlines & /goto symmetry_gate (0,1,-12) strictly clear; promenade along z=-10..-9
+	for _, sx in ipairs({ -21, -7, 7, 21 }) do
+		for z = -25, -11 do
+			for y = 1, 4 do T.eq(get(sx, y, z), "air", "G1 display sightline clear " .. sx .. "," .. y .. "," .. z) end
+		end
+	end
+	T.eq(get(0, 1, -12), "air", "/goto symmetry_gate clear")
+	T.eq(get(0, 2, -12), "air", "/goto symmetry_gate head clear")
+	T.eq(get(0, 1, -9), "crystalminer:bench", "G1 central promenade bench")
+	T.eq(get(-54, 1, -9), "crystalminer:bench", "G1 west wing promenade bench")
+	T.eq(get(54, 1, -9), "crystalminer:bench", "G1 east wing promenade bench")
+
+	-- Gallery 2: all 12 history panel 2-block viewing corridors strictly clear
+	for _, pz in ipairs(G2.panel_z) do
+		for dz = -2, 2 do
+			for y = 1, 4 do
+				T.eq(get(-59, y, pz + dz), "air", "G2 west panel corridor clear -59," .. y .. "," .. (pz + dz))
+				T.eq(get(-58, y, pz + dz), "air", "G2 west panel corridor clear -58," .. y .. "," .. (pz + dz))
+				T.eq(get(-18, y, pz + dz), "air", "G2 east panel corridor clear -18," .. y .. "," .. (pz + dz))
+				T.eq(get(-17, y, pz + dz), "air", "G2 east panel corridor clear -17," .. y .. "," .. (pz + dz))
+			end
+		end
+	end
+	T.eq(get(-53, 1, 14), "crystalminer:table", "G2 west study alcove table")
+	T.eq(get(-23, 1, 14), "crystalminer:table", "G2 east study alcove table")
+
+	-- Gallery 3: central viewing aisle x=7..15, z=2..48 is 100% OPEN (every y=1..20) & all 6 atomic model/stele zones clear!
+	for x = 7, 15 do
+		for z = 2, 48 do
+			for y = 1, 20 do
+				T.eq(get(x, y, z), "air", "G3 central viewing aisle open at " .. x .. "," .. y .. "," .. z)
+			end
+		end
+	end
+	local AT = content.museum.at
+	for i, ex in ipairs(content.museum.exhibits) do
+		local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
+		local size = 2 * ex.n + 1
+		local sx, sz = AT[1] + 4 + col * 23, AT[3] + 8 + row * 26
+		local x0, z0 = sx + math.floor((19 - size) / 2), sz
+		for x = x0 - 1, x0 + size do
+			for z = z0 - 1, z0 + size do
+				for y = 1, 19 do
+					T.eq(get(x, y, z), "air", "G3 model footprint clear (" .. ex.id .. ") at " .. x .. "," .. y .. "," .. z)
+				end
+			end
+		end
+		-- Clue & steles row (z0 - 3)
+		for x = x0 - 4, x0 + ex.n do
+			for y = 1, 4 do
+				T.eq(get(x, y, z0 - 3), "air", "G3 stele/clue clear (" .. ex.id .. ") at " .. x .. "," .. y .. "," .. (z0 - 3))
+			end
+		end
+	end
+	T.eq(get(-14, 1, 10), "crystalminer:table", "G3 west perimeter study desk")
+	T.eq(get(57, 1, 37), "crystalminer:table", "G3 east perimeter study desk")
+	T.eq(get(0, 18, 22), "crystalminer:lantern", "G3 hanging skylight lantern drop")
+
+	-- Portal Hall: Continent Directory Desk at z=66 with interact='continent_atlas', seating gardens clear of side exhibit portals
+	for x = -2, 2 do
+		T.eq(get(x, 1, 66), "crystalminer:cafe_counter", "Portal Hall Directory Desk at " .. x .. ",66")
+		local m = metas[key(x, 1, 66)]
+		T.eq(m and m.interact, "continent_atlas", "Directory Desk wired to continent_atlas")
+	end
+	for _, ez in ipairs({ 65, 75, 85 }) do
+		for dz = -2, 2 do
+			for y = 1, 6 do
+				for _, ex in ipairs({ -59, -58, -57, 57, 58, 59 }) do
+					T.eq(get(ex, y, ez + dz), "air", "Portal Hall side exhibit clear at " .. ex .. "," .. y .. "," .. (ez + dz))
+				end
+			end
+		end
+	end
+	-- Portal pads at z=87..89 strictly clear
+	for x = -57, 57 do
+		for z = 85, 89 do
+			for y = 1, 6 do T.eq(get(x, y, z), "air", "Portal Hall portal approach clear " .. x .. "," .. y .. "," .. z) end
+		end
 	end
 end)
 

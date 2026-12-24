@@ -86,9 +86,9 @@ local function lantern_post(x, z)
 	set(x, GROUND + 2, z, "crystalminer:lantern")
 end
 
--- 1-node-per-voxel vitrine: marble plinth (y=1), brass-framed glass display_case (y=2), crystal cluster (y=3).
-local function vitrine(x, z, crystal_kind, specimen, label)
-	set(x, GROUND + 1, z, "crystalminer:marble")
+-- 1-node-per-voxel vitrine: marble (or slate) plinth (y=1), glass display_case (y=2), crystal cluster (y=3).
+local function vitrine(x, z, crystal_kind, specimen, label, plinth)
+	set(x, GROUND + 1, z, "crystalminer:" .. (plinth or "marble"))
 	set(x, GROUND + 2, z, "crystalminer:display_case")
 	set(x, GROUND + 3, z, "crystalminer:crystal_" .. crystal_kind)
 	local spec = specimen or (crystal_kind == "emerald" and "emerald" or "pyrite")
@@ -98,6 +98,21 @@ local function vitrine(x, z, crystal_kind, specimen, label)
 		specimen = spec,
 		infotext = "Specimen Vitrine: " .. title .. " (click for mineral card)",
 	})
+end
+
+local function study_alcove(x, z, rug_kind)
+	set(x, GROUND + 1, z, "crystalminer:table")
+	set(x, GROUND + 2, z, "crystalminer:lantern")
+	set(x, GROUND + 1, z - 1, "crystalminer:chair_node", FACE.n)
+	set(x, GROUND + 1, z + 1, "crystalminer:chair_node", FACE.s)
+	if rug_kind then
+		rug(x - 1, x + 1, z - 1, z + 1, rug_kind)
+	end
+end
+
+local function skylight_lantern(x, z)
+	set(x, GROUND + 19, z, "crystalminer:post")
+	set(x, GROUND + 18, z, "crystalminer:lantern")
 end
 
 local function bookshelf_stack(x, z, height, book_id, shelf_name)
@@ -157,12 +172,22 @@ local function sculpture(s)
 end
 
 local function furnish()
-	-- Foyer: red carpet from the front door to Gallery 1, plants, relocated north-end benches,
-	-- Help & AI Support Desk (east-south), The Unit Cell Shop (west-south), floor mosaics, lanterns, and primer lectern.
+	-- Foyer: red carpet from the front door to Gallery 1, inlaid Symmetry Compass Rose mosaic island,
+	-- symmetrical slate-plinth crystal vitrines, topiaries, warm lanterns, oak reading benches,
+	-- Help & AI Support Desk (east-south), The Unit Cell Shop (west-south), and primer lectern.
 	carpet(-1, 0, -49, -31)
 	for _, p in ipairs({ { -3, -49 }, { 2, -49 }, { -3, -31 }, { 2, -31 }, { -20, -49 }, { 20, -49 } }) do plant(p[1], p[2]) end
 	bench(-19, -17, -33, -33, "s")
 	bench(17, 19, -33, -33, "s")
+	rug(-19, -17, -34, -34, "amber")
+	rug(17, 19, -34, -34, "teal")
+	-- Side-bay oak reading benches facing inward toward the sculptures & compass rose
+	-- (strictly clear of old bench air checks (-17..-15, -46) & (15..17, -46) and visitor_1 at (-6,1,-45)).
+	bench(-20, -20, -37, -35, "e")
+	bench(20, 20, -37, -35, "w")
+	bench(20, 20, -46, -44, "w")
+	bench(-10, -8, -45, -45, "n")
+	bench(8, 10, -45, -45, "n")
 	-- Help & AI Support Desk (leaves Aura at (16,1,-49) and /goto help_desk at (16,1,-46) strictly air/air).
 	local support_meta = {
 		interact = "support",
@@ -190,10 +215,45 @@ local function furnish()
 	for z = -47, -45 do bookshelf_stack(-20, z, 2, "museum_primer", "Foyer Field Guides") end
 	rug(-18, -15, -48, -47, "amber")
 	for _, pq in ipairs(INTERIOR_PLAQUES) do SG.on_wall(pq.wall, pq.dir, pq.format, pq.text) end
-	set(-6, GROUND, -40, "crystalminer:mosaic_4")
-	set(6, GROUND, -40, "crystalminer:mosaic_4")
-	lantern_post(-4, -32)
-	lantern_post(3, -32)
+	-- Inlaid Symmetry Compass Rose mosaic island flush at y = GROUND framing the central carpet approach (x = -2..1 untouched).
+	for _, cx in ipairs({ -6, 6 }) do
+		set(cx, GROUND, -40, "crystalminer:mosaic_4")
+		for _, off in ipairs({ { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }) do
+			set(cx + off[1], GROUND, -40 + off[2], "crystalminer:slate_tile")
+		end
+		for _, off in ipairs({ { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }) do
+			set(cx + off[1], GROUND, -40 + off[2], "crystalminer:mosaic_2")
+		end
+		set(cx, GROUND, -43, "crystalminer:mosaic_4")
+		set(cx, GROUND, -37, "crystalminer:mosaic_4")
+	end
+	for _, x in ipairs({ -4, 3 }) do set(x, GROUND, -40, "crystalminer:mosaic_6") end
+	for _, x in ipairs({ -3, 2 }) do
+		set(x, GROUND, -40, "crystalminer:slate_tile")
+		set(x, GROUND, -42, "crystalminer:mosaic_3")
+		set(x, GROUND, -38, "crystalminer:mosaic_3")
+		set(x, GROUND, -43, "crystalminer:slate_tile")
+		set(x, GROUND, -37, "crystalminer:slate_tile")
+	end
+	for _, p in ipairs({ { -12, -34 }, { 12, -34 } }) do set(p[1], GROUND, p[2], "crystalminer:mosaic_4") end
+	-- Symmetrical crystal display vitrines on slate plinths (clear of Welcome Board, Four-Symmetries picture, and Museum Plan).
+	vitrine(-14, -32, "cyan", "fluorite", "Fluorite", "slate")
+	vitrine(14, -32, "purple", "quartz", "Alpha-Quartz", "slate")
+	vitrine(-10, -48, "amber", "calcite", "Calcite", "slate")
+	vitrine(10, -48, "pink", "dolomite", "Dolomite", "slate")
+	-- Potted topiary planters & warm lantern pillars framing the central approach and side doorways.
+	for _, p in ipairs({
+		{ -3, -42 }, { 2, -42 }, { -3, -36 }, { 2, -36 },
+		{ -19, -31 }, { 19, -31 }, { -20, -43 }, { -20, -38 }, { 20, -43 }, { 20, -38 },
+	}) do
+		set(p[1], GROUND + 1, p[2], "crystalminer:topiary")
+	end
+	for _, p in ipairs({
+		{ -4, -32 }, { 3, -32 }, { -16, -32 }, { 16, -32 },
+		{ -19, -43 }, { -19, -38 }, { 19, -43 }, { 19, -38 },
+	}) do
+		lantern_post(p[1], p[2])
+	end
 	lectern(-5, -34, "s", "museum_primer", "A Field Primer to crystalminer")
 
 	-- Workshop: plants in the corners, benches behind the levers, west-margin craft nook (clear of Try-it Pad & padsigns).
@@ -233,30 +293,93 @@ local function furnish()
 	lectern(47, -34, "s", "symmetry_cheat_sheet", "Hermann-Mauguin Without Tears")
 	for x = 37, 43 do set(x, GROUND, -41, "crystalminer:mosaic_2") end
 
-	-- Gallery 1: benches facing the displays, corner plants & topiaries, and side-door lanterns
-	-- (strictly clear of Display A-D sightlines from x = -21, -7, 7, 21 and side doors at x = +/-60, z = -17..-16).
+	-- Gallery 1: low-profile Curator's Bench & Planter Promenade strictly along z = -10..-9
+	-- (strictly clear of Displays A-D sightlines x in {-21,-7,7,21} at z = -25..-11, /goto symmetry_gate at (0,1,-12),
+	-- Gallery 2/3 north doorways at x = -41..-40 & 21..22, sculptures at (+/-33,-10) & (+/-46,-16), and side doors).
+	bench(-54, -50, -9, -9, "s")
+	bench(-27, -24, -9, -9, "s")
 	bench(-16, -12, -9, -9, "s")
 	bench(-2, 2, -9, -9, "s")
 	bench(12, 16, -9, -9, "s")
+	bench(24, 27, -9, -9, "s")
+	bench(50, 54, -9, -9, "s")
+	rug(-54, -50, -10, -10, "teal")
+	rug(-27, -24, -10, -10, "amber")
+	rug(-16, -12, -10, -10, "teal")
+	rug(-2, 2, -10, -10, "amber")
+	rug(12, 16, -10, -10, "teal")
+	rug(24, 27, -10, -10, "amber")
+	rug(50, 54, -10, -10, "teal")
+	for _, x in ipairs({ -55, -49, -28, -17, -11, -3, 3, 11, 17, 28, 49, 55 }) do
+		set(x, GROUND + 1, -9, "crystalminer:topiary")
+	end
+	for _, x in ipairs({ -56, -18, -10, -4, 4, 10, 18, 56 }) do
+		set(x, GROUND + 1, -9, "crystalminer:lantern")
+	end
+	for _, fl in ipairs({
+		{ -23, "blue" }, { -19, "white" }, { -9, "pink" }, { -5, "blue" },
+		{ 5, "blue" }, { 9, "pink" }, { 19, "white" }, { 23, "blue" },
+		{ -48, "white" }, { 48, "white" },
+	}) do
+		set(fl[1], GROUND, -9, "crystalminer:slate_tile")
+		set(fl[1], GROUND + 1, -9, "crystalminer:flower_" .. fl[2])
+	end
+	for _, mx in ipairs({ -21, -7, 7, 21 }) do set(mx, GROUND, -10, "crystalminer:mosaic_4") end
+	for _, mx in ipairs({ -54, -38, 38, 54 }) do set(mx, GROUND, -16, "crystalminer:mosaic_2") end
 	for _, p in ipairs({ { -59, -29 }, { 59, -29 }, { -59, -5 }, { 59, -5 } }) do plant(p[1], p[2]) end
 	for _, p in ipairs({ { -58, -28 }, { 58, -28 }, { -58, -6 }, { 58, -6 } }) do
 		set(p[1], GROUND + 1, p[2], "crystalminer:topiary")
 	end
 	for _, p in ipairs({ { -58, -19 }, { -58, -14 }, { 58, -19 }, { 58, -14 } }) do lantern_post(p[1], p[2]) end
 
-	-- Gallery 2: widened carpet, benches, corner plants, safe corner bookshelves, entry/exit lanterns,
-	-- and history lectern (preserves carpet, old bench air cells, old hologram air cells, pedestals, and Dr. Steno).
+	-- Gallery 2: widened carpet, benches, woven aisle runners, twin study seating alcoves, spaced mineral vitrines,
+	-- corner plants, safe corner bookshelves, entry/exit lanterns, and history lectern
+	-- (preserves carpet, old bench air cells, old hologram air cells, all 6 pedestals, 12 history panels, and Dr. Steno).
 	carpet(LAYOUT.carpet.x0, LAYOUT.carpet.x1, LAYOUT.carpet.z0, LAYOUT.carpet.z1)
 	for _, b in ipairs(LAYOUT.benches) do bench(b.x0, b.x1, b.z0, b.z1, b.face) end
+	rug(-55, -54, 1, 57, "amber")
+	rug(-22, -21, 1, 57, "teal")
+	study_alcove(-53, 14)
+	study_alcove(-23, 14)
+	study_alcove(-53, 34)
+	study_alcove(-23, 34)
+	vitrine(-53, 2, "purple", "quartz", "Alpha-Quartz", "slate")
+	vitrine(-23, 2, "amber", "calcite", "Calcite", "slate")
+	vitrine(-53, 24, "cyan", "fluorite", "Fluorite", "slate")
+	vitrine(-23, 24, "emerald", "emerald", "Emerald", "slate")
+	vitrine(-53, 46, "amber", "pyrite", "Pyrite", "slate")
+	vitrine(-23, 46, "pink", "dolomite", "Dolomite", "slate")
+	for _, p in ipairs({ { -53, 55 }, { -23, 55 }, { -47, 20 }, { -29, 20 } }) do
+		set(p[1], GROUND + 1, p[2], "crystalminer:topiary")
+	end
 	for _, p in ipairs({ { -59, -3 }, { -17, -3 }, { -59, 59 }, { -17, 59 } }) do plant(p[1], p[2]) end
 	bookshelf_stack(-58, 0, 2, "timeline_footnotes", "Gallery 2 History Archive")
 	bookshelf_stack(-18, 58, 2, "timeline_footnotes", "Gallery 2 History Archive")
 	for _, p in ipairs({ { -42, -2 }, { -34, -2 }, { -42, 58 }, { -34, 58 } }) do lantern_post(p[1], p[2]) end
 	lectern(-53, 19, "e", "timeline_footnotes", "Footnotes to Three Centuries of Crystals")
 
-	-- Gallery 3: corner plants and north study promenade (z = 54..58, well north of models ending at z = 48;
-	-- split study rugs leave Dr. Ada Miller at (14,1,55) strictly air/air and lectern off door centerline x=21..22).
+	-- Gallery 3: corner plants, perimeter mineral study desks, potted corner topiaries, hanging skylight lanterns,
+	-- and north study promenade (keeps central viewing aisle x = 7..15, z = 2..48 100% open & clear of all 6 atomic models,
+	-- steles, plaques, Visitor 8 at (35,1,10), Dr. Ada Miller at (14,1,55), and doorways!).
 	for _, p in ipairs({ { -15, -3 }, { -15, 59 } }) do plant(p[1], p[2]) end
+	study_alcove(-14, 10, "amber")
+	study_alcove(-14, 37, "amber")
+	study_alcove(57, 10, "teal")
+	study_alcove(57, 37, "teal")
+	bench(-6, -2, -2, -2, "n")
+	bench(48, 52, -2, -2, "n")
+	for _, p in ipairs({ { -14, -2 }, { -14, 58 }, { 58, -2 }, { 58, 58 }, { -15, 18 }, { -15, 23 } }) do
+		set(p[1], GROUND + 1, p[2], "crystalminer:topiary")
+	end
+	-- Hanging brass-rod lantern drops from roof skylight beams (strictly outside x = 7..15 for z = 2..48 and all 6 models).
+	for _, p in ipairs({
+		{ -12, 10 }, { -12, 22 }, { -12, 34 }, { -12, 46 }, { -12, 52 },
+		{ 0, 22 }, { 24, 22 }, { 36, 22 }, { 48, 22 }, { 54, 10 }, { 54, 22 },
+		{ 0, 52 }, { 12, 52 }, { 24, 52 }, { 36, 52 }, { 48, 52 },
+	}) do
+		skylight_lantern(p[1], p[2])
+	end
+	for _, mx in ipairs({ -1, 11, 22, 34, 45 }) do set(mx, GROUND, 23, "crystalminer:mosaic_4") end
 	set(4, GROUND + 1, 55, "crystalminer:table")
 	set(3, GROUND + 1, 55, "crystalminer:chair_node", FACE.e)
 	set(5, GROUND + 1, 55, "crystalminer:chair_node", FACE.w)
@@ -270,8 +393,10 @@ local function furnish()
 	for _, p in ipairs({ { -10, 55 }, { 19, 58 }, { 24, 58 }, { 56, 55 } }) do lantern_post(p[1], p[2]) end
 	lectern(18, 54, "s", "space_groups_guide", "Same Cube, Different Crystal")
 
-	-- Portal Hall: three seating and crystal-prism islands, floor mosaics, doorway lanterns & topiaries,
-	-- corner plants, and field-guide lectern (leaves Scout Nova at (-8,1,63) strictly air/air).
+	-- Portal Hall: three crystal-prism islands, four symmetrical central seating gardens between tier zones,
+	-- tier-aligned approach runners, grand Symmetry Continent Directory Desk at z = 66, floor mosaics,
+	-- doorway lanterns & topiaries, corner plants, and field-guide lectern
+	-- (leaves Scout Nova at (-8,1,63) and /goto portal_hall at (0,1,70) strictly air/air).
 	for _, isl in ipairs({ { -35, "cyan" }, { 0, "purple" }, { 35, "pink" } }) do
 		local cx, col = isl[1], isl[2]
 		for x = cx - 1, cx + 1 do
@@ -288,6 +413,45 @@ local function furnish()
 		bench(cx - 2, cx + 2, 75, 75, "n")
 		bench(cx - 2, cx + 2, 71, 71, "s")
 	end
+	-- Symmetrical central seating gardens between tier zones along z = 72..74 (clear of all sculptures & side exhibit portals).
+	for _, gx in ipairs({ -47, -10, 10, 47 }) do
+		for x = gx - 1, gx + 1 do set(x, GROUND + 1, 73, "crystalminer:slate") end
+		set(gx - 1, GROUND + 2, 73, "crystalminer:hedge")
+		set(gx + 1, GROUND + 2, 73, "crystalminer:hedge")
+		set(gx, GROUND + 2, 73, "crystalminer:lantern")
+		set(gx - 2, GROUND + 1, 73, "crystalminer:topiary")
+		set(gx + 2, GROUND + 1, 73, "crystalminer:topiary")
+		bench(gx - 1, gx + 1, 72, 72, "s")
+		bench(gx - 1, gx + 1, 74, 74, "n")
+	end
+	-- Tier-aligned north portal approach runners (z = 77..83) and south concourse accents.
+	rug(-46, -44, 77, 83, "teal")
+	rug(-24, -22, 77, 83, "amber")
+	rug(-2, 0, 77, 83, "teal")
+	rug(24, 26, 77, 83, "amber")
+	rug(44, 46, 77, 83, "amber")
+	rug(-51, -43, 67, 68, "teal")
+	rug(-32, -22, 67, 68, "amber")
+	rug(26, 36, 67, 68, "amber")
+	rug(42, 51, 67, 68, "teal")
+	-- Grand Symmetry Continent Directory Desk in the wide concourse at z = 66 (clear of (0,1,70), (-8,1,63), and portals).
+	local atlas_meta = {
+		interact = "continent_atlas",
+		infotext = "Symmetry Continent Directory Desk (click for 5x5 World Atlas)",
+	}
+	for x = -2, 2 do
+		set(x, GROUND + 1, 66, "crystalminer:cafe_counter", FACE.n)
+		set_meta(x, GROUND + 1, 66, atlas_meta)
+	end
+	set(-2, GROUND + 2, 66, "crystalminer:lantern")
+	set_meta(-2, GROUND + 2, 66, atlas_meta)
+	set(2, GROUND + 2, 66, "crystalminer:lantern")
+	set_meta(2, GROUND + 2, 66, atlas_meta)
+	set(-3, GROUND + 1, 66, "crystalminer:topiary")
+	set(3, GROUND + 1, 66, "crystalminer:topiary")
+	rug(-2, 2, 65, 65, "teal")
+	rug(-2, 2, 67, 67, "teal")
+	set(0, GROUND, 64, "crystalminer:mosaic_4")
 	for _, p in ipairs({ { -59, 61 }, { 59, 61 } }) do plant(p[1], p[2]) end
 	set(-45, GROUND, 68, "crystalminer:mosaic_2")
 	set(-23, GROUND, 68, "crystalminer:mosaic_3")

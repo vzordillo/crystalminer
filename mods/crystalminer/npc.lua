@@ -1,7 +1,7 @@
--- Museum, campus, and symmetry-world NPCs for crystalminer.
+-- Museum, campus, town, mine, and symmetry-continent NPCs for crystalminer.
 -- Preserves 1x crystalminer:guide_npc and 8x crystalminer:museum_visitor for selftest.lua parity,
 -- adds floating nametags, turn-toward-player, centered visual dialogue cards (`crystalminer:npc_dialog`)
--- for all 14 non-AI characters and 8 museum visitors, and connects 4 AI persona NPCs.
+-- for all 24 non-AI characters and 8 museum visitors, and connects 4 AI persona NPCs (37 total).
 
 local cm = crystalminer
 local modpath = core.get_modpath("crystalminer")
@@ -541,13 +541,22 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	if fields.npc_action and spec.action then
 		local act = spec.action
 		dialog_state[name] = nil
-		local fn = act.fn and cm[act.fn] or nil
-		if act.fn == "start_maze_run" then
+		local fn_name = act.fn
+		local fn = fn_name and cm[fn_name] or nil
+		if fn_name == "start_maze_run" or fn_name == "use_mine_elevator" then
 			core.close_formspec(name, DIALOG_FORM)
 			if type(fn) == "function" then
 				fn(name)
 			else
-				core.chat_send_player(name, "Head into the 2-Fold Hedge Maze to start a timed run!")
+				core.chat_send_player(name, "[" .. (spec.name or "Guide") .. "]: That landmark activity is nearby — explore the area!")
+			end
+		elseif fn_name == "open_synchrotron" or fn_name == "open_geode_lab"
+			or fn_name == "open_glasshouse" or fn_name == "open_continent_atlas" then
+			if type(fn) == "function" then
+				fn(name)
+			else
+				core.close_formspec(name, DIALOG_FORM)
+				core.chat_send_player(name, "[" .. (spec.name or "Guide") .. "]: That console is right nearby — click it to begin!")
 			end
 		elseif type(fn) == "function" then
 			if act.arg ~= nil then
@@ -575,11 +584,17 @@ local function remove_in_radius(center, radius)
 end
 
 local function remove_npcs()
-	-- Sweep full Museum + all 4 Campus wings (X=-128..128, Z=-122..142; max dist from (0,10,10) < 190).
-	remove_in_radius({ x = 0, y = 10, z = 10 }, 210)
-	-- Sweep each symmetry-world NPC spot so world rebuilds/restarts never duplicate world NPCs.
+	-- Sweep full Museum + Campus + Symmetry Town + Underground Mine
+	-- (X = -166..166, Y = -26..30, Z = -216..228; max dist from (0,10,10) < 285).
+	remove_in_radius({ x = 0, y = 10, z = 10 }, 320)
+	-- Sweep every Symmetry World and Symmetry Continent NPC spot so rebuilds never duplicate them.
 	for _, spec in ipairs(R.world_npcs()) do
 		remove_in_radius({ x = spec.x, y = cm.GROUND_Y + spec.y, z = spec.z }, 32)
+	end
+	if R.continent_npcs then
+		for _, spec in ipairs(R.continent_npcs()) do
+			remove_in_radius({ x = spec.x, y = cm.GROUND_Y + spec.y, z = spec.z }, 32)
+		end
 	end
 	live = {}
 end

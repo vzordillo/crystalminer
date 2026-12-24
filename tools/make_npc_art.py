@@ -1,6 +1,6 @@
 """Generates charming 6-face pixel-art NPC skin sets for crystalminer.
 
-Writes 90 PNGs (15 skins x 6 faces) into mods/crystalminer/textures/:
+Writes 126 PNGs (21 skins x 6 faces) into mods/crystalminer/textures/:
   crystalminer_<skin>_top.png     (32 x 32, +Y)
   crystalminer_<skin>_bottom.png  (32 x 32, -Y)
   crystalminer_<skin>_front.png   (32 x 64, +X face)
@@ -90,6 +90,29 @@ def _draw_hair_top(draw, spec):
             draw.line([(x, 3), (x, 28)], fill=hi)
         _rect(draw, 12, 0, 19, 31, (38, 46, 58))
         _rect(draw, 14, 0, 17, 31, (78, 212, 224))
+    elif hat in ("hardhat", "miner_helmet"):
+        shell = (224, 178, 54) if hat == "hardhat" else (46, 108, 178)
+        shell_lo = _shade(shell, 0.75)
+        shell_hi = _shade(shell, 1.15)
+        _rect(draw, 0, 0, 31, 31, shell)
+        draw.rectangle([1, 1, 30, 30], outline=shell_lo, width=2)
+        _rect(draw, 13, 2, 18, 29, shell_hi)  # central ridge
+        _rect(draw, 12, 2, 19, 6, (248, 226, 108))  # headlamp top
+    elif hat == "toque":
+        white = (246, 244, 238)
+        shade = (212, 208, 200)
+        _rect(draw, 0, 0, 31, 31, white)
+        draw.rectangle([1, 1, 30, 30], outline=shade, width=2)
+        for i in range(6, 28, 6):
+            draw.line([(i, 3), (i, 28)], fill=shade)
+    elif hat == "explorer":
+        brim = (94, 72, 48)
+        crown = (118, 92, 62)
+        _rect(draw, 0, 0, 31, 31, brim)
+        draw.rectangle([1, 1, 30, 30], outline=(68, 50, 34), width=2)
+        _rect(draw, 5, 5, 26, 26, (38, 124, 122))  # teal hatband
+        _rect(draw, 7, 7, 24, 24, crown)
+        _rect(draw, 13, 7, 18, 24, _shade(crown, 0.85))
     else:
         # Hair crown texture with part or bun highlight.
         for i in range(4, 28, 4):
@@ -172,6 +195,22 @@ def _draw_front_head(draw, spec):
         _rect(draw, 0, 0, 31, 6, (176, 42, 54))
         _rect(draw, 0, 5, 24, 7, (140, 30, 40))    # tilted beret rim
         _rect(draw, 24, 6, 31, 8, hair)
+    elif hat in ("hardhat", "miner_helmet"):
+        shell = (224, 178, 54) if hat == "hardhat" else (46, 108, 178)
+        _rect(draw, 0, 0, 31, 6, shell)
+        _rect(draw, 0, 6, 31, 7, _shade(shell, 0.72))
+        _rect(draw, 12, 2, 19, 6, (44, 48, 58))     # headlamp housing
+        _rect(draw, 13, 3, 18, 5, (254, 232, 118))  # glowing headlamp lens
+    elif hat == "toque":
+        _rect(draw, 0, 0, 31, 6, (246, 244, 238))
+        for x in range(4, 28, 6):
+            draw.line([(x, 0), (x, 5)], fill=(214, 210, 202))
+        _rect(draw, 0, 6, 31, 7, (226, 222, 214))
+    elif hat == "explorer":
+        _rect(draw, 0, 0, 31, 4, (118, 92, 62))
+        _rect(draw, 0, 4, 31, 5, (38, 124, 122))    # teal hatband
+        _rect(draw, 0, 6, 31, 7, (94, 72, 48))      # wide brim
+        _rect(draw, 22, 3, 25, 5, (236, 198, 76))   # brass compass pin
     else:
         _rect(draw, 0, 0, 31, 6, hair)
         _rect(draw, 0, 0, 31, 1, hair_lo)
@@ -479,6 +518,76 @@ def _draw_front_body(draw, spec):
             draw.point((16 + dx, 36 + dy), fill=accent)
         _rect(draw, 0, 44, 3, 47, skin)
         _rect(draw, 28, 44, 31, 47, skin)
+    elif outfit == "geologist":
+        # Rugged tan field vest over slate shirt + Mohs hardness kit & rock hammer lapel pin.
+        _rect(draw, 0, 24, 31, 47, shirt)
+        _rect(draw, 5, 26, 26, 47, coat)
+        _rect(draw, 12, 26, 19, 47, shirt)
+        _rect(draw, 6, 34, 11, 41, _shade(coat, 0.82))
+        _rect(draw, 20, 34, 25, 41, _shade(coat, 0.82))
+        _rect(draw, 21, 30, 24, 33, accent)         # brass Mohs compass pin
+        _rect(draw, 7, 30, 10, 32, (164, 174, 188)) # rock hammer head
+        draw.line([(8, 32), (8, 36)], fill=(122, 82, 48), width=1)
+        _rect(draw, 0, 44, 3, 47, skin)
+        _rect(draw, 28, 44, 31, 47, skin)
+    elif outfit == "miner":
+        # Heavy slate overalls over warm flannel + glowing amethyst crystal tucked in chest pocket.
+        _rect(draw, 0, 24, 31, 47, shirt)
+        _rect(draw, 6, 31, 25, 49, coat)
+        _rect(draw, 8, 25, 10, 31, coat)
+        _rect(draw, 21, 25, 23, 31, coat)
+        _rect(draw, 9, 31, 10, 32, (226, 184, 72))
+        _rect(draw, 21, 31, 22, 32, (226, 184, 72))
+        _rect(draw, 11, 35, 20, 42, _shade(coat, 0.82))
+        _rect(draw, 13, 31, 18, 36, accent)         # glowing amethyst cluster
+        _rect(draw, 15, 32, 16, 34, (238, 198, 255))
+        _rect(draw, 0, 44, 3, 47, skin)
+        _rect(draw, 28, 44, 31, 47, skin)
+    elif outfit == "clockmaker":
+        # Burgundy velvet waistcoat over crisp white rolled-sleeve shirt + golden gear & watch chain.
+        _rect(draw, 0, 24, 31, 47, shirt)
+        _rect(draw, 0, 39, 3, 47, skin)
+        _rect(draw, 28, 39, 31, 47, skin)
+        _rect(draw, 6, 27, 25, 47, coat)
+        _rect(draw, 12, 26, 19, 32, shirt)
+        for by in (34, 38, 42):
+            _rect(draw, 15, by, 16, by + 1, accent)
+        draw.arc([8, 37, 23, 45], start=10, end=170, fill=accent, width=1)
+        _rect(draw, 19, 32, 23, 36, accent)         # brass pocket gear emblem
+        _rect(draw, 20, 33, 22, 35, _shade(coat, 0.8))
+    elif outfit == "lapidary":
+        # Indigo jeweler's apron over silver-grey tunic + emerald & cyan faceted gem crest.
+        _rect(draw, 0, 24, 31, 47, shirt)
+        _rect(draw, 6, 30, 25, 49, coat)
+        _rect(draw, 8, 24, 10, 30, coat)
+        _rect(draw, 21, 24, 23, 30, coat)
+        _rect(draw, 12, 34, 15, 39, accent)         # emerald gem
+        _rect(draw, 17, 34, 20, 39, (92, 222, 238)) # cyan fluorite gem
+        _rect(draw, 8, 42, 23, 46, _shade(coat, 0.82))
+        _rect(draw, 0, 44, 3, 47, skin)
+        _rect(draw, 28, 44, 31, 47, skin)
+    elif outfit == "baker":
+        # Crisp white double-breasted baker's coat + crimson neckerchief + warm gold hex-cookie badge.
+        _rect(draw, 0, 24, 31, 48, coat)
+        _rect(draw, 10, 25, 21, 29, accent)         # crimson neckerchief
+        _rect(draw, 14, 29, 17, 32, accent)
+        for by in (33, 38, 43):
+            _rect(draw, 11, by, 12, by + 1, (54, 58, 68))
+            _rect(draw, 19, by, 20, by + 1, (54, 58, 68))
+        _rect(draw, 22, 33, 26, 37, (226, 174, 68)) # golden hex-pastry badge
+        _rect(draw, 0, 44, 3, 47, skin)
+        _rect(draw, 28, 44, 31, 47, skin)
+    elif outfit == "cartographer":
+        # Forest-teal surveyor coat + leather cross-strap + brass compass rose badge.
+        _rect(draw, 11, 26, 20, 46, shirt)
+        _rect(draw, 7, 27, 11, 38, _shade(coat, 1.15))
+        _rect(draw, 20, 27, 24, 38, _shade(coat, 1.15))
+        draw.line([(6, 27), (25, 46)], fill=(124, 82, 46), width=2)
+        _rect(draw, 19, 31, 25, 37, (44, 52, 62))
+        _rect(draw, 21, 32, 23, 36, accent)         # compass rose N-S
+        _rect(draw, 20, 33, 24, 35, accent)         # compass rose E-W
+        _rect(draw, 0, 44, 3, 47, skin)
+        _rect(draw, 28, 44, 31, 47, skin)
 
     # Belt / waist (y=48..49) unless long coat/robe overrides.
     if outfit not in ("scientist", "astronomer", "artist"):
@@ -544,6 +653,16 @@ def _draw_back(draw, spec):
     elif hat == "headset":
         _rect(draw, 0, 7, 2, 14, (44, 52, 66))
         _rect(draw, 29, 7, 31, 14, (44, 52, 66))
+    elif hat in ("hardhat", "miner_helmet"):
+        shell = (224, 178, 54) if hat == "hardhat" else (46, 108, 178)
+        _rect(draw, 0, 0, 31, 7, shell)
+        _rect(draw, 0, 6, 31, 7, _shade(shell, 0.72))
+    elif hat == "toque":
+        _rect(draw, 0, 0, 31, 7, (246, 244, 238))
+    elif hat == "explorer":
+        _rect(draw, 0, 0, 31, 4, (118, 92, 62))
+        _rect(draw, 0, 4, 31, 5, (38, 124, 122))
+        _rect(draw, 0, 6, 31, 7, (94, 72, 48))
 
     if spec.get("hair_style") == "bun":
         _rect(draw, 10, 6, 21, 15, hair_lo)
@@ -582,6 +701,10 @@ def _draw_back(draw, spec):
             draw.point((sx, sy), fill=(242, 206, 94))
     elif outfit == "mirror_twin":
         _rect(draw, 15, 24, 16, 49, spec["accent"])   # mirror axis continues down back
+    elif outfit == "cartographer":
+        # Rolled parchment atlas tube slung diagonally across back.
+        draw.line([(6, 26), (25, 45)], fill=(224, 206, 162), width=5)
+        draw.line([(6, 26), (25, 45)], fill=(124, 82, 46), width=1)
 
     # Belt (y=48..49), legs (y=50..58), shoes (y=59..63).
     belt = spec.get("belt", (64, 46, 32))
@@ -636,13 +759,24 @@ def _draw_side_left(draw, spec):
         _rect(draw, 12, 8, 16, 14, (78, 212, 224))
         if spec.get("_mic_on_this_side"):
             draw.line([(12, 14), (0, 18)], fill=(44, 52, 66), width=2)
+    elif hat in ("hardhat", "miner_helmet"):
+        shell = (224, 178, 54) if hat == "hardhat" else (46, 108, 178)
+        _rect(draw, 0, 0, 31, 7, shell)
+        _rect(draw, 0, 6, 31, 7, _shade(shell, 0.72))
+        _rect(draw, 0, 2, 3, 6, (254, 232, 118))
+    elif hat == "toque":
+        _rect(draw, 0, 0, 31, 7, (246, 244, 238))
+    elif hat == "explorer":
+        _rect(draw, 0, 0, 31, 4, (118, 92, 62))
+        _rect(draw, 0, 4, 31, 5, (38, 124, 122))
+        _rect(draw, 0, 6, 31, 7, (94, 72, 48))
 
     if spec.get("glasses"):
         draw.line([(0, 12), (12, 12)], fill=spec["glasses"], width=1)
         draw.point((12, 13), fill=spec["glasses"])
 
     # Torso & arm sleeve (y=24..47).
-    sleeve = shirt if outfit in ("barista", "shop", "gardener", "scout", "scholar") else coat
+    sleeve = shirt if outfit in ("barista", "shop", "gardener", "scout", "scholar", "geologist", "miner", "clockmaker", "lapidary") else coat
     if outfit == "hiker":
         # Plaid flannel sleeves matching front arms.
         for y in range(24, 48):
@@ -765,6 +899,43 @@ SKINS = {
         "hair_clip": (72, 214, 226), "eye": (36, 148, 162), "shirt": (240, 244, 246),
         "coat": (28, 142, 158), "accent": (236, 194, 72), "pants": (48, 58, 72),
         "shoe": (34, 118, 132), "outfit": "mirror_twin", "smile": "big",
+    },
+    "npc_geologist": {
+        "skin": (218, 176, 144), "hair": (186, 188, 196), "hair_style": "short",
+        "hat": "hardhat", "facial_hair": "beard", "glasses": (162, 126, 62),
+        "eye": (64, 102, 128), "shirt": (72, 86, 106), "coat": (178, 148, 102),
+        "accent": (236, 192, 68), "pants": (86, 74, 58), "shoe": (66, 48, 36),
+        "outfit": "geologist",
+    },
+    "npc_miner": {
+        "skin": (236, 194, 168), "hair": (146, 78, 42), "hair_style": "messy",
+        "hat": "miner_helmet", "freckles": True, "eye": (62, 134, 112),
+        "shirt": (184, 96, 54), "coat": (54, 72, 108), "accent": (182, 104, 244),
+        "pants": (48, 64, 98), "shoe": (64, 46, 36), "outfit": "miner", "smile": "big",
+    },
+    "npc_clockmaker": {
+        "skin": (234, 198, 176), "hair": (204, 206, 212), "hair_style": "part",
+        "glasses": (222, 182, 68), "facial_hair": "mustache", "eye": (72, 106, 142),
+        "shirt": (244, 240, 232), "coat": (124, 34, 52), "accent": (234, 190, 68),
+        "pants": (46, 44, 54), "shoe": (42, 34, 36), "outfit": "clockmaker",
+    },
+    "npc_lapidary": {
+        "skin": (168, 118, 84), "hair": (32, 30, 38), "hair_style": "bob",
+        "glasses": (196, 206, 218), "eye": (58, 92, 118), "shirt": (196, 204, 214),
+        "coat": (48, 62, 122), "accent": (46, 196, 128), "pants": (44, 50, 66),
+        "shoe": (46, 42, 48), "outfit": "lapidary", "smile": "big",
+    },
+    "npc_baker": {
+        "skin": (232, 188, 158), "hair": (112, 74, 44), "hair_style": "short",
+        "hat": "toque", "facial_hair": "mustache", "eye": (86, 62, 42),
+        "shirt": (246, 244, 238), "coat": (244, 242, 236), "accent": (188, 44, 54),
+        "pants": (72, 76, 88), "shoe": (58, 46, 42), "outfit": "baker", "smile": "big",
+    },
+    "npc_cartographer": {
+        "skin": (196, 148, 112), "hair": (68, 44, 32), "hair_style": "braid",
+        "hat": "explorer", "eye": (56, 126, 124), "shirt": (238, 228, 206),
+        "coat": (38, 108, 104), "accent": (236, 194, 72), "pants": (118, 94, 68),
+        "shoe": (76, 52, 36), "outfit": "cartographer", "smile": "big",
     },
 }
 

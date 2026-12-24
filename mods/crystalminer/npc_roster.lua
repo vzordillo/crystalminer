@@ -1,5 +1,6 @@
--- Pure Lua 27-NPC roster for crystalminer (museum core, AI personas, museum/campus characters,
--- and selected symmetry-world guides). Zero Luanti `core` calls so tests run standalone in LuaJIT.
+-- Pure Lua 37-NPC roster for crystalminer (museum core, AI personas, museum/campus/town/mine
+-- characters, 3 symmetry-world guides, and 1 Symmetry Continent junction cartographer).
+-- Zero Luanti `core` calls so tests run standalone in LuaJIT.
 --
 -- Facing convention: for Luanti `visual = "cube"` entities whose front face is `+X` (index 3 of
 -- `{ top, bottom, front, back, side_l, side_r }`), `set_yaw(theta)` rotates `+X` to
@@ -40,6 +41,12 @@ R.SKINS = {
 	"npc_hiker",
 	"npc_artist",
 	"npc_twin_l",
+	"npc_geologist",
+	"npc_miner",
+	"npc_clockmaker",
+	"npc_lapidary",
+	"npc_baker",
+	"npc_cartographer",
 }
 
 local FACES = { "top", "bottom", "front", "back", "side_l", "side_r" }
@@ -733,6 +740,251 @@ local RAW_LIST = {
 			"Use /step on to watch operations one by one, /clearlab for a fresh canvas, or open Hermann-Mauguin Without Tears below as your pocket decoder!",
 		},
 	},
+
+	-- 28..36. Symmetry Town & Underground Crystal Mine Deterministic Character NPCs (exact TL.NPC_SPOTS from town_layout.lua).
+	{
+		id = "dr_mohs",
+		entity = "crystalminer:character_npc",
+		kind = "character",
+		role = "character",
+		name = "Chief Geologist Dr. Mohs",
+		nametag = "Dr. Mohs · Mine Hub",
+		nametag_color = R.NAMETAG_COLORS.character,
+		role_label = "Chief Geologist",
+		location = "Underground Crystal Mine Hub",
+		skin = "npc_geologist",
+		x = 143, y = -18, z = -76,
+		yaw = Y.e,
+		wander_radius = 0,
+		zone = "mine_hub",
+		infotext = "Chief Geologist Dr. Mohs (Mine Hub): click or punch to talk",
+		action = { label = "Open Underground Mineral Identifier", fn = "open_geode_lab" },
+		lines = {
+			"Welcome down to depth -18! My 1812 scratch scale runs 1 (talc) to 10 (diamond) — ordinal, not linear: halite sits at 2.5, calcite at 3, fluorite at 4, quartz at 7, and emerald beryl at 7.5 to 8.",
+			"Real hardness follows atomic bonding: diamond's 3D covalent network (Fd-3m) reaches Mohs 10, while weak cleavage planes let calcite (R-3c) split cleanly at exact 74.9-degree rhombohedra.",
+			"Four giant walk-in crystal geode caverns branch from this hub: Amethyst Cathedral (SiO2), Fluorite Cube Vault (CaF2), Pyrite Striation Chamber (FeS2), and Emerald Beryl Grotto (Be3Al2Si6O18).",
+			"Don't confuse pyrite (Mohs 6–6.5, cubic Pa-3) with soft chalcopyrite (Mohs 3.5–4, tetragonal I-42d)! Open our Underground Mineral Identifier below for the 3-step field challenge.",
+		},
+	},
+	{
+		id = "miner_pip",
+		entity = "crystalminer:character_npc",
+		kind = "character",
+		role = "character",
+		name = "Miner Pip",
+		nametag = "Miner Pip · Geodes",
+		nametag_color = R.NAMETAG_COLORS.character,
+		role_label = "Geode Prospector",
+		location = "Amethyst & Fluorite Crossroads",
+		skin = "npc_miner",
+		x = 86, y = -18, z = -76,
+		yaw = Y.e,
+		wander_radius = 0,
+		zone = "mine_crossroads",
+		infotext = "Miner Pip (Geode Crossroads): click or punch to talk",
+		action = { label = "Open Underground Mineral Identifier", fn = "open_geode_lab" },
+		lines = {
+			"Watch your headlamp! These timbered drifts lead straight into the Amethyst Cathedral (trigonal quartz, P3_1 2 1 / P3_2 2 1) and the glowing Fluorite Cube Vault (cubic CaF2, Fm-3m).",
+			"Amethyst is pure SiO2 tinted purple by trace Fe3+ ions and natural radiation — zero cleavage planes, so a chipped quartz crystal always leaves glassy curved conchoidal fractures!",
+			"Fluorite grows in crisp cubes, yet tap one along its {111} corners and it cleaves cleanly into an octahedron in four directions — identical m-3m symmetry, two classic habits!",
+			"Pulled a mystery specimen off the tunnel wall? Test its Mohs hardness, cleavage, luster, and crystal habit in our 3-step Field Identification Challenge below!",
+		},
+	},
+	{
+		id = "dr_lin",
+		entity = "crystalminer:character_npc",
+		kind = "character",
+		role = "character",
+		name = "Dr. Lin",
+		nametag = "Dr. Lin · Synchrotron",
+		nametag_color = R.NAMETAG_COLORS.character,
+		role_label = "Beamline Physicist",
+		location = "Synchrotron Storage Ring Lab",
+		skin = "npc_scientist",
+		x = 0, y = 1, z = 156,
+		yaw = Y.s,
+		wander_radius = 0,
+		zone = "synchrotron",
+		infotext = "Dr. Lin (Synchrotron Ring Lab): click or punch to talk",
+		action = { label = "Open Synchrotron Beamline Console", fn = "open_synchrotron" },
+		lines = {
+			"Welcome to the Synchrotron Storage Ring! Relativistic electrons race around our bending magnets, radiating X-rays millions of times brighter than a lab Cu-K-alpha tube.",
+			"Best superpower of a synchrotron: tunable wavelength on demand via lambda = 12.3984198 / E (CODATA 2018)! Dial 12.4 keV and you land right on 1.00 angstrom.",
+			"Raise photon energy to 20 or 25 keV and lambda shrinks, pulling Bragg scattering cones (2 theta) inward so tiny spacings like lysozyme protein (1.50 A) resolve on the detector!",
+			"Every hutch starts with a silicon (111) double-crystal monochromator (d = 3.1355 A) slicing white undulator light into one crisp energy — try tuning our Beamline Console below!",
+		},
+	},
+	{
+		id = "botanist_iris",
+		entity = "crystalminer:character_npc",
+		kind = "character",
+		role = "character",
+		name = "Botanist Iris",
+		nametag = "Botanist Iris · Glasshouse",
+		nametag_color = R.NAMETAG_COLORS.character,
+		role_label = "Conservatory Botanist",
+		location = "Botanical Glasshouse",
+		skin = "npc_gardener",
+		x = -147, y = 1, z = -78,
+		yaw = Y.e,
+		wander_radius = 0,
+		zone = "glasshouse",
+		infotext = "Botanist Iris (Botanical Glasshouse): click or punch to talk",
+		action = { label = "Open Botanical Symmetry Guide", fn = "open_glasshouse" },
+		lines = {
+			"Step into the Botanical Glasshouse, where living geometry meets crystal law! Sunflowers pack seeds at the golden angle 137.508 degrees (360 / phi^2), spinning Fibonacci spirals without a periodic grid.",
+			"Honeybees are unbeatable geometers: Thomas Hales proved in 1999 that 6-fold p6m hexagonal combs divide space into equal cells with the minimum total wax perimeter — zero gaps at 120-degree corners!",
+			"Snowflakes grow from tetrahedral hydrogen bonds in hexagonal ice Ih (6/mmm, P6_3/mmc), while marine radiolarians build 5-fold icosahedral shells (m-3-5) because finite skeletons never have to tile space!",
+			"Even nautilus shells and chiral quartz share handedness: no rotation can turn a right-handed spiral into its mirror twin. Open my Conservatory Guide below to explore all five phenomena!",
+		},
+	},
+	{
+		id = "clockmaker_horatio",
+		entity = "crystalminer:character_npc",
+		kind = "character",
+		role = "character",
+		name = "Clockmaker Horatio",
+		nametag = "Clockmaker Horatio · Clock",
+		nametag_color = R.NAMETAG_COLORS.character,
+		role_label = "Master Horologist",
+		location = "Octahedral Clock Tower",
+		skin = "npc_clockmaker",
+		x = 0, y = 1, z = -163,
+		yaw = Y.n,
+		wander_radius = 0,
+		zone = "clock_tower",
+		infotext = "Clockmaker Horatio (Clock Tower): click or punch to talk",
+		action = { label = "Open Bragg's Law Lab", fn = "open_bragg_lab" },
+		lines = {
+			"Right on the octahedral chime! Our Market Clock Tower pairs four glowing dials with cubic symmetry — though my escapement gear strictly prefers chiral clockwise rotation!",
+			"Modern wristwatches owe their accuracy to crystal symmetry: alpha-quartz (point group 32) lacks an inversion centre, so squeezing it generates voltage — piezoelectricity oscillating at 32,768 Hz!",
+			"Here is a favourite crystal rule: any centrosymmetric crystal with -1, like halite (m-3m) or calcite (-3m), can NEVER be piezoelectric because opposite charges cancel out identically!",
+			"While my pendulum swings in exact phase, tune X-ray waves into constructive phase (2d sin theta = n lambda) in Bragg's Law Lab below!",
+		},
+	},
+	{
+		id = "gem_cutter_maya",
+		entity = "crystalminer:character_npc",
+		kind = "character",
+		role = "character",
+		name = "Gem Cutter Maya",
+		nametag = "Gem Cutter Maya · Market",
+		nametag_color = R.NAMETAG_COLORS.character,
+		role_label = "Master Gem Cutter",
+		location = "Symmetry Market Square",
+		skin = "npc_lapidary",
+		x = -19, y = 1, z = -169,
+		yaw = Y.e,
+		wander_radius = 0,
+		zone = "market_square",
+		infotext = "Gem Cutter Maya (Market Square): click or punch to talk",
+		action = { label = "Open Unit Cell Shop", fn = "open_unit_cell_shop" },
+		lines = {
+			"Welcome to Symmetry Market Square! Faceting a crystal means respecting its hidden atomic planes — nick fluorite along a {111} cleavage direction and your stone splits straight into an octahedron!",
+			"The exact same cubic crystal class m-3m produces cubes in halite, octahedra in fluorite and diamond, and rhombic dodecahedra in garnet — different crystal habits, identical point symmetry!",
+			"Optical symmetry mirrors crystal symmetry too: cubic gems bend light identically along every direction (isotropic), while trigonal quartz and hexagonal emerald split light into two rays (birefringence)!",
+			"Want fresh gemstone hues for your next symmetry build? Open The Unit Cell Shop below to swap your free hotbar palette to Gemstone Vault or Earth & Mineral!",
+		},
+	},
+	{
+		id = "baker_emil",
+		entity = "crystalminer:character_npc",
+		kind = "character",
+		role = "character",
+		name = "Baker Emil",
+		nametag = "Baker Emil · Bakery",
+		nametag_color = R.NAMETAG_COLORS.character,
+		role_label = "Polyhedra Baker",
+		location = "Market Polyhedra Bakery",
+		skin = "npc_baker",
+		x = 19, y = 1, z = -169,
+		yaw = Y.w,
+		wander_radius = 0,
+		zone = "market_square",
+		infotext = "Baker Emil (Polyhedra Bakery): click or punch to talk",
+		action = { label = "Read Symmetry Cheat Sheet", fn = "open_book", arg = "symmetry_cheat_sheet" },
+		lines = {
+			"Warm from the Polyhedra Oven! Square 4mm shortbread, 6mm honeycomb tarts, and chiral 4_1 cinnamon twists — strictly zero periodic 5-fold croissants, by order of the crystallographic restriction!",
+			"My flat pretzels boast a clean vertical mirror plane m, whereas braided brioche twists are genuinely chiral: hold one up to the bakery window and its reflection coils the opposite way!",
+			"Need a quick recipe for decoding Hermann-Mauguin symbols like 2/m, 4mm, or m-3m? Remember '/' marks a mirror perpendicular to an axis, and '-' signals rotoinversion!",
+			"Grab a flour-free copy of Hermann-Mauguin Without Tears below — it pairs wonderfully with Barista Matteo's 14 Bravais blends across the canal!",
+		},
+	},
+	{
+		id = "master_kaito",
+		entity = "crystalminer:character_npc",
+		kind = "character",
+		role = "character",
+		name = "Lapidary Master Kaito",
+		nametag = "Master Kaito · Artisans",
+		nametag_color = R.NAMETAG_COLORS.character,
+		role_label = "Lapidary Master",
+		location = "NW Artisans' Quarter",
+		skin = "npc_lapidary",
+		x = -146, y = 1, z = 76,
+		yaw = Y.e,
+		wander_radius = 0,
+		zone = "artisans_quarter",
+		infotext = "Lapidary Master Kaito (Artisans' Quarter): click or punch to talk",
+		action = { label = "Open Underground Mineral Identifier", fn = "open_geode_lab" },
+		lines = {
+			"Steady hands and clean goniometers here in the Artisans' Quarter! Before polishing any specimen, we check its interfacial angles — Steno's 1669 law guarantees matching faces keep constant angles.",
+			"Look closely at pyrite cubes under the loupe: fine striations run at 90 degrees on neighbouring faces, proving pyrite's symmetry is m-3 (space group Pa-3), lacking 4-fold axes!",
+			"Atomic ordering changes symmetry right before our eyes: replacing half of calcite's calcium with ordered magnesium creates dolomite, lowering symmetry from -3m (R-3c) to -3 (R-3).",
+			"Care to sharpen your mineral eye? Open our Mineral Identifier below to examine all 8 crystal species and try the 3-step Field Identification Challenge!",
+		},
+	},
+	{
+		id = "bellkeeper_sol",
+		entity = "crystalminer:character_npc",
+		kind = "character",
+		role = "character",
+		name = "Bellkeeper Sol",
+		nametag = "Bellkeeper Sol · Bell Tower",
+		nametag_color = R.NAMETAG_COLORS.character,
+		role_label = "Keeper of the Crystal Bells",
+		location = "NE Crystal Bell Tower",
+		skin = "npc_scholar",
+		x = 147, y = 1, z = 76,
+		yaw = Y.w,
+		wander_radius = 0,
+		zone = "bell_tower",
+		infotext = "Bellkeeper Sol (Crystal Bell Tower): click or punch to talk",
+		action = { label = "Read Why 230 Space Groups?", fn = "open_book", arg = "space_groups_230" },
+		lines = {
+			"Hear the Crystal Bell Tower ring over Symmetry Town! Fourteen bronze bells for the 14 Bravais lattices, 32 chimes for the 32 point groups — and I flatly refuse to cast Bell #231!",
+			"Why exactly 230? In 1891 Fedorov and Schoenflies proved that pairing 3D lattices with point symmetries, screw axes, and glide planes gives 73 symmorphic plus 157 nonsymmorphic space groups — 230 in all.",
+			"Count mirror-image pairs together and you get 219 affine types; separate the 11 chiral enantiomorphic screw-axis pairs (like left- and right-handed quartz) and the chime lands right on 230!",
+			"Enjoy the panorama of the Crystal Highlands from our tower plaza, or read Why 230 Space Groups? right below!",
+		},
+	},
+
+	-- 37. Symmetry Continent Junction NPC (SW Tier-1/2 Junction Plaza).
+	{
+		id = "cartographer_vera",
+		entity = "crystalminer:character_npc",
+		kind = "character",
+		role = "character",
+		name = "Cartographer Vera",
+		nametag = "Cartographer Vera · Atlas",
+		nametag_color = R.NAMETAG_COLORS.character,
+		role_label = "Continent Cartographer",
+		location = "SW Tier-1/2 Junction Plaza",
+		skin = "npc_cartographer",
+		x = 480, y = 1, z = 480,
+		yaw = Y.s,
+		wander_radius = 0,
+		continent = true,
+		zone = "sw_junction",
+		infotext = "Cartographer Vera (SW Junction Plaza): click or punch for Continent Atlas",
+		action = { label = "Open 5x5 Symmetry Continent Atlas", fn = "open_continent_atlas" },
+		lines = {
+			"Welcome to the SW Tier-1/2 Junction Plaza on the Symmetry Continent! Paved Crystal Avenues connect all 23 symmetry worlds on a crisp 160-block 5-by-5 grid — walk, fly, or warp anywhere!",
+			"From right here at (480, 480): Mirror Plaza (m) lies southwest, Twofold Yard (2) southeast, Twin Mirrors (mm2) northwest, and Monoclinic Cube (2/m) northeast!",
+			"Follow the avenues north and east across the continent to reach Kaleidoscope (m-3m), the 3D rotoinversion rooms, the screw and glide halls, and the four wallpaper Tile Gardens!",
+			"Never lose your bearings in the Crystal Highlands — open my 5x5 Symmetry Continent Atlas below for live distances, connected roads, tier badges, and one-click travel!",
+		},
+	},
 }
 
 R.list = {}
@@ -754,11 +1006,11 @@ function R.by_id(id)
 	return by_id[id]
 end
 
---- Returns the 24 museum + campus NPCs (excluding symmetry-world NPCs) for cmdump / web export.
+--- Returns the 33 museum + campus + town + mine NPCs (excluding world & continent NPCs) for cmdump / web export.
 function R.museum_campus()
 	local out = {}
 	for _, entry in ipairs(R.list) do
-		if not entry.world_id then out[#out + 1] = entry end
+		if not entry.world_id and not entry.continent then out[#out + 1] = entry end
 	end
 	return out
 end
@@ -768,6 +1020,15 @@ function R.world_npcs()
 	local out = {}
 	for _, entry in ipairs(R.list) do
 		if entry.world_id then out[#out + 1] = entry end
+	end
+	return out
+end
+
+--- Returns the Symmetry Continent junction NPCs (continent == true).
+function R.continent_npcs()
+	local out = {}
+	for _, entry in ipairs(R.list) do
+		if entry.continent then out[#out + 1] = entry end
 	end
 	return out
 end

@@ -47,8 +47,8 @@ local function assert_lowercase_brand(text, label)
 		"uppercase project name in " .. label .. ": " .. text)
 end
 
-T.run("roster has exactly 27 NPCs with unique ids, core parity, and zero Mystery Lab NPCs", function()
-	T.eq(#Roster.list, 27, "total NPC count")
+T.run("roster has exactly 37 NPCs with unique ids, core parity, and zero Mystery Lab NPCs", function()
+	T.eq(#Roster.list, 37, "total NPC count")
 	local seen_id, counts = {}, {}
 	for _, npc in ipairs(Roster.list) do
 		T.ok(type(npc.id) == "string" and npc.id ~= "", "id present")
@@ -89,17 +89,18 @@ T.run("roster has exactly 27 NPCs with unique ids, core parity, and zero Mystery
 	T.eq(counts["crystalminer:museum_visitor"], 8, "8 museum_visitor for selftest parity")
 	T.eq(counts["crystalminer:support_npc"], 1, "1 support_npc (Concierge Aura)")
 	T.eq(counts["crystalminer:ai_persona_npc"], 3, "3 ai_persona_npc (Clara, Matteo, Nova)")
-	T.eq(counts["crystalminer:character_npc"], 14, "14 non-AI character NPCs")
-	T.eq(#Roster.museum_campus(), 24, "24 museum+campus NPCs for cmdump")
+	T.eq(counts["crystalminer:character_npc"], 24, "24 non-AI character NPCs")
+	T.eq(#Roster.museum_campus(), 33, "33 museum+campus+town+mine NPCs for cmdump")
 	T.eq(#Roster.world_npcs(), 3, "3 symmetry-world NPCs")
+	T.eq(#Roster.continent_npcs(), 1, "1 symmetry-continent junction NPC")
 	-- Entry #1 is guide_desk at exact (28,1,-40).
 	local desk = Roster.list[1]
 	T.eq(desk.id, "guide_desk")
 	T.eq(desk.x, 28); T.eq(desk.y, 1); T.eq(desk.z, -40)
 end)
 
-T.run("all 15 custom skins are distinct and follow crystalminer_<skin>_<face>.png convention", function()
-	T.eq(#Roster.SKINS, 15, "15 custom NPC skins")
+T.run("all 21 custom skins are distinct, have all 6 PNGs on disk, and follow crystalminer_<skin>_<face>.png convention", function()
+	T.eq(#Roster.SKINS, 21, "21 custom NPC skins")
 	local expected_skins, used_skins = {}, {}
 	for _, s in ipairs(Roster.SKINS) do
 		T.ok(not expected_skins[s], "duplicate skin: " .. s)
@@ -111,6 +112,11 @@ T.run("all 15 custom skins are distinct and follow crystalminer_<skin>_<face>.pn
 		T.eq(tex[4], "crystalminer_" .. s .. "_back.png")
 		T.eq(tex[5], "crystalminer_" .. s .. "_side_l.png")
 		T.eq(tex[6], "crystalminer_" .. s .. "_side_r.png")
+		for _, fname in ipairs(tex) do
+			local f = io.open("mods/crystalminer/textures/" .. fname, "rb")
+			T.ok(f ~= nil, "missing NPC texture PNG: " .. fname)
+			if f then f:close() end
+		end
 	end
 	for _, npc in ipairs(Roster.list) do
 		if npc.skin ~= "npc_desk" and npc.skin ~= "npc_visitor" then
@@ -140,6 +146,16 @@ T.run("stationary NPCs have wander_radius=0, exact blueprint coordinates, and ex
 		mirror_leo = { 396, 1, 374, Roster.YAW.e },
 		architect_hugo = { 884, 1, 694, Roster.YAW.w },
 		mentor_kai = { 884, 1, 856, Roster.YAW.w },
+		dr_mohs = { 143, -18, -76, Roster.YAW.e },
+		miner_pip = { 86, -18, -76, Roster.YAW.e },
+		dr_lin = { 0, 1, 156, Roster.YAW.s },
+		botanist_iris = { -147, 1, -78, Roster.YAW.e },
+		clockmaker_horatio = { 0, 1, -163, Roster.YAW.n },
+		gem_cutter_maya = { -19, 1, -169, Roster.YAW.e },
+		baker_emil = { 19, 1, -169, Roster.YAW.w },
+		master_kaito = { -146, 1, 76, Roster.YAW.e },
+		bellkeeper_sol = { 147, 1, 76, Roster.YAW.w },
+		cartographer_vera = { 480, 1, 480, Roster.YAW.s },
 	}
 	for id, want in pairs(stationary) do
 		local npc = Roster.by_id(id)
@@ -165,7 +181,7 @@ T.run("stationary NPCs have wander_radius=0, exact blueprint coordinates, and ex
 	end
 end)
 
-T.run("zero Mystery Lab leaks and lowercase crystalminer across all 27 NPCs and all 5 AI persona prompts", function()
+T.run("zero Mystery Lab leaks and lowercase crystalminer across all 37 NPCs and all 5 AI persona prompts", function()
 	for _, npc in ipairs(Roster.list) do
 		assert_lowercase_brand(npc.name, npc.id .. ".name")
 		assert_lowercase_brand(npc.nametag, npc.id .. ".nametag")
@@ -295,7 +311,7 @@ T.run("send_persona_chat uses persona system prompt, redacts keys, strips <think
 	end
 end)
 
-T.run("mocked Luanti runtime: npc.lua spawns 27 immortal NPCs, rotates lines, sweeps radius 210+worlds, and support.lua handles 4 tabs & offline/online chat", function()
+T.run("mocked Luanti runtime: npc.lua spawns 37 immortal NPCs, rotates lines, sweeps radius 320+continent, and support.lua handles 4 tabs, Town warps & offline/online chat", function()
 	local saved_core, saved_cm, saved_vec = _G.core, _G.crystalminer, _G.vector
 	local entities, spawned, chats, shown_forms, cmds, receive_cbs, warped = {}, {}, {}, {}, {}, {}, {}
 	local active_window = nil
@@ -379,6 +395,10 @@ T.run("mocked Luanti runtime: npc.lua spawns 27 immortal NPCs, rotates lines, sw
 		open_stage_demo = rec_action("open_stage_demo"),
 		open_cafe_menu = rec_action("open_cafe_menu"),
 		start_maze_run = rec_action("start_maze_run"),
+		open_synchrotron = rec_action("open_synchrotron"),
+		open_geode_lab = rec_action("open_geode_lab"),
+		open_glasshouse = rec_action("open_glasshouse"),
+		open_continent_atlas = rec_action("open_continent_atlas"),
 		tutor = {
 			T = Tutor,
 			on = false,
@@ -410,7 +430,7 @@ T.run("mocked Luanti runtime: npc.lua spawns 27 immortal NPCs, rotates lines, sw
 		assert(loadfile("mods/crystalminer/npc.lua"))(private_deps)
 		assert(loadfile("mods/crystalminer/support.lua"))(private_deps)
 
-		-- Spawn all 27 NPCs once, then refresh again (zero duplicates).
+		-- Spawn all 37 NPCs once, then refresh again (zero duplicates).
 		cm_mock.npc_refresh(true)
 		cm_mock.npc_refresh(true)
 		local alive_n = 0
@@ -436,10 +456,10 @@ T.run("mocked Luanti runtime: npc.lua spawns 27 immortal NPCs, rotates lines, sw
 				if s.ent.spec_id == "guide_desk" then desk_entry = s end
 			end
 		end
-		T.eq(alive_n, 27, "27 live NPCs spawned")
+		T.eq(alive_n, 37, "37 live NPCs spawned")
 		T.eq(by_entity["crystalminer:guide_npc"], 1, "1 guide_npc")
 		T.eq(by_entity["crystalminer:museum_visitor"], 8, "8 museum_visitor")
-		T.eq(#cm_mock.npc_places, 27, "27 entries in cm.npc_places")
+		T.eq(#cm_mock.npc_places, 37, "37 entries in cm.npc_places")
 		T.ok(aura_entry and math.abs(aura_entry.obj._yaw - Roster.YAW.n) < 1e-9, "Aura faces north")
 		T.eq(desk_entry.obj._props.nametag, "Information Desk · Prism", "guide_desk nametag")
 
@@ -517,6 +537,16 @@ T.run("mocked Luanti runtime: npc.lua spawns 27 immortal NPCs, rotates lines, sw
 			{ "mirror_leo", "open_book", "mirror_inversion_riddles" },
 			{ "architect_hugo", "open_book", "pentagon_tile_tragedy" },
 			{ "mentor_kai", "open_book", "symmetry_cheat_sheet" },
+			{ "dr_mohs", "open_geode_lab", nil },
+			{ "miner_pip", "open_geode_lab", nil },
+			{ "dr_lin", "open_synchrotron", nil },
+			{ "botanist_iris", "open_glasshouse", nil },
+			{ "clockmaker_horatio", "open_bragg_lab", nil },
+			{ "gem_cutter_maya", "open_unit_cell_shop", nil },
+			{ "baker_emil", "open_book", "symmetry_cheat_sheet" },
+			{ "master_kaito", "open_geode_lab", nil },
+			{ "bellkeeper_sol", "open_book", "space_groups_230" },
+			{ "cartographer_vera", "open_continent_atlas", nil },
 		}
 		for _, chk in ipairs(char_checks) do
 			local ent_wrap = by_id[chk[1]]
@@ -558,9 +588,16 @@ T.run("mocked Luanti runtime: npc.lua spawns 27 immortal NPCs, rotates lines, sw
 			local fs = shown_forms[#shown_forms].fs
 			T.ok(not fs:find(secret_token, 1, true), "tab " .. tab .. " never leaks secret")
 		end
-		-- Clicking a campus warp button closes form and teleports.
+		-- Clicking a campus or new town/mine warp button closes form and teleports.
 		for _, cb in ipairs(receive_cbs) do cb(fake_player, "crystalminer:support", { warp_library = "1" }) end
 		T.eq(warped[#warped], "library")
+		cmds.support.func("tester", "controls")
+		local tab1_fs = shown_forms[#shown_forms].fs
+		for _, town_wp in ipairs({ "market", "synchrotron", "glasshouse", "mine", "geodes", "belltower" }) do
+			T.ok(tab1_fs:find("warp_" .. town_wp, 1, true) ~= nil, "Tab 1 has Town/Mine warp button: " .. town_wp)
+			for _, cb in ipairs(receive_cbs) do cb(fake_player, "crystalminer:support", { ["warp_" .. town_wp] = "1" }) end
+			T.eq(warped[#warped], town_wp, "warp_" .. town_wp .. " teleports cleanly")
+		end
 
 		-- Offline Ask Support uses zero HTTP and answers deterministically.
 		cmds.support.func("tester", "ask")
@@ -589,11 +626,11 @@ T.run("mocked Luanti runtime: npc.lua spawns 27 immortal NPCs, rotates lines, sw
 		T.ok(shown_forms[#shown_forms].fs:find("Welcome to crystalminer!", 1, true))
 		T.ok(not shown_forms[#shown_forms].fs:find(secret_token, 1, true))
 
-		-- remove_npcs sweeps radius 210 + all world NPCs so 0 remain alive.
+		-- remove_npcs sweeps radius 320 + all world & continent NPCs so 0 remain alive.
 		for _, fn in ipairs(cm_mock.on_clear) do fn() end
 		local remaining = 0
 		for _, s in ipairs(spawned) do if s.obj._alive then remaining = remaining + 1 end end
-		T.eq(remaining, 0, "all 27 NPCs removed cleanly by remove_npcs()")
+		T.eq(remaining, 0, "all 37 NPCs removed cleanly by remove_npcs()")
 	end)
 
 	_G.core, _G.crystalminer, _G.vector = saved_core, saved_cm, saved_vec

@@ -8,6 +8,10 @@
 --   7. Symmetry Amphitheatre Live 3D Stage Demos (6 live stepped symmetry operations)
 --   8. Sittable Chairs & Benches (cm.sit_toggle with Jump/Sneak stand-up & physics reconciliation)
 --   9. Mystery Lab Detective's Elimination Notebook (spoiler-free student observation log)
+--  10. Synchrotron X-Ray Beamline Console (crystalminer:synchrotron_lab, CODATA 2018 hc/E)
+--  11. Underground Crystal Mine Mineral Identifier & 3-Step Field Challenge (crystalminer:geode_lab)
+--  12. Botanical & Natural Symmetry Conservatory Guide (crystalminer:glasshouse_guide)
+--  13. 5x5 Symmetry Continent Atlas (crystalminer:continent_atlas) & Mine Cage Elevator
 --
 -- Pure Lua math, catalogs, formspec builders, and state machines when required outside Luanti;
 -- binds cleanly to `core` and `crystalminer` when loaded inside Luanti. Zero global writes,
@@ -27,6 +31,10 @@ I.FORMS = {
 	stage = "crystalminer:stage_demo",
 	notebook = "crystalminer:mystery_notebook",
 	maze_finish = "crystalminer:maze_finish",
+	synchrotron = "crystalminer:synchrotron_lab",
+	geode_lab = "crystalminer:geode_lab",
+	glasshouse = "crystalminer:glasshouse_guide",
+	continent_atlas = "crystalminer:continent_atlas",
 }
 
 -- Active assessment, quiz, prediction, and Gallery 3 clue dialogs that must never be overwritten.
@@ -1448,6 +1456,907 @@ function I.mystery_notebook_formspec(note)
 	return table.concat(fs)
 end
 
+---------------------------------------------------------------------------- 10. Synchrotron X-Ray Beamline Console
+
+-- CODATA 2018 exact value: hc / e = 12.3984198 keV * Angstrom.
+I.HC_KEV_ANGSTROM = 12.3984198
+
+I.SYNCHROTRON_ENERGIES = { 6, 8, 10, 12.4, 15, 20, 25 }
+
+I.SYNCHROTRON_LAB_REFS = {
+	cu_ka = { label = "Cu-K-alpha", lambda = 1.5406, kev = 8.0478 },
+	mo_ka = { label = "Mo-K-alpha", lambda = 0.7107, kev = 17.4454 },
+}
+
+I.SYNCHROTRON_PLANES = {
+	{
+		id = "si_111",
+		label = "Si (111)",
+		d = 3.1355,
+		crystal = "Silicon (Fd-3m)",
+		note = "Workhorse synchrotron double-crystal monochromator plane — filters white undulator radiation to one crisp photon energy.",
+	},
+	{
+		id = "nacl_200",
+		label = "NaCl (200)",
+		d = 2.8201,
+		crystal = "Rock Salt (Fm-3m)",
+		note = "Classic cubic cleavage plane solved by W. H. and W. L. Bragg in 1913.",
+	},
+	{
+		id = "diamond_111",
+		label = "Diamond (111)",
+		d = 2.0593,
+		crystal = "Diamond (Fd-3m)",
+		note = "Strong tetrahedral carbon reflection; high-heat-load synchrotron beamlines use diamond monochromators.",
+	},
+	{
+		id = "quartz_101",
+		label = "Quartz (101)",
+		d = 3.3435,
+		crystal = "Alpha-Quartz (P3_1 2 1)",
+		note = "Strongest powder diffraction line of quartz, used globally as a d-spacing calibration standard.",
+	},
+	{
+		id = "lysozyme",
+		label = "Lysozyme protein",
+		d = 1.50,
+		crystal = "Tetragonal Lysozyme (P4_3 2_1 2)",
+		note = "High-resolution macromolecular crystallography spacing — requires bright, tunable synchrotron X-rays!",
+	},
+}
+
+I.SYNCHROTRON_PLANE_BY_ID = {}
+for _, pl in ipairs(I.SYNCHROTRON_PLANES) do
+	I.SYNCHROTRON_PLANE_BY_ID[pl.id] = pl
+end
+
+--- Exact X-ray wavelength lambda (Angstroms) from photon energy E (keV): lambda = hc / E.
+function I.synchrotron_wavelength(kev)
+	local e = tonumber(kev)
+	if not e or e <= 0 then return nil end
+	return I.HC_KEV_ANGSTROM / e
+end
+
+--- Exact Bragg scattering angle 2*theta (degrees) for interplanar spacing d (A) and wavelength lambda (A).
+-- Returns nil when n * lambda > 2 * d (reflection geometrically unreachable).
+function I.bragg_two_theta(d_angstrom, lambda_angstrom, order_n)
+	local d = tonumber(d_angstrom)
+	local lam = tonumber(lambda_angstrom)
+	local n = math.max(1, math.floor(tonumber(order_n) or 1))
+	if not d or d <= 0 or not lam or lam <= 0 then return nil end
+	local ratio = (n * lam) / (2 * d)
+	if ratio < 0 or ratio > 1 then return nil end
+	return 2 * math.deg(math.asin(ratio))
+end
+
+--- Minimum resolvable interplanar spacing d_min = lambda / (2 * sin(theta_max)).
+function I.synchrotron_d_min(lambda_angstrom, theta_max_deg)
+	local lam = tonumber(lambda_angstrom)
+	local th = tonumber(theta_max_deg) or 60
+	if not lam or lam <= 0 or th <= 0 or th > 90 then return nil end
+	return lam / (2 * math.sin(math.rad(th)))
+end
+
+function I.default_synchrotron_state()
+	return {
+		energy_idx = 4, -- 12.4 keV (~1.00 A standard macromolecular beamline)
+		plane_id = "si_111",
+		theta_max = 60,
+	}
+end
+
+function I.step_synchrotron(state, fields)
+	local st = {
+		energy_idx = clamp(math.floor(tonumber(state and state.energy_idx) or 4), 1, #I.SYNCHROTRON_ENERGIES),
+		plane_id = (state and I.SYNCHROTRON_PLANE_BY_ID[state.plane_id]) and state.plane_id or "si_111",
+		theta_max = tonumber(state and state.theta_max) or 60,
+	}
+	if type(fields) ~= "table" then return st, "ignore" end
+	if fields.quit then return st, "close" end
+	local changed = false
+	for idx = 1, #I.SYNCHROTRON_ENERGIES do
+		if fields["e_" .. idx] then
+			st.energy_idx = idx
+			changed = true
+			break
+		end
+	end
+	for _, pl in ipairs(I.SYNCHROTRON_PLANES) do
+		if fields["pl_" .. pl.id] then
+			st.plane_id = pl.id
+			changed = true
+			break
+		end
+	end
+	for _, th in ipairs({ 45, 60, 90 }) do
+		if fields["thmax_" .. th] then
+			st.theta_max = th
+			changed = true
+			break
+		end
+	end
+	return st, changed and "update" or "ignore"
+end
+
+function I.synchrotron_formspec(state)
+	local st = state or I.default_synchrotron_state()
+	local idx = clamp(math.floor(tonumber(st.energy_idx) or 4), 1, #I.SYNCHROTRON_ENERGIES)
+	local kev = I.SYNCHROTRON_ENERGIES[idx]
+	local lam = I.synchrotron_wavelength(kev)
+	local plane = I.SYNCHROTRON_PLANE_BY_ID[st.plane_id] or I.SYNCHROTRON_PLANES[1]
+	local th_max = tonumber(st.theta_max) or 60
+	local d_min = I.synchrotron_d_min(lam, th_max)
+	local d_limit = lam / 2
+	local two_th = I.bragg_two_theta(plane.d, lam, 1)
+	local cu_2th = I.bragg_two_theta(plane.d, I.SYNCHROTRON_LAB_REFS.cu_ka.lambda, 1)
+	local mo_2th = I.bragg_two_theta(plane.d, I.SYNCHROTRON_LAB_REFS.mo_ka.lambda, 1)
+	local resolvable = (two_th ~= nil) and (plane.d >= d_min - 1e-9)
+
+	local fs = {
+		"formspec_version[4]size[16.6,11.2]",
+		"bgcolor[#0E1422F5;true]",
+		"style_type[button;bgcolor=#23304A;textcolor=#F0F5FF]",
+		"style[close;bgcolor=#3D4356]",
+		"box[0.35,0.35;15.9,1.15;#182238FF]",
+		"hypertext[0.55,0.44;15.5,0.98;hdr;<global size=14 color=#C8D8F0>"
+			.. "<style size=20 color=#5EEAD4><b>Synchrotron X-Ray Beamline Console</b></style>\n"
+			.. "Tune relativistic storage-ring photon energy E (keV)  |  <b>lambda = 12.3984198 / E  (Angstroms, CODATA 2018)</b>]",
+	}
+
+	-- Energy selector row
+	fs[#fs + 1] = "label[0.45,1.76;Select Synchrotron Photon Energy E (keV):]"
+	for i, e_val in ipairs(I.SYNCHROTRON_ENERGIES) do
+		local bx = 0.4 + (i - 1) * 2.26
+		if i == idx then
+			fs[#fs + 1] = "style[e_" .. i .. ";bgcolor=#0F766E;textcolor=#FFF8D6]"
+		end
+		local lbl = (e_val % 1 == 0) and string.format("%d keV", e_val) or string.format("%.1f keV", e_val)
+		fs[#fs + 1] = string.format("button[%.2f,2.05;2.12,0.72;e_%d;%s]", bx, i, I.formspec_escape(lbl))
+	end
+
+	-- Plane selector row
+	fs[#fs + 1] = "label[0.45,3.02;Select Target Crystal Plane (hkl):]"
+	for i, pl in ipairs(I.SYNCHROTRON_PLANES) do
+		local bx = 0.4 + (i - 1) * 3.18
+		if pl.id == plane.id then
+			fs[#fs + 1] = "style[pl_" .. pl.id .. ";bgcolor=#2C5282;textcolor=#FFF8D6]"
+		end
+		fs[#fs + 1] = string.format("button[%.2f,3.3;3.02,0.74;pl_%s;%s]",
+			bx, pl.id, I.formspec_escape(pl.label .. " (" .. string.format("%.2f A", pl.d) .. ")"))
+	end
+
+	-- Left panel: Wavelength comparison bars + scattering angle readout
+	fs[#fs + 1] = "box[0.4,4.28;7.7,5.55;#0A101CFF]"
+	fs[#fs + 1] = "label[0.65,4.55;Wavelength Comparison vs Laboratory X-Ray Tubes (max 2.2 A):]"
+	local function bar_w(val, max_v) return clamp((val / max_v) * 6.8, 0.12, 6.8) end
+	fs[#fs + 1] = "label[0.65,4.95;" .. I.formspec_escape(string.format("Synchrotron (%.1f keV):  lambda = %.4f A", kev, lam)) .. "]"
+	fs[#fs + 1] = "box[0.65,5.2;6.8,0.34;#1B263BFF]"
+	fs[#fs + 1] = string.format("box[0.65,5.2;%.2f,0.34;#2DD4BFFF]", bar_w(lam, 2.2))
+
+	fs[#fs + 1] = "label[0.65,5.75;" .. I.formspec_escape("Lab Cu-K-alpha (8.05 keV):  lambda = 1.5406 A") .. "]"
+	fs[#fs + 1] = "box[0.65,6.0;6.8,0.34;#1B263BFF]"
+	fs[#fs + 1] = string.format("box[0.65,6.0;%.2f,0.34;#F59E0BFF]", bar_w(1.5406, 2.2))
+
+	fs[#fs + 1] = "label[0.65,6.55;" .. I.formspec_escape("Lab Mo-K-alpha (17.45 keV): lambda = 0.7107 A") .. "]"
+	fs[#fs + 1] = "box[0.65,6.8;6.8,0.34;#1B263BFF]"
+	fs[#fs + 1] = string.format("box[0.65,6.8;%.2f,0.34;#60A5FAFF]", bar_w(0.7107, 2.2))
+
+	-- Detector half-angle selector
+	fs[#fs + 1] = "label[0.65,7.48;" .. I.formspec_escape(string.format("Detector Half-Angle theta_max = %d deg  (2*theta_max = %d deg):", th_max, 2 * th_max)) .. "]"
+	for i, th in ipairs({ 45, 60, 90 }) do
+		local bx = 0.65 + (i - 1) * 2.35
+		if th == th_max then
+			fs[#fs + 1] = "style[thmax_" .. th .. ";bgcolor=#0F766E;textcolor=#FFF8D6]"
+		end
+		fs[#fs + 1] = string.format("button[%.2f,7.78;2.2,0.68;thmax_%d;theta_max %d deg]", bx, th, th)
+	end
+	fs[#fs + 1] = "label[0.65,8.82;" .. I.formspec_escape(string.format("Resolvable d_min = lambda/(2 sin theta_max) = %.4f A", d_min)) .. "]"
+	fs[#fs + 1] = "label[0.65,9.3;" .. I.formspec_escape(string.format("Theoretical backscattering limit (lambda/2) = %.4f A", d_limit)) .. "]"
+
+	-- Right panel: Exact Bragg angle 2*theta & beamline physics readout
+	fs[#fs + 1] = "box[8.35,4.28;7.85,5.55;#131C2EFF]"
+	local banner_col = resolvable and "#164A3BFF" or "#4B232BFF"
+	local status_str = resolvable
+		and string.format("<style size=17 color=#7CE8B0><b>PEAK DETECTED AT 2*theta = %.2f deg</b></style>", two_th)
+		or (two_th
+			and string.format("<style size=16 color=#FCD34D><b>OUTSIDE DETECTOR CONE (2*theta = %.2f deg &gt; %d deg)</b></style>", two_th, 2 * th_max)
+			or "<style size=16 color=#FF8B8B><b>NO REFLECTION POSSIBLE (lambda &gt; 2d)</b></style>")
+	fs[#fs + 1] = "box[8.55,4.48;7.45,0.88;" .. banner_col .. "]"
+	fs[#fs + 1] = "hypertext[8.72,4.64;7.1,0.62;sync_stat;<global size=14 color=#F0F6FF>" .. status_str .. "]"
+
+	local detail = "<global size=14 color=#E6EFFC>"
+		.. "<b>Target Plane:</b> " .. ht_escape(plane.label) .. "   (" .. ht_escape(plane.crystal) .. ")\n"
+		.. string.format("<b>Interplanar spacing d:</b> %.4f A\n", plane.d)
+		.. string.format("<b>Synchrotron (%.1f keV, %.4f A):</b>  2*theta = %s\n",
+			kev, lam, two_th and string.format("%.2f deg  (theta = %.2f deg)", two_th, two_th / 2) or "unreachable")
+		.. string.format("<b>With lab Cu-K-alpha (1.5406 A):</b>  2*theta = %s\n",
+			cu_2th and string.format("%.2f deg", cu_2th) or "unreachable")
+		.. string.format("<b>With lab Mo-K-alpha (0.7107 A):</b>  2*theta = %s\n\n",
+			mo_2th and string.format("%.2f deg", mo_2th) or "unreachable")
+		.. "<style color=#9FD8FF><b>Beamline Physics Note</b></style>\n"
+		.. ht_escape(plane.note) .. "\n\n"
+		.. "<i>Raising E shortens lambda, compressing diffraction cones (smaller 2*theta) and shrinking d_min so fine atomic details fit onto the detector!</i>"
+	fs[#fs + 1] = "hypertext[8.6,5.55;7.35,4.1;sync_info;" .. detail .. "]"
+	fs[#fs + 1] = "button_exit[12.95,10.1;3.25,0.78;close;Close]"
+	return table.concat(fs)
+end
+
+---------------------------------------------------------------------------- 11. Underground Crystal Mine Mineral Identifier
+
+I.GEODE_SPECIES = {
+	{
+		id = "amethyst_quartz",
+		name = "Amethyst Quartz",
+		formula = "SiO2 (Fe3+)",
+		system = "Trigonal",
+		space_group = "P3_1 2 1 / P3_2 2 1",
+		point_group = "32",
+		mohs = "7",
+		mohs_clue = "Mohs 7 — scratches steel knife (5.5) and window glass (5.5) effortlessly.",
+		cleavage = "None (conchoidal shell-like fracture)",
+		luster = "Vitreous (glassy)",
+		habit = "Six-sided striated prisms capped by sharp trigonal points",
+		color = "#C084FC",
+		note = "Trace iron ions plus natural irradiation give quartz its purple amethyst glow; its 3_1 / 3_2 screw axes make every crystal chiral.",
+	},
+	{
+		id = "fluorite",
+		name = "Fluorite",
+		formula = "CaF2",
+		system = "Cubic",
+		space_group = "Fm-3m",
+		point_group = "m-3m",
+		mohs = "4",
+		mohs_clue = "Mohs 4 — scratches a copper coin (3.5), scratched by a steel knife (5.5); defines step 4 on Mohs scale!",
+		cleavage = "Perfect octahedral {111} in 4 directions",
+		luster = "Vitreous (glassy)",
+		habit = "Translucent cubic blocks and stepped purple/cyan octahedra",
+		color = "#67E8F9",
+		note = "Named for Latin 'fluere' (to flow) and the namesake of fluorescence; cleaving a cube's corners cleanly yields an octahedron.",
+	},
+	{
+		id = "pyrite",
+		name = "Pyrite",
+		formula = "FeS2",
+		system = "Cubic",
+		space_group = "Pa-3",
+		point_group = "m-3",
+		mohs = "6 - 6.5",
+		mohs_clue = "Mohs 6 - 6.5 — harder than a steel knife (5.5), unlike soft gold (2.5) or chalcopyrite (3.5-4)!",
+		cleavage = "Indistinct; conchoidal to uneven brittle fracture",
+		luster = "Metallic (pale brass-yellow)",
+		habit = "Striated cubes (adjacent face grooves meet at 90 deg) and twelve-sided pyritohedra",
+		color = "#FBBF24",
+		note = "Those perpendicular cube-face striations prove pyrite's point group is m-3 (missing 4-fold symmetry), not m-3m.",
+	},
+	{
+		id = "emerald_beryl",
+		name = "Emerald Beryl",
+		formula = "Be3Al2Si6O18 (Cr3+)",
+		system = "Hexagonal",
+		space_group = "P6/mcc",
+		point_group = "6/mmm",
+		mohs = "7.5 - 8",
+		mohs_clue = "Mohs 7.5 - 8 — scratches quartz (7) cleanly; one of the hardest mine crystals!",
+		cleavage = "Imperfect basal {0001} across the prism",
+		luster = "Vitreous to resinous",
+		habit = "Flat-topped six-sided hexagonal columns built from stacked silicate rings",
+		color = "#34D399",
+		note = "Chromium or vanadium replacing tiny fractions of aluminium turns colourless beryl into deep green emerald.",
+	},
+	{
+		id = "calcite",
+		name = "Calcite",
+		formula = "CaCO3",
+		system = "Trigonal",
+		space_group = "R-3c",
+		point_group = "-3m",
+		mohs = "3",
+		mohs_clue = "Mohs 3 — scratches a fingernail (2.5) but is easily scratched by a copper coin (3.5); defines step 3 on Mohs scale.",
+		cleavage = "Perfect rhombohedral {10-11} in 3 directions (74.9 deg / 105.1 deg)",
+		luster = "Vitreous to pearly",
+		habit = "Transparent rhombohedra showing dramatic double refraction (Iceland spar)",
+		color = "#FDE68A",
+		note = "Abbe Hauy dropped calcite in 1784 and realized every broken shard shared the exact same rhombohedral cleavage angle.",
+	},
+	{
+		id = "halite",
+		name = "Halite",
+		formula = "NaCl",
+		system = "Cubic",
+		space_group = "Fm-3m",
+		point_group = "m-3m",
+		mohs = "2.5",
+		mohs_clue = "Mohs 2.5 — just barely scratched by a fingernail (2.5) and completely water-soluble.",
+		cleavage = "Perfect cubic {001} in 3 directions at exact 90 degrees",
+		luster = "Vitreous (glassy)",
+		habit = "Crisp transparent cubes and stepped skeletal hopper crystals",
+		color = "#E2E8F0",
+		note = "Alternating Na+ and Cl- ions sit in 6-fold octahedral coordination on a face-centred cubic lattice (Bragg, 1913).",
+	},
+	{
+		id = "chalcopyrite",
+		name = "Chalcopyrite",
+		formula = "CuFeS2",
+		system = "Tetragonal",
+		space_group = "I-42d",
+		point_group = "-42m",
+		mohs = "3.5 - 4",
+		mohs_clue = "Mohs 3.5 - 4 — easily scratched by a steel knife (5.5), distinguishing it quickly from hard pyrite (6-6.5)!",
+		cleavage = "Poor {011}; brittle uneven fracture",
+		luster = "Metallic (deep brass-yellow, often iridescent peacock tarnish)",
+		habit = "Disphenoidal tetragonal wedges showcasing a genuine -4 rotoinversion axis",
+		color = "#F59E0B",
+		note = "Ordered copper and iron layers double the cubic sphalerite cell vertically, dropping symmetry to tetragonal -42m.",
+	},
+	{
+		id = "dolomite",
+		name = "Dolomite",
+		formula = "CaMg(CO3)2",
+		system = "Trigonal",
+		space_group = "R-3",
+		point_group = "-3",
+		mohs = "3.5 - 4",
+		mohs_clue = "Mohs 3.5 - 4 — noticeably harder than calcite (3) and fizzes only slowly in dilute acid when powdered.",
+		cleavage = "Perfect rhombohedral {10-11} in 3 directions",
+		luster = "Vitreous to pearly (often satiny pink or white)",
+		habit = "Curved saddle-shaped rhombohedra built from alternating Ca and Mg layers",
+		color = "#F9A8D4",
+		note = "Ordered magnesium layers twist the carbonate triangles, removing calcite's mirror planes and lowering symmetry from -3m to -3.",
+	},
+}
+
+I.GEODE_BY_ID = {}
+for _, sp in ipairs(I.GEODE_SPECIES) do
+	I.GEODE_BY_ID[sp.id] = sp
+end
+
+function I.default_geode_state(target_idx)
+	local tidx = clamp(math.floor(tonumber(target_idx) or 1), 1, #I.GEODE_SPECIES)
+	return {
+		tab = "catalog", -- "catalog" or "challenge"
+		selected = I.GEODE_SPECIES[1].id,
+		target_idx = tidx,
+		step_hardness = false,
+		step_cleavage = false,
+		step_habit = false,
+		solved = false,
+		score = 0,
+		notice = "Run the 3 field tests below (Hardness, Cleavage & Luster, Crystal Habit) to identify the unknown geode!",
+	}
+end
+
+function I.step_geode(state, fields)
+	local src = type(state) == "table" and state or I.default_geode_state(1)
+	local st = {
+		tab = src.tab == "challenge" and "challenge" or "catalog",
+		selected = I.GEODE_BY_ID[src.selected] and src.selected or I.GEODE_SPECIES[1].id,
+		target_idx = clamp(math.floor(tonumber(src.target_idx) or 1), 1, #I.GEODE_SPECIES),
+		step_hardness = src.step_hardness == true,
+		step_cleavage = src.step_cleavage == true,
+		step_habit = src.step_habit == true,
+		solved = src.solved == true,
+		score = math.max(0, math.floor(tonumber(src.score) or 0)),
+		notice = tostring(src.notice or ""),
+	}
+	if type(fields) ~= "table" then return st, "ignore", false end
+	if fields.quit then return st, "close", false end
+	if fields.tab_catalog then
+		st.tab = "catalog"
+		return st, "update", false
+	elseif fields.tab_challenge then
+		st.tab = "challenge"
+		return st, "update", false
+	end
+
+	if st.tab == "catalog" then
+		for _, sp in ipairs(I.GEODE_SPECIES) do
+			if fields["geo_" .. sp.id] then
+				st.selected = sp.id
+				return st, "update", false
+			end
+		end
+		return st, "ignore", false
+	end
+
+	-- Field Identification Challenge mode
+	local target = I.GEODE_SPECIES[st.target_idx]
+	if fields.test_hardness then
+		st.step_hardness = true
+		st.notice = "Step 1 complete: Mohs scratch test recorded!"
+		return st, "update", false
+	elseif fields.test_cleavage then
+		st.step_cleavage = true
+		st.notice = "Step 2 complete: Cleavage planes & surface luster inspected!"
+		return st, "update", false
+	elseif fields.test_habit then
+		st.step_habit = true
+		st.notice = "Step 3 complete: Goniometer crystal habit & space group logged!"
+		return st, "update", false
+	elseif fields.next_specimen then
+		st.target_idx = (st.target_idx % #I.GEODE_SPECIES) + 1
+		st.step_hardness = false
+		st.step_cleavage = false
+		st.step_habit = false
+		st.solved = false
+		st.notice = "Loaded unknown geode specimen #" .. st.target_idx .. ". Run the 3 field tests!"
+		return st, "update", false
+	end
+
+	for _, sp in ipairs(I.GEODE_SPECIES) do
+		if fields["guess_" .. sp.id] then
+			if sp.id == target.id then
+				if not st.solved then st.score = st.score + 1 end
+				st.solved = true
+				st.step_hardness, st.step_cleavage, st.step_habit = true, true, true
+				st.notice = "Exact match! It is " .. target.name .. " (" .. target.formula .. ", " .. target.space_group .. ")!"
+				return st, "update", true
+			else
+				st.notice = "Not " .. sp.name .. " (Mohs " .. sp.mohs .. ", " .. sp.system .. ", " .. sp.luster
+					.. "). Compare closely against your field test clues!"
+				return st, "update", false
+			end
+		end
+	end
+	return st, "ignore", false
+end
+
+function I.geode_lab_formspec(state)
+	local st = state or I.default_geode_state(1)
+	local is_challenge = st.tab == "challenge"
+	local fs = {
+		"formspec_version[4]size[16.6,11.2]",
+		"bgcolor[#13121DF5;true]",
+		"style_type[button;bgcolor=#2B2844;textcolor=#F4F2FF]",
+		"style[close;bgcolor=#3D4054]",
+		is_challenge and "style[tab_challenge;bgcolor=#5B3A8C;textcolor=#FFF8D6]"
+			or "style[tab_catalog;bgcolor=#5B3A8C;textcolor=#FFF8D6]",
+		"box[0.35,0.35;15.9,1.15;#201D35FF]",
+		"hypertext[0.55,0.44;9.8,0.98;hdr;<global size=14 color=#D2CEE8>"
+			.. "<style size=20 color=#C084FC><b>Underground Crystal Mine — Mineral Identifier</b></style>\n"
+			.. "8 geode &amp; ore species with exact formulas, space groups, Mohs hardness &amp; field testing]",
+		"button[10.55,0.52;2.65,0.75;tab_catalog;8 Mineral Cards]",
+		"button[13.35,0.52;2.75,0.75;tab_challenge;Field ID Challenge]",
+	}
+
+	if not is_challenge then
+		local sp = I.GEODE_BY_ID[st.selected] or I.GEODE_SPECIES[1]
+		fs[#fs + 1] = "box[0.4,1.72;15.8,4.95;#0E0D18FF]"
+		fs[#fs + 1] = "box[0.62,1.95;0.55,4.45;" .. sp.color .. "FF]"
+		local card = "<global size=15 color=#F0EEFA>"
+			.. "<style size=20 color=" .. sp.color .. "><b>" .. ht_escape(sp.name) .. "</b></style>   (" .. ht_escape(sp.formula) .. ")\n"
+			.. "<b>Crystal System:</b> " .. ht_escape(sp.system)
+			.. "   |   <b>Space Group:</b> <style color=#FFD866><b>" .. ht_escape(sp.space_group) .. "</b></style>"
+			.. "   (Point Group: <b>" .. ht_escape(sp.point_group) .. "</b>)\n"
+			.. "<b>Mohs Hardness:</b> " .. ht_escape(sp.mohs)
+			.. "   |   <b>Luster:</b> " .. ht_escape(sp.luster) .. "\n"
+			.. "<b>Cleavage / Fracture:</b> " .. ht_escape(sp.cleavage) .. "\n"
+			.. "<b>Crystal Habit:</b> " .. ht_escape(sp.habit) .. "\n\n"
+			.. "<style color=#9FD8FF><b>Mine Assay Note</b></style>\n" .. ht_escape(sp.note)
+		fs[#fs + 1] = "hypertext[1.4,1.92;14.55,4.55;geo_card;" .. card .. "]"
+		fs[#fs + 1] = "label[0.45,6.92;Inspect any of the 8 Underground Mine Crystal Species:]"
+		for idx, item in ipairs(I.GEODE_SPECIES) do
+			local col = (idx - 1) % 4
+			local row = math.floor((idx - 1) / 4)
+			local bx = 0.4 + col * 3.98
+			local by = 7.25 + row * 1.15
+			if item.id == sp.id then
+				fs[#fs + 1] = "style[geo_" .. item.id .. ";bgcolor=#4C3478;textcolor=#FFF8D6]"
+			end
+			fs[#fs + 1] = string.format("button[%.2f,%.2f;3.82,0.95;geo_%s;%s]",
+				bx, by, item.id, I.formspec_escape(item.name .. " (Mohs " .. item.mohs .. ")"))
+		end
+	else
+		local tidx = clamp(math.floor(tonumber(st.target_idx) or 1), 1, #I.GEODE_SPECIES)
+		local score = math.max(0, math.floor(tonumber(st.score) or 0))
+		local notice = tostring(st.notice or "")
+		local target = I.GEODE_SPECIES[tidx] or I.GEODE_SPECIES[1]
+		local banner_col = st.solved and "#184A38FF" or "#292244FF"
+		fs[#fs + 1] = "box[0.4,1.72;15.8,0.85;" .. banner_col .. "]"
+		fs[#fs + 1] = "hypertext[0.65,1.88;12.2,0.6;ch_stat;<global size=14 color=#F4F2FF><b>Unknown Geode #"
+			.. tidx .. "</b>  |  Identified: <b>" .. score .. "</b>  —  " .. ht_escape(notice) .. "]"
+		fs[#fs + 1] = "style[next_specimen;bgcolor=#2C5548;textcolor=#E8FFF4]"
+		fs[#fs + 1] = "button[13.0,1.82;3.0,0.65;next_specimen;Next Specimen >]"
+
+		-- 3 interactive step buttons
+		local s1_col = st.step_hardness and "bgcolor=#1F5A45;textcolor=#E8FFF4" or "bgcolor=#33415C;textcolor=#F0F5FF"
+		local s2_col = st.step_cleavage and "bgcolor=#1F5A45;textcolor=#E8FFF4" or "bgcolor=#33415C;textcolor=#F0F5FF"
+		local s3_col = st.step_habit and "bgcolor=#1F5A45;textcolor=#E8FFF4" or "bgcolor=#33415C;textcolor=#F0F5FF"
+		fs[#fs + 1] = "style[test_hardness;" .. s1_col .. "]"
+		fs[#fs + 1] = "style[test_cleavage;" .. s2_col .. "]"
+		fs[#fs + 1] = "style[test_habit;" .. s3_col .. "]"
+		fs[#fs + 1] = "button[0.4,2.78;5.1,0.78;test_hardness;1. Test Mohs Hardness]"
+		fs[#fs + 1] = "button[5.75,2.78;5.1,0.78;test_cleavage;2. Inspect Cleavage & Luster]"
+		fs[#fs + 1] = "button[11.1,2.78;5.1,0.78;test_habit;3. Check Habit & Symmetry]"
+
+		-- Revealed field assay log
+		local c1 = st.step_hardness and ht_escape(target.mohs_clue) or "<i>Untested — click Step 1 to run a Mohs scratch test.</i>"
+		local c2 = st.step_cleavage and (ht_escape(target.cleavage) .. "  |  <b>Luster:</b> " .. ht_escape(target.luster))
+			or "<i>Untested — click Step 2 to inspect cleavage planes and surface luster.</i>"
+		local c3 = st.step_habit and (ht_escape(target.habit) .. "  |  <b>System:</b> " .. ht_escape(target.system)
+			.. " (" .. ht_escape(target.space_group) .. ")")
+			or "<i>Untested — click Step 3 to measure crystal habit and symmetry.</i>"
+		fs[#fs + 1] = "box[0.4,3.75;15.8,2.95;#0D0C17FF]"
+		fs[#fs + 1] = "hypertext[0.65,3.95;15.3,2.58;clues;<global size=14 color=#E8E4F8>"
+			.. "<b>Step 1 — Hardness:</b> " .. c1 .. "\n\n"
+			.. "<b>Step 2 — Cleavage &amp; Luster:</b> " .. c2 .. "\n\n"
+			.. "<b>Step 3 — Crystal Habit:</b> " .. c3 .. "]"
+
+		fs[#fs + 1] = "label[0.45,6.92;Identify this unknown geode specimen:]"
+		for idx, item in ipairs(I.GEODE_SPECIES) do
+			local col = (idx - 1) % 4
+			local row = math.floor((idx - 1) / 4)
+			local bx = 0.4 + col * 3.98
+			local by = 7.25 + row * 1.15
+			if st.solved and item.id == target.id then
+				fs[#fs + 1] = "style[guess_" .. item.id .. ";bgcolor=#1E6049;textcolor=#E8FFF4]"
+			end
+			fs[#fs + 1] = string.format("button[%.2f,%.2f;3.82,0.95;guess_%s;%s]",
+				bx, by, item.id, I.formspec_escape(item.name))
+		end
+	end
+
+	fs[#fs + 1] = "button_exit[12.95,10.08;3.25,0.78;close;Close]"
+	return table.concat(fs)
+end
+
+---------------------------------------------------------------------------- 12. Botanical & Natural Symmetry Conservatory Guide
+
+I.GLASSHOUSE_TOPICS = {
+	{
+		id = "sunflower_phyllotaxis",
+		title = "Sunflower Phyllotaxis",
+		symmetry = "137.508 deg Golden Angle (Fibonacci spirals)",
+		angle_deg = 360 * (1 - 1 / I.PHI), -- exact 137.50776405... deg
+		category = "Non-periodic optimal packing",
+		color = "#FACC15",
+		summary = "Each new sunflower floret buds at the golden angle 360 / phi^2 = 137.508 deg from the last — the most irrational turn, preventing radial spokes so seeds pack tightly without gaps.",
+		detail = "Count the clockwise and counter-clockwise spiral arcs (parastichies) on a sunflower head and you almost always land on consecutive Fibonacci numbers such as 21 & 34 or 34 & 55. Unlike periodic crystal lattices, living stems grow outward radially, so irrational golden-angle spacing beats rational 3-, 4-, or 6-fold angles.",
+		connection = "Compare with Dan Shechtman's Al-Mn quasicrystals in the X-Ray Observatory: golden-ratio order (phi = 1.6180...) thrives whenever periodicity is relaxed!",
+	},
+	{
+		id = "honeycomb_tessellation",
+		title = "Honeycomb Tessellation",
+		symmetry = "Plane group p6m (6-fold hexagonal lattice)",
+		angle_deg = 120.0,
+		category = "Minimal-perimeter 2D crystal tiling",
+		color = "#F59E0B",
+		summary = "Bees build hexagonal cells meeting at exact 120-degree corners (plane group p6m): Thomas Hales proved in 1999 that hexagons divide a plane into equal areas using the least total wax perimeter.",
+		detail = "Because 360 / 120 = 3, three hexagons meet cleanly at every vertex with zero wasted space — obeying the exact same crystallographic restriction that permits 6-fold lattices in graphite and emerald beryl while banning periodic 5-fold honeycombs.",
+		connection = "Visit the Impossible Room and Tile Gardens (pmm, pgg, p4, p4g) to see why 12 of the 17 plane groups fit our square grid while the 5 trigonal/hexagonal ones need 120-degree geometry.",
+	},
+	{
+		id = "snowflake_dendrites",
+		title = "Snowflake Dendrites",
+		symmetry = "Hexagonal Ice Ih (point group 6/mmm, space group P6_3/mmc)",
+		angle_deg = 60.0,
+		category = "Molecular hydrogen-bonded crystal",
+		color = "#67E8F9",
+		summary = "Every water molecule in ordinary ice Ih forms four tetrahedral hydrogen bonds that link into puckered hexagonal rings — imparting macroscopic 6/mmm hexagonal symmetry to falling snow crystals.",
+		detail = "As a tiny ice prism tumbles through shifting clouds of temperature and supersaturation, all six corners experience virtually identical growth conditions simultaneously, sprouting six matched dendritic arms while remaining unique from every other snowflake.",
+		connection = "Compare Ice Ih (6/mmm) with Emerald Beryl (P6/mcc, 6/mmm) in the Underground Mine and Diamond's tetrahedral carbon network in Gallery 3.",
+	},
+	{
+		id = "radiolaria_skeletons",
+		title = "Radiolaria Skeletons",
+		symmetry = "Icosahedral m-3-5 (non-crystallographic 5-fold)",
+		angle_deg = 72.0,
+		category = "Finite biological polyhedra",
+		color = "#A78BFA",
+		summary = "Microscopic marine radiolarians (such as Circogonia icosahedra) and many viral capsids build hollow silica or protein shells with 120-operation icosahedral symmetry m-3-5 — featuring six 5-fold axes!",
+		detail = "How do radiolarians and viruses break the crystallographic restriction? They are finite closed objects, not infinitely repeating periodic lattices! Without periodic translation constraints, 5-fold icosahedral shells offer maximum volume-to-surface efficiency.",
+		connection = "Visit the Impossible Room to see why 5-fold pentagons fail to tile space periodically, and fire the Observatory Diffractometer on Al-Mn Quasicrystal for 10-fold diffraction spots.",
+	},
+	{
+		id = "nautilus_quartz_spirals",
+		title = "Nautilus & Quartz Spirals",
+		symmetry = "Chiral logarithmic spirals & P3_1 2 1 / P3_2 2 1 helices",
+		angle_deg = 120.0,
+		category = "Chirality & handedness in nature",
+		color = "#34D399",
+		summary = "From coiled snail and nautilus shells to left- and right-handed alpha-quartz crystals, nature constantly chooses handedness (chirality) — mirror images that no rotation can superimpose.",
+		detail = "A chambered nautilus grows self-similarly along a logarithmic spiral without changing shape, while quartz links SiO4 tetrahedra along either a right-handed P3_1 2 1 or left-handed P3_2 2 1 screw axis (120-degree turns plus 1/3 unit-cell shifts). Life itself is homochiral: proteins use L-amino acids and DNA twists into a right-handed screw helix!",
+		connection = "Test chirality on the Workshop Try-it Pad (lever M), climb the 4_1 helix in Spiral Tower, and inspect Amethyst Quartz in the Underground Crystal Mine.",
+	},
+}
+
+I.GLASSHOUSE_BY_ID = {}
+for _, tp in ipairs(I.GLASSHOUSE_TOPICS) do
+	I.GLASSHOUSE_BY_ID[tp.id] = tp
+end
+
+function I.glasshouse_formspec(topic_id)
+	local id = (type(topic_id) == "string" and I.GLASSHOUSE_BY_ID[topic_id]) and topic_id or I.GLASSHOUSE_TOPICS[1].id
+	local tp = I.GLASSHOUSE_BY_ID[id]
+	local fs = {
+		"formspec_version[4]size[16.2,10.8]",
+		"bgcolor[#0F1D18F5;true]",
+		"style_type[button;bgcolor=#1E3A30;textcolor=#ECFFF6]",
+		"style[close;bgcolor=#334640]",
+		"box[0.35,0.35;15.5,1.15;#172E26FF]",
+		"hypertext[0.55,0.44;15.1,0.98;hdr;<global size=14 color=#C8EAE0>"
+			.. "<style size=20 color=#6EE7B7><b>Botanical &amp; Natural Symmetry Conservatory Guide</b></style>\n"
+			.. "Explore 5 real biological &amp; mineral symmetry phenomena — from golden-angle sunflowers to icosahedral radiolarians]",
+	}
+
+	-- Left sidebar: 5 topic buttons
+	fs[#fs + 1] = "label[0.45,1.72;Natural Phenomena (5):]"
+	for idx, item in ipairs(I.GLASSHOUSE_TOPICS) do
+		local by = 2.02 + (idx - 1) * 1.48
+		if item.id == id then
+			fs[#fs + 1] = "style[gh_" .. item.id .. ";bgcolor=#15604B;textcolor=#FFF8D6]"
+		end
+		fs[#fs + 1] = string.format("button[0.4,%.2f;4.75,1.26;gh_%s;%s]",
+			by, item.id, I.formspec_escape(idx .. ". " .. item.title))
+	end
+
+	-- Right detail conservatory card
+	fs[#fs + 1] = "box[5.4,1.72;10.45,7.75;#0A1411FF]"
+	fs[#fs + 1] = "box[5.6,1.95;10.05,0.14;" .. tp.color .. "FF]"
+	local body = "<global size=15 color=#E8F6F0>"
+		.. "<style size=21 color=" .. tp.color .. "><b>" .. ht_escape(tp.title) .. "</b></style>\n"
+		.. "<b>Symmetry Classification:</b> <style color=#FDE68A><b>" .. ht_escape(tp.symmetry) .. "</b></style>\n"
+		.. "<b>Characteristic Angle:</b> " .. string.format("%.3f deg", tp.angle_deg)
+		.. "   |   <b>Regime:</b> " .. ht_escape(tp.category) .. "\n\n"
+		.. "<style color=#6EE7B7><b>How It Works</b></style>\n"
+		.. ht_escape(tp.summary) .. "\n\n"
+		.. "<style color=#93C5FD><b>Crystallographic Comparison</b></style>\n"
+		.. ht_escape(tp.detail) .. "\n\n"
+		.. "<style color=#FCD34D><b>Where to Explore in crystalminer</b></style>\n"
+		.. ht_escape(tp.connection)
+	fs[#fs + 1] = "hypertext[5.65,2.22;9.95,7.05;gh_body;" .. body .. "]"
+	fs[#fs + 1] = "button_exit[12.6,9.72;3.25,0.78;close;Close]"
+	return table.concat(fs)
+end
+
+---------------------------------------------------------------------------- 13. 5x5 Symmetry Continent Atlas & Mine Elevator
+
+-- Exact 5x5 Symmetry Continent grid (col 1..5 = X 400..1040 W->E, row 1..5 = Z 400..1040 S->N).
+-- Zero Mystery Lab spoilers: Mystery Lab strictly displays symbol "?".
+I.CONTINENT_WORLDS = {
+	{ id = "mirror_plaza",       name = "Mirror Plaza",       short = "Mirror",      symbol = "m",    tier = 1, col = 1, row = 1, cx = 400,  cz = 400 },
+	{ id = "twofold_yard",       name = "Twofold Yard",       short = "Twofold",     symbol = "2",    tier = 1, col = 2, row = 1, cx = 560,  cz = 400 },
+	{ id = "fourfold_tower",     name = "Fourfold Tower",     short = "Fourfold",    symbol = "4",    tier = 1, col = 3, row = 1, cx = 720,  cz = 400 },
+	{ id = "inversion_core",     name = "Inversion Core",     short = "Inversion",   symbol = "-1",   tier = 1, col = 4, row = 1, cx = 880,  cz = 400 },
+	{ id = "translation_hall",   name = "Translation Hall",   short = "Translation", symbol = "P1",   tier = 1, col = 5, row = 1, cx = 1040, cz = 400 },
+
+	{ id = "twin_mirrors",       name = "Twin Mirrors",       short = "Twin Mir.",   symbol = "mm2",  tier = 2, col = 1, row = 2, cx = 400,  cz = 560 },
+	{ id = "monoclinic_cube",    name = "Monoclinic Cube",    short = "Monoclinic",  symbol = "2/m",  tier = 2, col = 2, row = 2, cx = 560,  cz = 560 },
+	{ id = "square_court",       name = "Square Court",       short = "Square Ct.",  symbol = "4mm",  tier = 2, col = 3, row = 2, cx = 720,  cz = 560 },
+	{ id = "orthorhombic_cube",  name = "Orthorhombic Cube",  short = "Orthorh.",    symbol = "mmm",  tier = 2, col = 4, row = 2, cx = 880,  cz = 560 },
+	{ id = "diagonal_cube",      name = "Diagonal Cube",      short = "Diagonal",    symbol = "3",    tier = 3, col = 5, row = 2, cx = 1040, cz = 560 },
+
+	{ id = "rotoinversion_room", name = "Rotoinversion Room", short = "Rotoinv.",    symbol = "-4",   tier = 3, col = 1, row = 3, cx = 400,  cz = 720 },
+	{ id = "bar_three_room",     name = "Bar-Three Room",     short = "Bar-Three",   symbol = "-3",   tier = 3, col = 2, row = 3, cx = 560,  cz = 720 },
+	{ id = "kaleidoscope",       name = "Kaleidoscope",       short = "Kaleidosc.",  symbol = "m-3m", tier = 3, col = 3, row = 3, cx = 720,  cz = 720 },
+	{ id = "impossible_room",    name = "Impossible Room",    short = "Impossible",  symbol = "1",    tier = 3, col = 4, row = 3, cx = 880,  cz = 720 },
+	{ id = "screw_hall",         name = "Screw Hall",         short = "Screw Hall",  symbol = "P2_1", tier = 4, col = 5, row = 3, cx = 1040, cz = 720 },
+
+	{ id = "glide_hall",         name = "Glide Hall",         short = "Glide Hall",  symbol = "Pa",   tier = 4, col = 1, row = 4, cx = 400,  cz = 880 },
+	{ id = "spiral_tower",       name = "Spiral Tower",       short = "Spiral Twr.", symbol = "P4_1", tier = 4, col = 2, row = 4, cx = 560,  cz = 880 },
+	{ id = "mystery_lab",        name = "Mystery Lab",        short = "Mystery Lab", symbol = "?",    tier = 4, col = 3, row = 4, cx = 720,  cz = 880 },
+	{ id = "free_lab",           name = "Free Lab",           short = "Free Lab",    symbol = "1",    tier = 4, col = 4, row = 4, cx = 880,  cz = 880 },
+	{ id = "mirror_tiles",       name = "Mirror Tiles",       short = "Mirror T.",   symbol = "pmm",  tier = 4, col = 5, row = 4, cx = 1040, cz = 880 },
+
+	{ id = "glide_tiles",        name = "Glide Tiles",        short = "Glide T.",    symbol = "pgg",  tier = 4, col = 1, row = 5, cx = 400,  cz = 1040 },
+	{ id = "pinwheel_tiles",     name = "Pinwheel Tiles",     short = "Pinwheel T.", symbol = "p4",   tier = 4, col = 2, row = 5, cx = 560,  cz = 1040 },
+	{ id = "weave_tiles",        name = "Weave Tiles",        short = "Weave T.",    symbol = "p4g",  tier = 4, col = 3, row = 5, cx = 720,  cz = 1040 },
+}
+
+I.CONTINENT_BY_ID = {}
+I.CONTINENT_GRID = {}
+for _, w in ipairs(I.CONTINENT_WORLDS) do
+	I.CONTINENT_BY_ID[w.id] = w
+	I.CONTINENT_GRID[w.col .. "," .. w.row] = w
+end
+
+I.CONTINENT_JUNCTIONS = {
+	{ id = "sw_junction", name = "SW Tier-1/2 Junction Plaza", x = 480, z = 480, worlds = { "mirror_plaza", "twofold_yard", "twin_mirrors", "monoclinic_cube" } },
+	{ id = "se_junction", name = "SE Tier-1/2 Junction Plaza", x = 800, z = 480, worlds = { "fourfold_tower", "inversion_core", "square_court", "orthorhombic_cube" } },
+	{ id = "nw_junction", name = "NW Tier-3/4 Junction Plaza", x = 480, z = 800, worlds = { "rotoinversion_room", "bar_three_room", "glide_hall", "spiral_tower" } },
+	{ id = "ne_junction", name = "NE Tier-3/4 Junction Plaza", x = 800, z = 800, worlds = { "kaleidoscope", "impossible_room", "mystery_lab", "free_lab" } },
+}
+
+I.ATLAS_HUB_DESTS = {
+	{ id = "portal_hall", label = "Portal Hall", x = 0, z = 70 },
+	{ id = "foyer",       label = "Museum Foyer", x = 0, z = -44 },
+	{ id = "market",      label = "Market Square", x = 0, z = -153 },
+	{ id = "synchrotron", label = "Synchrotron Lab", x = 0, z = 148 },
+	{ id = "geodes",      label = "Underground Mine", x = 146, z = -76 },
+}
+
+I.MINE_SURFACE_POS = { x = 146, y = 1, z = -76 }
+I.MINE_HUB_POS = { x = 146, y = -18, z = -76 }
+
+--- Computes horizontal distance (blocks) between two { x, z } positions.
+function I.continent_distance(pos_a, pos_b)
+	local ax = tonumber(pos_a and pos_a.x) or 0
+	local az = tonumber(pos_a and pos_a.z) or 0
+	local bx = tonumber(pos_b and (pos_b.x or pos_b.cx)) or 0
+	local bz = tonumber(pos_b and (pos_b.z or pos_b.cz)) or 0
+	local dx, dz = bx - ax, bz - az
+	return math.sqrt(dx * dx + dz * dz)
+end
+
+--- Returns cardinal neighbors { { dir = "N"|"S"|"E"|"W", world = w }, ... } connected along Crystal Avenues.
+function I.continent_neighbors(world_id)
+	local w = I.CONTINENT_BY_ID[world_id]
+	if not w then return {} end
+	local dirs = {
+		{ "N", 0, 1 },
+		{ "S", 0, -1 },
+		{ "E", 1, 0 },
+		{ "W", -1, 0 },
+	}
+	local out = {}
+	for _, d in ipairs(dirs) do
+		local nb = I.CONTINENT_GRID[(w.col + d[2]) .. "," .. (w.row + d[3])]
+		if nb then out[#out + 1] = { dir = d[1], world = nb } end
+	end
+	return out
+end
+
+--- Summarizes player's current location on the Symmetry Continent or Symmetry Town.
+function I.continent_location(player_pos)
+	local p = type(player_pos) == "table" and player_pos or { x = 0, y = 1, z = 70 }
+	local px, py, pz = tonumber(p.x) or 0, tonumber(p.y) or 1, tonumber(p.z) or 0
+	-- Check Town / Museum / Mine plateau first
+	if px >= -200 and px <= 200 and pz >= -250 and pz <= 250 then
+		local area = (py <= -6) and "Underground Crystal Mine" or "Symmetry Town & Museum"
+		return {
+			kind = "town",
+			label = area,
+			current_world = nil,
+			neighbors = {},
+			nearest_world = I.CONTINENT_BY_ID.mirror_plaza,
+			nearest_dist = I.continent_distance(p, I.CONTINENT_BY_ID.mirror_plaza),
+		}
+	end
+	-- Check the 4 Tier Junction Plazas
+	for _, j in ipairs(I.CONTINENT_JUNCTIONS) do
+		if math.abs(px - j.x) <= 24 and math.abs(pz - j.z) <= 24 then
+			local nbs = {}
+			for _, wid in ipairs(j.worlds) do
+				local w = I.CONTINENT_BY_ID[wid]
+				if w then nbs[#nbs + 1] = { dir = "Link", world = w } end
+			end
+			return {
+				kind = "junction",
+				label = j.name,
+				junction = j,
+				current_world = nil,
+				neighbors = nbs,
+				nearest_world = nbs[1] and nbs[1].world or I.CONTINENT_BY_ID.mirror_plaza,
+				nearest_dist = nbs[1] and I.continent_distance(p, nbs[1].world) or 0,
+			}
+		end
+	end
+	-- Otherwise find nearest Symmetry World
+	local best, best_d = I.CONTINENT_WORLDS[1], math.huge
+	for _, w in ipairs(I.CONTINENT_WORLDS) do
+		local d = I.continent_distance(p, w)
+		if d < best_d then best, best_d = w, d end
+	end
+	local inside = (math.abs(px - best.cx) <= 72 and math.abs(pz - best.cz) <= 72)
+	return {
+		kind = inside and "world" or "wilds",
+		label = inside and (best.name .. " (" .. best.symbol .. ", Tier " .. best.tier .. ")")
+			or ("Crystal Wilds near " .. best.name),
+		current_world = inside and best or nil,
+		neighbors = I.continent_neighbors(best.id),
+		nearest_world = best,
+		nearest_dist = best_d,
+	}
+end
+
+--- Computes Mine Cage Elevator destination (surface <-> underground hub).
+function I.mine_elevator_target(player_pos, ground_y)
+	local gy = tonumber(ground_y) or 0
+	local py = tonumber(player_pos and player_pos.y) or (gy + 1)
+	if py <= gy - 6 then
+		return {
+			x = I.MINE_SURFACE_POS.x,
+			y = gy + I.MINE_SURFACE_POS.y,
+			z = I.MINE_SURFACE_POS.z,
+		}, "up", "Surface Mine Headframe"
+	end
+	return {
+		x = I.MINE_HUB_POS.x,
+		y = gy + I.MINE_HUB_POS.y,
+		z = I.MINE_HUB_POS.z,
+	}, "down", "Underground Crystal Mine Hub"
+end
+
+function I.continent_atlas_formspec(player_pos, player_tier, notice)
+	local p = type(player_pos) == "table" and player_pos or { x = 0, y = 1, z = 70 }
+	local tier = math.max(0, math.floor(tonumber(player_tier) or 0))
+	local loc = I.continent_location(p)
+	local unlocked_cnt = 0
+	for _, w in ipairs(I.CONTINENT_WORLDS) do
+		if w.tier <= tier then unlocked_cnt = unlocked_cnt + 1 end
+	end
+	local tier_bg = {
+		[1] = "#1E4D5C",
+		[2] = "#2B4C7E",
+		[3] = "#4E3474",
+		[4] = "#215C46",
+	}
+
+	local fs = {
+		"formspec_version[4]size[17.4,11.6]",
+		"bgcolor[#0E1420F5;true]",
+		"style_type[button;bgcolor=#232E45;textcolor=#F0F5FF]",
+		"style[close;bgcolor=#3D4356]",
+		"box[0.35,0.35;16.7,1.25;#172136FF]",
+		"hypertext[0.55,0.44;16.3,1.08;hdr;<global size=14 color=#C8D8F0>"
+			.. "<style size=20 color=#FFD866><b>5x5 Symmetry Continent Atlas</b></style>"
+			.. string.format("   |   <b>Your Tier:</b> %d   (%d / 23 worlds unlocked for building)\n", tier, unlocked_cnt)
+			.. string.format("<b>Current Position:</b> %s  (X=%d, Y=%d, Z=%d)   |   <b>Nearest World:</b> %s (%.0f m)",
+				ht_escape(loc.label), math.floor(p.x or 0), math.floor(p.y or 1), math.floor(p.z or 0),
+				ht_escape(loc.nearest_world.name), loc.nearest_dist) .. "]",
+	}
+
+	-- Connected Crystal Avenue neighbors strip
+	local nb_parts = {}
+	for _, item in ipairs(loc.neighbors) do
+		local w = item.world
+		local badge = (w.tier <= tier) and ("T" .. w.tier) or ("T" .. w.tier .. " Locked")
+		nb_parts[#nb_parts + 1] = string.format("<b>%s:</b> %s [%s, %s, %.0fm]",
+			item.dir, ht_escape(w.name), ht_escape(w.symbol), badge, I.continent_distance(p, w))
+	end
+	local nb_line = #nb_parts > 0
+		and ("<b>Crystal Avenue Connections:</b> " .. table.concat(nb_parts, "   |   "))
+		or "<b>Crystal Avenues:</b> Travel to any unlocked Symmetry World below (160 m spacing along N/S/E/W roads) or warp across Symmetry Town!"
+	if type(notice) == "string" and notice ~= "" then
+		nb_line = "<style color=#FDE68A><b>" .. ht_escape(notice) .. "</b></style>\n" .. nb_line
+	end
+	fs[#fs + 1] = "box[0.35,1.72;16.7,0.92;#10192BFF]"
+	fs[#fs + 1] = "hypertext[0.55,1.82;16.3,0.75;atlas_nb;<global size=13 color=#D8E4F8>" .. nb_line .. "]"
+
+	-- 5x5 grid: Row 5 (North, Z=1040) at top -> Row 1 (South, Z=400) at bottom
+	fs[#fs + 1] = "label[0.42,2.82;North (Z=1040) at top · Click any UNLOCKED world for instant travel (distance shown in blocks):]"
+	for row = 5, 1, -1 do
+		local by = 3.06 + (5 - row) * 1.24
+		for col = 1, 5 do
+			local bx = 0.35 + (col - 1) * 3.38
+			local w = I.CONTINENT_GRID[col .. "," .. row]
+			if w then
+				local is_open = (w.tier <= tier)
+				local is_here = (loc.current_world and loc.current_world.id == w.id)
+				local d = math.floor(I.continent_distance(p, w) + 0.5)
+				local bg = is_here and "#8A5A16" or (is_open and (tier_bg[w.tier] or "#244862") or "#1C2230")
+				local fg = is_here and "#FFFBE0" or (is_open and "#F2F8FF" or "#8290A8")
+				fs[#fs + 1] = "style[atlas_" .. w.id .. ";bgcolor=" .. bg .. ";textcolor=" .. fg .. "]"
+				local badge = is_here and "HERE" or (is_open and ("T" .. w.tier) or ("T" .. w.tier .. " Lock"))
+				local lbl = string.format("%s [%s]\n%s · %dm", w.short, w.symbol, badge, d)
+				fs[#fs + 1] = string.format("button[%.2f,%.2f;3.24,1.1;atlas_%s;%s]",
+					bx, by, w.id, I.formspec_escape(lbl))
+			else
+				fs[#fs + 1] = string.format("box[%.2f,%.2f;3.24,1.1;#121B28FF]", bx, by)
+				local wild_txt = (col == 4)
+					and "<global size=11 color=#8FA4C2><b>Crystal Highlands</b>\nAmethyst peaks &amp; wild geode caves"
+					or "<global size=11 color=#8FA4C2><b>Compass: N=Row5</b>\n4 Junctions: (480/800, 480/800)"
+				fs[#fs + 1] = string.format("hypertext[%.2f,%.2f;3.05,0.95;wild_%d_%d;%s]",
+					bx + 0.1, by + 0.1, col, row, wild_txt)
+			end
+		end
+	end
+
+	-- Bottom Town Hub one-click quick travel strip
+	fs[#fs + 1] = "label[0.42,9.42;Symmetry Town & Museum Hub Quick Travel:]"
+	for i, hub in ipairs(I.ATLAS_HUB_DESTS) do
+		local bx = 0.35 + (i - 1) * 2.75
+		local d = math.floor(I.continent_distance(p, hub) + 0.5)
+		fs[#fs + 1] = "style[hub_" .. hub.id .. ";bgcolor=#1E4A4A;textcolor=#E8FFF8]"
+		fs[#fs + 1] = string.format("button[%.2f,9.7;2.62,0.85;hub_%s;%s]",
+			bx, hub.id, I.formspec_escape(hub.label .. " (" .. d .. "m)"))
+	end
+	fs[#fs + 1] = "button_exit[14.25,9.7;2.8,0.85;close;Close]"
+	fs[#fs + 1] = "label[0.42,10.85;Tier Badges: T1 Single Ops | T2 Combining | T3 3D & Cubic | T4 Lattices, Screws, Glides & Tiles (unlock via /quiz)]"
+	return table.concat(fs)
+end
+
 ---------------------------------------------------------------------------- Luanti bindings
 
 local bound_targets = setmetatable({}, { __mode = "k" })
@@ -1472,6 +2381,10 @@ function I.bind(engine_core, cm_table, mod_storage)
 	local cafe_state = {}
 	local shop_state = {}
 	local specimen_state = {}
+	local synchrotron_state = {}
+	local geode_state = {}
+	local glasshouse_state = {}
+	local atlas_notice = {}
 	local caffeine_active = {} -- name -> { seq = N, drink = id }
 	local caffeine_seq = {}
 	local seated = {}          -- name -> { pos = {x,y,z}, prev_pos = {x,y,z} }
@@ -1752,6 +2665,60 @@ function I.bind(engine_core, cm_table, mod_storage)
 	end
 	cm_table.open_mystery_notebook = open_mystery_notebook
 
+	local function open_synchrotron(name)
+		local ok, err = check_open(name)
+		if not ok then return false, err end
+		local st = synchrotron_state[name] or I.default_synchrotron_state()
+		synchrotron_state[name] = st
+		engine_core.show_formspec(name, I.FORMS.synchrotron, I.synchrotron_formspec(st))
+		return true
+	end
+	cm_table.open_synchrotron = open_synchrotron
+
+	local function open_geode_lab(name)
+		local ok, err = check_open(name)
+		if not ok then return false, err end
+		local st = geode_state[name] or I.default_geode_state(1)
+		geode_state[name] = st
+		engine_core.show_formspec(name, I.FORMS.geode_lab, I.geode_lab_formspec(st))
+		return true
+	end
+	cm_table.open_geode_lab = open_geode_lab
+
+	local function open_glasshouse(name, topic_id)
+		local ok, err = check_open(name)
+		if not ok then return false, err end
+		local tid = (type(topic_id) == "string" and I.GLASSHOUSE_BY_ID[topic_id]) and topic_id
+			or glasshouse_state[name] or I.GLASSHOUSE_TOPICS[1].id
+		glasshouse_state[name] = tid
+		engine_core.show_formspec(name, I.FORMS.glasshouse, I.glasshouse_formspec(tid))
+		return true
+	end
+	cm_table.open_glasshouse = open_glasshouse
+
+	local function player_tier_of(name)
+		if type(cm_table.progress) == "function" then
+			local p = cm_table.progress(name)
+			if type(p) == "table" and tonumber(p.tier) then
+				return math.max(0, math.floor(tonumber(p.tier)))
+			end
+		end
+		return 0
+	end
+
+	local function open_continent_atlas(name, notice)
+		local ok, err = check_open(name)
+		if not ok then return false, err end
+		local pl = online_player(name)
+		local pos = (pl and pl.get_pos and pl:get_pos()) or { x = 0, y = 1, z = 70 }
+		local tier = player_tier_of(name)
+		if notice ~= nil then atlas_notice[name] = notice end
+		engine_core.show_formspec(name, I.FORMS.continent_atlas,
+			I.continent_atlas_formspec(pos, tier, atlas_notice[name]))
+		return true
+	end
+	cm_table.open_continent_atlas = open_continent_atlas
+
 	local function start_maze_run(name)
 		if type(name) ~= "string" or name == "" then return false, "Missing player name." end
 		local pl = online_player(name)
@@ -1859,6 +2826,29 @@ function I.bind(engine_core, cm_table, mod_storage)
 		return load_maze_best(name)
 	end
 
+	local function use_mine_elevator(name)
+		local ok, err = check_open(name)
+		if not ok then return false, err end
+		local pl = online_player(name)
+		if not pl or not pl.set_pos then return false, "Player is not online." end
+		local cur_pos = (pl.get_pos and pl:get_pos()) or { x = 0, y = 1, z = 0 }
+		if seated[name] then
+			stand_up(name, pl, true)
+		end
+		local target, direction, label = I.mine_elevator_target(cur_pos, cm_table.GROUND_Y)
+		pl:set_pos({ x = target.x, y = target.y, z = target.z })
+		if pl.set_look_horizontal then pl:set_look_horizontal(math.pi / 2) end
+		if pl.set_look_vertical then pl:set_look_vertical(0) end
+		play_sound("crystalminer_portal", name)
+		if cm_table.show_title then
+			cm_table.show_title(pl, label, direction == "down" and "Depth -18: 4 Giant Crystal Geode Caverns" or "Returned to Symmetry Town SE")
+		end
+		say(name, string.format("[Mine Cage Elevator] Arrived at %s (%d, %d, %d).",
+			label, target.x, target.y, target.z), "#7CE8F0")
+		return true, target, direction
+	end
+	cm_table.use_mine_elevator = use_mine_elevator
+
 	-------------------------------------------------------- Block Dispatchers
 
 	local function get_meta_str(pos, field)
@@ -1891,6 +2881,10 @@ function I.bind(engine_core, cm_table, mod_storage)
 		if mode == "cafe_menu" then return open_cafe_menu(name) end
 		if mode == "diffractometer" then return open_diffractometer(name) end
 		if mode == "stage_demo" then return open_stage_demo(name) end
+		if mode == "synchrotron" then return open_synchrotron(name) end
+		if mode == "geode_lab" then return open_geode_lab(name) end
+		if mode == "glasshouse" then return open_glasshouse(name) end
+		if mode == "continent_atlas" then return open_continent_atlas(name, "") end
 		return open_bragg_lab(name)
 	end
 	cm_table.interact_chalkboard = interact_chalkboard
@@ -1911,6 +2905,18 @@ function I.bind(engine_core, cm_table, mod_storage)
 			return open_unit_cell_shop(name)
 		elseif mode == "mystery_notebook" then
 			return open_mystery_notebook(name)
+		elseif mode == "synchrotron" then
+			return open_synchrotron(name)
+		elseif mode == "geode_lab" then
+			return open_geode_lab(name)
+		elseif mode == "glasshouse" then
+			return open_glasshouse(name)
+		elseif mode == "continent_atlas" then
+			return open_continent_atlas(name, "")
+		elseif mode == "mine_elevator" then
+			return use_mine_elevator(name)
+		elseif mode == "specimen" then
+			return open_specimen_card(name, get_meta_str(pos, "specimen"), pos)
 		end
 		return open_cafe_menu(name)
 	end
@@ -1937,6 +2943,11 @@ function I.bind(engine_core, cm_table, mod_storage)
 		if mode == "cafe_menu" then return open_cafe_menu(name) end
 		if mode == "unit_cell_shop" then return open_unit_cell_shop(name) end
 		if mode == "mystery_notebook" then return open_mystery_notebook(name) end
+		if mode == "synchrotron" then return open_synchrotron(name) end
+		if mode == "geode_lab" then return open_geode_lab(name) end
+		if mode == "glasshouse" then return open_glasshouse(name) end
+		if mode == "continent_atlas" then return open_continent_atlas(name, "") end
+		if mode == "mine_elevator" then return use_mine_elevator(name) end
 		if mode == "specimen" then return open_specimen_card(name, get_meta_str(pos, "specimen"), pos) end
 		if mode == "support" then
 			local ok, err = check_open(name)
@@ -2136,6 +3147,78 @@ function I.bind(engine_core, cm_table, mod_storage)
 				return true
 			end
 
+			if formname == I.FORMS.synchrotron then
+				local st, action = I.step_synchrotron(synchrotron_state[name], fields)
+				if action == "close" or action == "ignore" then return true end
+				synchrotron_state[name] = st
+				if not I.can_open(name, cm_table.window_open) then return true end
+				engine_core.show_formspec(name, I.FORMS.synchrotron, I.synchrotron_formspec(st))
+				return true
+			end
+
+			if formname == I.FORMS.geode_lab then
+				local st, action, chime = I.step_geode(geode_state[name], fields)
+				if action == "close" or action == "ignore" then return true end
+				geode_state[name] = st
+				if not I.can_open(name, cm_table.window_open) then return true end
+				if chime then play_sound("crystalminer_right", name) end
+				engine_core.show_formspec(name, I.FORMS.geode_lab, I.geode_lab_formspec(st))
+				return true
+			end
+
+			if formname == I.FORMS.glasshouse then
+				if type(fields) ~= "table" or fields.quit then return true end
+				if not I.can_open(name, cm_table.window_open) then return true end
+				for _, tp in ipairs(I.GLASSHOUSE_TOPICS) do
+					if fields["gh_" .. tp.id] then
+						glasshouse_state[name] = tp.id
+						engine_core.show_formspec(name, I.FORMS.glasshouse, I.glasshouse_formspec(tp.id))
+						return true
+					end
+				end
+				return true
+			end
+
+			if formname == I.FORMS.continent_atlas then
+				if type(fields) ~= "table" or fields.quit then
+					atlas_notice[name] = nil
+					return true
+				end
+				if not I.can_open(name, cm_table.window_open) then return true end
+				local pl = online_player(name)
+				local tier = player_tier_of(name)
+				for _, w in ipairs(I.CONTINENT_WORLDS) do
+					if fields["atlas_" .. w.id] then
+						if w.tier <= tier then
+							atlas_notice[name] = nil
+							if seated[name] then stand_up(name, pl, true) end
+							if engine_core.close_formspec then engine_core.close_formspec(name, I.FORMS.continent_atlas) end
+							if type(cm_table.teleport) == "function" then
+								cm_table.teleport(name, w.id)
+							end
+						else
+							open_continent_atlas(name, string.format(
+								"%s unlocks at Tier %d (you are Tier %d). Answer /quiz questions in your open tier to unlock!",
+								w.name, w.tier, tier))
+						end
+						return true
+					end
+				end
+				for _, hub in ipairs(I.ATLAS_HUB_DESTS) do
+					if fields["hub_" .. hub.id] then
+						atlas_notice[name] = nil
+						if seated[name] then stand_up(name, pl, true) end
+						if engine_core.close_formspec then engine_core.close_formspec(name, I.FORMS.continent_atlas) end
+						if type(cm_table.teleport) == "function" then
+							local ok_tp, msg = cm_table.teleport(name, hub.id)
+							if not ok_tp and msg then say(name, msg, "#FFFF60") end
+						end
+						return true
+					end
+				end
+				return true
+			end
+
 			return false
 		end)
 	end
@@ -2195,6 +3278,10 @@ function I.bind(engine_core, cm_table, mod_storage)
 			cafe_state[name] = nil
 			shop_state[name] = nil
 			specimen_state[name] = nil
+			synchrotron_state[name] = nil
+			geode_state[name] = nil
+			glasshouse_state[name] = nil
+			atlas_notice[name] = nil
 			if resolve_storage() then
 				mem_maze_best[name] = nil
 				mem_notebook[name] = nil

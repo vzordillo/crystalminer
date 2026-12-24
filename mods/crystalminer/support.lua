@@ -43,6 +43,15 @@ SP.CAMPUS_WAYPOINTS = {
 	{ id = "promenade", label = "North Promenade" },
 }
 
+SP.TOWN_WAYPOINTS = {
+	{ id = "market", label = "Market & Clock Tower" },
+	{ id = "synchrotron", label = "Synchrotron Ring Lab" },
+	{ id = "glasshouse", label = "Botanical Glasshouse" },
+	{ id = "mine", label = "Mine Headframe" },
+	{ id = "geodes", label = "Underground Geodes" },
+	{ id = "belltower", label = "Crystal Bell Tower" },
+}
+
 SP.PERSONA_META = {
 	support = {
 		name = "Concierge Aura",
@@ -117,10 +126,12 @@ SP.OFFLINE_RULES = {
 				.. "your progress board, see which worlds have open questions, and teleport straight there.",
 		},
 		{
-			keys = { "campus", "park", "cafe", "library", "observatory", "amphitheatre", "promenade", "maze", "goto", "warp", "teleport" },
-			reply = "Use the Controls & Waypoints tab above or type /goto park, /goto cafe, /goto library, "
-				.. "/goto observatory, /goto amphitheatre, /goto promenade, or /goto help_desk. You can also walk "
-				.. "through the west and east doors of Gallery 1!",
+			keys = { "campus", "town", "park", "cafe", "library", "observatory", "amphitheatre", "promenade", "maze",
+				"market", "synchrotron", "glasshouse", "mine", "geode", "belltower", "goto", "warp", "teleport" },
+			reply = "Use the Controls & Landmarks tab above or type /goto park, /goto cafe, /goto library, "
+				.. "/goto observatory, /goto amphitheatre, /goto promenade, /goto market, /goto synchrotron, "
+				.. "/goto glasshouse, /goto mine, /goto geodes, /goto belltower, or /goto help_desk. "
+				.. "You can also walk through the west and east doors of Gallery 1!",
 		},
 		{
 			keys = { "fly", "fast", "control", "move", "key", "air", "float", "place" },
@@ -397,7 +408,7 @@ end
 ---------------------------------------------------------------------------- /support formspec (4 tabs)
 
 local TAB_NAMES = {
-	"1. Controls & Waypoints",
+	"1. Controls & Landmarks",
 	"2. Offline FAQ",
 	"3. Connect AI",
 	"4. Ask Support",
@@ -443,26 +454,35 @@ function cm.support_formspec(name)
 			.. "• <b>/symmetry &lt;group&gt;</b>, <b>/challenge</b>, <b>/clearlab</b> (Free Lab)\n"
 			.. "• <b>/elements</b>, <b>/stereogram</b>, <b>/hunt</b>, <b>/regions</b>, <b>/spawn</b>"
 		fs[#fs + 1] = "hypertext[0.6,2.65;8.6,8.0;ctrl;" .. controls .. "]"
-		fs[#fs + 1] = "hypertext[9.5,2.65;7.9,0.65;mh;<global size=17 color=#93C5FD><b>Museum Waypoints (/goto)</b>]"
+		fs[#fs + 1] = "hypertext[9.5,2.52;7.9,0.5;mh;<global size=16 color=#93C5FD><b>Museum Waypoints (/goto)</b>]"
 		for i, wp in ipairs(SP.MUSEUM_WAYPOINTS) do
 			local col = (i - 1) % 2
 			local row = math.floor((i - 1) / 2)
 			local x = 9.5 + col * 4.0
-			local y = 3.35 + row * 0.85
-			fs[#fs + 1] = "button[" .. x .. "," .. y .. ";3.8,0.72;warp_" .. wp.id .. ";"
+			local y = 3.02 + row * 0.70
+			fs[#fs + 1] = "button[" .. x .. "," .. y .. ";3.8,0.62;warp_" .. wp.id .. ";"
 				.. core.formspec_escape(wp.label) .. "]"
 		end
-		fs[#fs + 1] = "hypertext[9.5,6.25;7.9,0.65;ch;<global size=17 color=#86EFAC><b>Campus Waypoints (/goto)</b>]"
+		fs[#fs + 1] = "hypertext[9.5,5.18;7.9,0.5;ch;<global size=16 color=#86EFAC><b>Campus Waypoints (/goto)</b>]"
 		for i, wp in ipairs(SP.CAMPUS_WAYPOINTS) do
 			local col = (i - 1) % 2
 			local row = math.floor((i - 1) / 2)
 			local x = 9.5 + col * 4.0
-			local y = 6.95 + row * 0.85
-			fs[#fs + 1] = "button[" .. x .. "," .. y .. ";3.8,0.72;warp_" .. wp.id .. ";"
+			local y = 5.68 + row * 0.70
+			fs[#fs + 1] = "button[" .. x .. "," .. y .. ";3.8,0.62;warp_" .. wp.id .. ";"
 				.. core.formspec_escape(wp.label) .. "]"
 		end
-		fs[#fs + 1] = "hypertext[9.5,9.75;7.9,0.9;wn;<global size=13 color=#94A3B8>"
-			.. "Tip: Gallery 1 also has west and east side doors leading straight out to Bravais Park and the Royal Library.]"
+		fs[#fs + 1] = "hypertext[9.5,7.84;7.9,0.5;th;<global size=16 color=#FCD34D><b>Town &amp; Mine Landmarks (/goto)</b>]"
+		for i, wp in ipairs(SP.TOWN_WAYPOINTS) do
+			local col = (i - 1) % 2
+			local row = math.floor((i - 1) / 2)
+			local x = 9.5 + col * 4.0
+			local y = 8.34 + row * 0.70
+			fs[#fs + 1] = "button[" .. x .. "," .. y .. ";3.8,0.62;warp_" .. wp.id .. ";"
+				.. core.formspec_escape(wp.label) .. "]"
+		end
+		fs[#fs + 1] = "hypertext[9.5,10.42;7.9,0.45;wn;<global size=12 color=#94A3B8>"
+			.. "Tip: Click the Portal Hall Atlas Desk or any Mine Elevator waystone for fast travel.]"
 	elseif tab == 2 then
 		local faq = "<global size=15 color=#E2E8F0>"
 			.. "<style size=18 color=#5EEAD4><b>Offline FAQ &amp; Troubleshooting</b></style>\n\n"
@@ -477,7 +497,7 @@ function cm.support_formspec(name)
 			.. "block grid, 25 of the 32 point groups and 12 of the 17 plane groups fit exactly.\n\n"
 			.. "<b>Does crystalminer need internet or an API key?</b>\n"
 			.. "No! crystalminer runs 100% offline by default with zero outbound HTTP requests. All 23 worlds, quizzes, "
-			.. "assessments, 6 atomic crystal exhibits, 14 books, /symmetry &lt;symbol&gt;, and 27 NPCs work offline.\n\n"
+			.. "assessments, 6 atomic crystal exhibits, 14 books, /symmetry &lt;symbol&gt;, and 37 NPCs work offline.\n\n"
 			.. "<b>How do I solve the Mystery Lab?</b>\n"
 			.. "No spoilers! Place an asymmetric shape off-centre, fly around to inspect rotation axes, mirror planes, "
 			.. "and inversion, then test your answer with /quiz.\n\n"
