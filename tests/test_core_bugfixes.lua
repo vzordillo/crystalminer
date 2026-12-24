@@ -921,4 +921,80 @@ T.run("BUG-27: on_leaveplayer preserves unexpired AI tutor cooldown across recon
 	end)
 end)
 
+T.run("R2-02: /exportdata does not resurrect /cleardata-deleted records for students with Gallery 3 discoveries", function()
+	local function read_all(path)
+		local f = assert(io.open(path, "r"))
+		local s = f:read("*a")
+		f:close()
+		return s
+	end
+
+	local persisted_storage = {}
+	-- 1. Single-student /cleardata alice confirm -> /exportdata must not resurrect assess:alice.
+	with_server(function(env)
+		local cm = env.cm
+		env.connect("teacher1", { x = 0, y = 1, z = -44 }, true)
+		env.connect("alice", { x = 22, y = 1, z = 0 })
+		T.eq(cm.answer_clue("alice", "copper", 2), true, "alice solved copper clue")
+		T.ok(env.srv.storage_data["assess:alice"] ~= nil, "assess:alice persisted on clue discovery")
+		env.disconnect("alice")
+
+		local ok_clr = env.srv.commands.cleardata.func("teacher1", "alice confirm")
+		T.eq(ok_clr, true, "/cleardata alice confirm succeeded")
+		T.eq(env.srv.storage_data["assess:alice"], nil, "assess:alice deleted")
+		T.eq(cm.all_records()["alice"], nil, "all_records[alice] is nil after /cleardata")
+
+		local _, fnames = cm.export(env.world_dir, "r2_02_single")
+		local dcsv = read_all(env.world_dir .. "/" .. fnames.discoveries)
+		T.eq(env.srv.storage_data["assess:alice"], nil, "/exportdata must not resurrect assess:alice in mod_storage")
+		T.eq(cm.all_records()["alice"], nil, "/exportdata must not resurrect all_records[alice]")
+		T.eq(dcsv, "participant,discovery\n", "discoveries CSV omits cleared student alice")
+
+		for k, v in pairs(env.srv.storage_data) do persisted_storage[k] = v end
+	end, { settings_bool = { ["crystalminer.pretest"] = false } })
+
+	-- 2. Across server restart (and even if alice rejoins without recording anything new), tombstone persists.
+	with_server(function(env)
+		local cm = env.cm
+		env.connect("teacher1", { x = 0, y = 1, z = -44 }, true)
+		env.connect("alice", { x = 0, y = 1, z = -44 })
+		env.flush_after()
+		local _, fnames = cm.export(env.world_dir, "r2_02_restart")
+		local dcsv = read_all(env.world_dir .. "/" .. fnames.discoveries)
+		T.eq(env.srv.storage_data["assess:alice"], nil, "persisted tombstone survives restart and passive reconnect")
+		T.eq(dcsv, "participant,discovery\n", "discoveries CSV still omits cleared alice after restart")
+
+		-- 3. Explicitly recording a new clue discovery clears the tombstone and allows export again.
+		T.eq(cm.answer_clue("alice", "iron", 1), true, "alice solves new iron clue")
+		local new_pid = cm.record("alice").id
+		local _, fnames2 = cm.export(env.world_dir, "r2_02_reoptin")
+		local dcsv2 = read_all(env.world_dir .. "/" .. fnames2.discoveries)
+		T.ok(env.srv.storage_data["assess:alice"] ~= nil, "new clue re-creates assess:alice")
+		T.ok(dcsv2:find(new_pid .. ",iron\n", 1, true) ~= nil, "new discovery exports cleanly after re-opt-in")
+	end, { storage = persisted_storage, settings_bool = { ["crystalminer.pretest"] = false } })
+
+	-- 4. Full-class /cleardata confirm also prevents resurrection (including legacy discovery-only players).
+	with_server(function(env)
+		local cm = env.cm
+		env.connect("teacher1", { x = 0, y = 1, z = -44 }, true)
+		env.connect("bob", { x = 22, y = 1, z = 0 })
+		T.eq(cm.answer_clue("bob", "copper", 2), true, "bob solved copper clue")
+		env.disconnect("bob")
+
+		local ok_all = env.srv.commands.cleardata.func("teacher1", "confirm")
+		T.eq(ok_all, true, "/cleardata confirm succeeded")
+		local _, fnames = cm.export(env.world_dir, "r2_02_all")
+		local dcsv = read_all(env.world_dir .. "/" .. fnames.discoveries)
+		T.eq(env.srv.storage_data["assess:bob"], nil, "global /cleardata prevents bob resurrection")
+		T.eq(env.srv.storage_data["assess:legacy_carol"], nil, "global /cleardata prevents legacy_carol resurrection")
+		T.eq(dcsv, "participant,discovery\n", "discoveries CSV empty after global /cleardata confirm")
+	end, {
+		storage = {
+			["progress:legacy_carol"] = 'return {["tier"]=0,["answered"]={},["challenge"]=1,["discoveries"]={["diamond"]=true}}',
+			["progress_index"] = 'return {["legacy_carol"]=true}',
+		},
+		settings_bool = { ["crystalminer.pretest"] = false },
+	})
+end)
+
 T.finish()

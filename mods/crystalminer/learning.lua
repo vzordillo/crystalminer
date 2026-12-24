@@ -398,6 +398,7 @@ end
 
 local records = {}
 local known_names = nil   -- lazy set of player names with persisted "assess:<name>" records
+local cleared_names = nil -- lazy set of player names cleared via /cleardata (suppresses export backfill)
 local id_nonce = 0
 
 local function safe_deserialize_table(s)
@@ -452,6 +453,44 @@ local function index_remove(name)
 	end
 end
 
+local function save_cleared()
+	if not cleared_names then return end
+	local list = {}
+	for who in pairs(cleared_names) do list[#list + 1] = who end
+	table.sort(list)
+	storage:set_string("assess_cleared", #list > 0 and core.serialize(list) or "")
+end
+
+local function ensure_cleared()
+	if cleared_names then return cleared_names end
+	cleared_names = {}
+	local list = safe_deserialize_table(storage:get_string("assess_cleared"))
+	if list then
+		for _, who in ipairs(list) do
+			if type(who) == "string" and who ~= "" then cleared_names[who] = true end
+		end
+	end
+	return cleared_names
+end
+
+local function cleared_add(name)
+	if type(name) ~= "string" or name == "" then return end
+	local set = ensure_cleared()
+	if not set[name] then
+		set[name] = true
+		save_cleared()
+	end
+end
+
+local function cleared_remove(name)
+	if type(name) ~= "string" or name == "" then return end
+	local set = ensure_cleared()
+	if set[name] then
+		set[name] = nil
+		save_cleared()
+	end
+end
+
 --- Every stored pseudonymous record, keyed internally by player name (names never leave
 --- this function's callers' scope or enter exported CSVs).
 local function all_records()
@@ -491,6 +530,13 @@ local function new_id()
 	return M.new_unique_id(used, next_u16)
 end
 
+local function peek_record(name)
+	if records[name] then return records[name] end
+	local loaded = safe_deserialize_table(storage:get_string("assess:" .. name))
+	if loaded then return A.normalize_record(loaded, loaded.id or "") end
+	return nil
+end
+
 local function record(name)
 	if not records[name] then
 		local loaded = safe_deserialize_table(storage:get_string("assess:" .. name))
@@ -507,11 +553,13 @@ cm.record = record
 local function save_record(name)
 	storage:set_string("assess:" .. name, core.serialize(record(name)))
 	index_add(name)
+	cleared_remove(name)
 end
 
 --- Ensures `name` has a persisted pseudonymous assessment record (stable participant ID in
 --- mod_storage and assess_index) without retaining an in-memory cache entry for offline players.
 local function ensure_participant_record(name)
+	cleared_remove(name)
 	if records[name] then
 		save_record(name)
 		return records[name]
@@ -747,7 +795,8 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	local name = player:get_player_name()
 	local st = testing[name]
 	if not st then return true end
-	local res = M.step_test_fields(st, record(name), ITEMS, fields, os.time())
+	local rec = st.intro and peek_record(name) or record(name)
+	local res = M.step_test_fields(st, rec, ITEMS, fields, os.time())
 	if res.saved then save_record(name) end
 	if res.action == "show_item" then
 		core.show_formspec(name, "crystalminer:test", test_formspec(res.kind, res.scope, res.item, res.index, res.total))
@@ -776,7 +825,7 @@ end)
 -- The pre-test is offered once per visit, before any guide window: guide_window.lua holds its
 -- guides back while cm.pretest_due(name) is true.
 function cm.pretest_due(name)
-	return M.should_offer_pretest(record(name), ITEMS, cm.progress(name).tier, offered[name],
+	return M.should_offer_pretest(peek_record(name), ITEMS, cm.progress(name).tier, offered[name],
 		assessment_enabled(), configured_scope())
 end
 
@@ -795,7 +844,7 @@ end
 
 local function offer_post_when_free(name, phase, scope)
 	local online = core.get_player_by_name(name) ~= nil
-	local rec = online and record(name) or nil
+	local rec = online and peek_record(name) or nil
 	local action = M.step_posttest_offer(post_state, name, phase, scope, rec, ITEMS, {
 		online = online,
 		enabled = assessment_enabled(),
@@ -831,7 +880,7 @@ core.register_chatcommand("pretest", {
 	params = "[intro|full]",
 	description = "Answer the questions from the start of the game (full curriculum or intro lesson)",
 	func = function(name, param)
-		local check = M.can_pretest(record(name), ITEMS, cm.progress(name).tier, param, configured_scope())
+		local check = M.can_pretest(peek_record(name), ITEMS, cm.progress(name).tier, param, configured_scope())
 		if not check.ok then return false, check.message end
 		if check.already_done then return true, check.message end
 		offer_test(name, check.phase, check.scope)
@@ -843,7 +892,7 @@ core.register_chatcommand("posttest", {
 	params = "[intro|full]",
 	description = "Answer the questions again after playing (full at top tier, or intro after tier 1)",
 	func = function(name, param)
-		local check = M.can_posttest(record(name), ITEMS, cm.progress(name).tier, L.max_tier(content), param, configured_scope())
+		local check = M.can_posttest(peek_record(name), ITEMS, cm.progress(name).tier, L.max_tier(content), param, configured_scope())
 		if not check.ok then return false, check.message end
 		if check.already_done then return true, check.message end
 		offer_test(name, check.phase, check.scope)
@@ -1019,9 +1068,10 @@ local function export(dir, tag)
 	if not clean_tag then return nil, tag_err end
 	local names = M.export_filenames(clean_tag)
 	local recs = all_records()
+	local cleared = ensure_cleared()
 	local read_progress = cm.peek_progress or cm.progress
 	for _, row in ipairs(cm.class_rows()) do
-		if not recs[row.name] and has_discoveries(read_progress(row.name).discoveries) then
+		if not recs[row.name] and not cleared[row.name] and has_discoveries(read_progress(row.name).discoveries) then
 			recs[row.name] = ensure_participant_record(row.name)
 		end
 	end
@@ -1057,10 +1107,13 @@ core.register_chatcommand("exportdata", {
 })
 
 local function clear_records(who)
+	local read_progress = cm.peek_progress or cm.progress
 	if who and who ~= "" then
-		local had = storage:get_string("assess:" .. who) ~= "" or records[who] ~= nil
+		local had_disc = read_progress and has_discoveries(read_progress(who).discoveries) and not ensure_cleared()[who]
+		local had = storage:get_string("assess:" .. who) ~= "" or records[who] ~= nil or testing[who] ~= nil or had_disc
 		storage:set_string("assess:" .. who, "")
 		index_remove(who)
+		if had then cleared_add(who) end
 		records[who], testing[who], offered[who] = nil, nil, nil
 		post_state.offered[who], post_state.scheduled[who] = nil, nil
 		return had and 1 or 0
@@ -1069,11 +1122,21 @@ local function clear_records(who)
 	local targets = {}
 	for name in pairs(idx) do targets[name] = true end
 	for name in pairs(records) do targets[name] = true end
+	local cleared = ensure_cleared()
 	local n = 0
 	for name in pairs(targets) do
 		storage:set_string("assess:" .. name, "")
+		cleared[name] = true
 		n = n + 1
 	end
+	if cm.class_rows and read_progress then
+		for _, row in ipairs(cm.class_rows()) do
+			if has_discoveries(read_progress(row.name).discoveries) then
+				cleared[row.name] = true
+			end
+		end
+	end
+	save_cleared()
 	known_names = {}
 	save_index()
 	records, testing, offered = {}, {}, {}

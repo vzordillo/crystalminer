@@ -2906,6 +2906,17 @@ local function run()
 					and bf_dcsv:find(bob_pid .. ",iron\n", 1, true) ~= nil
 					and bf_dcsv:find("bf_bob", 1, true) == nil
 					and cm.record("bf_bob").id == bob_pid)
+				-- R2-02: /cleardata bf_bob confirm persists tombstone so /exportdata does not resurrect bf_bob.
+				for _, cb in ipairs(core.registered_on_leaveplayers) do pcall(cb, bob_obj) end
+				local r202_clr = core.registered_chatcommands.cleardata.func("bf_teacher", "bf_bob confirm")
+				local _, r202_fnames = cm.export(core.get_worldpath(), "r2_02_selftest")
+				local r202_df = io.open(core.get_worldpath() .. "/" .. r202_fnames.discoveries, "r")
+				local r202_dcsv = r202_df and r202_df:read("*a") or ""
+				if r202_df then r202_df:close() end
+				check("R2-02: /exportdata does not resurrect /cleardata-deleted discovery student",
+					r202_clr == true and storage:get_string("assess:bf_bob") == ""
+					and cm.all_records()["bf_bob"] == nil
+					and r202_dcsv:find(bob_pid, 1, true) == nil)
 				check("BUG-05: offline pretest-only learner appears in /class student table",
 					bf_fs:find(",bf_alice,", 1, true) ~= nil)
 
