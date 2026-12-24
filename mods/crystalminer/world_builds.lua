@@ -8,36 +8,55 @@ local FACE = { n = 0, e = 1, s = 2, w = 3 }
 local MIRROR_X_P2 = { [0] = 0, [1] = 3, [2] = 2, [3] = 1 }
 local MIRROR_Z_P2 = { [0] = 2, [1] = 1, [2] = 0, [3] = 3 }
 local ROT180_P2 = { [0] = 2, [1] = 3, [2] = 0, [3] = 1 }
+local ROT90_P2  = { [0] = 3, [1] = 0, [2] = 1, [3] = 2 }
+local ROT270_P2 = { [0] = 1, [1] = 2, [2] = 3, [3] = 0 }
 
--- Exact (b.cx, cz) world centres from content.lua, used when D.island is called without area_id.
+-- Exact (b.cx, cz) world centres and 5x5 continent grid positions (160-block spacing),
+-- used by decor.lua for road/belvedere adjacency and when D.island is called without area_id.
 local CENTRES = {
-	{ id = "mirror_plaza",       cx = 400,  cz = 400 },
-	{ id = "twofold_yard",       cx = 560,  cz = 400 },
-	{ id = "fourfold_tower",     cx = 720,  cz = 400 },
-	{ id = "inversion_core",     cx = 880,  cz = 400 },
-	{ id = "translation_hall",   cx = 1039, cz = 399 },
-	{ id = "twin_mirrors",       cx = 400,  cz = 560 },
-	{ id = "monoclinic_cube",    cx = 560,  cz = 560 },
-	{ id = "square_court",       cx = 720,  cz = 560 },
-	{ id = "orthorhombic_cube",  cx = 880,  cz = 560 },
-	{ id = "diagonal_cube",      cx = 1040, cz = 560 },
-	{ id = "rotoinversion_room", cx = 400,  cz = 720 },
-	{ id = "bar_three_room",     cx = 560,  cz = 720 },
-	{ id = "kaleidoscope",       cx = 720,  cz = 720 },
-	{ id = "impossible_room",    cx = 880,  cz = 720 },
-	{ id = "screw_hall",         cx = 1039, cz = 719 },
-	{ id = "glide_hall",         cx = 399,  cz = 879 },
-	{ id = "spiral_tower",       cx = 559,  cz = 879 },
-	{ id = "mystery_lab",        cx = 720,  cz = 880 },
-	{ id = "free_lab",           cx = 880,  cz = 880 },
-	{ id = "mirror_tiles",       cx = 1039, cz = 879 },
-	{ id = "glide_tiles",        cx = 399,  cz = 1039 },
-	{ id = "pinwheel_tiles",     cx = 559,  cz = 1039 },
-	{ id = "weave_tiles",        cx = 719,  cz = 1039 },
+	{ id = "mirror_plaza",       cx = 400,  cz = 400,  gx = 0, gz = 0 },
+	{ id = "twofold_yard",       cx = 560,  cz = 400,  gx = 1, gz = 0 },
+	{ id = "fourfold_tower",     cx = 720,  cz = 400,  gx = 2, gz = 0 },
+	{ id = "inversion_core",     cx = 880,  cz = 400,  gx = 3, gz = 0 },
+	{ id = "translation_hall",   cx = 1039, cz = 399,  gx = 4, gz = 0 },
+	{ id = "twin_mirrors",       cx = 400,  cz = 560,  gx = 0, gz = 1 },
+	{ id = "monoclinic_cube",    cx = 560,  cz = 560,  gx = 1, gz = 1 },
+	{ id = "square_court",       cx = 720,  cz = 560,  gx = 2, gz = 1 },
+	{ id = "orthorhombic_cube",  cx = 880,  cz = 560,  gx = 3, gz = 1 },
+	{ id = "diagonal_cube",      cx = 1040, cz = 560,  gx = 4, gz = 1 },
+	{ id = "rotoinversion_room", cx = 400,  cz = 720,  gx = 0, gz = 2 },
+	{ id = "bar_three_room",     cx = 560,  cz = 720,  gx = 1, gz = 2 },
+	{ id = "kaleidoscope",       cx = 720,  cz = 720,  gx = 2, gz = 2 },
+	{ id = "impossible_room",    cx = 880,  cz = 720,  gx = 3, gz = 2 },
+	{ id = "screw_hall",         cx = 1039, cz = 719,  gx = 4, gz = 2 },
+	{ id = "glide_hall",         cx = 399,  cz = 879,  gx = 0, gz = 3 },
+	{ id = "spiral_tower",       cx = 559,  cz = 879,  gx = 1, gz = 3 },
+	{ id = "mystery_lab",        cx = 720,  cz = 880,  gx = 2, gz = 3 },
+	{ id = "free_lab",           cx = 880,  cz = 880,  gx = 3, gz = 3 },
+	{ id = "mirror_tiles",       cx = 1039, cz = 879,  gx = 4, gz = 3 },
+	{ id = "glide_tiles",        cx = 399,  cz = 1039, gx = 0, gz = 4 },
+	{ id = "pinwheel_tiles",     cx = 559,  cz = 1039, gx = 1, gz = 4 },
+	{ id = "weave_tiles",        cx = 719,  cz = 1039, gx = 2, gz = 4 },
 }
 
+WB.CENTRES = CENTRES
 WB.ALL_IDS = {}
-for i, c in ipairs(CENTRES) do WB.ALL_IDS[i] = c.id end
+local GRID_BY_ID, GRID_BY_CELL = {}, {}
+for i, c in ipairs(CENTRES) do
+	WB.ALL_IDS[i] = c.id
+	c.gcx = 400 + c.gx * 160
+	c.gcz = 400 + c.gz * 160
+	GRID_BY_ID[c.id] = c
+	GRID_BY_CELL[c.gx .. "," .. c.gz] = c.id
+end
+for _, c in ipairs(CENTRES) do
+	c.adj = {
+		n = GRID_BY_CELL[c.gx .. "," .. (c.gz + 1)],
+		s = GRID_BY_CELL[c.gx .. "," .. (c.gz - 1)],
+		e = GRID_BY_CELL[(c.gx + 1) .. "," .. c.gz],
+		w = GRID_BY_CELL[(c.gx - 1) .. "," .. c.gz],
+	}
+end
 
 --- Resolves an area_id from a decor.extent(r) bounding table.
 function WB.resolve(b)
@@ -51,10 +70,20 @@ function WB.resolve(b)
 	return nil
 end
 
+--- Returns continent grid metadata { id, cx, cz, gx, gz, gcx, gcz, adj = { n, s, e, w } }.
+function WB.grid_info(id_or_b)
+	local id = type(id_or_b) == "string" and id_or_b or WB.resolve(id_or_b)
+	return id and GRID_BY_ID[id] or nil
+end
+
 ---------------------------------------------------------------------------- builder context
 
 local function is_crystal(n)
-	return type(n) == "string" and n:sub(1, 8) == "crystal_"
+	return type(n) == "string" and n:sub(1, 8) == "crystal_" and n:sub(1, 12) ~= "crystal_ore_"
+end
+
+local function is_crystal_ore(n)
+	return type(n) == "string" and n:sub(1, 12) == "crystal_ore_"
 end
 
 -- Per-world bookshelf book/label defaults (every book_id belongs to the 14-book catalog;
@@ -253,11 +282,29 @@ local function new_ctx()
 						specimen = spec,
 						infotext = "Specimen Vitrine: " .. label .. " (click for mineral card)",
 					})
+				elseif p.n == "waystone" then
+					self:set_meta(p.x, p.y, p.z, {
+						interact = "continent_atlas",
+						infotext = "Symmetry Continent Atlas (click to view map & travel)",
+					})
+				elseif is_crystal_ore(p.n) then
+					self:set_meta(p.x, p.y, p.z, {
+						interact = "geode_lab",
+						infotext = "Crystal Ore Vein (click to inspect mineral)",
+					})
 				end
 			end
 		end
 		local meta = {}
-		for _, m in pairs(meta_map) do meta[#meta + 1] = m end
+		for k, m in pairs(meta_map) do
+			local p = by_pos[k]
+			meta[#meta + 1] = {
+				x = m.x, y = m.y, z = m.z,
+				n = p and p.n or nil,
+				p2 = p and p.p2 or nil,
+				fields = m.fields,
+			}
+		end
 		table.sort(meta, function(a, b)
 			if a.z ~= b.z then return a.z < b.z end
 			if a.y ~= b.y then return a.y < b.y end
@@ -423,8 +470,206 @@ local function emit_transformed(ctx, list, origin_x, origin_z, mode)
 			ctx:put(origin_x + dx, y, origin_z - dz, n, p2 and MIRROR_Z_P2[p2] or p2)
 		elseif mode == "rot180" then
 			ctx:put(origin_x - dx, y, origin_z - dz, n, p2 and ROT180_P2[p2] or p2)
+		elseif mode == "rot90" then
+			ctx:put(origin_x - dz, y, origin_z + dx, n, p2 and ROT90_P2[p2] or p2)
+		elseif mode == "rot270" then
+			ctx:put(origin_x + dz, y, origin_z - dx, n, p2 and ROT270_P2[p2] or p2)
 		end
 	end
+end
+
+-- Reserves a relative bounding box under any emit_transformed symmetry mode.
+local function reserve_transformed(ctx, x0, x1, z0, z1, ox, oz, mode, pad)
+	local pts
+	if mode == "id" then
+		pts = { { ox + x0, oz + z0 }, { ox + x1, oz + z1 } }
+	elseif mode == "mx" then
+		pts = { { ox - x0, oz + z0 }, { ox - x1, oz + z1 } }
+	elseif mode == "mz" then
+		pts = { { ox + x0, oz - z0 }, { ox + x1, oz - z1 } }
+	elseif mode == "rot180" then
+		pts = { { ox - x0, oz - z0 }, { ox - x1, oz - z1 } }
+	elseif mode == "rot90" then
+		pts = { { ox - z0, oz + x0 }, { ox - z1, oz + x1 } }
+	elseif mode == "rot270" then
+		pts = { { ox + z0, oz - x0 }, { ox + z1, oz - x1 } }
+	end
+	ctx:reserve(math.min(pts[1][1], pts[2][1]), math.max(pts[1][1], pts[2][1]),
+		math.min(pts[1][2], pts[2][2]), math.max(pts[1][2], pts[2][2]), pad or 1)
+end
+
+-- Builds a 9x9 corner pergola / crystal obelisk alcove motif centred at relative (ox, oz).
+-- Supports both chiral/asymmetric (for m, 2, 4, p4, pgg, Pa) and symmetric (for mm2, 4mm, mmm, m-3m, pmm, p4g) modes.
+local function make_corner_pergola_motif(ox, oz, opts)
+	local m = {}
+	local function add(dx, y, dz, n, p2) m[#m + 1] = { ox + dx, y, oz + dz, n, p2 } end
+	local floor_mat = opts.floor or "plaza"
+	local trim_mat  = opts.trim or "slate_tile"
+	local center_mat = opts.center or floor_mat
+	local base_mat  = opts.base or "slate"
+	local col_mat   = opts.col or "pillar"
+	local roof_mat  = opts.roof or "copper_roof"
+	local beam_mat  = opts.beam or roof_mat
+	local h = opts.h or 4
+	local col = opts.crystal or "cyan"
+	local ore = opts.ore or ("crystal_ore_" .. (col == "pink" and "purple" or col))
+	local spire_h = opts.spire_h or 1
+	local symmetric = opts.symmetric == true
+	for dx = -4, 4 do
+		for dz = -4, 4 do
+			local edge = (math.abs(dx) == 4 or math.abs(dz) == 4)
+			local corner = (math.abs(dx) == 4 and math.abs(dz) == 4)
+			local inner = (math.abs(dx) <= 1 and math.abs(dz) <= 1)
+			add(dx, 0, dz, edge and trim_mat or (inner and center_mat or floor_mat))
+			if corner then
+				add(dx, 1, dz, base_mat)
+				for y = 2, h do add(dx, y, dz, col_mat) end
+				add(dx, h + 1, dz, roof_mat)
+				add(dx, h + 2, dz, "lantern")
+			elseif edge then
+				if opts.parapet and (math.abs(dx) >= 2 and math.abs(dz) == 4 or math.abs(dz) >= 2 and math.abs(dx) == 4) then
+					add(dx, 1, dz, opts.parapet)
+				end
+				add(dx, h + 1, dz, beam_mat)
+			else
+				local oculus = (not opts.no_spire) and (dx == 0 and dz == 0)
+				if not oculus then
+					if opts.open_roof then
+						if dx == 0 or dz == 0 then add(dx, h + 1, dz, beam_mat) end
+					else
+						local skylight = (math.abs(dx) <= 1 and math.abs(dz) <= 1)
+						add(dx, h + 1, dz, skylight and "roof_glass" or roof_mat)
+					end
+				end
+			end
+		end
+	end
+	if not opts.no_spire then
+		-- Central stepped crystal obelisk (max height 2 + spire_h + 1 <= 7, safe even for b.y1 = 1 gardens).
+		add(0, 1, 0, opts.plinth or "marble")
+		add(0, 2, 0, ore)
+		for y = 3, 2 + spire_h do add(0, y, 0, "crystal_block_" .. col) end
+		add(0, 3 + spire_h, 0, "crystal_" .. col)
+	end
+	if symmetric then
+		-- Exact D4-symmetric benches & corner planters/vitrines.
+		for _, off in ipairs({ { -2, -2 }, { 2, -2 }, { -2, 2 }, { 2, 2 } }) do
+			if opts.vitrines then
+				add(off[1], 1, off[2], "marble")
+				add(off[1], 2, off[2], "display_case")
+				add(off[1], 3, off[2], "crystal_" .. col)
+			else
+				add(off[1], 1, off[2], opts.accent or "topiary")
+			end
+		end
+		add(-3, 1, 0, "bench", FACE.e)
+		add(3, 1, 0, "bench", FACE.w)
+		add(0, 1, -3, "bench", FACE.n)
+		add(0, 1, 3, "bench", FACE.s)
+	else
+		-- Deliberately chiral/asymmetric furnishing so m / 2 / 4 / Pa / pgg transforms are unmistakable!
+		if opts.vitrine ~= false then
+			add(2, 1, -2, "marble")
+			add(2, 2, -2, "display_case")
+			add(2, 3, -2, "crystal_" .. col)
+		end
+		if opts.study then
+			add(-3, 1, -3, "bookshelf"); add(-3, 2, -3, "bookshelf")
+			add(-2, 1, 2, "table")
+			add(-3, 1, 2, "chair_node", FACE.e)
+			add(-1, 1, 2, "chair_node", FACE.w)
+		else
+			add(-3, 1, -2, "bench", FACE.e)
+			add(-3, 1, -1, "bench", FACE.e)
+			add(-2, 1, 3, "bench", FACE.s)
+			add(-1, 1, 3, "bench", FACE.s)
+		end
+		add(3, 1, 2, opts.accent or "topiary")
+		add(-2, 1, -3, opts.flower or "flower_blue")
+		if opts.chiral_arm then
+			add(3, 1, 0, "hedge"); add(3, 1, 1, "hedge"); add(2, 1, 1, opts.flower or "flower_pink")
+		end
+	end
+	return m
+end
+
+-- Emits a 9x9 corner pergola across a list of symmetry modes and reserves each image.
+local function emit_corner_set(ctx, cx, cz, ox, oz, modes, opts)
+	local motif = make_corner_pergola_motif(ox, oz, opts)
+	for _, mode in ipairs(modes) do
+		emit_transformed(ctx, motif, cx, cz, mode)
+		reserve_transformed(ctx, ox - 4, ox + 4, oz - 4, oz + 4, cx, cz, mode, 1)
+	end
+end
+
+-- Builds a 9x9 flanking study alcove or crystal viewing terrace (e.g. north flanks clear of N road).
+local function flanking_alcove(ctx, cx, cz, opts)
+	local x0, x1, z0, z1 = cx - 4, cx + 4, cz - 4, cz + 4
+	local floor_mat = opts.floor or "plaza"
+	local trim_mat  = opts.trim or "slate_tile"
+	local col_mat   = opts.col or "pillar"
+	local roof_mat  = opts.roof or "copper_roof"
+	local h = opts.h or 4
+	local face_dir = opts.face or "s"
+	for x = x0, x1 do
+		for z = z0, z1 do
+			local edge = (x == x0 or x == x1 or z == z0 or z == z1)
+			local corner = (x == x0 or x == x1) and (z == z0 or z == z1)
+			local inner = (math.abs(x - cx) <= 1 and math.abs(z - cz) <= 1)
+			ctx:put(x, 0, z, edge and trim_mat or (inner and (opts.center or floor_mat) or floor_mat))
+			if corner then
+				ctx:put(x, 1, z, opts.base or "slate")
+				for y = 2, h do ctx:put(x, y, z, col_mat) end
+				ctx:put(x, h + 1, z, roof_mat)
+				ctx:put(x, h + 2, z, "lantern")
+			elseif edge then
+				if opts.roof_ring ~= false then ctx:put(x, h + 1, z, roof_mat) end
+				local on_back = (face_dir == "s" and z == z1) or (face_dir == "n" and z == z0)
+				if on_back and math.abs(x - cx) <= 2 then
+					ctx:put(x, 1, z, opts.wall or "stone_brick")
+				end
+			else
+				if opts.roof_ring ~= false then
+					ctx:put(x, h + 1, z, inner and "roof_glass" or roof_mat)
+				end
+			end
+		end
+	end
+	local bz = (face_dir == "s") and (z1 - 1) or (z0 + 1)
+	for x = cx - 1, cx + 1 do ctx:put(x, 1, bz, "bench", FACE[face_dir]) end
+	if opts.vitrine_col then
+		ctx:vitrine(cx - 2, 1, cz, "crystal_" .. opts.vitrine_col, opts.specimen)
+	end
+	if opts.study then
+		ctx:put(cx + 2, 1, cz, "table")
+		ctx:put(cx + 1, 1, cz, "chair_node", FACE.e)
+		if not opts.no_shelf then
+			ctx:put(cx + 3, 1, bz, "bookshelf")
+			ctx:put(cx + 3, 2, bz, "bookshelf")
+		end
+	else
+		ctx:put(cx + 2, 1, cz, "topiary")
+	end
+	ctx:reserve(x0, x1, z0, z1, 1)
+end
+
+-- Places one glowing Symmetry Continent Atlas waystone east of each world's arrival plaza,
+-- strictly outside plaza+3 (x >= b.cx + 11) and approach sightlines (b.cx - 7..b.cx + 7).
+-- Aligned to plaza.z1 - 1 so players walk straight east between the east sign wall and NE lamp.
+local function place_world_waystone(ctx, b, plaza)
+	if not plaza then return end
+	local wx, wz = b.cx + 12, plaza.z1 - 1
+	for dx = -1, 1 do
+		for dz = -1, 1 do
+			ctx:put(wx + dx, 0, wz + dz, (dx == 0 and dz == 0) and "marble" or "slate_tile")
+		end
+	end
+	ctx:put(wx, 1, wz, "waystone", FACE.w)
+	ctx:set_meta(wx, 1, wz, {
+		interact = "continent_atlas",
+		infotext = "Symmetry Continent Atlas (click to view map & travel)",
+	})
+	ctx:reserve(wx - 1, wx + 1, wz - 1, wz + 1, 1)
 end
 
 -- Exact 4-fold CHIRAL L-arm pinwheel bed (point group 4, zero mirrors).
@@ -540,6 +785,15 @@ BUILDERS.mirror_plaza = function(ctx, b)
 	ctx:lantern_post(cx + 6, cz + 26, 3)
 	for x = cx - 2, cx + 2 do ctx:put(x, 1, cz + 34, "bench", FACE.s) end
 	ctx:reserve(cx - 6, cx + 6, cz + 26, cz + 34, 1)
+	-- Enriched outer mirrored corner pergolas & specimen gardens (exact x-mirror across x = cx).
+	emit_corner_set(ctx, cx, cz, -52, 52, { "id", "mx" }, {
+		floor = "plaza", trim = "slate_tile", center = "granite", col = "pillar",
+		roof = "copper_roof", beam = "awning_teal", crystal = "cyan", spire_h = 2, study = true,
+	})
+	emit_corner_set(ctx, cx, cz, -52, -52, { "id", "mx" }, {
+		floor = "granite", trim = "slate_tile", center = "plaza", col = "pillar",
+		roof = "copper_roof", beam = "copper_roof", crystal = "cyan", spire_h = 1, accent = "moss_stone",
+	})
 end
 
 -- 2. Twofold Yard (2): West open-air Twofold Bistro + East 180-degree rotated twin shed + mosaic_2 walk.
@@ -609,6 +863,15 @@ BUILDERS.twofold_yard = function(ctx, b)
 	ctx:lantern_post(cx + 6, cz + 26, 3, "wood_beam")
 	for x = cx - 2, cx + 2 do ctx:put(x, 1, cz + 30, "bench", FACE.s) end
 	ctx:reserve(cx - 6, cx + 6, cz + 26, cz + 30, 1)
+	-- Enriched 180-degree rotated outer corner bistro study pergolas & amber crystal groves.
+	emit_corner_set(ctx, cx, cz, -52, 52, { "id", "rot180" }, {
+		floor = "plaza", trim = "slate_tile", center = "mosaic_2", col = "wood_beam",
+		roof = "copper_roof", beam = "awning_red", crystal = "amber", spire_h = 1, study = true,
+	})
+	emit_corner_set(ctx, cx, cz, 52, 52, { "id", "rot180" }, {
+		floor = "sandstone", trim = "slate_tile", center = "mosaic_2", col = "wood_beam",
+		roof = "copper_roof", beam = "wood_beam", crystal = "amber", spire_h = 2, accent = "topiary",
+	})
 end
 
 -- 3. Fourfold Tower (4): West Windmill Keeper's Cottage + East chiral 4-fold pinwheel garden + North gazebo.
@@ -656,6 +919,11 @@ BUILDERS.fourfold_tower = function(ctx, b)
 		roof = "copper_roof", h = 4, open = "s", skylight = true,
 	})
 	for x = cx - 2, cx + 2 do ctx:put(x, 1, cz + 31, "bench", FACE.s) end
+	-- Enriched 4-fold chiral corner pinwheel pergolas (exact point group 4, zero mirrors).
+	emit_corner_set(ctx, cx, cz, -52, 52, { "id", "rot90", "rot180", "rot270" }, {
+		floor = "plaza", trim = "slate_tile", center = "granite", col = "wood_beam",
+		roof = "copper_roof", beam = "awning_teal", crystal = "cyan", spire_h = 2, chiral_arm = true,
+	})
 end
 
 -- 4. Inversion Core (-1): West Study Pavilion + East "Upside-Down" folly + North stargazer deck.
@@ -728,6 +996,15 @@ BUILDERS.inversion_core = function(ctx, b)
 	ctx:put(cx + 4, 3, cz + 32, "lantern")
 	for x = cx - 2, cx + 2 do ctx:put(x, 2, cz + 30, "bench", FACE.s) end
 	ctx:reserve(cx - 4, cx + 4, cz + 26, cz + 32, 1)
+	-- Enriched inversion-paired corner pergolas: dark-base/light-crown (NW/SE) vs light-base/dark-crown (NE/SW).
+	emit_corner_set(ctx, cx, cz, -52, 52, { "id", "rot180" }, {
+		floor = "basalt", trim = "slate_tile", center = "plaza", base = "basalt", col = "pillar",
+		roof = "calcite_snow", beam = "marble", crystal = "purple", spire_h = 2,
+	})
+	emit_corner_set(ctx, cx, cz, 52, 52, { "id", "rot180" }, {
+		floor = "plaza", trim = "marble", center = "calcite_snow", base = "marble", col = "pillar",
+		roof = "basalt", beam = "slate", crystal = "purple", spire_h = 1, study = true,
+	})
 end
 
 -- 5. Translation Hall (P1): East periodic row of 3 identical kiosks (spaced 10 along z)
@@ -789,6 +1066,21 @@ BUILDERS.translation_hall = function(ctx, b)
 	ctx:lectern(wx0 + 7, 1, cz, "w", "space_groups_230", "Field Book: The 230 Space Groups (click to read)")
 	ctx:sign_wall(wx0, 2.5, cz, "e", "plaque",
 		"# Translation Field Library\nA crystal repeats a motif on a lattice · Click shelves to read.")
+	-- Enriched pure-translation corner kiosks (4 strictly identical translated copies) + twin north alcoves.
+	local k_motif = make_corner_pergola_motif(0, 0, {
+		floor = "plaza", trim = "slate_tile", center = "granite", col = "wood_beam",
+		roof = "copper_roof", beam = "copper_roof", crystal = "cyan", spire_h = 1, study = true,
+	})
+	for _, off in ipairs({ { -52, 52 }, { 52, 52 }, { -52, -52 }, { 52, -52 } }) do
+		emit_transformed(ctx, k_motif, cx + off[1], cz + off[2], "id")
+		ctx:reserve(cx + off[1] - 4, cx + off[1] + 4, cz + off[2] - 4, cz + off[2] + 4, 1)
+	end
+	flanking_alcove(ctx, cx - 17, cz + 32, {
+		floor = "plaza", col = "wood_beam", wall = "brick_warm", face = "s", vitrine_col = "cyan", specimen = "halite", study = true,
+	})
+	flanking_alcove(ctx, cx + 17, cz + 32, {
+		floor = "plaza", col = "wood_beam", wall = "brick_warm", face = "s", vitrine_col = "cyan", specimen = "halite", study = true,
+	})
 end
 
 -- 6. Twin Mirrors (mm2): 4 symmetrical corner cloister alcoves (reflecting across N-S & E-W)
@@ -868,6 +1160,11 @@ BUILDERS.twin_mirrors = function(ctx, b)
 	ctx:sign_wall(cx, 2.2, pz1, "s", "plaque",
 		"# H₂O Mirror Pergola (mm2)\nTwo mirrors at 90° always create a 2-fold axis where they meet.")
 	ctx:reserve(px0, px1, pz0, pz1, 1)
+	-- Enriched exact-mm2 outer corner crystal obelisk & specimen pavilions.
+	emit_corner_set(ctx, cx, cz, -52, 52, { "id", "mx", "mz", "rot180" }, {
+		floor = "plaza", trim = "marble", center = "granite", col = "slate_pillar",
+		roof = "copper_roof", crystal = "cyan", spire_h = 2, symmetric = true, vitrines = true,
+	})
 end
 
 -- 7. Monoclinic Cube (2/m): West Gypsum Conservatory (crystal_amber vitrines) + East two-level balcony (y=5).
@@ -895,6 +1192,21 @@ BUILDERS.monoclinic_cube = function(ctx, b)
 	ctx:plaque_wall(ex0 - 2, cz, "w", "stone_brick",
 		"# Monoclinic Viewing Balcony\nClimb to level 5 to spot the horizontal mirror and 2-fold axis.")
 	ctx:reserve(ex0 - 3, ex0 - 1, cz - 2, cz + 2, 1)
+	-- Enriched 2-fold outer corner gypsum/amber pergolas + twin north viewing alcoves.
+	emit_corner_set(ctx, cx, cz, -52, 52, { "id", "rot180" }, {
+		floor = "sandstone", trim = "slate_tile", center = "mosaic_2", col = "pillar",
+		roof = "copper_roof", crystal = "amber", spire_h = 1, study = true,
+	})
+	emit_corner_set(ctx, cx, cz, 52, 52, { "id", "rot180" }, {
+		floor = "granite", trim = "slate_tile", center = "mosaic_2", col = "pillar",
+		roof = "copper_roof", crystal = "amber", spire_h = 2, accent = "moss_stone",
+	})
+	flanking_alcove(ctx, cx - 17, cz + 33, {
+		floor = "sandstone", center = "mosaic_2", face = "s", vitrine_col = "amber", specimen = "calcite", study = true,
+	})
+	flanking_alcove(ctx, cx + 17, cz + 33, {
+		floor = "sandstone", center = "mosaic_2", face = "s", vitrine_col = "amber", specimen = "pyrite",
+	})
 end
 
 -- 8. Square Court (4mm): North/East/West formal mosaic_4 star pavilions + 8-lantern ring.
@@ -950,6 +1262,11 @@ BUILDERS.square_court = function(ctx, b)
 	ctx:plaque_wall(cx - 35, cz, "e", "stone_brick",
 		"# Symmetry of a Square (4mm)\n8 operations: 4 rotations and 4 mirrors in the eight-lamp ring.")
 	ctx:reserve(cx - 36, cx - 34, cz - 2, cz + 2, 1)
+	-- Enriched formal D4 (4mm) corner star pergolas with cyan crystal obelisks & specimen vitrines.
+	emit_corner_set(ctx, cx, cz, -52, 52, { "id", "mx", "mz", "rot180" }, {
+		floor = "plaza", trim = "slate_tile", center = "mosaic_4", col = "slate_pillar",
+		roof = "copper_roof", crystal = "cyan", spire_h = 2, symmetric = true, vitrines = true,
+	})
 end
 
 -- 9. Orthorhombic Cube (mmm): West Olivine Pavilion (crystal_emerald vitrines) + East viewing terrace (y=4).
@@ -976,6 +1293,17 @@ BUILDERS.orthorhombic_cube = function(ctx, b)
 	ctx:plaque_wall(ex0 - 2, cz, "w", "stone_brick",
 		"# Shoebox Viewing Terrace\nClimb to level 4 · Every shoebox shares orthorhombic mmm.")
 	ctx:reserve(ex0 - 3, ex0 - 1, cz - 2, cz + 2, 1)
+	-- Enriched exact-mmm corner olivine/emerald pergolas + symmetric north study alcoves.
+	emit_corner_set(ctx, cx, cz, -52, 52, { "id", "mx", "mz", "rot180" }, {
+		floor = "plaza", trim = "limestone_raw", center = "marble", col = "marble",
+		roof = "copper_roof", crystal = "emerald", spire_h = 2, symmetric = true, vitrines = true,
+	})
+	flanking_alcove(ctx, cx - 17, cz + 33, {
+		floor = "plaza", trim = "marble", col = "marble", face = "s", vitrine_col = "emerald", specimen = "emerald", study = true,
+	})
+	flanking_alcove(ctx, cx + 17, cz + 33, {
+		floor = "plaza", trim = "marble", col = "marble", face = "s", vitrine_col = "emerald", specimen = "emerald", study = true,
+	})
 end
 
 -- 10. Diagonal Cube (3): NE & SW cube-diagonal lookout towers + West mosaic_3 trigonal garden.
@@ -1020,6 +1348,21 @@ BUILDERS.diagonal_cube = function(ctx, b)
 	ctx:plaque_wall(gx - 6, gz, "e", "stone_brick",
 		"# Trigonal Mosaic Garden\nFour 3-fold body diagonals define cubic crystal symmetry.")
 	ctx:reserve(gx - 7, gx - 5, gz - 2, gz + 2, 1)
+	-- Enriched trigonal corner obelisk groves, study pergolas, and diagonal viewing alcoves.
+	emit_corner_set(ctx, cx, cz, -52, 52, { "id", "rot180" }, {
+		floor = "granite", trim = "slate_tile", center = "mosaic_3", col = "pillar",
+		roof = "copper_roof", crystal = "cyan", spire_h = 2, accent = "moss_stone",
+	})
+	emit_corner_set(ctx, cx, cz, 52, 52, { "id", "rot180" }, {
+		floor = "plaza", trim = "limestone_raw", center = "mosaic_3", col = "wood_beam",
+		roof = "copper_roof", crystal = "cyan", spire_h = 1, study = true,
+	})
+	flanking_alcove(ctx, cx - 17, cz + 33, {
+		floor = "plaza", center = "mosaic_3", face = "s", vitrine_col = "cyan", specimen = "fluorite",
+	})
+	flanking_alcove(ctx, cx + 17, cz - 33, {
+		floor = "plaza", center = "mosaic_3", face = "n", vitrine_col = "cyan", specimen = "halite",
+	})
 end
 
 -- 11. Rotoinversion Room (-4): West Chalcopyrite Study (-42m contains -4) + East alternating high-low pergola.
@@ -1072,6 +1415,21 @@ BUILDERS.rotoinversion_room = function(ctx, b)
 	ctx:plaque_wall(ex - 7, ez, "w", "stone_brick",
 		"# High-Low Pergola (-4)\nTall & low piers alternate: doing -4 twice gives a 2-fold axis.")
 	ctx:reserve(ex - 8, ex - 6, ez - 2, ez + 2, 1)
+	-- Enriched alternating high-low corner pergolas (NE/SW tall, NW/SE low) + alternating north alcoves.
+	emit_corner_set(ctx, cx, cz, 52, 52, { "id", "rot180" }, {
+		floor = "basalt", trim = "slate_tile", center = "plaza", col = "slate_pillar",
+		roof = "copper_roof", h = 5, crystal = "purple", spire_h = 2,
+	})
+	emit_corner_set(ctx, cx, cz, -52, 52, { "id", "rot180" }, {
+		floor = "granite", trim = "slate_tile", center = "plaza", col = "pillar",
+		roof = "copper_roof", h = 3, crystal = "pink", ore = "crystal_ore_amber", spire_h = 1, study = true,
+	})
+	flanking_alcove(ctx, cx - 17, cz + 33, {
+		floor = "granite", col = "pillar", h = 3, face = "s", vitrine_col = "pink", specimen = "fluorite",
+	})
+	flanking_alcove(ctx, cx + 17, cz + 33, {
+		floor = "basalt", col = "slate_pillar", h = 5, face = "s", vitrine_col = "amber", specimen = "chalcopyrite", study = true,
+	})
 end
 
 -- 12. Bar-Three Room (-3): West Dolomite (-3) & Calcite (-3m) marble cloister + East diagonal viewing deck (y=5).
@@ -1099,6 +1457,21 @@ BUILDERS.bar_three_room = function(ctx, b)
 	ctx:plaque_wall(ex0 - 2, cz, "w", "marble",
 		"# Bar-Three Viewing Deck\nClimb to level 5: 120° plus inversion creates 6 copies.")
 	ctx:reserve(ex0 - 3, ex0 - 1, cz - 2, cz + 2, 1)
+	-- Enriched inversion-paired Dolomite/Calcite corner pergolas + twin north specimen alcoves.
+	emit_corner_set(ctx, cx, cz, -52, 52, { "id", "rot180" }, {
+		floor = "plaza", trim = "marble", center = "mosaic_3", base = "calcite_snow", col = "pillar",
+		roof = "copper_roof", crystal = "emerald", spire_h = 2,
+	})
+	emit_corner_set(ctx, cx, cz, 52, 52, { "id", "rot180" }, {
+		floor = "limestone_raw", trim = "basalt", center = "mosaic_3", base = "basalt", col = "pillar",
+		roof = "copper_roof", crystal = "cyan", spire_h = 1, study = true,
+	})
+	flanking_alcove(ctx, cx - 17, cz + 33, {
+		floor = "plaza", trim = "marble", center = "mosaic_3", face = "s", vitrine_col = "emerald", specimen = "dolomite",
+	})
+	flanking_alcove(ctx, cx + 17, cz + 33, {
+		floor = "plaza", trim = "marble", center = "mosaic_3", face = "s", vitrine_col = "cyan", specimen = "calcite", study = true,
+	})
 end
 
 -- 13. Kaleidoscope (m-3m): East/West twin prismatic crystal conservatories + North grand viewing balcony (y=6).
@@ -1133,6 +1506,11 @@ BUILDERS.kaleidoscope = function(ctx, b)
 	ctx:plaque_wall(cx, nz0 - 2, "s", "marble",
 		"# Grand Kaleidoscope Balcony\nClimb to level 6 to watch one block bloom into 48 copies.")
 	ctx:reserve(cx - 2, cx + 2, nz0 - 3, nz0 - 1, 1)
+	-- Enriched grand cubic m-3m corner prismatic pavilions (exact D4 plan symmetry).
+	emit_corner_set(ctx, cx, cz, -52, 52, { "id", "mx", "mz", "rot180" }, {
+		floor = "plaza", trim = "marble", center = "mosaic_4", col = "slate_pillar",
+		roof = "copper_roof", crystal = "cyan", spire_h = 2, symmetric = true, vitrines = true,
+	})
 end
 
 -- 14. Impossible Room (1): West stepped hexagonal folly (mosaic_6) + East Quasicrystal Nook
@@ -1194,6 +1572,23 @@ BUILDERS.impossible_room = function(ctx, b)
 	ctx:lectern(ex0 + 3, 1, cz, "e", "pentagon_tile_tragedy", "Field Book: The Pentagon Tile Tragedy (click to read)")
 	ctx:sign_wall(ex1, 2.5, cz, "w", "plaque",
 		"# Quasicrystal Nook\nNo periodic 5-fold crystal exists, yet alloys show 10-fold diffraction.")
+	-- Enriched hexagonal-mosaic & polyhedral corner pergolas + twin north quasicrystal study alcoves.
+	emit_corner_set(ctx, cx, cz, -52, 52, { "id", "rot180" }, {
+		floor = "basalt", trim = "limestone_raw", center = "mosaic_6", col = "pillar",
+		roof = "copper_roof", crystal = "purple", spire_h = 2, accent = "moss_stone",
+	})
+	emit_corner_set(ctx, cx, cz, 52, 52, { "id", "rot180" }, {
+		floor = "plaza", trim = "slate_tile", center = "mosaic_6", col = "wood_beam",
+		roof = "copper_roof", crystal = "amber", spire_h = 1, study = true,
+	})
+	flanking_alcove(ctx, cx - 17, cz + 33, {
+		floor = "plaza", center = "mosaic_6", col = "wood_beam", wall = "brick_warm", face = "s",
+		vitrine_col = "purple", specimen = "quartz", study = true,
+	})
+	flanking_alcove(ctx, cx + 17, cz + 33, {
+		floor = "plaza", center = "mosaic_6", col = "wood_beam", wall = "brick_warm", face = "s",
+		vitrine_col = "amber", specimen = "pyrite",
+	})
 end
 
 -- 15. Screw Hall (P2_1): West stepped screw-folly tower (y=10) + East Sucrose Tea Booth (cafe_counter).
@@ -1252,6 +1647,23 @@ BUILDERS.screw_hall = function(ctx, b)
 	ctx:put(ex0 + 1, 1, ez1 - 1, "topiary")
 	ctx:sign_wall(ex1, 2.5, cz, "w", "plaque",
 		"# Sucrose Tea Booth (P2₁)\nSugar crystals climb a chiral 2₁ screw · Click bar for menu.")
+	-- Enriched 2_1 screw-paired corner amber pergolas + twin north sucrose study alcoves.
+	emit_corner_set(ctx, cx, cz, -52, 52, { "id", "rot180" }, {
+		floor = "sandstone", trim = "slate_tile", center = "plaza", col = "wood_beam",
+		roof = "copper_roof", beam = "awning_red", crystal = "amber", spire_h = 2,
+	})
+	emit_corner_set(ctx, cx, cz, 52, 52, { "id", "rot180" }, {
+		floor = "plaza", trim = "slate_tile", center = "granite", col = "wood_beam",
+		roof = "copper_roof", beam = "awning_teal", crystal = "amber", spire_h = 1, study = true,
+	})
+	flanking_alcove(ctx, cx - 17, cz + 31, {
+		floor = "sandstone", col = "wood_beam", wall = "brick_warm", face = "s",
+		vitrine_col = "amber", specimen = "pyrite", study = true,
+	})
+	flanking_alcove(ctx, cx + 17, cz + 31, {
+		floor = "sandstone", col = "wood_beam", wall = "brick_warm", face = "s",
+		vitrine_col = "amber", specimen = "calcite",
+	})
 end
 
 -- 16. Glide Hall (Pa): East/West staggered footprint pergolas (mosaic_2) + North coastal shelter.
@@ -1298,6 +1710,23 @@ BUILDERS.glide_hall = function(ctx, b)
 	for x = cx - 2, cx + 2 do ctx:put(x, 1, nz1 - 2, "bench", FACE.s) end
 	ctx:sign_wall(cx, 2.5, nz1, "s", "plaque",
 		"# Coastal Footprint Shelter\nTwo glides cancel reflection into one pure cell shift.")
+	-- Enriched exact glide-reflected outer corner pergolas (x-mirror + 4-block shift north).
+	local g_north = make_corner_pergola_motif(-52, 50, {
+		floor = "sandstone", trim = "slate_tile", center = "mosaic_2", col = "wood_beam",
+		roof = "copper_roof", beam = "wood_beam", open_roof = true, crystal = "cyan", spire_h = 1,
+	})
+	emit_transformed(ctx, g_north, cx, cz, "id")
+	emit_transformed(ctx, g_north, cx, cz + 4, "mx")
+	ctx:reserve(cx - 56, cx - 48, cz + 46, cz + 54, 1)
+	ctx:reserve(cx + 48, cx + 56, cz + 50, cz + 58, 1)
+	local g_south = make_corner_pergola_motif(-52, -54, {
+		floor = "plaza", trim = "slate_tile", center = "mosaic_2", col = "wood_beam",
+		roof = "copper_roof", beam = "awning_teal", crystal = "cyan", spire_h = 1, study = true,
+	})
+	emit_transformed(ctx, g_south, cx, cz, "id")
+	emit_transformed(ctx, g_south, cx, cz + 4, "mx")
+	ctx:reserve(cx - 56, cx - 48, cz - 58, cz - 50, 1)
+	ctx:reserve(cx + 48, cx + 56, cz - 54, cz - 46, 1)
 end
 
 -- 17. Spiral Tower (P4_1): West walkable 4-turn helical viewing tower (y=11)
@@ -1376,6 +1805,25 @@ BUILDERS.spiral_tower = function(ctx, b)
 	ctx:lectern(ex0 + 3, 1, cz, "e", "chirality_hands", "Field Book: Chirality & Handedness (click to read)")
 	ctx:sign_wall(ex1, 2.5, cz, "w", "plaque",
 		"# Quartz Specimen Pavilion\nQuartz spirals on 3₁ or 3₂ screws · Click vitrines for cards.")
+	-- Enriched 4_1 ascending chiral corner spiral obelisk pergolas (heights 3 -> 4 -> 5 -> 6 around the world!).
+	local spiral_steps = {
+		{ mode = "id",     h = 3, spire_h = 1 },
+		{ mode = "rot90",  h = 4, spire_h = 2 },
+		{ mode = "rot180", h = 5, spire_h = 3 },
+		{ mode = "rot270", h = 6, spire_h = 4 },
+	}
+	for _, sp in ipairs(spiral_steps) do
+		emit_corner_set(ctx, cx, cz, -52, 52, { sp.mode }, {
+			floor = "plaza", trim = "marble", center = "granite", col = "pillar",
+			roof = "copper_roof", h = sp.h, crystal = "purple", spire_h = sp.spire_h, chiral_arm = true,
+		})
+	end
+	flanking_alcove(ctx, cx - 17, cz + 31, {
+		floor = "plaza", trim = "marble", col = "pillar", face = "s", vitrine_col = "purple", specimen = "quartz", study = true,
+	})
+	flanking_alcove(ctx, cx + 17, cz + 31, {
+		floor = "plaza", trim = "marble", col = "pillar", face = "s", vitrine_col = "cyan", specimen = "quartz",
+	})
 end
 
 -- 18. Mystery Lab (?, hidden 4/m): West neutral Detective's Study Manor + East neutral wooden veranda (y=5).
@@ -1418,6 +1866,17 @@ BUILDERS.mystery_lab = function(ctx, b)
 	ctx:plaque_wall(ex0 - 2, cz, "w", "brick_warm",
 		"# Observation Veranda\nClimb to level 5 to test one block at a time and track clues.")
 	ctx:reserve(ex0 - 3, ex0 - 1, cz - 2, cz + 2, 1)
+	-- Enriched strictly neutral rectangular corner field outposts & north alcoves (ZERO symmetry clues/mosaics).
+	emit_corner_set(ctx, cx, cz, -52, 52, { "id", "mx", "mz", "rot180" }, {
+		floor = "planks", trim = "slate_tile", center = "granite", base = "granite", col = "wood_beam",
+		roof = "copper_roof", no_spire = true, symmetric = true, vitrines = false, accent = "topiary",
+	})
+	flanking_alcove(ctx, cx - 17, cz + 33, {
+		floor = "planks", trim = "slate_tile", col = "wood_beam", wall = "brick_warm", face = "s", study = true,
+	})
+	flanking_alcove(ctx, cx + 17, cz + 33, {
+		floor = "planks", trim = "slate_tile", col = "wood_beam", wall = "brick_warm", face = "s", study = true,
+	})
 end
 
 -- 19. Free Lab (1): West Architect's Drafting Studio (lectern: mirror_inversion_riddles)
@@ -1458,6 +1917,23 @@ BUILDERS.free_lab = function(ctx, b)
 		"# Espresso Critique Terrace\nClick the bar for Bravais espresso or try /challenge in crystalminer.")
 	-- North Critique Balcony (y = 4).
 	viewing_balcony(ctx, cx - 5, cx + 5, cz + 26, cz + 32, 4, { face = "s", deck = "plaza", rail = "marble" })
+	-- Enriched four-mineral palette drafting pergolas at the 4 corners (cyan, purple, amber, emerald).
+	emit_corner_set(ctx, cx, cz, -52, 52, { "id" }, {
+		floor = "limestone_raw", trim = "slate_tile", center = "plaza", col = "wood_beam",
+		roof = "copper_roof", beam = "awning_teal", crystal = "cyan", spire_h = 2, study = true,
+	})
+	emit_corner_set(ctx, cx, cz, 52, 52, { "id" }, {
+		floor = "granite", trim = "slate_tile", center = "plaza", col = "pillar",
+		roof = "copper_roof", beam = "awning_teal", crystal = "purple", spire_h = 2,
+	})
+	emit_corner_set(ctx, cx, cz, -52, -52, { "id" }, {
+		floor = "sandstone", trim = "slate_tile", center = "plaza", col = "wood_beam",
+		roof = "copper_roof", beam = "awning_red", crystal = "amber", spire_h = 2, study = true,
+	})
+	emit_corner_set(ctx, cx, cz, 52, -52, { "id" }, {
+		floor = "basalt", trim = "slate_tile", center = "plaza", col = "pillar",
+		roof = "copper_roof", beam = "awning_red", crystal = "emerald", spire_h = 2,
+	})
 end
 
 -- 20. Mirror Tiles (pmm, 36x36 garden): East/West compact Alhambra brick cloister loggias (9x13)
@@ -1520,6 +1996,11 @@ BUILDERS.mirror_tiles = function(ctx, b, reach)
 	ctx:lantern_post(cx - 5, nz0, 2)
 	ctx:lantern_post(cx + 5, nz0, 2)
 	ctx:reserve(cx - 5, cx + 5, nz0, nz1, 1)
+	-- Enriched exact-pmm corner Alhambra pergolas (max y = 5 <= b.y1 + 10 = 11).
+	emit_corner_set(ctx, cx, cz, -54, 54, { "id", "mx", "mz", "rot180" }, {
+		floor = "plaza", trim = "marble", center = "mosaic_2", base = "marble", col = "pillar",
+		roof = "copper_roof", beam = "awning_red", h = 3, crystal = "cyan", spire_h = 1, symmetric = true, vitrines = true,
+	})
 end
 
 -- 21. Glide Tiles (pgg, 36x36 garden): West timber herringbone tea-house + East staggered mirror-free trellis walk.
@@ -1573,6 +2054,22 @@ BUILDERS.glide_tiles = function(ctx, b, reach)
 	ctx:plaque_wall(ex1, cz, "w", "wood_beam",
 		"# Mirror-Free Trellis Walk\nEvery reflection in pgg slides half a cell along the bay.")
 	ctx:reserve(ex0, ex1, ez0, ez1, 1)
+	-- Enriched mirror-free pgg corner timber pergolas + twin north tea alcoves (max y <= 5 <= 11).
+	local cx = b.cx
+	emit_corner_set(ctx, cx, cz, -54, 54, { "id", "rot180" }, {
+		floor = "sandstone", trim = "slate_tile", center = "planks", col = "wood_beam",
+		roof = "wood_beam", beam = "wood_beam", open_roof = true, h = 3, crystal = "emerald", spire_h = 1,
+	})
+	emit_corner_set(ctx, cx, cz, 54, 54, { "id", "rot180" }, {
+		floor = "planks", trim = "slate_tile", center = "sandstone", col = "wood_beam",
+		roof = "copper_roof", beam = "wood_beam", h = 3, crystal = "emerald", spire_h = 1, study = true,
+	})
+	flanking_alcove(ctx, cx - 15, cz + 34, {
+		floor = "sandstone", col = "wood_beam", wall = "wood_beam", h = 3, face = "s", vitrine_col = "emerald", specimen = "emerald",
+	})
+	flanking_alcove(ctx, cx + 15, cz + 34, {
+		floor = "sandstone", col = "wood_beam", wall = "wood_beam", h = 3, face = "s", vitrine_col = "emerald", specimen = "emerald", study = true,
+	})
 end
 
 -- 22. Pinwheel Tiles (p4, 36x36 garden): West Wind-Vane Pavilion + East chiral L-arm pinwheel topiary bed.
@@ -1607,6 +2104,18 @@ BUILDERS.pinwheel_tiles = function(ctx, b, reach)
 	ctx:plaque_wall(ecx + 6, cz, "w", "stone_brick",
 		"# Chiral Pinwheel Topiary\nTurn 90° to match; mirror it and every blade spins backwards.")
 	ctx:reserve(ecx + 5, ecx + 7, cz - 2, cz + 2, 1)
+	-- Enriched chiral p4 corner pinwheel pergolas + twin north viewing alcoves (outside cx+28..cx+36 scan).
+	local cx = b.cx
+	emit_corner_set(ctx, cx, cz, -54, 54, { "id", "rot90", "rot180", "rot270" }, {
+		floor = "plaza", trim = "slate_tile", center = "granite", col = "wood_beam",
+		roof = "copper_roof", beam = "awning_teal", h = 3, crystal = "purple", spire_h = 1, chiral_arm = true,
+	})
+	flanking_alcove(ctx, cx - 15, cz + 34, {
+		floor = "plaza", col = "pillar", h = 3, face = "s", vitrine_col = "purple", specimen = "quartz",
+	})
+	flanking_alcove(ctx, cx + 15, cz + 34, {
+		floor = "plaza", col = "pillar", h = 3, face = "s", vitrine_col = "purple", specimen = "quartz",
+	})
 end
 
 -- 23. Weave Tiles (p4g, 36x36 garden): West Weaver's Studio Pavilion + East interlaced trellis garden.
@@ -1664,6 +2173,18 @@ BUILDERS.weave_tiles = function(ctx, b, reach)
 	ctx:plaque_wall(ex1 + 2, cz, "w", "brick_warm",
 		"# Interlaced Trellis Garden\nIn p4g, mirrors thread cleanly between the 4-fold centres.")
 	ctx:reserve(ex0, ex1 + 3, ez0, ez1, 1)
+	-- Enriched interlaced p4g corner weaver's pergolas + twin north woven alcoves (max y <= 5 <= 11).
+	local cx = b.cx
+	emit_corner_set(ctx, cx, cz, -54, 54, { "id", "mx", "mz", "rot180" }, {
+		floor = "plaza", trim = "slate_tile", center = "mosaic_4", col = "wood_beam",
+		roof = "copper_roof", beam = "awning_red", h = 3, crystal = "amber", spire_h = 1, symmetric = true, vitrines = true,
+	})
+	flanking_alcove(ctx, cx - 15, cz + 34, {
+		floor = "plaza", center = "mosaic_4", col = "wood_beam", wall = "brick_warm", h = 3, face = "s", vitrine_col = "amber", specimen = "pyrite",
+	})
+	flanking_alcove(ctx, cx + 15, cz + 34, {
+		floor = "plaza", center = "mosaic_4", col = "wood_beam", wall = "brick_warm", h = 3, face = "s", vitrine_col = "amber", specimen = "pyrite", study = true,
+	})
 end
 
 --- Builds all themed scenery for one symmetry world.
@@ -1673,6 +2194,7 @@ function WB.build(area_id, b, reach, plaza)
 	if not fn then return { placements = {}, keep = {}, signs = {}, lecterns = {}, meta = {} } end
 	local ctx = new_ctx()
 	fn(ctx, b, reach, plaza)
+	place_world_waystone(ctx, b, plaza)
 	return ctx:result(area_id)
 end
 

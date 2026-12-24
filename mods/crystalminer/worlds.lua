@@ -10,7 +10,76 @@ local WB = (cm.load and cm.load("world_builds"))
 	or (core and core.get_modpath and dofile(core.get_modpath("crystalminer") .. "/world_builds.lua"))
 	or require("world_builds")
 
-local function set(x, y, z, name) core.set_node({ x = x, y = y, z = z }, { name = name }) end
+local function full_node_name(n)
+	if n:find(":", 1, true) then return n end
+	return "crystalminer:" .. (n == "glass" and "roof_glass" or n)
+end
+
+--- Writes a list of { x, y, z, name, p2 } nodes through one batched VoxelManip when available,
+--- falling back to core.set_node in lightweight unit-test environments.
+local function apply_batch(nodes)
+	if #nodes == 0 then return end
+	if core.get_voxel_manip and core.get_content_id and rawget(_G, "VoxelArea") then
+		local x0, y0, z0 = nodes[1].x, nodes[1].y, nodes[1].z
+		local x1, y1, z1 = x0, y0, z0
+		for i = 2, #nodes do
+			local n = nodes[i]
+			if n.x < x0 then x0 = n.x elseif n.x > x1 then x1 = n.x end
+			if n.y < y0 then y0 = n.y elseif n.y > y1 then y1 = n.y end
+			if n.z < z0 then z0 = n.z elseif n.z > z1 then z1 = n.z end
+		end
+		local vm = core.get_voxel_manip()
+		local emin, emax = vm:read_from_map({ x = x0, y = y0, z = z0 }, { x = x1, y = y1, z = z1 })
+		local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
+		local data = vm:get_data()
+		local has_p2 = vm.get_param2_data and vm.set_param2_data
+		local p2data = has_p2 and vm:get_param2_data() or nil
+		local cid_cache = {}
+		for _, n in ipairs(nodes) do
+			local cid = cid_cache[n.name]
+			if not cid then
+				cid = core.get_content_id(n.name)
+				cid_cache[n.name] = cid
+			end
+			local vi = area:index(n.x, n.y, n.z)
+			data[vi] = cid
+			if p2data then p2data[vi] = n.p2 or 0 end
+		end
+		vm:set_data(data)
+		if p2data then vm:set_param2_data(p2data) end
+		vm:write_to_map(true)
+	else
+		for _, n in ipairs(nodes) do
+			core.set_node({ x = n.x, y = n.y, z = n.z }, { name = n.name, param2 = n.p2 or 0 })
+		end
+	end
+end
+
+--- Clears stale landscape/follies across the expanded R = 68 world_box outside the region's
+--- build space (preserving any player build inside the region box itself).
+local function clear_world_surroundings(live)
+	if not cm.fill_fast then return end
+	local wb = cm.world_box(live)
+	local b = D.extent(live.region)
+	local wx0, wy0, wz0 = wb.min[1], wb.min[2], wb.min[3]
+	local wx1 = wx0 + wb.size[1] - 1
+	local wy1 = wy0 + wb.size[2] - 1
+	local wz1 = wz0 + wb.size[3] - 1
+	local strips = {
+		{ wx0, wx1, wz0, b.z0 - 1 },
+		{ wx0, wx1, b.z1 + 1, wz1 },
+		{ wx0, b.x0 - 1, b.z0, b.z1 },
+		{ b.x1 + 1, wx1, b.z0, b.z1 },
+	}
+	for _, s in ipairs(strips) do
+		if s[1] <= s[2] and s[3] <= s[4] then
+			if wy1 >= GROUND + 1 then
+				cm.fill_fast(s[1], s[2], GROUND + 1, wy1, s[3], s[4], "air")
+			end
+			cm.fill_fast(s[1], s[2], GROUND, GROUND, s[3], s[4], "crystalminer:ground")
+		end
+	end
+end
 
 --- The words on a world's main board: its name, symmetry, tier and what it teaches.
 local function info_text(live)
@@ -51,6 +120,10 @@ local function build_world(live)
 	local r = live.region
 	local b = D.extent(r)
 	local p = D.plaza(r)
+	local batch = {}
+	local function set(x, y, z, name, p2)
+		batch[#batch + 1] = { x = x, y = y, z = z, name = name, p2 = p2 or 0 }
+	end
 	-- The plaza, with lamp posts at its corners.
 	for x = p.x0, p.x1 do
 		for z = p.z0, p.z1 do set(x, GROUND, z, "crystalminer:plaza") end
@@ -71,8 +144,6 @@ local function build_world(live)
 			end
 		end
 	end
-	SG.on_wall({ x = p.x0 - 1, y = GROUND + 4.0, z = BZ }, "e", "board", info_text(live))
-	SG.on_wall({ x = p.x1 + 1, y = GROUND + 4.0, z = BZ }, "w", "board", cm.GUIDES.howto)
 	-- The portal back, in a frame at the south end of the plaza.
 	local px, pz = p.portal.x, p.portal.z
 	set(px - 2, GROUND + 1, pz, "crystalminer:slate")
@@ -86,10 +157,6 @@ local function build_world(live)
 		set(x, GROUND + 6, pz, "crystalminer:slate")
 	end
 	set(px, GROUND + 1, pz, "crystalminer:teleporter")
-	local meta = core.get_meta({ x = px, y = GROUND + 1, z = pz })
-	meta:set_string("target", "portal_hall")
-	meta:set_string("infotext", "Portal back to the museum (punch it)")
-	SG.on_wall({ x = px, y = GROUND + 5.3, z = pz }, "n", "plaque", "# To the museum\nPunch the portal to go back to the Portal Hall.")
 	-- The entrance arch, with the world's name.
 	set(b.cx - 4, GROUND + 1, p.arch_z, "crystalminer:slate")
 	set(b.cx + 4, GROUND + 1, p.arch_z, "crystalminer:slate")
@@ -103,9 +170,19 @@ local function build_world(live)
 	end
 	set(b.cx - 4, GROUND + 9, p.arch_z, "crystalminer:crystal_cyan")
 	set(b.cx + 4, GROUND + 9, p.arch_z, "crystalminer:crystal_cyan")
+	apply_batch(batch)
+
+	local meta = core.get_meta({ x = px, y = GROUND + 1, z = pz })
+	meta:set_string("target", "portal_hall")
+	meta:set_string("infotext", "Portal back to the museum (punch it)")
+	SG.on_wall({ x = p.x0 - 1, y = GROUND + 4.0, z = BZ }, "e", "board", info_text(live))
+	SG.on_wall({ x = p.x1 + 1, y = GROUND + 4.0, z = BZ }, "w", "board", cm.GUIDES.howto)
+	SG.on_wall({ x = px, y = GROUND + 5.3, z = pz }, "n", "plaque", "# To the museum\nPunch the portal to go back to the Portal Hall.")
 	SG.on_wall({ x = b.cx, y = GROUND + 7.5, z = p.arch_z }, "s", "banner",
 		"# " .. live.area.name:upper() .. "\nSymmetry " .. live.symbol .. " · tier " .. live.area.tier)
-	-- Themed world-build signs and lectern book metadata (world_builds.lua via decor.lua).
+
+	-- Themed world-build signs, lecterns, and all interactive node metadata (waystones,
+	-- crystal_ore_* veins, bookshelves, chalkboards, cafe counters, vitrines, Mystery Lab notebook).
 	local extras = D.world_extras(r, live.area.style, live.area.id)
 	for _, s in ipairs(extras.signs or {}) do
 		if s.wall then
@@ -123,10 +200,20 @@ local function build_world(live)
 		lmeta:set_string("book_id", l.book_id)
 		if l.infotext then lmeta:set_string("infotext", l.infotext) end
 	end
-	-- Attach interactive metadata (bookshelves, chalkboards, cafe counters, vitrines, Mystery Lab notebook).
-	local reach = D.REACH[live.area.style or "cube"] or 5
-	for _, m in ipairs(WB.meta(live.area.id, b, reach, p)) do
+	local meta_list = extras.meta
+	if not meta_list then
+		local reach = D.REACH[live.area.style or "cube"] or 5
+		meta_list = WB.meta(live.area.id, b, reach, p)
+	end
+	for _, m in ipairs(meta_list) do
 		local mpos = { x = m.x, y = GROUND + m.y, z = m.z }
+		if m.n then
+			local full = full_node_name(m.n)
+			local cur = core.get_node(mpos)
+			if cur.name ~= full or (m.p2 and cur.param2 ~= m.p2) then
+				core.set_node(mpos, { name = full, param2 = m.p2 or 0 })
+			end
+		end
 		local mmeta = core.get_meta(mpos)
 		for k, v in pairs(m.fields) do mmeta:set_string(k, v) end
 	end
@@ -136,6 +223,7 @@ table.insert(cm.on_clear, function()
 	for _, live in ipairs(cm.regions) do
 		cm.load_region(cm.world_box(live))
 		clear_world_signs(live)
+		clear_world_surroundings(live)
 	end
 end)
 
