@@ -35,6 +35,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -74,6 +75,7 @@ DEFAULT_MAX_CONCURRENCY = 2
 MAX_CONCURRENCY_LIMIT = 8
 MAX_BODY_BYTES = 131072
 MAX_PROMPT_CHARS = 64000
+MAX_CLI_OUTPUT_BYTES = 524288
 
 
 class BridgeError(Exception):
@@ -565,6 +567,125 @@ def run_ollama_backend(
     return _extract_ollama_text(parsed)
 
 
+def _terminate_process_group(proc: subprocess.Popen[bytes]) -> None:
+    """Terminates a CLI subprocess and any descendants in its process group."""
+    if os.name != "nt":
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError, OSError):
+            pass
+    try:
+        proc.kill()
+    except (ProcessLookupError, OSError):
+        pass
+    try:
+        proc.wait(timeout=1.0)
+    except (subprocess.TimeoutExpired, OSError):
+        pass
+
+
+def _run_cli_process(
+    argv: list[str],
+    *,
+    input_text: str,
+    cwd: str,
+    env: dict[str, str],
+    timeout: int,
+) -> subprocess.CompletedProcess[str]:
+    """Runs a CLI command in an isolated process group without hanging on inherited pipes."""
+    group_kwargs: dict[str, Any] = {}
+    if os.name == "nt":
+        group_kwargs["creationflags"] = getattr(
+            subprocess, "CREATE_NEW_PROCESS_GROUP", 0
+        )
+    else:
+        group_kwargs["start_new_session"] = True
+
+    proc = subprocess.Popen(
+        argv,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        cwd=cwd,
+        env=env,
+        shell=False,
+        **group_kwargs,
+    )
+    assert proc.stdin is not None
+    assert proc.stdout is not None
+    assert proc.stderr is not None
+
+    stdout_chunks: list[bytes] = []
+    stderr_chunks: list[bytes] = []
+
+    def _drain_stream(stream: Any, sink: list[bytes]) -> None:
+        kept = 0
+        try:
+            while True:
+                chunk = stream.read(16384)
+                if not chunk:
+                    break
+                if kept < MAX_CLI_OUTPUT_BYTES:
+                    take = chunk[: MAX_CLI_OUTPUT_BYTES - kept]
+                    sink.append(take)
+                    kept += len(take)
+        except (OSError, ValueError):
+            pass
+
+    def _feed_stdin(stream: Any, data: bytes) -> None:
+        try:
+            if data:
+                stream.write(data)
+                stream.flush()
+        except (BrokenPipeError, OSError, ValueError):
+            pass
+        finally:
+            try:
+                stream.close()
+            except (OSError, ValueError):
+                pass
+
+    out_thread = threading.Thread(
+        target=_drain_stream, args=(proc.stdout, stdout_chunks), daemon=True
+    )
+    err_thread = threading.Thread(
+        target=_drain_stream, args=(proc.stderr, stderr_chunks), daemon=True
+    )
+    in_thread = threading.Thread(
+        target=_feed_stdin,
+        args=(proc.stdin, input_text.encode("utf-8")),
+        daemon=True,
+    )
+    out_thread.start()
+    err_thread.start()
+    in_thread.start()
+
+    try:
+        returncode = proc.wait(timeout=timeout)
+    finally:
+        # Kill the entire process group so orphaned children cannot survive on
+        # timeout or hold inherited stdout/stderr pipes open after parent exit.
+        _terminate_process_group(proc)
+        in_thread.join(timeout=1.0)
+        out_thread.join(timeout=1.0)
+        err_thread.join(timeout=1.0)
+        for stream in (proc.stdout, proc.stderr):
+            if not stream.closed:
+                try:
+                    stream.close()
+                except (OSError, BufferError, ValueError):
+                    pass
+
+    stdout_text = b"".join(stdout_chunks).decode("utf-8", errors="replace")
+    stderr_text = b"".join(stderr_chunks).decode("utf-8", errors="replace")
+    return subprocess.CompletedProcess(
+        args=argv,
+        returncode=returncode,
+        stdout=stdout_text,
+        stderr=stderr_text,
+    )
+
+
 def run_cli_backend(
     config: BridgeConfig,
     backend: str,
@@ -594,16 +715,12 @@ def run_cli_backend(
                 prompt=prompt if backend == "agy" else None,
                 timeout=config.timeout,
             )
-            proc = subprocess.run(
+            proc = _run_cli_process(
                 argv,
-                input="" if backend == "agy" else prompt,
+                input_text="" if backend == "agy" else prompt,
                 cwd=workdir,
                 env=child_env,
-                shell=False,
-                capture_output=True,
-                text=True,
                 timeout=config.timeout,
-                check=False,
             )
             if (
                 output_path

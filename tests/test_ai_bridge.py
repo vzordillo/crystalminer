@@ -7,12 +7,14 @@ import http.client
 import json
 import os
 from pathlib import Path
+import signal
 import socket
 import stat
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -219,7 +221,7 @@ class AiBridgeSecurityTests(unittest.TestCase):
         captured_prompts: list[str] = []
 
         def fake_large_run(argv, **kwargs):  # type: ignore[no-untyped-def]
-            captured_prompts.append(str(kwargs["input"]))
+            captured_prompts.append(str(kwargs["input_text"]))
             return subprocess.CompletedProcess(
                 args=argv, returncode=0, stdout="Large prompt handled.", stderr=""
             )
@@ -237,7 +239,7 @@ class AiBridgeSecurityTests(unittest.TestCase):
         self.assertLess(len(large_payload), ai_bridge.MAX_BODY_BYTES)
         with (
             mock.patch("ai_bridge.resolve_cli_binary", return_value="/usr/local/bin/claude"),
-            mock.patch("ai_bridge.subprocess.run", side_effect=fake_large_run),
+            mock.patch("ai_bridge._run_cli_process", side_effect=fake_large_run),
         ):
             status, _, data = bridge.request(
                 "POST",
@@ -255,7 +257,7 @@ class AiBridgeSecurityTests(unittest.TestCase):
 
         def fake_large_agy_run(argv, **kwargs):  # type: ignore[no-untyped-def]
             captured_agy_argv.append(list(argv))
-            self.assertEqual(kwargs["input"], "")
+            self.assertEqual(kwargs["input_text"], "")
             return subprocess.CompletedProcess(
                 args=argv, returncode=0, stdout="Large agy prompt handled.", stderr=""
             )
@@ -271,7 +273,7 @@ class AiBridgeSecurityTests(unittest.TestCase):
         ).encode("utf-8")
         with (
             mock.patch("ai_bridge.resolve_cli_binary", return_value="/usr/local/bin/agy"),
-            mock.patch("ai_bridge.subprocess.run", side_effect=fake_large_agy_run),
+            mock.patch("ai_bridge._run_cli_process", side_effect=fake_large_agy_run),
         ):
             status, _, data = bridge.request(
                 "POST",
@@ -368,9 +370,8 @@ class AiBridgeSecurityTests(unittest.TestCase):
                 f"unexpected cwd {cwd}",
             )
             self.assertNotEqual(Path(cwd).resolve(), REPO_ROOT.resolve())
-            self.assertIs(kwargs["shell"], False)
             self.assertNotIn("CRYSTALMINER_BRIDGE_TOKEN", kwargs["env"])
-            recorded_calls.append({"argv": list(argv), "input": kwargs["input"], "cwd": cwd})
+            recorded_calls.append({"argv": list(argv), "input": kwargs["input_text"], "cwd": cwd})
             # For codex with -o <output_path>, simulate writing the clean final reply to file.
             if "-o" in argv:
                 out_path = argv[argv.index("-o") + 1]
@@ -529,7 +530,7 @@ class AiBridgeSecurityTests(unittest.TestCase):
         with (
             mock.patch.dict(os.environ, {"CRYSTALMINER_BRIDGE_TOKEN": "top-secret"}),
             mock.patch("ai_bridge.resolve_cli_binary", side_effect=fake_resolve),
-            mock.patch("ai_bridge.subprocess.run", side_effect=fake_run),
+            mock.patch("ai_bridge._run_cli_process", side_effect=fake_run),
         ):
             for model_spec, expected_argv_fn in cases:
                 recorded_calls.clear()
@@ -594,7 +595,7 @@ class AiBridgeSecurityTests(unittest.TestCase):
         ).encode("utf-8")
         with (
             mock.patch("ai_bridge.resolve_cli_binary", return_value="/opt/bin/codex"),
-            mock.patch("ai_bridge.subprocess.run", side_effect=fake_codex_empty_file),
+            mock.patch("ai_bridge._run_cli_process", side_effect=fake_codex_empty_file),
         ):
             status, _, data = bridge.request(
                 "POST",
@@ -716,7 +717,7 @@ class AiBridgeSecurityTests(unittest.TestCase):
         with (
             mock.patch("ai_bridge.urllib_request.urlopen", side_effect=fake_urlopen),
             mock.patch(
-                "ai_bridge.subprocess.run",
+                "ai_bridge._run_cli_process",
                 side_effect=AssertionError("ollama must not invoke subprocess"),
             ),
         ):
@@ -756,7 +757,7 @@ class AiBridgeSecurityTests(unittest.TestCase):
                 args=argv, returncode=0, stdout="Done.", stderr=""
             )
 
-        with mock.patch("ai_bridge.subprocess.run", side_effect=slow_run):
+        with mock.patch("ai_bridge._run_cli_process", side_effect=slow_run):
             payload = json.dumps(
                 {
                     "model": "claude",
@@ -813,7 +814,7 @@ class AiBridgeSecurityTests(unittest.TestCase):
                     "messages": [{"role": "user", "content": "Hello"}],
                 }
             ).encode("utf-8")
-            with mock.patch("ai_bridge.subprocess.run", side_effect=FileNotFoundError):
+            with mock.patch("ai_bridge._run_cli_process", side_effect=FileNotFoundError):
                 status, _, body = bridge.request(
                     "POST", "/v1/chat/completions", body=model_payload, headers=auth_headers
                 )
@@ -821,7 +822,7 @@ class AiBridgeSecurityTests(unittest.TestCase):
                 self.assertNotIn(secret, json.dumps(body))
 
             with mock.patch(
-                "ai_bridge.subprocess.run",
+                "ai_bridge._run_cli_process",
                 side_effect=subprocess.TimeoutExpired(cmd=[backend_model], timeout=45),
             ):
                 status, _, body = bridge.request(
@@ -831,7 +832,7 @@ class AiBridgeSecurityTests(unittest.TestCase):
                 self.assertNotIn(secret, json.dumps(body))
 
             with mock.patch(
-                "ai_bridge.subprocess.run",
+                "ai_bridge._run_cli_process",
                 return_value=subprocess.CompletedProcess(
                     args=[backend_model], returncode=1, stdout="", stderr=f"failed {secret}"
                 ),
@@ -993,6 +994,106 @@ class AiBridgeKeepAliveAndProcessGroupTests(unittest.TestCase):
             srv.server_close()
             server_thread.join(timeout=2)
 
+    @staticmethod
+    def _pid_alive(pid: int) -> bool:
+        try:
+            os.kill(pid, 0)
+            return True
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+
+    def test_bug14_cli_process_group_cleanup_on_timeout(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="cm_pg_test_") as tmp_dir:
+            # Case A: CLI spawns a child process and hangs past timeout -> 504 and child killed.
+            hang_cli = Path(tmp_dir) / "claude_hang"
+            hang_pid_file = Path(tmp_dir) / "hang_child.pid"
+            hang_cli.write_text(
+                f"#!{sys.executable}\n"
+                "import subprocess, sys, time\n"
+                "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+                f"open({str(hang_pid_file)!r}, 'w', encoding='utf-8').write(str(p.pid))\n"
+                "time.sleep(30)\n",
+                encoding="utf-8",
+            )
+            hang_cli.chmod(stat.S_IRWXU)
+
+            with mock.patch("ai_bridge.resolve_cli_binary", return_value=str(hang_cli)):
+                with self.assertRaises(ai_bridge.BridgeError) as ctx:
+                    ai_bridge.run_cli_backend(
+                        ai_bridge.BridgeConfig(timeout=1), "claude", None, "hello"
+                    )
+            self.assertEqual(ctx.exception.status, 504)
+            self.assertTrue(hang_pid_file.is_file(), "hang CLI spawned child")
+            hang_cpid = int(hang_pid_file.read_text(encoding="utf-8").strip())
+            deadline = time.monotonic() + 0.5
+            while time.monotonic() < deadline and self._pid_alive(hang_cpid):
+                time.sleep(0.02)
+            hang_alive = self._pid_alive(hang_cpid)
+            if hang_alive:
+                try:
+                    os.kill(hang_cpid, signal.SIGKILL)
+                except OSError:
+                    pass
+            self.assertFalse(
+                hang_alive,
+                "spawned child process must be killed when CLI times out",
+            )
+
+    def test_bug14_cli_inherited_stdout_no_hang_and_orphan_cleanup(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="cm_pg_inherit_") as tmp_dir:
+            # Case B: CLI spawns background child inheriting stdout/stderr, prints reply, and exits 0
+            # immediately -> must return reply promptly without hanging until timeout, and kill orphan.
+            inherit_cli = Path(tmp_dir) / "claude_inherit"
+            inherit_pid_file = Path(tmp_dir) / "inherit_child.pid"
+            inherit_cli.write_text(
+                f"#!{sys.executable}\n"
+                "import subprocess, sys\n"
+                "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+                f"open({str(inherit_pid_file)!r}, 'w', encoding='utf-8').write(str(p.pid))\n"
+                "print('Crystal answer ready!', flush=True)\n",
+                encoding="utf-8",
+            )
+            inherit_cli.chmod(stat.S_IRWXU)
+
+            reply: str | None = None
+            inherit_err: Exception | None = None
+            t0 = time.monotonic()
+            try:
+                with mock.patch(
+                    "ai_bridge.resolve_cli_binary", return_value=str(inherit_cli)
+                ):
+                    reply = ai_bridge.run_cli_backend(
+                        ai_bridge.BridgeConfig(timeout=2), "claude", None, "hello"
+                    )
+            except Exception as exc:  # noqa: BLE001
+                inherit_err = exc
+            elapsed = time.monotonic() - t0
+
+            inherit_alive = False
+            if inherit_pid_file.is_file():
+                inherit_cpid = int(inherit_pid_file.read_text(encoding="utf-8").strip())
+                deadline = time.monotonic() + 0.5
+                while time.monotonic() < deadline and self._pid_alive(inherit_cpid):
+                    time.sleep(0.02)
+                inherit_alive = self._pid_alive(inherit_cpid)
+                if inherit_alive:
+                    try:
+                        os.kill(inherit_cpid, signal.SIGKILL)
+                    except OSError:
+                        pass
+
+            self.assertIsNone(
+                inherit_err,
+                f"CLI that exited 0 with inherited-stdout child raised {inherit_err!r}",
+            )
+            self.assertEqual(reply, "Crystal answer ready!")
+            self.assertLess(elapsed, 1.5, "must not block on inherited stdout pipe")
+            self.assertFalse(
+                inherit_alive,
+                "orphaned background child inheriting stdout must be terminated",
+            )
 
 
 if __name__ == "__main__":
