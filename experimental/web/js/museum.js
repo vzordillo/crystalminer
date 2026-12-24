@@ -82,14 +82,14 @@ export class Museum {
     this.group.add(this.billboard.mesh);
     this.clickables.push({ mesh: this.billboard.mesh, action: onPrism });
     this.buildNpcs(onPrism);
-    // The ground outside, level with the floor's top (covers full museum + all four campus wings).
+    // The ground outside, level with the floor's top (covers full museum + campus + Symmetry Town).
     const tex = new THREE.TextureLoader().load("textures/ground.png");
     tex.magFilter = THREE.NearestFilter;
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(900, 500);
+    tex.repeat.set(1000, 640);
     tex.colorSpace = THREE.SRGBColorSpace;
     // Pushed back in depth: it lies a hair below the floor's top, too close for the depth buffer to tell them apart otherwise.
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 500), new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 }));
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1000, 640), new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 }));
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(0, 0.499, -10);
     this.group.add(ground);

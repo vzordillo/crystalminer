@@ -23,7 +23,7 @@ esac
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-mkdir -p "$TMP/games/cmexport" "$TMP/world/worldmods"
+mkdir -p "$TMP/games/cmexport" "$TMP/world/worldmods" "$TMP/home/Library/Application Support/minetest" "$TMP/home/Library/Application Support/luanti"
 # A copy, not a link: Git Bash on Windows cannot make links, and the server must not see later edits.
 for item in game.conf settingtypes.txt mods menu; do cp -r "$REPO/$item" "$TMP/games/cmexport/"; done
 cp -r "$REPO/tools/cmdump" "$TMP/world/worldmods/cmdump"
@@ -33,7 +33,7 @@ printf 'server_announce = false\nnum_emerge_threads = 1\ncrystalminer.pretest = 
 
 TIMEOUT=""
 command -v timeout >/dev/null 2>&1 && TIMEOUT="timeout 300"
-LUANTI_GAME_PATH="$TMP/games" MINETEST_GAME_PATH="$TMP/games" $TIMEOUT "$SERVER" $MODE \
+HOME="$TMP/home" LUANTI_GAME_PATH="$TMP/games" MINETEST_GAME_PATH="$TMP/games" $TIMEOUT "$SERVER" $MODE \
 	--world "$TMP/world" --config "$TMP/minetest.conf" --port 30188 > "$TMP/server.log" 2>&1 || true
 
 if [ ! -f "$TMP/world/museum.json" ]; then

@@ -9,9 +9,10 @@ local PURE_MODULES = {
 	elements = true, exhibit_colours = true, exhibit_data = true,
 	exhibit_elements = true, exhibit_live = true, exhibit_structures = true,
 	gallery2_layout = true, gate = true, guides = true, hologram_logic = true,
-	interactions = true, lessons = true, library_books = true, npc_roster = true,
-	pixel_font = true, sculptures = true, sign_metrics = true, stereo = true,
-	structures = true, symmetry = true, tutor = true, world_builds = true,
+	interactions = true, lessons = true, library_books = true, mapgen_terrain = true,
+	npc_roster = true, pixel_font = true, sculptures = true, sign_metrics = true,
+	stereo = true, structures = true, symmetry = true, town_layout = true,
+	tutor = true, world_builds = true,
 }
 local module_cache = {}
 local function load_pure(name, ...)
@@ -87,7 +88,7 @@ local function load_mod(file)
 end
 
 -- Raise this when the built world changes; existing worlds are then rebuilt on start.
-local WORLD_VERSION = "26"
+local WORLD_VERSION = "27"
 local GROUND_Y = 0
 local SPAWN = content.lobby.spawn
 local LABEL_RANGE = 30
@@ -259,33 +260,44 @@ core.register_alias("mapgen_stone", "crystalminer:dirt")
 core.register_alias("mapgen_water_source", "crystalminer:glass")
 core.register_alias("mapgen_river_water_source", "crystalminer:glass")
 
----------------------------------------------------------------------------- flat world
+---------------------------------------------------------------------------- procedural crystal world
 
 core.set_mapgen_setting("mg_name", "singlenode", true)
 
-local c_ground = core.get_content_id("crystalminer:ground")
-local c_dirt = core.get_content_id("crystalminer:dirt")
 local c_air = core.get_content_id("air")
 local c_ignore = core.get_content_id("ignore")
 
+local MT = load_pure("mapgen_terrain")
+cm.mapgen_terrain = MT
+local mt_cids
+local function get_mt_cids()
+	if not mt_cids then mt_cids = MT.resolve_cids(core.get_content_id) end
+	return mt_cids
+end
+
 core.register_on_generated(function(minp, maxp)
-	if minp.y > GROUND_Y then return end
+	if minp.y > 64 then return end
 	local vm, emin, emax = core.get_mapgen_object("voxelmanip")
 	local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
 	local data = vm:get_data()
-	for z = minp.z, maxp.z do
-		for y = minp.y, math.min(maxp.y, GROUND_Y) do
-			local vi = area:index(minp.x, y, z)
-			local id = (y == GROUND_Y) and c_ground or c_dirt
-			for _ = minp.x, maxp.x do
-				data[vi] = id
-				vi = vi + 1
+	local p2data = vm:get_param2_data()
+	MT.generate_chunk(minp, maxp, data, p2data, area, get_mt_cids())
+	vm:set_data(data)
+	vm:set_param2_data(p2data)
+	vm:calc_lighting()
+	vm:write_to_map()
+	if maxp.y >= 1 and minp.y <= 1 then
+		for _, j in ipairs(MT.JUNCTIONS) do
+			local ws = j.waystone
+			local wx, wy, wz = ws.x or ws[1], ws.y or ws[2], ws.z or ws[3]
+			if wx >= minp.x and wx <= maxp.x and wy >= minp.y and wy <= maxp.y
+				and wz >= minp.z and wz <= maxp.z then
+				local meta = core.get_meta({ x = wx, y = wy, z = wz })
+				meta:set_string("interact", j.interact or "continent_atlas")
+				meta:set_string("infotext", "Symmetry Continent Atlas — " .. (j.name or j.label or j.id) .. " (click to open)")
 			end
 		end
 	end
-	vm:set_data(data)
-	vm:calc_lighting()
-	vm:write_to_map()
 end)
 
 ---------------------------------------------------------------------------- regions
@@ -1153,6 +1165,68 @@ local function sync_markers(name, live)
 end
 crystalminer.sync_markers = sync_markers
 
+local BIOME_LABELS = {
+	highlands = "Crystal Highlands",
+	forest = "Symmetry Pine Forest",
+	canyon = "Stratified Crystal Canyon",
+	badlands = "Basalt Symmetry Badlands",
+	geode_caverns = "Subterranean Geode Caverns",
+}
+
+local function zone_at(pos)
+	local ry = pos.y - GROUND_Y
+	if cm.town_layout and cm.town_layout.zone_at then
+		local tz = cm.town_layout.zone_at(pos.x, pos.z, ry)
+		if tz then return tz end
+	end
+	if ry > -5 and cm.campus_layout and cm.campus_layout.zone_at then
+		local cz = cm.campus_layout.zone_at(pos.x, pos.z)
+		if cz then return cz end
+	end
+	if ry > -5 then
+		for _, j in ipairs(MT.JUNCTIONS) do
+			local dx, dz = pos.x - j.cx, pos.z - j.cz
+			local r = j.plaza_radius or 12
+			if dx * dx + dz * dz <= r * r then
+				return { id = j.id, name = j.name or j.label or j.id }
+			end
+		end
+		if MT.flat_weight(pos.x, pos.z) > 0.5 then
+			local b = MT.biome_at(pos.x, pos.z)
+			return { id = "biome_" .. b, name = BIOME_LABELS[b] or b }
+		end
+	end
+	return nil
+end
+cm.zone_at = zone_at
+
+local zone_hud = {}
+local function update_zone_hud(player, zone)
+	local name = player:get_player_name()
+	local text = zone and zone.name or nil
+	local cur = zone_hud[name]
+	if not text then
+		if cur then
+			player:hud_remove(cur.id)
+			zone_hud[name] = nil
+		end
+		return
+	end
+	if cur then
+		if cur.text ~= text then
+			player:hud_change(cur.id, "text", text)
+			cur.text = text
+		end
+		return
+	end
+	local id = player:hud_add({
+		hud_elem_type = "text", type = "text",
+		position = { x = 1, y = 0 }, alignment = { x = -1, y = 1 }, offset = { x = -16, y = 16 },
+		number = 0xE8F2FF, z_index = 25, text = text,
+	})
+	zone_hud[name] = { id = id, text = text }
+end
+
 local function area_id_at(pos)
 	local live = region_near(pos)
 	if live then return live.area.id, live end
@@ -1167,7 +1241,8 @@ core.register_globalstep(function(dtime)
 		timer = 0
 		for _, player in ipairs(core.get_connected_players()) do
 			local name = player:get_player_name()
-			local id, live = area_id_at(player:get_pos())
+			local pos = player:get_pos()
+			local id, live = area_id_at(pos)
 			if id ~= current_area[name] then
 				current_area[name] = id
 				update_stereogram(player, live)
@@ -1180,9 +1255,9 @@ core.register_globalstep(function(dtime)
 					explain_pad(name, true)
 				end
 			end
+			update_zone_hud(player, (not live and id == "") and zone_at(pos) or nil)
 			update_labels(player)
 			-- Sends packets only when what the player should see changed.
-			local pos = player:get_pos()
 			sync_markers(name, region_near(pos) or (crystalminer.exhibit_live_at and crystalminer.exhibit_live_at(pos)))
 		end
 	end
@@ -1281,7 +1356,7 @@ core.register_on_leaveplayer(function(player)
 	local name = player:get_player_name()
 	-- The player still exists during on_leaveplayer, so the server forgets these spawners too.
 	sync_markers(name, nil)
-	shown_labels[name], current_area[name], element_filter[name] = nil, nil, nil
+	shown_labels[name], current_area[name], element_filter[name], zone_hud[name] = nil, nil, nil, nil
 	stereo_hud[name], stereo_off[name] = nil, nil
 	pending_lever[name], building_hud[name] = nil, nil
 end)
@@ -1553,7 +1628,7 @@ cmd("guide", {
 			{ "/quiz", "answer questions to unlock the next tier" },
 			{ "/explain", "repeat the explanation for the region you are in" },
 			{ "/regions", "list all regions" },
-			{ "/goto <place>", "teleport to a region or campus landmark (park, cafe, library, observatory, amphitheatre, promenade, help_desk)" },
+			{ "/goto <place>", "teleport to a region, campus, or town landmark (park, cafe, library, observatory, amphitheatre, promenade, market, clocktower, synchrotron, glasshouse, mine, geodes, belltower, artisans, help_desk)" },
 			{ "/books [id]", "browse or read the 14 crystallography books" },
 			{ "/support", "open the Help Desk (controls, campus warps, offline FAQ, AI setup)" },
 			{ "/progress", "see your tier" },
@@ -1607,6 +1682,8 @@ cmd("regions", {
 			local line = "  " .. a.id .. ": " .. a.name .. " (" .. live.symbol .. ", tier " .. a.tier .. ")"
 			say(name, line, tier >= a.tier and nil or "#707070")
 		end
+		say(name, "Campus: /goto park | cafe | library | observatory | amphitheatre | promenade | help_desk", "#40C0FF")
+		say(name, "Symmetry Town & Mine: /goto market | clocktower | synchrotron | glasshouse | mine | geodes | belltower | artisans", "#40C0FF")
 		return true
 	end,
 })
@@ -1646,7 +1723,7 @@ teleport = function(name, id)
 		end
 	end
 	if hook("on_teleport", name, id, player) then return true end
-	return false, "No place called " .. id .. ". Type /regions for worlds, or /goto park|cafe|library|observatory|amphitheatre|promenade|help_desk."
+	return false, "No place called " .. id .. ". Type /regions for worlds, or /goto park|cafe|library|observatory|amphitheatre|promenade|market|clocktower|synchrotron|glasshouse|mine|geodes|belltower|artisans|help_desk."
 end
 do -- shimmer for the player who travelled (portal punch, /goto, /spawn, board buttons), only on success
 	local teleport_silent = teleport
@@ -1659,8 +1736,8 @@ end
 crystalminer.teleport = teleport
 
 cmd("goto", {
-	params = "<region|park|cafe|library|observatory|amphitheatre|promenade|help_desk>",
-	description = "Teleport to a region or campus landmark",
+	params = "<region|park|cafe|library|observatory|amphitheatre|promenade|market|clocktower|synchrotron|glasshouse|mine|geodes|belltower|artisans|help_desk>",
+	description = "Teleport to a region, campus, or town landmark",
 	func = function(name, param) return teleport(name, param:trim()) end,
 })
 cmd("spawn", { description = "Go back to the start, in the foyer", func = function(name) return teleport(name, "foyer") end })
@@ -2123,7 +2200,8 @@ cm.in_pad = function(pos) return in_box(pos, PAD_BUILD) end
 cm.WORLD_VERSION = WORLD_VERSION
 cm.GUIDES = guides
 cm.SG = load_mod("signs.lua")
-load_mod("scenery_nodes.lua") -- before furniture.lua, lobby.lua, campus.lua
+load_mod("scenery_nodes.lua") -- before furniture.lua, lobby.lua, campus.lua, town.lua
+get_mt_cids()
 do
 	local books = load_pure("library_books")
 	if type(books) == "table" and books.bind then books.bind(core, cm, storage) end
@@ -2132,6 +2210,7 @@ module_cache.interactions = load_mod("interactions.lua") -- receives private_dep
 load_mod("doors.lua")
 load_mod("lobby.lua")
 load_mod("campus.lua")
+load_mod("town.lua")
 load_mod("worlds.lua")
 load_mod("guide_window.lua")
 load_mod("next_hint.lua")

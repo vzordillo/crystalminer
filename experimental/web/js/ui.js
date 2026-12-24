@@ -198,9 +198,13 @@ export class UI {
     this.open("Library of crystalminer", body, { wide: true });
   }
 
-  // Concierge Aura Support & Campus Waypoints modal (pure DOM text nodes).
+  // Concierge Aura Support & Campus/Town Waypoints modal (pure DOM text nodes).
   support({ waypoints = {}, books = [], onWarp, onBooks, onChat } = {}) {
-    const order = ["park", "cafe", "library", "observatory", "amphitheatre", "promenade", "help_desk"];
+    const order = [
+      "park", "cafe", "library", "observatory", "amphitheatre", "promenade",
+      "market", "clocktower", "synchrotron", "glasshouse", "mine", "belltower", "artisans",
+      "help_desk",
+    ];
     const warpIds = order.filter((id) => waypoints[id]).concat(Object.keys(waypoints).filter((id) => !order.includes(id)));
     const body = el("div", { class: "text" },
       el("p", {}, "Welcome to crystalminer! Everything here works offline by default with zero accounts or API keys."),

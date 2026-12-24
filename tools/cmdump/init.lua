@@ -80,8 +80,9 @@ end
 
 ---------------------------------------------------------------------------- the dump
 
--- From the floor (y = 0) up across the museum and all four emerged campus wings (5 pairwise-disjoint boxes
--- covering X=-128..128, Z=-122..142 without touching un-emerged outer corners): dirt below y = 0 is never seen,
+-- From the floor (y = 0) up across the museum, all four emerged campus wings, and all six surface
+-- Symmetry Town districts (11 pairwise-disjoint boxes covering X=-166..166, Z=-216..228 without
+-- exporting underground granite shells): dirt/granite below y = 0 is never seen on the surface,
 -- and y = 0 crystalminer:ground is skipped because the web companion renders a continuous ground plane.
 local CAMPUS_BOXES = {
 	{ id = "museum",       min = { x = -62,  y = 0, z = -68  }, max = { x = 62,  y = 21, z = 90  }, skip_ground = true },
@@ -89,6 +90,12 @@ local CAMPUS_BOXES = {
 	{ id = "campus_west",  min = { x = -128, y = 0, z = -70  }, max = { x = -63, y = 20, z = 90  }, skip_ground = true },
 	{ id = "campus_east",  min = { x = 63,   y = 0, z = -70  }, max = { x = 128, y = 24, z = 90  }, skip_ground = true },
 	{ id = "campus_north", min = { x = -66,  y = 0, z = 91   }, max = { x = 66,  y = 18, z = 142 }, skip_ground = true },
+	{ id = "town_south",   min = { x = -140, y = 0, z = -216 }, max = { x = 140, y = 28, z = -123 }, skip_ground = true },
+	{ id = "town_north",   min = { x = -134, y = 0, z = 143  }, max = { x = 134, y = 22, z = 228  }, skip_ground = true },
+	{ id = "town_sw",      min = { x = -166, y = 0, z = -122 }, max = { x = -129, y = 20, z = -37 }, skip_ground = true },
+	{ id = "town_se",      min = { x = 129,  y = 0, z = -122 }, max = { x = 166, y = 24, z = -37  }, skip_ground = true },
+	{ id = "town_nw",      min = { x = -166, y = 0, z = 40   }, max = { x = -129, y = 24, z = 127 }, skip_ground = true },
+	{ id = "town_ne",      min = { x = 129,  y = 0, z = 40   }, max = { x = 166, y = 26, z = 127  }, skip_ground = true },
 }
 
 local function dump()
@@ -111,9 +118,10 @@ local function dump()
 	for _, b in ipairs(boxes) do
 		for _, pos in ipairs(core.find_nodes_with_meta(b.min, b.max)) do
 			local m = core.get_meta(pos)
+			local node_name = core.get_node(pos).name
 			local e = {
 				pos = { pos.x, pos.y, pos.z },
-				target = m:get_string("target"),
+				target = node_name == "crystalminer:teleporter" and m:get_string("target") or "",
 				exhibit = m:get_string("exhibit"),
 				book_id = m:get_string("book_id"),
 				infotext = m:get_string("infotext"),
@@ -129,10 +137,14 @@ local function dump()
 		return false
 	end)
 
-	-- The build also places the signs of the symmetry worlds; only those in these boxes belong to the museum.
+	-- The build also places signs in the symmetry worlds and underground mine; only those inside exported 3D boxes belong here.
 	local function inside(p)
 		for _, b in ipairs(boxes) do
-			if p[1] >= b.min.x - 1 and p[1] <= b.max.x + 1 and p[3] >= b.min.z - 1 and p[3] <= b.max.z + 1 then return true end
+			if p[1] >= b.min.x - 1 and p[1] <= b.max.x + 1
+				and p[2] >= b.min.y - 1 and p[2] <= b.max.y + 1
+				and p[3] >= b.min.z - 1 and p[3] <= b.max.z + 1 then
+				return true
+			end
 		end
 		return false
 	end
@@ -157,7 +169,7 @@ local function dump()
 
 	local npcs = {}
 	for i, p in ipairs(cm.npc_places or {}) do
-		if not p.world_id then
+		if not p.world_id and inside({ p.x, p.y, p.z }) then
 			local entity_name = p.entity or (i == 1 and "crystalminer:guide_npc" or "crystalminer:museum_visitor")
 			local e = core.registered_entities[entity_name]
 			local props = e and e.initial_properties or {}
@@ -179,6 +191,15 @@ local function dump()
 		end
 	end
 
+	local town_zones = {}
+	for _, z in ipairs(cm.town_zones or {}) do
+		if z.y_max == nil then town_zones[#town_zones + 1] = z end
+	end
+	local town_waypoints = {}
+	for id, wp in pairs(cm.town_waypoints or {}) do
+		if wp.pos and wp.pos.y >= 0 then town_waypoints[id] = wp end
+	end
+
 	local levers = {}
 	for i, l in ipairs(cm.LEVERS or {}) do levers[i] = { letter = l.letter, x = l.x, z = cm.LEVER_Z, op = l.op, text = l.text, does = l.does, w = l.w } end
 
@@ -190,6 +211,8 @@ local function dump()
 		signs = signs, pictures = pictures, rooms = rooms,
 		campus_zones = cm.campus_zones or {},
 		campus_waypoints = cm.campus_waypoints or {},
+		town_zones = town_zones,
+		town_waypoints = town_waypoints,
 		spawn = { pos = { cm.content.lobby.spawn.x, cm.content.lobby.spawn.y, cm.content.lobby.spawn.z }, facing = "n" },
 		-- lobby.lua's on_teleport puts a player arriving in the Portal Hall here, facing north.
 		portal_hall = { pos = { 0, 1, 70 }, facing = "n" },

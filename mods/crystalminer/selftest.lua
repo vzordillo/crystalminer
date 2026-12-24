@@ -302,27 +302,32 @@ local function run()
 		and exhibit_command.params == "list")
 	check("exhibit migration stamp is current", storage:get_string("exhibit_version") == cm.exhibit_version,
 		storage:get_string("exhibit_version"))
-	check("world version is 26", cm.WORLD_VERSION == "26" and storage:get_string("world_version") == "26",
+	check("world version is 27", cm.WORLD_VERSION == "27" and storage:get_string("world_version") == "27",
 		cm.WORLD_VERSION .. "/" .. storage:get_string("world_version"))
 
-	-- All 23 new scenery nodes registered with valid sounds.
+	-- All 42 scenery nodes (23 original + 19 terrain/town/mine nodes) registered with valid sounds.
 	do
-		local scenery23 = {
+		local scenery42 = {
 			"bookshelf", "lectern", "chalkboard", "water_tile",
 			"mosaic_2", "mosaic_3", "mosaic_4", "mosaic_6",
 			"table", "chair_node", "lantern", "brick_warm", "wood_beam",
 			"topiary", "rug_teal", "rug_amber", "display_case",
 			"crystal_amber", "crystal_emerald", "crystal_block_amber", "crystal_block_emerald",
 			"copper_roof", "cafe_counter",
+			"basalt", "limestone_raw", "granite", "sandstone",
+			"gravel_mineral", "calcite_snow", "moss_stone",
+			"pine_bark", "pine_leaves",
+			"crystal_ore_cyan", "crystal_ore_purple", "crystal_ore_amber", "crystal_ore_emerald",
+			"awning_red", "awning_teal", "clock_face", "mine_rail", "beamline_magnet", "waystone",
 		}
 		local missing_scenery = {}
-		for _, id in ipairs(scenery23) do
+		for _, id in ipairs(scenery42) do
 			local def = core.registered_nodes["crystalminer:" .. id]
 			if not def or type(def.sounds) ~= "table" then
 				missing_scenery[#missing_scenery + 1] = id
 			end
 		end
-		check("scenery_nodes: all 23 new scenery nodes registered with sounds",
+		check("scenery_nodes: all 42 scenery, terrain, town & mine nodes registered with sounds",
 			#missing_scenery == 0, table.concat(missing_scenery, ", "))
 	end
 	for _, room in ipairs(cm.exhibit_rooms or {}) do
@@ -428,8 +433,8 @@ local function run()
 	local nc = npc_counts()
 	check("NPCs: one information-desk NPC and eight visitors, no duplicates", nc.guide == 1 and nc.visitor == 8,
 		nc.guide .. " " .. nc.visitor)
-	check("NPCs: all 27 roster NPCs spawned with no duplicates (1 guide + 8 visitors + 1 support + 3 persona + 14 character)",
-		#cm.npc_places == 27 and nc.total == 27 and nc.support == 1 and nc.persona == 3 and nc.character == 14,
+	check("NPCs: all 37 roster NPCs spawned with no duplicates (1 guide + 8 visitors + 1 support + 3 persona + 24 character)",
+		#cm.npc_places == 37 and nc.total == 37 and nc.support == 1 and nc.persona == 3 and nc.character == 24,
 		string.format("places=%d total=%d support=%d persona=%d char=%d", #cm.npc_places, nc.total, nc.support, nc.persona, nc.character))
 	local old_npc = core.add_entity({ x = 0, y = 1, z = -20 }, "crystalminer:museum_visitor",
 		core.serialize({ slot = 1, home = { x = 0, y = 1, z = -20 } }))
@@ -1948,8 +1953,8 @@ local function run()
 			local puncher_obj = core.get_player_by_name("npc_puncher")
 			local punched_res = sample_visitor and sample_visitor:on_punch(puncher_obj)
 			local v_chat = table.concat(ctx.chats["npc_puncher"] or {}, " ")
-			check("[P4-10] all 27 NPCs have immortal=1 armor and visitor on_punch speaks without removing the NPC",
-				all_immortal and immortal_count == 27 and sample_visitor ~= nil and punched_res == true
+			check("[P4-10] all 37 NPCs have immortal=1 armor and visitor on_punch speaks without removing the NPC",
+				all_immortal and immortal_count == 37 and sample_visitor ~= nil and punched_res == true
 				and sample_visitor.object:get_pos() ~= nil and v_chat:find("[Visitor]:", 1, true) ~= nil,
 				"immortal=" .. tostring(immortal_count) .. " " .. v_chat)
 
@@ -2075,7 +2080,7 @@ local function run()
 					tostring(auto_day_glow), tostring(auto_night_glow)))
 		end
 
-		-- All 27 NPCs have floating nametags; clicking Gardener Flora & a visitor opens npc_dialog + chat line.
+		-- All 37 NPCs have floating nametags; clicking Gardener Flora, a visitor, and new Town/Mine/Continent NPCs opens npc_dialog.
 		with_players({ npc_talker = make_mock_player("npc_talker", { x = 15, y = 1, z = -86 }) }, function(ctx)
 			local talker = core.get_player_by_name("npc_talker")
 			local managed = {
@@ -2086,6 +2091,7 @@ local function run()
 				["crystalminer:character_npc"] = true,
 			}
 			local tagged, total_npcs, flora_ent, visitor_ent = 0, 0, nil, nil
+			local by_spec = {}
 			for _, ent in pairs(core.luaentities) do
 				if managed[ent.name] and ent.object and ent.object:get_pos() then
 					total_npcs = total_npcs + 1
@@ -2093,6 +2099,7 @@ local function run()
 					if type(props.nametag) == "string" and props.nametag ~= "" then
 						tagged = tagged + 1
 					end
+					if ent.spec_id then by_spec[ent.spec_id] = ent end
 					if ent.spec_id == "gardener_flora" then flora_ent = ent end
 					if ent.name == "crystalminer:museum_visitor" and not visitor_ent then visitor_ent = ent end
 				end
@@ -2129,11 +2136,27 @@ local function run()
 			submit_form(talker, "crystalminer:npc_dialog", { quit = "true" })
 			cm.note_window_closed("npc_talker", "crystalminer:npc_dialog")
 
-			check("NPCs: all 27 have floating nametags; Flora and visitor open npc_dialog (portrait/Next/action) + chat",
-				total_npcs == 27 and tagged == 27 and flora_ok and flora_next_ok and flora_action_ok and vis_ok,
-				string.format("tagged=%d/%d flora=%s/%s/%s vis=%s",
+			local new_npc_ok = true
+			local new_npc_bad = {}
+			for _, sid in ipairs({ "dr_mohs", "dr_lin", "botanist_iris", "cartographer_vera" }) do
+				local ent = by_spec[sid]
+				ctx.forms["npc_talker"] = nil
+				if ent then ent:on_rightclick(talker) end
+				local fm = ctx.forms["npc_talker"]
+				if not (ent and fm and fm.name == "crystalminer:npc_dialog"
+					and fm.fs:find("image[", 1, true) ~= nil and fm.fs:find("npc_action", 1, true) ~= nil) then
+					new_npc_ok = false
+					new_npc_bad[#new_npc_bad + 1] = sid
+				end
+				submit_form(talker, "crystalminer:npc_dialog", { quit = "true" })
+				cm.note_window_closed("npc_talker", "crystalminer:npc_dialog")
+			end
+
+			check("NPCs: all 37 have floating nametags; Flora, visitor, and new Town/Mine/Continent NPCs open npc_dialog",
+				total_npcs == 37 and tagged == 37 and flora_ok and flora_next_ok and flora_action_ok and vis_ok and new_npc_ok,
+				string.format("tagged=%d/%d flora=%s/%s/%s vis=%s new=%s(%s)",
 					tagged, total_npcs, tostring(flora_ok), tostring(flora_next_ok),
-					tostring(flora_action_ok), tostring(vis_ok)))
+					tostring(flora_action_ok), tostring(vis_ok), tostring(new_npc_ok), table.concat(new_npc_bad, ",")))
 		end)
 
 		-- Live world object interactions across all 9 interactive systems on actual built nodes.
@@ -2295,6 +2318,192 @@ local function run()
 				and (not http_spy or http_spy.count() == 0),
 				string.format("cb=%s desk=%s saved=%s storage=%s http=%d",
 					ml_node, ml_desk_node, ml_saved, tostring(cm.storage), http_spy and http_spy.count() or 0))
+
+			-- 10..13. Four new offline crystallography systems & Mine Elevator on live built WORLD_VERSION 27 nodes.
+			local function check_protected_guard(open_fn)
+				local ok_g = true
+				for _, pf in ipairs({ "crystalminer:quiz", "crystalminer:test", "crystalminer:predict",
+					"crystalminer:predict_count", "crystalminer:clue" }) do
+					cm.note_window("interactor", pf, "x")
+					ctx.forms["interactor"] = { name = pf, fs = "x" }
+					open_fn()
+					if ctx.forms["interactor"].name ~= pf then ok_g = false end
+					cm.note_window_closed("interactor", pf)
+				end
+				return ok_g
+			end
+
+			-- [10] Synchrotron beamline magnet (-5, 1, 156) -> crystalminer:synchrotron_lab
+			local sync_pos = { x = -5, y = cm.GROUND_Y + 1, z = 156 }
+			local sync_node = click_node(sync_pos)
+			local sync_open = sync_node == "crystalminer:beamline_magnet"
+				and ctx.forms["interactor"] and ctx.forms["interactor"].name == "crystalminer:synchrotron_lab"
+			submit_form(pl, "crystalminer:synchrotron_lab", { e_4 = "x" })
+			local sync_fs = ctx.forms["interactor"] and ctx.forms["interactor"].fs or ""
+			submit_form(pl, "crystalminer:synchrotron_lab", { quit = "true" })
+			cm.note_window_closed("interactor", "crystalminer:synchrotron_lab")
+			local sync_guard = check_protected_guard(function() click_node(sync_pos) end)
+			check("interactions [10]: Synchrotron beamline magnet (-5,1,156) opens synchrotron_lab (CODATA 2018) & respects protected dialogs",
+				sync_open and sync_fs:find("0.9999 A", 1, true) ~= nil and sync_fs:find("CODATA 2018", 1, true) ~= nil and sync_guard,
+				string.format("node=%s open=%s guard=%s", sync_node, tostring(sync_open), tostring(sync_guard)))
+
+			-- [11] Underground Mine ore (84, -15, -115) & Assay Office counter (145, 1, -107) -> crystalminer:geode_lab
+			local ore_pos = { x = 84, y = cm.GROUND_Y - 15, z = -115 }
+			local ore_node = click_node(ore_pos)
+			local ore_open = ore_node == "crystalminer:crystal_ore_cyan"
+				and ctx.forms["interactor"] and ctx.forms["interactor"].name == "crystalminer:geode_lab"
+			submit_form(pl, "crystalminer:geode_lab", { quit = "true" })
+			cm.note_window_closed("interactor", "crystalminer:geode_lab")
+			local assay_pos = { x = 145, y = cm.GROUND_Y + 1, z = -107 }
+			local assay_node = click_node(assay_pos)
+			local assay_open = assay_node == "crystalminer:cafe_counter"
+				and ctx.forms["interactor"] and ctx.forms["interactor"].name == "crystalminer:geode_lab"
+			submit_form(pl, "crystalminer:geode_lab", { tab_challenge = "x" })
+			submit_form(pl, "crystalminer:geode_lab", { test_hardness = "x" })
+			local geode_fs = ctx.forms["interactor"] and ctx.forms["interactor"].fs or ""
+			submit_form(pl, "crystalminer:geode_lab", { quit = "true" })
+			cm.note_window_closed("interactor", "crystalminer:geode_lab")
+			local geode_guard = check_protected_guard(function() click_node(ore_pos) end)
+			check("interactions [11]: Mine ore & Assay counter open geode_lab, run Field ID Challenge & respect protected dialogs",
+				ore_open and assay_open and geode_fs:find("Step 1 complete", 1, true) ~= nil and geode_guard,
+				string.format("ore=%s assay=%s guard=%s", ore_node, assay_node, tostring(geode_guard)))
+
+			-- [12] Botanical Glasshouse waystone (-152, 1, -78) & counter (-152, 1, -74) -> crystalminer:glasshouse_guide
+			local gh_ws = { x = -152, y = cm.GROUND_Y + 1, z = -78 }
+			local gh_node = click_node(gh_ws)
+			local gh_open = gh_node == "crystalminer:waystone"
+				and ctx.forms["interactor"] and ctx.forms["interactor"].name == "crystalminer:glasshouse_guide"
+			local gh_fs = ctx.forms["interactor"] and ctx.forms["interactor"].fs or ""
+			submit_form(pl, "crystalminer:glasshouse_guide", { quit = "true" })
+			cm.note_window_closed("interactor", "crystalminer:glasshouse_guide")
+			local gh_guard = check_protected_guard(function() click_node(gh_ws) end)
+			check("interactions [12]: Botanical Glasshouse waystone (-152,1,-78) opens glasshouse_guide (137.508 deg) & respects protected dialogs",
+				gh_open and gh_fs:find("137.508", 1, true) ~= nil and gh_guard,
+				string.format("node=%s open=%s guard=%s", gh_node, tostring(gh_open), tostring(gh_guard)))
+
+			-- [13] Portal Hall Directory Desk (0,1,66) & SW Continent Junction waystone (480,1,483) -> crystalminer:continent_atlas
+			local ph_desk = { x = 0, y = cm.GROUND_Y + 1, z = 66 }
+			local ph_node = click_node(ph_desk)
+			local ph_open = ph_node == "crystalminer:cafe_counter"
+				and ctx.forms["interactor"] and ctx.forms["interactor"].name == "crystalminer:continent_atlas"
+			submit_form(pl, "crystalminer:continent_atlas", { quit = "true" })
+			cm.note_window_closed("interactor", "crystalminer:continent_atlas")
+			local jw_pos = { x = 480, y = cm.GROUND_Y + 1, z = 483 }
+			local jw_node = click_node(jw_pos)
+			local jw_meta = core.get_meta(jw_pos):get_string("interact")
+			local jw_open = jw_node == "crystalminer:waystone" and jw_meta == "continent_atlas"
+				and ctx.forms["interactor"] and ctx.forms["interactor"].name == "crystalminer:continent_atlas"
+			submit_form(pl, "crystalminer:continent_atlas", { quit = "true" })
+			cm.note_window_closed("interactor", "crystalminer:continent_atlas")
+			local atlas_guard = check_protected_guard(function() click_node(jw_pos) end)
+			check("interactions [13]: Portal Hall Desk (0,1,66) & Junction waystone (480,1,483) open continent_atlas & respect protected dialogs",
+				ph_open and jw_open and atlas_guard,
+				string.format("desk=%s jw=%s/%s guard=%s", ph_node, jw_node, jw_meta, tostring(atlas_guard)))
+
+			-- Mine Elevator waystone round-trip: (146,1,-76) <-> (146,-18,-76)
+			pl:set_pos({ x = 146, y = cm.GROUND_Y + 1, z = -76 })
+			local el_top = click_node({ x = 148, y = cm.GROUND_Y + 1, z = -76 })
+			local p_down = pl:get_pos()
+			local el_bot = click_node({ x = 149, y = cm.GROUND_Y - 18, z = -76 })
+			local p_up = pl:get_pos()
+			check("Mine Elevator waystone round-trip teleports (146,1,-76) <-> (146,-18,-76) cleanly",
+				el_top == "crystalminer:waystone" and el_bot == "crystalminer:waystone"
+				and p_down.x == 146 and p_down.y == cm.GROUND_Y - 18 and p_down.z == -76
+				and p_up.x == 146 and p_up.y == cm.GROUND_Y + 1 and p_up.z == -76,
+				string.format("down=(%d,%d,%d) up=(%d,%d,%d)", p_down.x, p_down.y, p_down.z, p_up.x, p_up.y, p_up.z))
+		end)
+
+		-- Live mapgen_terrain (wild mountains + SW Continent Junction Plaza) + Symmetry Town + Underground Mine + R=68 world waystones/roads + protection.
+		with_players({ explorer = make_mock_player("explorer", { x = 0, y = 1, z = -44 }) }, function()
+			local exp = core.get_player_by_name("explorer")
+			-- 1. Live procedural wild terrain around (220,-280) & (240,-260) rises well above flat ground.
+			core.load_area({ x = 218, y = 0, z = -282 }, { x = 242, y = 50, z = -258 })
+			local top_high, top_forest = 0, 0
+			for y = 50, 1, -1 do
+				if top_high == 0 and core.get_node({ x = 220, y = y, z = -280 }).name ~= "air" then top_high = y end
+				if top_forest == 0 and core.get_node({ x = 240, y = y, z = -260 }).name ~= "air" then top_forest = y end
+			end
+			-- SW Junction Plaza (480,1,480) open for Cartographer Vera & (480,1,483) continent_atlas waystone.
+			core.load_area({ x = 478, y = 0, z = 478 }, { x = 484, y = 4, z = 485 })
+			local j_floor = core.get_node({ x = 480, y = 0, z = 480 }).name
+			local j_feet = core.get_node({ x = 480, y = 1, z = 480 }).name
+			local j_head = core.get_node({ x = 480, y = 2, z = 480 }).name
+			local j_ws = core.get_node({ x = 480, y = 1, z = 483 }).name
+			local j_ws_meta = core.get_meta({ x = 480, y = 1, z = 483 }):get_string("interact")
+			check("live mapgen_terrain: wild Highlands/Forest elevate outside Town AND SW Junction (480,1,480) is clear with continent_atlas waystone",
+				top_high >= 30 and top_forest >= 18
+				and j_floor == "crystalminer:mosaic_2" and j_feet == "air" and j_head == "air"
+				and j_ws == "crystalminer:waystone" and j_ws_meta == "continent_atlas",
+				string.format("high=%d forest=%d junc=%s/%s/%s ws=%s(%s)",
+					top_high, top_forest, j_floor, j_feet, j_head, j_ws, j_ws_meta))
+
+			-- 2. Live Symmetry Town landmarks, Underground Mine Hub, 4 Giant Geodes, all 8 town /goto waypoints, and cm.zone_at.
+			local town_probes = {
+				{ "Clock Tower dial", { x = 0, y = 17, z = -167 }, "crystalminer:clock_face" },
+				{ "Synchrotron magnet", { x = -5, y = 1, z = 156 }, "crystalminer:beamline_magnet" },
+				{ "Glasshouse waystone", { x = -152, y = 1, z = -78 }, "crystalminer:waystone" },
+				{ "Mine Headframe waystone", { x = 148, y = 1, z = -76 }, "crystalminer:waystone" },
+				{ "Underground Mine Hub waystone", { x = 149, y = -18, z = -76 }, "crystalminer:waystone" },
+				{ "Amethyst Cathedral goal air", { x = 86, y = -18, z = -28 }, "air" },
+				{ "Fluorite Cube Vault goal air", { x = 86, y = -18, z = -98 }, "air" },
+				{ "Pyrite Striation Chamber goal air", { x = 16, y = -18, z = -28 }, "air" },
+				{ "Emerald Beryl Grotto goal air", { x = -36, y = -18, z = -76 }, "air" },
+			}
+			local bad_town = {}
+			for _, pr in ipairs(town_probes) do
+				core.load_area(pr[2], pr[2])
+				local got = core.get_node(pr[2]).name
+				if got ~= pr[3] then bad_town[#bad_town + 1] = pr[1] .. "=" .. got end
+			end
+			local goto_cmd = core.registered_chatcommands["goto"]
+			local town_wps = { "market", "clocktower", "synchrotron", "glasshouse", "mine", "geodes", "belltower", "artisans" }
+			for _, id in ipairs(town_wps) do
+				local wp = cm.town_waypoints and cm.town_waypoints[id]
+				local ok_go = goto_cmd and goto_cmd.func("explorer", id)
+				local p = exp:get_pos()
+				if not (ok_go and wp and p.x == wp.pos.x and p.y == cm.GROUND_Y + wp.pos.y and p.z == wp.pos.z) then
+					bad_town[#bad_town + 1] = "goto:" .. id
+				end
+				if not (cm.zone_at and cm.zone_at(p) ~= nil) then
+					bad_town[#bad_town + 1] = "zone:" .. id
+				end
+			end
+			local z_amethyst = cm.zone_at and cm.zone_at({ x = 86, y = cm.GROUND_Y - 18, z = -28 })
+			if not (z_amethyst and z_amethyst.id == "geode_amethyst") then
+				bad_town[#bad_town + 1] = "zone:amethyst"
+			end
+			check("live Symmetry Town & Underground Crystal Mine: landmarks, 4 Giant Geodes, all 8 /goto warps, and cm.zone_at",
+				#bad_town == 0, table.concat(bad_town, ", "))
+
+			-- 3. Expanded R=68 symmetry worlds: all 23 world waystones + cardinal road connectors + protection outside regions.
+			local ws_ok, bad_ws = 0, {}
+			for _, lv in ipairs(cm.regions) do
+				local ext = cm.D.extent(lv.region)
+				local pl = cm.D.plaza(lv.region)
+				local wp = { x = ext.cx + 12, y = cm.GROUND_Y + 1, z = pl.z1 - 1 }
+				core.load_area(wp, wp)
+				local wn = core.get_node(wp).name
+				local wi = core.get_meta(wp):get_string("interact")
+				if wn == "crystalminer:waystone" and wi == "continent_atlas" then
+					ws_ok = ws_ok + 1
+				else
+					bad_ws[#bad_ws + 1] = lv.area.id .. ":" .. wn .. "/" .. wi
+				end
+			end
+			-- Verify Mirror Plaza (400, 400) east cardinal road connector reaches x = 468.
+			core.load_area({ x = 467, y = 0, z = 399 }, { x = 469, y = 1, z = 401 })
+			local road_east = core.get_node({ x = 468, y = 0, z = 400 }).name
+			local road_ok = road_east == "crystalminer:path" or road_east == "crystalminer:plaza"
+			-- Non-teacher protection holds across Town, Underground Mine, Continent Junction, and Wild Highlands.
+			local prot_ok = core.is_protected({ x = 0, y = 1, z = -153 }, "explorer")
+				and core.is_protected({ x = 0, y = 1, z = 156 }, "explorer")
+				and core.is_protected({ x = 146, y = -18, z = -76 }, "explorer")
+				and core.is_protected({ x = 480, y = 1, z = 480 }, "explorer")
+				and core.is_protected({ x = 220, y = 39, z = -280 }, "explorer")
+			check("expanded R=68 worlds: all 23 continent_atlas waystones, cardinal road connectors, protection, and 0 HTTP",
+				ws_ok == 23 and road_ok and prot_ok and (not http_spy or http_spy.count() == 0),
+				string.format("ws=%d/23 road=%s prot=%s http=%d bad=%s",
+					ws_ok, road_east, tostring(prot_ok), http_spy and http_spy.count() or 0, table.concat(bad_ws, ",")))
 		end)
 
 		-- World buildability across all 23 symmetry worlds (incl. place_in_air across all 13 floating worlds)
@@ -2424,13 +2633,35 @@ cm.when_exhibits_ready(function()
 		spots[#spots + 1] = { x = p.x, y = p.y, z = p.z }
 	end
 	for _, p in ipairs(spots) do core.forceload_block(p, true) end
-	core.after(4, function()
-		local ok, err = pcall(run)
-		if not ok then
-			local out = io.open(core.get_worldpath() .. "/crystalminer_selftest.txt", "w")
-			out:write("ERROR " .. tostring(err) .. "\n")
-			out:close()
-			core.request_shutdown()
-		end
-	end)
+	-- Explicitly emerge wild Highlands/Forest terrain and SW Continent Junction Plaza (Cartographer Vera + waystone)
+	-- before running checks so live mapgen_terrain assertions never race with async emerge threads.
+	local emerge_boxes = {
+		{ { x = 216, y = 0, z = -288 }, { x = 248, y = 56, z = -256 } },
+		{ { x = 472, y = -2, z = 472 }, { x = 488, y = 8, z = 488 } },
+	}
+	local pending_emerges = #emerge_boxes
+	local started_run = false
+	local function start_after_emerge()
+		if started_run then return end
+		started_run = true
+		core.after(4, function()
+			local ok, err = pcall(run)
+			if not ok then
+				local out = io.open(core.get_worldpath() .. "/crystalminer_selftest.txt", "w")
+				out:write("ERROR " .. tostring(err) .. "\n")
+				out:close()
+				core.request_shutdown()
+			end
+		end)
+	end
+	for _, eb in ipairs(emerge_boxes) do
+		local done_box = false
+		core.emerge_area(eb[1], eb[2], function(_, _, calls_remaining)
+			if calls_remaining == 0 and not done_box then
+				done_box = true
+				pending_emerges = pending_emerges - 1
+				if pending_emerges == 0 then start_after_emerge() end
+			end
+		end)
+	end
 end)

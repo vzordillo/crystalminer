@@ -65,8 +65,8 @@ Spatial symmetry operations—especially operations that combine point transform
 |---|---|---|
 | Luanti game (`mods/crystalminer/`) | Primary release | Fully offline; zero credentials |
 | Pure-Lua crystallographic engine (`symmetry.lua`, `elements.lua`, `stereo.lua`) | Primary release | Pure Lua; independently unit-tested |
-| Built-in museum, 4-wing campus, 14 books, 6 atomic models, and 3 baked MPContribs exhibits | Primary release | Bundled locally; CC BY-SA 4.0 / CC BY 4.0 |
-| 5-tier curriculum, guides, `/step`, `/byhand`, `/tour`, `/support`, `/books`, 27 NPCs, and assessments | Primary release | Stored locally in Luanti `mod_storage` |
+| Built-in museum, 4-wing campus, Symmetry Town & Underground Mine, procedural Crystal World terrain, 14 books, 6 atomic models, and 3 baked MPContribs exhibits | Primary release | Bundled locally; CC BY-SA 4.0 / CC BY 4.0 |
+| 5-tier curriculum, 23 connected `R = 68` symmetry worlds, 13 interactive labs, guides, `/step`, `/byhand`, `/tour`, `/support`, `/books`, 37 NPCs, and assessments | Primary release | Stored locally in Luanti `mod_storage` |
 | Prism & persona AI chat (`crystalminer.tutor_enabled`) | Optional (disabled by default) | Requires `secure.http_mods` + local Ollama/LM Studio/`llama.cpp`, hosted API key, or loopback `tools/ai_bridge.py` |
 | Live MPContribs exhibit fetcher (`crystalminer.live_exhibits`) | Optional (disabled by default) | Requires `secure.http_mods` + Materials Project API key |
 | Browser Three.js/PHP companion ([`experimental/web/`](experimental/web/README.md)) | Experimental companion | Separate from primary JOSE Luanti release |
@@ -77,7 +77,7 @@ Spatial symmetry operations—especially operations that combine point transform
 2. Download or clone this repository and place the folder—named `crystalminer`—inside the `games/` directory of your Luanti user data folder (accessible via **About → Open User Data Folder** in Luanti's main menu).
 3. Launch Luanti, select the **crystalminer** icon at the bottom of the **Start Game** tab, click **New** to create a world, and click **Play Game** (or tick **Host Server** for a local classroom LAN session).
 
-No additional mods, texture packs, internet connection, or API keys are required. Creating a new world builds the Museum of Crystals and Symmetry, 6 offline crystal exhibit rooms, and 23 symmetry worlds in approximately 30 seconds. See [docs/INSTALLATION.md](docs/INSTALLATION.md) for platform-specific paths and the offline verification checklist.
+No additional mods, texture packs, internet connection, or API keys are required. Creating a new world builds the Museum of Crystals and Symmetry, 4-wing Campus, Symmetry Town & Underground Crystal Mine, 6 offline crystal exhibit rooms, and 23 connected symmetry worlds in under a minute. See [docs/INSTALLATION.md](docs/INSTALLATION.md) for platform-specific paths and the offline verification checklist.
 
 ### Controls summary
 
@@ -98,29 +98,56 @@ Players spawn in the foyer of the **Museum of Crystals and Symmetry**:
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/foyer.jpg" alt="The museum foyer: a red carpet leads to the welcome board, with a framed picture of the four kinds of symmetry"></td>
+    <td width="50%"><img src="docs/images/foyer.jpg" alt="The museum foyer: red carpet framed by an inlaid Symmetry Compass Rose, four crystal vitrines, welcome board, and four-symmetries diagram"></td>
     <td width="50%"><img src="docs/images/gallery1.jpg" alt="Gallery 1: the Symmetry Gate displays, each with a plaque"></td>
   </tr>
   <tr>
-    <td>The foyer and its welcome board.</td>
+    <td>The foyer: inlaid Symmetry Compass Rose, crystal vitrines, and welcome board.</td>
     <td>Gallery 1: the four displays of the Symmetry Gate.</td>
   </tr>
   <tr>
-    <td><img src="docs/images/gallery3.jpg" alt="Gallery 3: crystal-structure models built one block per atom"></td>
-    <td><img src="docs/images/portal_hall.jpg" alt="The Portal Hall: framed portals to the worlds, each with a plaque"></td>
+    <td><img src="docs/images/gallery3.jpg" alt="Gallery 3: crystal-structure models built one block per atom beneath hanging skylight lanterns"></td>
+    <td><img src="docs/images/portal_hall.jpg" alt="The Portal Hall: Symmetry Continent Directory Desk, seating gardens, sculptures, and framed portals to all 23 symmetry worlds"></td>
   </tr>
   <tr>
-    <td>Gallery 3: crystal structures built one block per atom.</td>
-    <td>The Portal Hall: portals to all 23 symmetry worlds and 6 crystal exhibit rooms.</td>
+    <td>Gallery 3: crystal structures built one block per atom beneath skylight lanterns.</td>
+    <td>The Portal Hall: Continent Directory Desk, seating gardens, and portals to all 23 symmetry worlds and 6 exhibit rooms.</td>
   </tr>
 </table>
 
-- **Foyer, Workshop, and Visitor Information**: Orientation boards, floor plan, the **Help & AI Support Desk** (`Concierge Aura`, `/support`), **The Unit Cell Shop** (`Shopkeeper Toby`, crystal vitrines), floor symmetry mosaics, the **Try-it Pad** to the west (levers **T**, **R**, **M**, **I** testing chirality—where a mirror or inversion copy can be rotated to match the original if and only if the shape possesses an improper symmetry operation: a mirror plane, an inversion centre, or a rotoinversion such as `-4`—plus a craft reading nook), and **Visitor Information** to the east (glossary, reading corner, Prism desk, and south-wall pixel billboard).
-- **Gallery 1 — Four kinds of symmetry**: Displays A–D introducing translation, rotation, reflection, and inversion (the Tier-0 Symmetry Gate quiz), flanked by exact crystallographic sculptures (including `-4` rotoinversion and `-43m` tetrahedral sculptures) and west/east double side doors opening onto the outdoor campus.
-- **Gallery 2 — A history of crystallography & holograms**: Twelve illustrated history panels from Steno (1669) to the International Year of Crystallography (2014), Haüy's stepped octahedron, `Docent Dr. Steno`, and six static particle-hologram pedestals previewing the six crystal exhibit rooms.
-- **Gallery 3 — Crystals at the atomic scale**: Six block-scale crystal structure models—copper (`fcc`, `Fm-3m`), alpha-iron (`bcc`, `Im-3m`), rock salt (`NaCl`, `Fm-3m`), caesium chloride (`CsCl`, `Pm-3m`), strontium titanate perovskite (`SrTiO3`, `Pm-3m`), and diamond (`C`, `Fd-3m`)—each paired with a unit-cell diagram and a gold clue crystal (`/hunt`), plus a north study promenade with `Dr. Ada Miller`.
-- **Portal Hall**: Framed portals ordered by tier leading to 23 themed symmetry worlds (each surrounded by bespoke architectural follies, pavilions, or gardens matching its symmetry), exact `2/m` and chiral `222` sculptures, `Scout Nova`, and six side-wall portals (`exhibit_1`–`exhibit_6`) leading to walk-in unit-cell crystal exhibit rooms.
-- **Four-Wing Museum Campus & 14-Book Library**: Walk outside through the Foyer or Gallery 1 side doors (or teleport via `/goto park`, `cafe`, `library`, `observatory`, `amphitheatre`, `promenade`, `help_desk`) to explore **South Grand Symmetry Park** (Bragg Reflecting Pool and two exact `23 × 23` `4mm` parterre gardens), **West Bravais Park** (Café Lattice with `Barista Matteo` and `PhD Student Sam`, an exact 180°-symmetric **2-Fold Hedge Maze**, Hexagonal Crystal Gazebo, and **Symmetry Amphitheatre**), **East Campus** (the two-story **Royal Crystallographic Library** with `Archivist Clara` and `Quiet Reader Owen`, and the **X-Ray Diffraction Observatory** topped by a 4-fold Laue skylight with `Astronomer Astrid`), and the **North Crystal Promenade & Statue Terrace**. Fifteen reading lecterns and interactive bookshelves across the museum and campus—and `/books` anywhere—open 14 illustrated crystallography volumes offline with persistent **Reader's Passport** progress (`X / 14 books read`), populated by a 27-NPC cast (4 AI-capable personas with deterministic offline fallbacks, 14 deterministic character NPCs, 1 guide NPC, and 8 museum visitors). All 27 NPCs display role-coloured floating nametags, turn to face interacting players, and open centered dialogue cards (`crystalminer:npc_dialog`) with portraits, `Next` cycling, and landmark actions.
+- **Foyer, Workshop, and Visitor Information**: Orientation boards, floor plan, inlaid **Symmetry Compass Rose** mosaic island and four slate-plinth crystal vitrines, the **Help & AI Support Desk** (`Concierge Aura`, `/support`), **The Unit Cell Shop** (`Shopkeeper Toby`, crystal vitrines), the **Try-it Pad** to the west (levers **T**, **R**, **M**, **I** testing chirality—where a mirror or inversion copy can be rotated to match the original if and only if the shape possesses an improper symmetry operation: a mirror plane, an inversion centre, or a rotoinversion such as `-4`—plus a craft reading nook), and **Visitor Information** to the east (glossary, reading corner, Prism desk, and south-wall pixel billboard).
+- **Gallery 1 — Four kinds of symmetry**: Displays A–D introducing translation, rotation, reflection, and inversion (the Tier-0 Symmetry Gate quiz), Curator's Bench & Planter Promenade, exact crystallographic sculptures (including `-4` rotoinversion and `-43m` tetrahedral sculptures), and west/east double side doors opening onto the outdoor campus.
+- **Gallery 2 — A history of crystallography & holograms**: Twelve illustrated history panels from Steno (1669) to the International Year of Crystallography (2014), woven aisle runners, study seating alcoves, six specimen vitrines, Haüy's stepped octahedron, `Docent Dr. Steno`, and six static particle-hologram pedestals previewing the six crystal exhibit rooms.
+- **Gallery 3 — Crystals at the atomic scale**: Six block-scale crystal structure models—copper (`fcc`, `Fm-3m`), alpha-iron (`bcc`, `Im-3m`), rock salt (`NaCl`, `Fm-3m`), caesium chloride (`CsCl`, `Pm-3m`), strontium titanate perovskite (`SrTiO3`, `Pm-3m`), and diamond (`C`, `Fd-3m`)—each paired with a unit-cell diagram and a gold clue crystal (`/hunt`), flanked by mineral study desks, 16 hanging brass-rod skylight lanterns, and `Dr. Ada Miller` on the north promenade.
+- **Portal Hall**: Framed portals ordered by tier leading to 23 expanded (`R = 68`) themed symmetry worlds on the connected **Symmetry Continent**, tier-aligned rugs, four seating gardens, the grand **Symmetry Continent Directory Desk** (`crystalminer:continent_atlas`), exact `2/m` and chiral `222` sculptures, `Scout Nova`, and six side-wall portals (`exhibit_1`–`exhibit_6`) leading to walk-in unit-cell crystal exhibit rooms.
+- **Four-Wing Museum Campus**: Walk outside through the Foyer or Gallery 1 side doors (or teleport via `/goto park`, `cafe`, `library`, `observatory`, `amphitheatre`, `promenade`, `help_desk`) to explore **South Grand Symmetry Park** (Bragg Reflecting Pool and two exact `23 × 23` `4mm` parterre gardens), **West Bravais Park** (SW **Bravais Orchard & Outdoor `p4m` Symmetry Chess Pavilion**, Café Lattice with `Barista Matteo` and `PhD Student Sam`, exact 180°-symmetric **2-Fold Hedge Maze**, Hexagonal Crystal Gazebo, and **Symmetry Amphitheatre**), **East Campus** (SE **Haüy Cleavage Courtyard & Calcite Fountain**, two-story **Royal Crystallographic Library** with `Archivist Clara` and `Quiet Reader Owen`, copper-domed **X-Ray Diffraction Observatory** topped by a 4-fold Laue skylight with `Astronomer Astrid`, and NE **Astronomer's Sundial Terrace**), and the **North Crystal Promenade & Statue Terrace**.
+- **Symmetry Town & Underground Crystal Mine**: Six surrounding architectural districts and a full subterranean mine complex reachable on foot or via `/goto market`, `clocktower`, `synchrotron`, `glasshouse`, `mine`, `geodes`, `belltower`, and `artisans`:
+  - **South — Crystal Canal, Symmetry Market Square & Clock Tower**: Arched stone bridges spanning the Crystal Canal, Canal Mine Express Kiosk, 24 m **Octahedral Clock Tower** (`Clockmaker Horatio`), six craft stalls (`Gem Cutter Maya`, `Baker Emil`), and eight furnished Academic Townhouses with clickable doors.
+  - **North — Synchrotron Storage Ring Lab**: Circular copper-and-glass storage ring (`R_in = 24`, `R_out = 34`) lined with clickable `beamline_magnet` consoles, four tangential Beamline Hutches (`BL-1`–`BL-4`), walk-in courtyard park & fountain, visitor terrace, and `Dr. Lin`.
+  - **Southwest — Arched Botanical Glasshouse & Phyllotaxis Conservatory**: Vaulted glass conservatory with honeycomb `mosaic_6` flooring, golden-angle floral beds, interactive conservatory console, and `Botanist Iris`.
+  - **Southeast — Mineralogy Guild Hall, Mine Headframe & Underground Crystal Mine**: Assay Office (`geode_lab`), Mine Headframe, walkable spiral descent shaft, and clickable **Mine Cage Elevator** `waystone` connecting `(146, 1, -76)` ↔ `(146, -18, -76)`. Below ground (`Y = -26..-5`), `Chief Geologist Dr. Mohs` and `Miner Pip` staff timbered `mine_rail` drifts branching into **4 Giant Walk-In Crystal Geode Caverns**: *Amethyst Cathedral* (`SiO2`, `P3_1 2 1`), *Fluorite Cube Vault* (`CaF2`, `Fm-3m`), *Pyrite Striation Chamber* (`FeS2`, `Pa-3`), and *Emerald Beryl Grotto* (`Be3Al2Si6O18`, `P6/mcc`).
+  - **Northwest & Northeast**: **Artisans' Lapidary Quarter** (`Lapidary Master Kaito`) with a 22 m climbable **West Crystal Lookout Tower**, and the 26 m **Crystal Bell Tower** (`Bellkeeper Sol`) overlooking the **Geode Sculpture Park**.
+- **Procedural Crystal World Terrain & Connected 23-World Symmetry Continent**: Beyond Symmetry Town's flat plateau, `mapgen_terrain.lua` deterministically generates five crystallographic biomes—*Crystal Highlands* (snow-capped peaks up to `y = 50` with glowing amethyst & quartz spires), *Symmetry Pine Forest* (oak & tapered pine conifers, wildflowers, crystal clusters), *Stratified Crystal Canyon* (sandstone rivers at `y = 0`), *Basalt Symmetry Badlands* (stepped mesas with ancient 3-, 4-, and 6-fold monoliths), and *Subterranean Geode Caverns* (`y = -48..-12`, safely excluded beneath Town, Museum, Campus, and Underground Mine). All 23 symmetry worlds expand to radius `R = 68` on a `5 × 5` continent grid (`160`-block spacing), joined by 36 paved inter-world **Crystal Avenues**, 15 river-crossing stone bridge arches, 20 **Crystal Overlook Belvederes**, 23 world `waystone`s, and 4 **Tier Junction Plazas** (with `Cartographer Vera` at the SW Junction `(480, 1, 480)`).
+- **14-Book Library & 37-NPC Cast**: Twenty-six reading lecterns and interactive bookshelves across the museum, campus, town, and mine—and `/books` anywhere—open 14 illustrated crystallography volumes offline with persistent **Reader's Passport** progress (`X / 14 books read`). All **37 immortal NPCs** (1 guide, 8 visitors, 4 AI-capable personas with deterministic offline fallbacks, and 24 museum/campus/town/mine/continent character NPCs across 21 bespoke 6-face pixel-art skins) display role-coloured floating nametags, turn to face interacting players, and open centered dialogue cards (`crystalminer:npc_dialog`) with portraits, `Next` cycling, and landmark actions.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/town_market_clocktower.jpg" alt="Symmetry Town South showing the Crystal Canal, arched stone bridges, Symmetry Market Square craft stalls, Octahedral Clock Tower, and Academic Townhouses"></td>
+    <td width="50%"><img src="docs/images/town_synchrotron.jpg" alt="Synchrotron Storage Ring Lab north of campus with its circular copper roof, central courtyard fountain, glowing beamline transfer pipes, and four tangential beamline hutches"></td>
+  </tr>
+  <tr>
+    <td>Symmetry Town South: Crystal Canal, arched stone bridges, Market Square stalls, Octahedral Clock Tower, and Academic Townhouses.</td>
+    <td>Synchrotron Storage Ring Lab: circular storage ring, walk-in courtyard park, beamline magnets, and four tangential hutches.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/town_glasshouse_canal.jpg" alt="Arched Botanical Glasshouse and Phyllotaxis Conservatory with honeycomb mosaic floor, botanical beds, and Crystal Canal beyond"></td>
+    <td><img src="docs/images/town_mine_geodes.jpg" alt="Amethyst Cathedral walk-in giant crystal geode cavern inside the Underground Crystal Mine with glowing purple crystal spires, basalt dome, and mineral reflecting pool"></td>
+  </tr>
+  <tr>
+    <td>Botanical Glasshouse &amp; Phyllotaxis Conservatory: arched glass vault, honeycomb <code>mosaic_6</code> floor, and natural symmetry exhibits.</td>
+    <td>Underground Crystal Mine: <em>Amethyst Cathedral</em> walk-in giant geode cavern (depth <code>Y = -18</code>), one of four subterranean geode vaults.</td>
+  </tr>
+</table>
 
 <table>
   <tr>
@@ -141,13 +168,13 @@ Players spawn in the foyer of the **Museum of Crystals and Symmetry**:
   </tr>
 </table>
 
-### Interactive museum, campus, and signage systems
+### Interactive museum, campus, town, and signage systems
 
-Every interactive station runs 100% offline with zero HTTP calls and respects all five protected assessment, quiz, prediction, and clue dialogs:
+Every one of the **13 offline interactive systems** runs with zero HTTP calls and respects all five protected assessment, quiz, prediction, and clue dialogs:
 
 - **Adaptive Day/Night signage (`/signtheme [auto|day|night]`)**: Warm-ivory parchment plaques in daylight (`glow = 5`) transition automatically at night (`tod < 0.21` or `tod > 0.79`) to illuminated obsidian-navy placards (`glow = 9`) with champagne-ivory lettering and glowing cyan metadata lines.
-- **Interactive bookshelves & Reader's Passport**: Click any museum, campus, or world bookshelf (or lectern) to read its featured volume and track `X / 14 books read` across sessions.
-- **Chalkboard Bragg's Law Lab**: Click any chalkboard in the Workshop, Library, Café, Observatory, Amphitheatre, or symmetry worlds to tune lattice spacing `d`, angle `θ`, X-ray source (`Mo-Kα`, `Cu-Kα`, `Cr-Kα`), and order `n` for $2d \sin\theta = n\lambda$, snap to exact Bragg peaks, or browse the *Point Groups Quick Ref*.
+- **Interactive bookshelves & Reader's Passport**: Click any museum, campus, town, mine, or world bookshelf (or lectern) to read its featured volume and track `X / 14 books read` across sessions.
+- **Chalkboard Bragg's Law Lab**: Click any chalkboard in the Workshop, Library, Café, Observatory, Amphitheatre, Town, or symmetry worlds to tune lattice spacing `d`, angle `θ`, X-ray source (`Mo-Kα`, `Cu-Kα`, `Cr-Kα`), and order `n` for $2d \sin\theta = n\lambda$, snap to exact Bragg peaks, or browse the *Point Groups Quick Ref*.
 - **Virtual Laue Diffractometer**: Click the Observatory diffractometer to scan NaCl (`Fm-3m`, 4-fold), Copper (`Fm-3m`, 4-fold), Diamond (`Fd-3m`, systematic absences), Quartz (`P3_1 2 1` / `P3_2 2 1`, 6-fold via Friedel's Law), and a 10-fold golden-ratio Quasicrystal.
 - **Café Lattice 14 Bravais Espresso Menu**: Click the counter to sample 6 blends spanning all 7 crystal systems and 14 Bravais lattices, granting a 60-second caffeine speed boost (`speed = 1.45, jump = 1.18`) that reconciles cleanly with sitting and disconnects.
 - **Unit Cell Shop & Mineral Specimen Vitrines**: Click any vitrine for curated mineral specimen cards (8 minerals) or click the Foyer shop counter to equip 4 free hotbar block palettes (*Classic Rainbow*, *Gemstone Vault*, *Earth & Mineral*, *Monochrome Blueprint*).
@@ -155,6 +182,10 @@ Every interactive station runs 100% offline with zero HTTP calls and respects al
 - **Symmetry Amphitheatre Live 3D Stage Demos**: Click the stage console to step through 6 live 3D demonstrations (`P1`, `4`, `m`, `-1`, `-4`, and the `4_1` screw helix) suspended over the stage and auto-cleared back to air.
 - **Sittable chairs & benches**: Right-click any chair or bench to sit down; press **Space**, **Shift**, move away, or right-click again to stand up.
 - **Mystery Lab Detective's Elimination Notebook**: Click the chalkboard or study desk in the Mystery Lab to log your own rotation, mirror, inversion, and copy-count observations across sessions without spoilers.
+- **Synchrotron X-Ray Beamline Console (`crystalminer:synchrotron_lab`)**: Click any `beamline_magnet` console or `Dr. Lin` in the Synchrotron Storage Ring Lab to tune photon energy across 7 steps (`6–25 keV`), compute exact CODATA 2018 wavelength $\lambda = 12.3984198 / E$, compare against Cu-Kα (`1.5406 Å`) and Mo-Kα (`0.7107 Å`), inspect $d_{\min}$, and calculate exact Bragg $2\theta$ across 5 crystal planes (`Si (111)`, `NaCl (200)`, `Diamond (111)`, `Quartz (101)`, `Lysozyme`).
+- **Underground Crystal Mine Mineral Identifier (`crystalminer:geode_lab`)**: Click crystal ore veins, the Assay Office counter, `Dr. Mohs`, `Miner Pip`, or `Master Kaito` to inspect 8 mine species cards (formulas, crystal systems, space groups, Mohs hardness, cleavage, luster, habits) and play the 3-step **Field Identification Challenge** (Hardness → Cleavage & Luster → Habit & Space Group).
+- **Botanical Glasshouse Conservatory Guide (`crystalminer:glasshouse_guide`)**: Click the Glasshouse waystone, conservatory console, or `Botanist Iris` to compare 5 real natural symmetry phenomena: Sunflower phyllotaxis (`137.508°` golden angle), Honeycomb (`p6m`), Snowflake Ice Ih (`6/mmm`), Radiolaria (`m-3-5`), and Nautilus/Quartz chirality.
+- **5×5 Symmetry Continent Atlas (`crystalminer:continent_atlas`) & Mine Cage Elevator**: Click the Portal Hall Directory Desk, any of the 23 world `waystone`s, any of the 4 Continent Junction `waystone`s, or `Cartographer Vera` to see your live coordinates, connected N/S/E/W Crystal Avenue neighbours, distances, tier badges, and 1-click travel to unlocked worlds and Town hubs. Click any Mine Elevator `waystone` (Canal Express Kiosk, Mine Headframe, or Underground Mine Hub) for instant smooth transit between `(146, 1, -76)` and `(146, -18, -76)`.
 
 ### Five-tier curriculum
 
@@ -189,7 +220,7 @@ Answering every `/quiz` question at a learner's current tier unlocks building in
 | `/explain` | Re-open the illustrated guide window for your current location |
 | `/quiz` | Answer tier questions for the current world (or review questions once completed) |
 | `/progress` | Show your current tier and how many questions remain to unlock the next tier |
-| `/regions`, `/goto <place>`, `/spawn` | List all regions, teleport to a region ID or campus landmark (`park`, `cafe`, `library`, `observatory`, `amphitheatre`, `promenade`, `help_desk`), or return to the museum foyer |
+| `/regions`, `/goto <place>`, `/spawn` | List all regions, teleport to a region ID, campus landmark (`park`, `cafe`, `library`, `observatory`, `amphitheatre`, `promenade`, `help_desk`), or Symmetry Town & Mine landmark (`market`, `clocktower`, `synchrotron`, `glasshouse`, `mine`, `geodes`, `belltower`, `artisans`), or return to the museum foyer |
 | `/books [book_id]` | Browse or read the 14 crystallography books with Reader's Passport progress (also accessible by clicking any reading lectern or bookshelf) |
 | `/support [controls\|faq\|ai\|ask]` | Open Concierge Aura's 4-tab Help Desk (controls & clickable campus warps, offline FAQ, AI backend setup guide, and offline/online help chat) |
 | `/signtheme [auto\|day\|night]` | Inspect or switch the adaptive day/night signage theme (auto switches by Luanti time of day) |
@@ -255,7 +286,7 @@ To enable optional live AI chat:
 
 ### Requirements
 
-- **LuaJIT** (`luajit` or `lua5.1`) for the 26 pure-Lua unit test suites and performance benchmark (`tests/bench_performance.lua`).
+- **LuaJIT** (`luajit` or `lua5.1`) for the 28 pure-Lua unit test suites and performance benchmark (`tests/bench_performance.lua`).
 - **Python 3** (stdlib only) for `tests/test_ai_bridge.py` and `tools/analyze_assessments.py`.
 - **Luanti server** (`luanti --server`, `luantiserver`, or `minetestserver`, version 5.4+) for the headless in-server integration self-test (`mods/crystalminer/selftest.lua`).
 - **Optional (asset regeneration only)**: Python 3 with pinned dependencies in [`tools/requirements.txt`](tools/requirements.txt) (`Pillow==12.2.0`, `numpy==2.4.4`, `soundfile==0.13.1`, or `ffmpeg` with `libvorbis`) and DejaVu Sans fonts (`tools/font_util.py`). All generated textures, glyph metrics, sounds, meshes, and baked exhibits are committed to the repository, so normal installation and testing require no asset build step.
@@ -295,7 +326,9 @@ tests/run_all.sh --with-web [path-to-luanti-binary]
 | `tests/test_exhibit_notice.lua` | Loading-stage HUD lifecycle and Luanti 5.4–5.18 HUD field compatibility |
 | `tests/test_hologram.lua` | Gallery 2 3-tier LOD hologram point budgets, visibility gating, mapblock emergence retries, and plaque text |
 | `tests/test_signs.lua` | DejaVu glyph metrics, adaptive day/night sign textures & glow, `/signtheme`, lectern geometry, scenery hooks, UTF-8 safety, and single-pass `on_activate` deserialization |
-| `tests/test_interactions.lua` | All 9 interactive gameplay systems: Bragg's Law math, Laue diffractometer symmetries, Café Lattice caffeine/sit reconciliation, 8 mineral cards & 4 palettes, Hedge Maze timer, 6 Amphitheatre stage demos, Mystery Lab notebook anti-leak, and 5-dialog guards |
+| `tests/test_interactions.lua` | All 13 offline interactive gameplay systems: Bragg's Law math, Laue diffractometer symmetries, Café Lattice caffeine/sit reconciliation, 8 mineral cards & 4 palettes, Hedge Maze timer, 6 Amphitheatre stage demos, Mystery Lab notebook anti-leak, Synchrotron CODATA 2018 console, Mine Mineral Identifier & Field Challenge, Botanical Glasshouse guide, 5×5 Continent Atlas & Mine Elevator, and 5-dialog guards |
+| `tests/test_terrain.lua` | Procedural `mapgen_terrain.lua` O(1) flat-zone clearance mask, all 5 crystallographic biomes & horizon peaks, subterranean cave exclusion under Town/Mine/Roads, 36-link road continuity, chunk-seam voxel exactness, 80³ benchmark, 19 new nodes & 20 PNGs |
+| `tests/test_town.lua` | All 7 pairwise-disjoint Symmetry Town & Underground Crystal Mine boxes, 3D walkable BFS from surface headframe down spiral shaft to all 4 Giant Geode Caverns, NPC/waypoint clearances, 3D sign backing/corridors, lecterns, and zero Mystery Lab spoilers |
 | `tests/test_guides.lua` | Consistency between guide orbit counts, board text, and symmetry engine multiplicities |
 | `tests/test_next_hint.lua` | Context-sensitive `"Next: ..."` hint progression |
 | `tests/test_sounds.lua` | Audio asset coverage for every registered node and Minetest 5.4 `dynamic_add_media` compatibility |
@@ -303,11 +336,11 @@ tests/run_all.sh --with-web [path-to-luanti-binary]
 | `tests/test_tutor.lua` | Grounded curriculum prompt construction, provider configurations, rate limiting, bounded retries, secret redaction, and offline default |
 | `tests/test_books.lua` | All 14 interactive books, hypertext italics/bold, Mystery Lab anti-leak, 5-dialog non-interference guard, all 9 exact sculptures, and interior furniture invariants |
 | `tests/test_campus.lua` | 4-wing campus bounds (`579` mapblocks), `4mm` parterres & Observatory skylight, `mm2`/`4mm` Bragg Pool, 180° Hedge Maze symmetry & BFS solvability, Royal Library stairs, NPC/waypoint clearances, and campus signs |
-| `tests/test_npc_roster.lua` | 27-NPC roster parity, 15 custom skins, stationary facings, Mystery Lab anti-leak & offline oracle check, `llamacpp`/`local_bridge` presets, and `/support` runtime |
+| `tests/test_npc_roster.lua` | 37-NPC roster parity, 21 custom skins, stationary facings, Mystery Lab anti-leak & offline oracle check, `llamacpp`/`local_bridge` presets, and `/support` runtime |
 | `tests/test_ai_bridge.py` | Loopback-only binding, DNS-rebinding `Host`/`Origin`/`Sec-Fetch-Site` guards, `SUBMODEL_RE` flag-injection blocking, empty temp `cwd`, and tool-disabled CLI argv for `tools/ai_bridge.py` |
 | `tests/test_offline_acceptance.lua` | End-to-end offline curriculum, 45-minute Tier-1 lesson, `intro` pre/post assessment, name-free CSV export, and Hake/Marx–Cummings scoring |
 | `tests/bench_performance.lua` | Billboard VRAM budget, deduplicated symmetry markers, $O(N^2)$ mirror planes, symmetry throughput, `VoxelManip` call counts, and 500-cycle memory bounds |
-| `mods/crystalminer/selftest.lua` | Headless Luanti server integration checks (246 runtime checks across world emergence, protection allowlist, quizzes, modes, tour, exhibits, holograms, adaptive signage, 27 NPCs, all 9 interactive mechanics, assessments, CSV export, and teacher commands) |
+| `mods/crystalminer/selftest.lua` | Headless Luanti server integration checks (254 runtime checks across world emergence, procedural terrain & SW Continent Junction, Symmetry Town & Underground Mine geodes, protection allowlist, quizzes, modes, tour, exhibits, holograms, adaptive signage, 37 NPCs, all 13 interactive mechanics, expanded `R = 68` worlds, assessments, CSV export, and teacher commands) |
 | `tests/test_web.mjs` | Experimental browser companion parity against Lua (`--with-web` / `experimental-web` CI job) |
 
 GitHub Actions ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) runs the primary `luanti` matrix across Minetest `5.4.1` (Ubuntu 22.04), Minetest `5.6.1` (Ubuntu 24.04), and official Luanti `5.18.1` (GHCR), separated from the independent `experimental-web` job.
@@ -330,10 +363,11 @@ docs/
   images/                         Screenshots used in documentation
 paper/
   paper.md, paper.bib             JOSE manuscript draft and verified BibTeX references
-mods/crystalminer/                Primary Luanti game mod (50 Lua modules)
-  init.lua                        Kernel, single allowlist protection, mapblock emergence, quizzes, commands
-  scenery_nodes.lua               23 web-compatible architectural, mosaic, vitrine, furniture, and crystal nodes with interactive hooks
-  interactions.lua                9 offline interactive museum/campus/world systems (Bragg lab, diffractometer, café, shop/vitrines, maze timer, stage demos, sitting, Mystery Lab notebook)
+mods/crystalminer/                Primary Luanti game mod (53 Lua modules)
+  init.lua                        Kernel, procedural mapgen_terrain wiring, zone HUD, single allowlist protection, mapblock emergence, quizzes, commands
+  mapgen_terrain.lua              Pure-Lua procedural 5-biome Crystal World terrain, subterranean geode caverns, and 23-World Continent road/bridge/junction network
+  scenery_nodes.lua               42 web-compatible architectural, geological, conifer, crystal ore, synchrotron, waystone, mosaic, vitrine, furniture, and crystal nodes
+  interactions.lua                13 offline interactive systems (Bragg lab, diffractometer, café, shop/vitrines, maze timer, stage demos, sitting, Mystery Lab notebook, synchrotron lab, geode identifier, glasshouse guide, 5x5 Continent Atlas & Mine Elevator)
   symmetry.lua                    Pure-Lua doubled-integer affine engine (32 point groups, 17 plane groups, detection)
   elements.lua                    3D symmetry-element marker geometry and differential particle spawner sync
   stereo.lua                      International Tables stereographic projection (orthonormal & 120° hexagonal)
@@ -347,12 +381,13 @@ mods/crystalminer/                Primary Luanti game mod (50 Lua modules)
   modes.lua                       /step slow-motion named copies and /byhand manual symmetry construction
   tour.lua                        6-stop guided visitor tour (/tour) scoped to the active stop
   gate.lua                        Symmetry Gate Display A-D geometry
-  decor.lua, world_builds.lua, worlds.lua  Themed architecture across all 23 symmetry worlds, arrival plazas, arches, boards, and portals
+  decor.lua, world_builds.lua, worlds.lua  Expanded R=68 symmetry worlds, cardinal continent roads, belvederes, waystones, arrival plazas, arches, boards, and portals
   lobby.lua, doors.lua            Museum of Crystals and Symmetry building, rooms, Portal Hall, and doors
-  campus_layout.lua, campus.lua   4-wing Museum Campus grounds, Bragg Pool, Café Lattice, Hedge Maze, Library, Observatory, Promenade, and /goto waypoints
+  campus_layout.lua, campus.lua   4-wing Museum Campus grounds, Bragg Pool, Bravais Orchard, Haüy Courtyard, Sundial Terrace, Café Lattice, Hedge Maze, Library, Observatory, Promenade, and /goto waypoints
+  town_layout.lua, town.lua       6-district Symmetry Town (Crystal Canal, Market & Clock Tower, Synchrotron Ring, Botanical Glasshouse, Guild & Mine Headframe, Artisans' Quarter, Bell Tower) & Underground Crystal Mine with 4 Giant Geode Caverns
   signs.lua, sign_metrics.lua     Adaptive day/night DejaVu Sans entity signs (/signtheme), glyph width metrics, and framed pictures
-  furniture.lua, sculptures.lua   Carpets, sittable benches, Help Desk, Unit Cell Shop, vitrines, lecterns, floor plan, and 9 exact sculptures
-  npc_roster.lua, npc.lua         27 immortal NPCs with floating nametags and centered dialogue cards (1 guide, 8 visitors, 4 AI personas, 14 museum/campus/world characters)
+  furniture.lua, sculptures.lua   Carpets, Compass Rose, sittable benches, Help Desk, Unit Cell Shop, Continent Directory Desk, vitrines, lecterns, floor plan, and 9 exact sculptures
+  npc_roster.lua, npc.lua         37 immortal NPCs with floating nametags and centered dialogue cards (1 guide, 8 visitors, 4 AI personas, 24 museum/campus/town/mine/world/continent characters across 21 skins)
   support.lua                     4-tab /support concierge (Concierge Aura) and offline/online persona chat UI
   museum.lua, structures.lua      Gallery 3 atomic crystal models (Cu, Fe, NaCl, CsCl, SrTiO3, C) and clue crystals
   exhibits.lua                    6 permanent crystal exhibit portals and walk-in room shells
@@ -371,7 +406,7 @@ mods/crystalminer/                Primary Luanti game mod (50 Lua modules)
   models/crystalminer_atom.obj    Rounded superellipsoid atom mesh (generated by tools/make_atoms.py)
   textures/                       Deterministically generated block, scenery, NPC skin, glyph, figure, stereogram, and atom PNGs
 menu/                             Luanti main-menu icon and header banner
-tests/                            26 LuaJIT unit test suites, Python ai_bridge tests, headless server test runner, and run_all.sh
+tests/                            28 LuaJIT unit test suites, Python ai_bridge tests, headless server test runner, and run_all.sh
 tools/                            Deterministic offline Python/Lua asset generators (incl. make_npc_art.py), loopback ai_bridge.py, web exporters, and analyze_assessments.py
 experimental/web/                 Experimental Three.js + PHP browser companion (outside primary JOSE scope)
 ```

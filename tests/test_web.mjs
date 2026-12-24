@@ -365,7 +365,7 @@ run("all 14 museum books export cleanly with lectern book_id parity and zero Mys
   const bookNodes = museum.meta.filter((m) => m.book_id);
   const lecterns = bookNodes.filter((m) => blockAt.get(m.pos.join(",")) === "crystalminer:lectern");
   const shelves = bookNodes.filter((m) => blockAt.get(m.pos.join(",")) === "crystalminer:bookshelf");
-  eq(lecterns.length, 15, "15 museum + campus lecterns");
+  eq(lecterns.length, 25, "25 museum + campus + surface town lecterns");
   eq(shelves.length > 0, true, "interactive bookshelves carry book_id metadata");
   eq(lecterns.length + shelves.length, bookNodes.length, "every book_id sits on a lectern or bookshelf");
   for (const n of bookNodes) {
@@ -373,7 +373,7 @@ run("all 14 museum books export cleanly with lectern book_id parity and zero Mys
   }
 });
 
-run("web Support/Persona UX has zero innerHTML, zero 4/m leaks, valid 7 campus_waypoints, and 24 museum+campus NPCs", () => {
+run("web Support/Persona UX has zero innerHTML, zero 4/m leaks, valid 7 campus + 7 town waypoints, and 31 surface NPCs", () => {
   for (const jsFile of ["ui.js", "main.js", "museum.js"]) {
     const src = readFileSync(WEB + "/js/" + jsFile, "utf8");
     eq(src.includes("innerHTML"), false, jsFile + " must never use innerHTML");
@@ -388,7 +388,16 @@ run("web Support/Persona UX has zero innerHTML, zero 4/m leaks, valid 7 campus_w
     eq(blockAt.has([x, y, z].join(",")), false, "waypoint " + id + " feet air");
     eq(blockAt.has([x, y + 1, z].join(",")), false, "waypoint " + id + " head air");
   }
-  eq(museum.npcs.length, 24, "24 exported museum + campus NPCs");
+  const townWpIds = ["market", "clocktower", "synchrotron", "glasshouse", "mine", "belltower", "artisans"];
+  const townWps = museum.town_waypoints || {};
+  for (const id of townWpIds) {
+    const wp = townWps[id];
+    eq(!!(wp && wp.pos && typeof wp.yaw === "number"), true, "town waypoint " + id);
+    const { x, y, z } = wp.pos;
+    eq(blockAt.has([x, y, z].join(",")), false, "town waypoint " + id + " feet air");
+    eq(blockAt.has([x, y + 1, z].join(",")), false, "town waypoint " + id + " head air");
+  }
+  eq(museum.npcs.length, 31, "31 exported museum + campus + surface town NPCs");
   const byNpcId = new Map(museum.npcs.map((n) => [n.id, n]));
   eq(byNpcId.get("concierge_aura")?.role, "support", "Concierge Aura has support role");
   eq(byNpcId.get("archivist_clara")?.role + ":" + byNpcId.get("archivist_clara")?.persona, "ai_persona:librarian");
