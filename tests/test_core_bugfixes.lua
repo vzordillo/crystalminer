@@ -1131,4 +1131,69 @@ T.run("R2-05: /showcase clears pre-existing region blocks and resets /byhand and
 	end, { settings_bool = { ["crystalminer.pretest"] = false } })
 end)
 
+T.run("R2-08: guided tour Stop 6 (crystal_museum) stays active inside Gallery 3 and ends when leaving it", function()
+	with_server(function(env)
+		local cm = env.cm
+		local function start_stop6(name)
+			local pl = env.connect(name, { x = 0, y = 1, z = -44 })
+			env.srv.commands.tour.func(name, "")
+			for _ = 1, 5 do env.srv.commands.tour.func(name, "next") end
+			T.ok(cm.tour_state[name] ~= nil and cm.tour_state[name].i == 6, name .. " reached tour Stop 6")
+			return pl
+		end
+
+		-- 1. Staying inside Gallery 3 (including walking to all 6 clue crystals and solving one) keeps Stop 6 active.
+		local g3 = start_stop6("g3_stay")
+		env.tick(0.6)
+		T.ok(cm.tour_state["g3_stay"] ~= nil and cm.tour_state["g3_stay"].i == 6, "Stop 6 active at Gallery 3 arrival")
+		for _, ex in ipairs(cm.museum_layout) do
+			g3:set_pos({ x = ex.clue.x, y = ex.clue.y, z = ex.clue.z })
+			env.tick(0.6)
+			T.ok(cm.tour_state["g3_stay"] ~= nil and cm.tour_state["g3_stay"].i == 6,
+				"Stop 6 stays active at clue crystal " .. ex.ex.id)
+		end
+		local c1 = cm.museum_layout[1]
+		env.core.get_meta(c1.clue):set_string("exhibit", c1.ex.id)
+		env.srv.nodes["crystalminer:clue"].on_punch(c1.clue, { name = "crystalminer:clue" }, g3)
+		env.submit("g3_stay", "crystalminer:clue", { ["c_" .. c1.ex.clue.answer] = "x" })
+		env.tick(0.6)
+		T.eq(cm.discoveries("g3_stay"), 1, "clue crystal solved during Stop 6")
+		T.ok(cm.tour_state["g3_stay"] ~= nil and cm.tour_state["g3_stay"].i == 6,
+			"Stop 6 remains active after solving a Gallery 3 clue crystal")
+
+		-- 2. Walking out of Gallery 3 into Portal Hall, Gallery 2, Foyer, Campus, Exhibit Room, or Mine ends Stop 6.
+		local outside_spots = {
+			{ "Portal Hall", { x = 0, y = 1, z = 70 } },
+			{ "Gallery 2", { x = -30, y = 1, z = 20 } },
+			{ "Foyer", { x = 0, y = 1, z = -44 } },
+			{ "South Park", { x = 0, y = 1, z = -90 } },
+			{ "Exhibit Room 1", { x = -263, y = 1, z = -10 } },
+			{ "Underground Mine", { x = 16, y = -18, z = -28 } },
+		}
+		for idx, spot in ipairs(outside_spots) do
+			local pname = "g3_walk_" .. idx
+			local pl = start_stop6(pname)
+			pl:set_pos(spot[2])
+			env.tick(0.6)
+			T.eq(cm.tour_state[pname], nil, "walking from Gallery 3 to " .. spot[1] .. " ended Stop 6")
+		end
+
+		-- 3. Teleporting out of Gallery 3 via /spawn, /goto portal_hall, /goto park, /goto market, /goto mine, or exhibit_1 ends Stop 6.
+		for idx, dest in ipairs({ "foyer", "portal_hall", "park", "market", "mine", "exhibit_1" }) do
+			local pname = "g3_tp_" .. idx
+			start_stop6(pname)
+			T.eq(cm.teleport(pname, dest), true, "teleport from Stop 6 to " .. dest)
+			T.eq(cm.tour_state[pname], nil, "teleporting from Stop 6 to " .. dest .. " ended Stop 6 synchronously")
+		end
+
+		-- 4. Pure helper checks (preserving 3-arg compatibility while 5-arg checks Gallery 3 bounds).
+		local stops = cm.content.tour
+		T.eq(cm.tour.should_end_on_area(stops, { i = 6 }, ""), false, "3-arg backward compatibility preserved")
+		T.eq(cm.tour.should_end_on_area(stops, { i = 6 }, "", { x = 22, y = 1, z = 12 }, cm.content.museum), false,
+			"5-arg inside Gallery 3 stays active")
+		T.eq(cm.tour.should_end_on_area(stops, { i = 6 }, "", { x = 0, y = 1, z = 70 }, cm.content.museum), true,
+			"5-arg in Portal Hall ends Stop 6")
+	end, { settings_bool = { ["crystalminer.pretest"] = false } })
+end)
+
 T.finish()

@@ -29,15 +29,36 @@ function T.can_build(stops, st, area_id)
 	return stop ~= nil and stop.at == area_id
 end
 
---- Whether moving into `new_area_id` means the player has left their current tour stop.
---- Note: init.lua's area_id_at() returns "" inside crystal_museum, so "" does not end the
---- crystal_museum stop, whereas entering any other area does.
-function T.should_end_on_area(stops, st, new_area_id)
+--- Whether `pos` lies inside Gallery 3 (the Crystal Museum), using `museum = { at, size }`.
+--- Matches Gallery 3's interior walls (west x = at[1] - 2 = -16, south z = at[3] - 1 = -4,
+--- east x = at[1] + size[1] = 60, north z = at[3] + size[3] + 1 = 60, y in [at[2] - 1, at[2] + size[2])).
+function T.in_museum(pos, museum)
+	if type(pos) ~= "table" or type(museum) ~= "table" then return false end
+	local at, size = museum.at, museum.size
+	if type(at) ~= "table" or type(size) ~= "table" then return false end
+	local x, y, z = tonumber(pos.x), tonumber(pos.y), tonumber(pos.z)
+	if not x or not y or not z then return false end
+	return x > at[1] - 2 and x < at[1] + size[1]
+		and y >= at[2] - 1 and y < at[2] + size[2]
+		and z > at[3] - 1 and z < at[3] + size[3] + 1
+end
+
+--- Whether moving into `new_area_id` (optionally at world `pos` with `museum` bounds) means the
+--- player has left their current tour stop.
+--- Note: init.lua's area_id_at() returns "" inside crystal_museum as well as Foyer, Portal Hall,
+--- Campus, Town, Exhibits, and Mine. When `pos` and `museum` are provided, leaving Gallery 3 ends
+--- the crystal_museum stop; without `pos`, "" keeps crystal_museum active for 3-arg callers.
+function T.should_end_on_area(stops, st, new_area_id, pos, museum)
 	if not st or not stops then return false end
 	local stop = stops[st.i]
 	if not stop then return true end
 	if new_area_id == stop.at then return false end
-	if stop.at == "crystal_museum" and (new_area_id == "" or new_area_id == nil) then return false end
+	if stop.at == "crystal_museum" and (new_area_id == "" or new_area_id == nil) then
+		if pos ~= nil and museum ~= nil then
+			return not T.in_museum(pos, museum)
+		end
+		return false
+	end
 	return true
 end
 
@@ -105,8 +126,33 @@ end)
 table.insert(cm.on_area, function(name, id)
 	if teleporting[name] then return end
 	local st = state[name]
-	if st and T.should_end_on_area(STOPS, st, id) then
+	if not st then return end
+	local player = core.get_player_by_name(name)
+	if T.should_end_on_area(STOPS, st, id, player and player:get_pos(), cm.content.museum) then
 		end_tour(name)
+	end
+end)
+
+local museum_check_timer = 0
+core.register_globalstep(function(dtime)
+	museum_check_timer = museum_check_timer + (dtime or 0)
+	if museum_check_timer < 0.5 then return end
+	museum_check_timer = 0
+	local to_end
+	for name, st in pairs(state) do
+		if not teleporting[name] then
+			local stop = STOPS[st.i]
+			if stop and stop.at == "crystal_museum" then
+				local player = core.get_player_by_name(name)
+				if player and not T.in_museum(player:get_pos(), cm.content.museum) then
+					to_end = to_end or {}
+					to_end[#to_end + 1] = name
+				end
+			end
+		end
+	end
+	if to_end then
+		for _, name in ipairs(to_end) do end_tour(name) end
 	end
 end)
 

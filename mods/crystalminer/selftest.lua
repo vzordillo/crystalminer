@@ -2976,6 +2976,21 @@ local function run()
 					r205_bh_before and core.get_node(r205_stray).name == "air"
 					and cm.byhand["bf_miner"] == nil and r205_det and r205_det.symbol == "m")
 				clear_region_box(r205_r)
+
+				-- R2-08: guided tour Stop 6 (crystal_museum) stays active inside Gallery 3 and ends when leaving it.
+				core.registered_chatcommands.tour.func("bf_tour", "")
+				for _ = 1, 5 do core.registered_chatcommands.tour.func("bf_tour", "next") end
+				for _, fn in ipairs(core.registered_globalsteps) do pcall(fn, 0.6) end
+				local r208_inside = cm.tour_state["bf_tour"] ~= nil and cm.tour_state["bf_tour"].i == 6
+				t_obj:set_pos({ x = 0, y = 1, z = 70 }) -- walk into Portal Hall
+				for _, fn in ipairs(core.registered_globalsteps) do pcall(fn, 0.6) end
+				local r208_left_walk = cm.tour_state["bf_tour"] == nil
+				core.registered_chatcommands.tour.func("bf_tour", "")
+				for _ = 1, 5 do core.registered_chatcommands.tour.func("bf_tour", "next") end
+				cm.teleport("bf_tour", "foyer")
+				local r208_left_tp = cm.tour_state["bf_tour"] == nil
+				check("R2-08: guided tour Stop 6 stays active inside Gallery 3 and ends on walk/teleport out",
+					r208_inside and r208_left_walk and r208_left_tp)
 			end)
 		end)
 	end

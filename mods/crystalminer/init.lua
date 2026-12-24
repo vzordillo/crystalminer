@@ -1817,7 +1817,13 @@ teleport = function(name, id)
 			return true
 		end
 	end
-	if hook("on_teleport", name, id, player) then return true end
+	if hook("on_teleport", name, id, player) then
+		local new_id, new_live = area_id_at(player:get_pos())
+		current_area[name] = new_id
+		hook("on_area", name, new_id, new_live)
+		if new_live then update_stereogram(player, new_live) end
+		return true
+	end
 	return false, "No place called " .. id .. ". Type /regions for worlds, or /goto park|cafe|library|observatory|amphitheatre|promenade|market|clocktower|synchrotron|glasshouse|mine|geodes|belltower|artisans|help_desk."
 end
 do -- shimmer for the player who travelled (portal punch, /goto, /spawn, board buttons), only on success
