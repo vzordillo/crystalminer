@@ -2060,11 +2060,14 @@ local function run()
 			local auto_night_glow = text_sign and (text_sign.object:get_properties() or {}).glow
 			core.set_timeofday(saved_tod)
 			cm.SG.set_theme_override("auto")
+			local signtheme_cmd = core.registered_chatcommands.signtheme
+			local st_multi_ok, st_multi_msg = signtheme_cmd.func("tester", "day extra")
 
-			check("adaptive day/night signage: day glow=5 [combine:, night glow=9 nsign+colorize, auto timeofday switch",
+			check("adaptive day/night signage: day glow=5 [combine:, night glow=9 nsign+colorize, auto timeofday switch, /signtheme rejects multi-word",
 				text_sign ~= nil and day_ok and night_ok and ok_auto_day
 				and auto_day_theme == "day" and auto_day_glow == 5
-				and auto_night_theme == "night" and auto_night_glow == 9,
+				and auto_night_theme == "night" and auto_night_glow == 9
+				and st_multi_ok == false and type(st_multi_msg) == "string" and st_multi_msg:find("Usage:", 1, true) ~= nil,
 				string.format("sign=%s day=%s(g=%s) night=%s(g=%s) auto=%s/%s(%s/%s)",
 					tostring(text_sign ~= nil), tostring(day_ok), tostring(p_day.glow),
 					tostring(night_ok), tostring(p_night.glow),
@@ -2265,7 +2268,7 @@ local function run()
 				string.format("ch=%s/%s/%s bn=%s/%s/%s",
 					ch_node, tostring(ch_sat), tostring(ch_stood), bn_node, tostring(bn_sat), tostring(bn_disc)))
 
-			-- 9. Mystery Lab Detective chalkboard -> opens mystery_notebook with ZERO 4/m leaks.
+			-- 9. Mystery Lab Detective chalkboard & study desk -> opens mystery_notebook with ZERO 4/m leaks.
 			local ml_ext = cm.D.extent(live("mystery_lab").region)
 			local ml_cz = math.floor((ml_ext.z0 + ml_ext.z1) / 2)
 			local ml_cb = { x = ml_ext.cx - 30, y = cm.GROUND_Y + 2, z = ml_cz - 5 }
@@ -2274,16 +2277,24 @@ local function run()
 			local ml_fs = ml_form and ml_form.fs or ""
 			submit_form(pl, "crystalminer:mystery_notebook", { chk_r4 = "x" })
 			local ml_saved = storage:get_string("mystery_notes:interactor")
-			check("interactions [9]: Mystery Lab chalkboard opens mystery_notebook, persists clues, and leaks zero 4/m",
+			ctx.forms["interactor"] = nil
+			local ml_desk = { x = ml_ext.cx - 30, y = cm.GROUND_Y + 1, z = ml_cz + 3 }
+			local ml_desk_node = click_node(ml_desk)
+			local ml_desk_form = ctx.forms["interactor"]
+			local ml_desk_fs = ml_desk_form and ml_desk_form.fs or ""
+			check("interactions [9]: Mystery Lab chalkboard & desk open mystery_notebook, persist clues, and leak zero 4/m",
 				ml_node == "crystalminer:chalkboard"
 				and ml_form ~= nil and ml_form.name == "crystalminer:mystery_notebook"
 				and ml_fs:lower():find("4/m", 1, true) == nil
+				and ml_desk_node == "crystalminer:table"
+				and ml_desk_form ~= nil and ml_desk_form.name == "crystalminer:mystery_notebook"
+				and ml_desk_fs:lower():find("4/m", 1, true) == nil
 				and ml_saved:find("r4=yes", 1, true) ~= nil
 				and ml_saved:lower():find("4/m", 1, true) == nil
 				and cm.storage == nil
 				and (not http_spy or http_spy.count() == 0),
-				string.format("node=%s saved=%s storage=%s http=%d",
-					ml_node, ml_saved, tostring(cm.storage), http_spy and http_spy.count() or 0))
+				string.format("cb=%s desk=%s saved=%s storage=%s http=%d",
+					ml_node, ml_desk_node, ml_saved, tostring(cm.storage), http_spy and http_spy.count() or 0))
 		end)
 
 		-- World buildability across all 23 symmetry worlds (incl. place_in_air across all 13 floating worlds)

@@ -164,7 +164,12 @@ register_nodebox("table", "Table",
 		{ -0.4375, -0.5, 0.3125, -0.3125, 0.375, 0.4375 },     -- NW leg
 		{ 0.3125, -0.5, 0.3125, 0.4375, 0.375, 0.4375 },       -- NE leg
 	},
-	{ paramtype2 = "facedir", sounds = cm.node_sounds("wood") })
+	{
+		paramtype2 = "facedir",
+		sounds = cm.node_sounds("wood"),
+		on_rightclick = interact_landmark_rightclick,
+		on_punch = interact_landmark_punch,
+	})
 
 -- 10. Chair (sitter faces +Z at param2 = 0, backrest at -Z, matching bench FACE)
 register_nodebox("chair_node", "Chair",

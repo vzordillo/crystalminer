@@ -380,6 +380,9 @@ T.run("adaptive Luanti globalstep, /signtheme, glow, and removed-sign pruning", 
 	T.ok(ok_status and msg_status:find("day", 1, true), "/signtheme reports status")
 	local ok_bad = cmds.signtheme.func("tester", "invalid")
 	T.eq(ok_bad, false, "invalid /signtheme argument rejected")
+	local ok_multi, msg_multi = cmds.signtheme.func("tester", "day extra")
+	T.eq(ok_multi, false, "multi-word /signtheme argument rejected cleanly without crashing")
+	T.ok(type(msg_multi) == "string" and msg_multi:find("Usage: /signtheme", 1, true), "multi-word /signtheme returns usage")
 
 	-- Prune removed sign cleanly on refresh.
 	alive2 = false
@@ -480,6 +483,21 @@ T.run("scenery_nodes lectern nodebox has zero exposed plinth ledge and wires int
 	T.eq(#calls, before_calls + 1, "labelled crystal triggers cm.interact_landmark")
 	T.eq(calls[#calls][1], "landmark", "landmark handler invoked")
 	T.eq(placed, 1, "labelled crystal does not place a block on top")
+
+	-- Table: unlabelled tables allow normal placement; Mystery Lab desk with interact="mystery_notebook" fires landmark hook.
+	local tpos = { x = 690, y = 1, z = 883 }
+	local tpt = { type = "node", under = tpos, above = { x = 690, y = 2, z = 883 } }
+	T.ok(type(nodes["crystalminer:table"].on_rightclick) == "function" and type(nodes["crystalminer:table"].on_punch) == "function",
+		"table has metadata-guarded landmark hooks")
+	local before_tbl = #calls
+	nodes["crystalminer:table"].on_rightclick(tpos, { name = "crystalminer:table" }, player, stack, tpt)
+	T.eq(#calls, before_tbl, "unlabelled table does not trigger interact_landmark")
+	T.eq(placed, 2, "unlabelled table falls through to normal block placement")
+	meta_map[mkey(tpos)] = { interact = "mystery_notebook" }
+	nodes["crystalminer:table"].on_rightclick(tpos, { name = "crystalminer:table" }, player, stack, tpt)
+	nodes["crystalminer:table"].on_punch(tpos, { name = "crystalminer:table" }, player)
+	T.eq(#calls, before_tbl + 2, "labelled Mystery Lab table triggers cm.interact_landmark on right-click and punch")
+	T.eq(placed, 2, "labelled table does not place a block on top")
 end)
 
 T.finish()

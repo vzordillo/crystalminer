@@ -457,7 +457,7 @@ if core.register_chatcommand then
 		params = "[auto | day | night]",
 		description = "Inspect or switch adaptive day/night signage theme",
 		func = function(_, param)
-			local mode = (type(param) == "string" and param or ""):match("^%s*(%S*)%s*$"):lower()
+			local mode = ((type(param) == "string" and param or ""):match("^%s*(.-)%s*$") or ""):lower()
 			if mode == "" then
 				return true, "Sign theme: " .. theme_override .. " (active: " .. SG.current_theme() .. "). Use /signtheme auto|day|night."
 			end
