@@ -256,6 +256,14 @@ T.run("zero Mystery Lab leaks and lowercase crystalminer across all 37 NPCs and 
 		"Iris describes Hales (1999) as dividing a flat plane into equal areas")
 	T.ok(iris_all:find("divide space into equal cells", 1, true) == nil,
 		"Iris does not describe 2D Honeycomb Theorem as dividing 3D space")
+
+	-- BUG-35: Docent Dr. Steno and Quiet Reader Owen date Haüy's calcite drop around 1781 (1784 Essai).
+	local steno_all = table.concat(Roster.by_id("docent_steno").lines, "\n")
+	local owen_all = table.concat(Roster.by_id("reader_owen").lines, "\n")
+	T.ok(steno_all:find("1781", 1, true) ~= nil and steno_all:find("In 1784 Abbé Haüy dropped", 1, true) == nil,
+		"Dr. Steno dates Hauy's calcite drop around 1781")
+	T.ok(owen_all:find("1781", 1, true) ~= nil and owen_all:find("drop on a parquet floor in 1784", 1, true) == nil,
+		"Reader Owen dates Hauy's calcite drop around 1781")
 end)
 
 T.run("llamacpp and local_bridge presets work keyless with env overrides and default models", function()

@@ -361,10 +361,12 @@ B.list = {
 			"## Calcite (-3m) vs Dolomite (-3)\n\n"
 				.. "Modern crystallography replaced Haüy's solid bricks with a **periodic lattice plus a motif** "
 				.. "of atoms, which even explains subtle symmetry cousins.\n\n"
-				.. "Calcite (CaCO3) belongs to trigonal point group **-3m** (3-fold rotoinversion plus mirror "
-				.. "planes). Replace every second calcium layer with magnesium to get **dolomite** (CaMg(CO3)2), "
-				.. "and the slightly twisted carbonate layers break those vertical mirrors, lowering dolomite "
-				.. "to point group **-3**!",
+				.. "Calcite (CaCO3) crystallizes in space group **R-3c** (macroscopic point group **-3m**): "
+				.. "at the atomic scale it has no pure vertical mirrors, only **c-glide planes** (reflect "
+				.. "plus shift by c/2) that project into macroscopic -3m mirrors. Replace every second "
+				.. "calcium layer with ordered magnesium to get **dolomite** (CaMg(CO3)2, **R-3**), and "
+				.. "those alternating Ca/Mg layers break the c-glide planes (while rotated carbonate groups "
+				.. "remove the perpendicular 2-fold axes), lowering dolomite to point group **-3**!",
 		},
 	},
 	{
@@ -448,7 +450,7 @@ B.list = {
 				.. "- **Gypsum (CaSO4·2H2O)**: classic monoclinic **2/m** blades.\n"
 				.. "- **Olivine ((Mg,Fe)2SiO4)**: orthorhombic **mmm** gems.\n"
 				.. "- **Chalcopyrite (CuFeS2)**: tetragonal class **-42m**, which contains a **-4** axis.\n"
-				.. "- **Calcite (-3m)** vs **Dolomite (-3)**: ordered Mg layers remove calcite's mirrors.",
+				.. "- **Calcite (R-3c, -3m)** vs **Dolomite (R-3, -3)**: ordered alternating Ca/Mg layers break calcite's c-glide planes (removing macroscopic -3m mirrors).",
 			"## Spirals Carved in Silica and Protein\n\n"
 				.. "Some crystals wear their screw axes right on their sleeves. Common **alpha-quartz** (SiO2) "
 				.. "crystallizes in one of two mirror-image space groups — **P3_1 2 1** (right-handed 3_1 "

@@ -440,7 +440,7 @@ local RAW_LIST = {
 		action = { label = "Read Timeline Footnotes", fn = "open_book", arg = "timeline_footnotes" },
 		lines = {
 			"Measure two quartz crystals, one giant and one lopsided: the angles between matching faces never budge. That was Nicolas Steno in 1669 — long before anyone saw an atom!",
-			"In 1784 Abbé Haüy dropped a friend's prized calcite specimen and noticed every fragment cleaved into the same rhombohedral angle, inspiring the repeating unit cell.",
+			"Around 1781 Abbé Haüy dropped a friend's prized calcite specimen and noticed every fragment cleaved into the same rhombohedral angle, inspiring the repeating unit cell (published in his 1784 Essai).",
 			"Pure geometry solved the whole census before X-rays even existed: Hessel's 32 point groups (1830), Bravais's 14 lattices (1848), and Fedorov & Schoenflies's 230 space groups (1891).",
 			"Walk north along Gallery 2 to meet Max von Laue (1912), the Braggs (1913), Rosalind Franklin's DNA Photo 51, Dorothy Hodgkin, and Dan Shechtman's 1982 quasicrystals!",
 		},
@@ -588,7 +588,7 @@ local RAW_LIST = {
 			"Shh — best quiet view in the Royal Library up here! Tap any mezzanine lectern, bookshelf, or the button below to track all 14 volumes in your Reader's Passport.",
 			"I just finished Dan Shechtman's chapter: in 1982 he saw sharp 10-fold diffraction spots from 5-fold icosahedral order, doubled to 10 by Friedel's law.",
 			"Quasicrystals proved a solid can be long-range ordered without repeating periodically — dodging the crystallographic restriction and winning the 2011 Nobel Prize.",
-			"Haüy's calcite monograph is my second favourite: one clumsy drop on a parquet floor in 1784 revealed the modular geometry of crystal cleavage.",
+			"Haüy's 1784 calcite monograph is my second favourite: one clumsy drop on a parquet floor around 1781 revealed the modular geometry of crystal cleavage.",
 		},
 	},
 	{

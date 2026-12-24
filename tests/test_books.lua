@@ -118,6 +118,18 @@ T.run("all 14 books maintain crystallographic precision, lowercase crystalminer,
 	T.ok(shechtman_fs:find("*10 Fold", 1, true) == nil, "no stray asterisk in shechtman_impossible_spot")
 	local bragg_fs = B.book_formspec("bragg_dinner_table", 1)
 	T.ok(bragg_fs:find("<b>2 d sin(theta) = n * lambda</b>", 1, true) ~= nil, "bold math formula preserved")
+
+	-- BUG-21: Calcite (R-3c) has atomic c-glide planes (0 pure vertical mirrors); dolomite (R-3)
+	-- breaks calcite's c-glides via ordered alternating Ca/Mg layers.
+	local hauy_p3 = B.get("hauy_dropped_calcite").pages[3]
+	T.ok(hauy_p3:find("c-glide", 1, true) ~= nil and hauy_p3:find("R-3c", 1, true) ~= nil,
+		"hauy_dropped_calcite explains calcite R-3c c-glide planes")
+	T.ok(hauy_p3:find("break those vertical mirrors", 1, true) == nil,
+		"hauy_dropped_calcite does not claim calcite atomic structure has vertical pure mirrors")
+	local habits_p2 = B.get("field_guide_habits").pages[2]
+	T.ok(habits_p2:find("c-glide", 1, true) ~= nil, "field_guide_habits cites calcite c-glide planes")
+	T.ok(habits_p2:find("ordered Mg layers remove calcite's mirrors", 1, true) == nil,
+		"field_guide_habits distinguishes atomic c-glides from point-group mirrors")
 end)
 
 T.run("non-interference guard blocks all 5 active assessment/prediction/quiz/clue dialogs", function()

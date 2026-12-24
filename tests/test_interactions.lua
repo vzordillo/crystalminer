@@ -506,6 +506,14 @@ T.run("8 curated Mineral Specimens, amber alias, and 4 Unit Cell Shop hotbar pal
 	end
 	T.eq(I.resolve_specimen("amber").id, "pyrite", "amber alias resolves cleanly")
 	T.eq(I.resolve_specimen("amethyst").id, "quartz", "amethyst alias resolves cleanly")
+	-- BUG-37: Calcite & Dolomite cleavage cards state structural {10-14} alongside morphological {10-11}.
+	T.ok(I.SPECIMEN_BY_ID.calcite.cleavage:find("{10-14} (morphological {10-11})", 1, true) ~= nil,
+		"specimen calcite cleavage cites {10-14} (morphological {10-11})")
+	T.ok(I.SPECIMEN_BY_ID.dolomite.cleavage:find("{10-14} (morphological {10-11})", 1, true) ~= nil,
+		"specimen dolomite cleavage cites {10-14} (morphological {10-11})")
+	-- BUG-21: Specimen dolomite note references R-3c c-glide planes.
+	T.ok(I.SPECIMEN_BY_ID.dolomite.note:find("c-glide", 1, true) ~= nil,
+		"specimen dolomite note explains R-3c c-glide breaking")
 
 	-- 4 palettes using ONLY registered crystalminer:<colour> / glass blocks
 	local valid_build = {}
@@ -992,6 +1000,35 @@ T.run("Underground Crystal Mine Mineral Identifier: 8 crystal species & 3-step F
 		T.ok(#sp.formula > 0 and #sp.system > 0 and #sp.mohs > 0 and #sp.cleavage > 0 and #sp.luster > 0,
 			id .. " has complete mineralogical fields")
 	end
+	-- BUG-37: Geode Calcite & Dolomite cleavage labels cite structural {10-14} (morphological {10-11}).
+	-- Independently verify R-3c structural {10-14} interplanar angle for calcite (a=4.9896 A, c=17.0610 A):
+	-- cos(phi) = (h1*h2 + k1*k2 + (h1*k2 + k1*h2)/2 + (3*a^2/(4*c^2))*l1*l2) / norm => ~74.94 deg / 105.06 deg!
+	do
+		local a, c = 4.9896, 17.0610
+		local g33 = 3 * a * a / (4 * c * c)
+		local function dot_hex(h1, k1, l1, h2, k2, l2)
+			return h1 * h2 + k1 * k2 + 0.5 * (h1 * k2 + k1 * h2) + g33 * l1 * l2
+		end
+		local n1 = math.sqrt(dot_hex(1, 0, 4, 1, 0, 4))
+		local n2 = math.sqrt(dot_hex(-1, 1, 4, -1, 1, 4))
+		local ang = math.deg(math.acos(dot_hex(1, 0, 4, -1, 1, 4) / (n1 * n2)))
+		assert_near(ang, 74.94, 0.1, "calcite structural {10-14} cleavage angle ~74.9 deg")
+		assert_near(180 - ang, 105.06, 0.1, "calcite structural {10-14} supplement ~105.1 deg")
+	end
+	T.ok(I.GEODE_BY_ID.calcite.cleavage:find("{10-14} (morphological {10-11})", 1, true) ~= nil,
+		"geode calcite cleavage cites {10-14} (morphological {10-11})")
+	T.ok(I.GEODE_BY_ID.dolomite.cleavage:find("{10-14} (morphological {10-11})", 1, true) ~= nil,
+		"geode dolomite cleavage cites {10-14} (morphological {10-11})")
+	-- BUG-35: Haüy's accidental calcite drop dated around 1781 (not 1784).
+	T.ok(I.GEODE_BY_ID.calcite.note:find("around 1781", 1, true) ~= nil,
+		"geode calcite dates Hauy's drop around 1781")
+	T.ok(I.GEODE_BY_ID.calcite.note:find("dropped calcite in 1784", 1, true) == nil,
+		"geode calcite does not date drop to 1784")
+	-- BUG-21: Geode dolomite explains R-3c c-glide planes broken by alternating Ca/Mg layers.
+	T.ok(I.GEODE_BY_ID.dolomite.note:find("c-glide", 1, true) ~= nil,
+		"geode dolomite note explains calcite R-3c c-glide breaking")
+	T.ok(I.GEODE_BY_ID.dolomite.note:find("removing calcite's mirror planes", 1, true) == nil,
+		"geode dolomite note does not claim calcite atomic structure has pure mirrors")
 
 	-- Bound UI test: switch to Field Identification Challenge, run all 3 steps, wrong guess vs right guess, next specimen
 	local env = make_mock_env()
