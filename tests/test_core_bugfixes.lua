@@ -691,4 +691,41 @@ T.run("BUG-05: offline pretest-only learners appear in /class and /exportdata do
 	end)
 end)
 
+T.run("BUG-07: teleport(name, 'tryit_pad') fires cm.on_area (guide, visited, /step flush, /tour exit)", function()
+	with_server(function(env)
+		local cm = env.cm
+		env.connect("padtester", { x = 0, y = 1, z = -44 })
+		env.srv.commands.tour.func("padtester", "")
+		T.ok(cm.tour_state["padtester"] ~= nil, "tour started on stop 1")
+
+		T.eq(cm.teleport("padtester", "tryit_pad"), true, "teleport to tryit_pad succeeded")
+		env.tick(0.6)
+		T.eq(cm.current_area["padtester"], "tryit_pad", "current_area updated to tryit_pad")
+		T.eq((cm.progress("padtester").visited or {}).tryit_pad, true, "next_hint marked tryit_pad visited")
+		T.eq((cm.progress("padtester").guided or {}).tryit_pad, true, "guide_window marked tryit_pad guided")
+		T.eq(cm.tour_state["padtester"], nil, "manual warp away from tour stop 1 ended /tour")
+
+		-- Advancing /tour to its own Stop 2 (tryit_pad) must keep tour active while still marking visited/guided.
+		env.connect("tour2", { x = 0, y = 1, z = -44 })
+		env.srv.commands.tour.func("tour2", "")
+		env.srv.commands.tour.func("tour2", "next")
+		T.ok(cm.tour_state["tour2"] ~= nil and cm.tour_state["tour2"].i == 2, "tour stays active at stop 2")
+		T.eq((cm.progress("tour2").visited or {}).tryit_pad, true, "tour stop 2 marked tryit_pad visited")
+		T.eq((cm.progress("tour2").guided or {}).tryit_pad, true, "tour stop 2 marked tryit_pad guided")
+
+		-- Warping to tryit_pad from mirror_plaza flushes pending /step copies via modes.lua on_area.
+		local mp = cm.live_by_id("mirror_plaza").region
+		local stepper = env.connect("stepper", { x = mp.min[1] + 4, y = mp.min[2], z = mp.min[3] + 4 })
+		cm.progress("stepper").tier = 1
+		env.srv.commands.predict.func("stepper", "off")
+		env.srv.commands.step.func("stepper", "on")
+		local seed = { x = mp.min[1] + 2, y = mp.min[2], z = mp.min[3] + 4 }
+		local img = { x = mp.min[1] + 22, y = mp.min[2], z = mp.min[3] + 4 }
+		env.place(stepper, seed, "crystalminer:red")
+		T.eq(env.core.get_node(img).name, "air", "/step holds mirror copy before timer")
+		cm.teleport("stepper", "tryit_pad")
+		T.eq(env.core.get_node(img).name, "crystalminer:red", "teleport to tryit_pad flushed pending /step copy")
+	end)
+end)
+
 T.finish()

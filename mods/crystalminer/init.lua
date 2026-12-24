@@ -1782,6 +1782,7 @@ teleport = function(name, id)
 		player:set_look_horizontal(math.pi)
 		current_area[name] = PAD.id
 		explain_pad(name, true)
+		hook("on_area", name, PAD.id)
 		return true
 	end
 	for _, live in ipairs(regions) do
