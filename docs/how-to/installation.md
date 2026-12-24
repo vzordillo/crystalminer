@@ -4,9 +4,9 @@ crystalminer runs as a self-contained game inside **Luanti** (formerly Minetest)
 
 ## 1. Engine requirements
 
-- **Supported engine versions**: Luanti / Minetest **5.4 or newer** (`min_minetest_version = 5.4` in [`../game.conf`](../game.conf)).
+- **Supported engine versions**: Luanti / Minetest **5.4 or newer** (`min_minetest_version = 5.4` in [`../../game.conf`](../../game.conf)).
 - **Recommended classroom version**: **Luanti 5.10+ or 5.18+** from [luanti.org/downloads](https://www.luanti.org/downloads/).
-- **Continuous integration baseline**: Verified automatically against Minetest `5.4.1` (Ubuntu 22.04), Minetest `5.6.1` (Ubuntu 24.04), and official Luanti `5.18.1` ([`../.github/workflows/tests.yml`](../.github/workflows/tests.yml)).
+- **Continuous integration baseline**: Verified automatically against Minetest `5.4.1` (Ubuntu 22.04), Minetest `5.6.1` (Ubuntu 24.04), and official Luanti `5.18.1` ([`../../.github/workflows/tests.yml`](../../.github/workflows/tests.yml)).
 - **Classroom version parity**: When hosting a multiplayer LAN classroom, install the same major/minor Luanti release on the instructor host and all student workstations to ensure network protocol compatibility.
 
 ## 2. Installing Luanti and crystalminer
@@ -50,7 +50,7 @@ Clone the repository directly into `games/crystalminer`, or download and extract
 git clone https://github.com/vzordillo/crystalminer.git crystalminer
 ```
 
-If you downloaded a ZIP archive from GitHub (for example `crystalminer-main.zip`), extract it and rename the folder to **`crystalminer`**. Verify that [`game.conf`](../game.conf) sits directly at `games/crystalminer/game.conf` (not nested one level deeper as `games/crystalminer/crystalminer-main/game.conf`).
+If you downloaded a ZIP archive from GitHub (for example `crystalminer-main.zip`), extract it and rename the folder to **`crystalminer`**. Verify that [`game.conf`](../../game.conf) sits directly at `games/crystalminer/game.conf` (not nested one level deeper as `games/crystalminer/crystalminer-main/game.conf`).
 
 ### Step 4: Create and launch a world
 
@@ -111,14 +111,14 @@ tests/run_all.sh /Applications/luanti.app/Contents/MacOS/luanti
   ```bash
   tests/run_all.sh --with-web
   ```
-- **Offline asset regeneration (`tools/*.py`)**: All generated PNGs, glyph tables, OBJ meshes, and Ogg Vorbis audio files are already committed to git. To re-run the Python generators after modifying artwork or font scripts, install the pinned packages in [`../tools/requirements.txt`](../tools/requirements.txt):
+- **Offline asset regeneration (`tools/*.py`)**: All generated PNGs, glyph tables, OBJ meshes, and Ogg Vorbis audio files are already committed to git. To re-run the Python generators after modifying artwork or font scripts, install the pinned packages in [`../../tools/requirements.txt`](../../tools/requirements.txt):
   ```bash
   python3 -m pip install -r tools/requirements.txt
   ```
 
 ## 6. Optional AI tutor: local presets and subscription CLI bridge
 
-By default `crystalminer.tutor_enabled = false`, so crystalminer makes zero outbound HTTP requests and all lessons, quizzes, books, exhibits, and NPCs run offline. To enable optional AI chat for Prism (`/ask`), Concierge Aura (`/support`), Archivist Clara, Barista Matteo, and Scout Nova, add `secure.http_mods = crystalminer` and `crystalminer.tutor_enabled = true` to `minetest.conf`, then choose one of the presets below (also summarized in-game under `/support` → **Connect AI**).
+By default `crystalminer.tutor_enabled = false`, so crystalminer makes zero outbound HTTP requests and all lessons, quizzes, books, exhibits, and NPCs run offline. To enable optional AI chat for Prism (`/ask`), Concierge Aura (`/support`), Archivist Clara, Barista Matteo, and Scout Nova, add `secure.http_mods = crystalminer` and `crystalminer.tutor_enabled = true` to `minetest.conf`, then choose one of the presets below (also summarized in-game under `/support` → **Connect AI**). For copy-paste `minetest.conf` blocks, live Materials Project MPContribs exhibits, and NPC examples, see [ai-and-live-exhibits.md](ai-and-live-exhibits.md).
 
 ### Local AI server presets (no API key required)
 

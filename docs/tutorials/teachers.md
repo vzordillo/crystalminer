@@ -18,7 +18,7 @@ Learners progress across five tiers. Answering every `/quiz` question in a tier 
 | **3** | Three dimensions | Diagonal Cube (`3`), Rotoinversion Room (`-4`), Bar-Three Room (`-3`), Kaleidoscope (`m-3m`), Impossible Room | 7 | Body-diagonal `[111]` 3-fold axes, `-4` vs. `-3` rotoinversions, order-48 octahedral group, crystallographic restriction |
 | **4** | Lattices and space groups | Screw Hall (`P2_1`), Glide Hall (`Pa`), Spiral Tower (`P4_1`), Mystery Lab (hidden `4/m`), Free Lab, Pattern Garden (`pmm`, `pgg`, `p4`, `p4g`) | 13 | Translational symmetry operations ($2_1$, $4_1$, glides), 2D wallpaper/plane groups, deducing and constructing point groups |
 
-For mathematical details, crystallographic conventions, and intentional voxel-grid simplifications, see [docs/SCIENCE.md](SCIENCE.md).
+For mathematical details, crystallographic conventions, and intentional voxel-grid simplifications, see [docs/reference/science.md](../reference/science.md).
 
 ## 2. A 45-minute introductory lesson (Tier 0–1)
 
@@ -26,7 +26,7 @@ This single-session lesson introduces **reflection, rotation, and inversion** th
 
 ### Preparation before class (5–10 minutes ahead)
 
-1. Install Luanti and crystalminer on the instructor host and student workstations (see [docs/INSTALLATION.md](INSTALLATION.md)). No internet access or API keys are needed.
+1. Install Luanti and crystalminer on the instructor host and student workstations (see [docs/how-to/installation.md](../how-to/installation.md)). No internet access or API keys are needed.
 2. In Luanti's main menu, open **Settings → Content: Games → crystalminer** and set **Assessment scope** (`crystalminer.assessment_scope`) to **`intro`** (keep **Offer the pre- and post-test** `crystalminer.pretest = true`).
 3. Create and launch the world once before class (~30 seconds to build the museum and all 23 worlds), then restart it with **Host Server** ticked (default UDP port `30000`).
 4. Assign each student a pseudonymous login handle (for example `seat01`–`seat25`) rather than their real name.
@@ -102,7 +102,7 @@ crystalminer is hardened for shared local-network classrooms:
 
 ## 5. Assessment and student data privacy
 
-See [docs/ASSESSMENT.md](ASSESSMENT.md) for the complete item bank, Hake (1998) normalized gain `<g>` and Marx & Cummings (2007) normalized change `c` formulas, CSV schemas, and privacy documentation. In summary:
+See [docs/reference/assessment.md](../reference/assessment.md) for the complete item bank, Hake (1998) normalized gain `<g>` and Marx & Cummings (2007) normalized change `c` formulas, CSV schemas, and privacy documentation. In summary:
 
 - **Pseudonymous storage, name-free CSV exports**: Inside the world folder's `mod_storage`, records are keyed under `assess:<player_name>` so returning students resume their own pre/post record and instructors can monitor `/class`. Each record carries a random collision-checked hexadecimal participant ID, and `/exportdata [tag]` writes **only** that random ID—never player handles—into the three CSV files. Run `python3 tools/analyze_assessments.py <world>/crystalminer_tests_<tag>.csv [--json]` offline to reproduce `/class` summaries, item-level response frequencies, excluded/incomplete counts, and prediction accuracy cleanly.
 - **Retention control**: Instructors can erase one learner's stored assessment record (`/cleardata <player> confirm`) or all stored assessment records (`/cleardata confirm`) at the end of a session.
@@ -113,7 +113,7 @@ See [docs/ASSESSMENT.md](ASSESSMENT.md) for the complete item bank, Hake (1998) 
 - **No empirical student pilot data yet**: Timing estimates in the 45-minute lesson plan are developer estimates pending classroom piloting (Section 7).
 - **Initial world build (~30 s)**: A brand-new world takes roughly half a minute to emerge and build all 23 islands and the museum; pre-building the world before students connect avoids any wait at the start of class.
 - **Shared Try-it Pad and Free Lab**: The Try-it Pad (`5 x 5 x 5`) and Free Lab (`21 x 21 x 21`) are shared physical spaces in multiplayer. Have students work in pairs or take turns at the Try-it Pad, or host smaller group worlds when running Free Lab `/challenge` activities with large cohorts.
-- **Cubic voxel grid constraint**: As taught in the **Impossible Room** and **Free Lab**, 7 hexagonal crystallographic point groups (`6`, `-6`, `6/m`, `622`, `6mm`, `-62m`, `6/mmm`) and 5 hexagonal/trigonal plane groups (`p3`, `p3m1`, `p31m`, `p6`, `p6m`) cannot map $\mathbb{Z}^3$ onto itself and are taught conceptually and via stereograms rather than live voxel copying (see [docs/SCIENCE.md](SCIENCE.md)).
+- **Cubic voxel grid constraint**: As taught in the **Impossible Room** and **Free Lab**, 7 hexagonal crystallographic point groups (`6`, `-6`, `6/m`, `622`, `6mm`, `-62m`, `6/mmm`) and 5 hexagonal/trigonal plane groups (`p3`, `p3m1`, `p31m`, `p6`, `p6m`) cannot map $\mathbb{Z}^3$ onto itself and are taught conceptually and via stereograms rather than live voxel copying (see [docs/reference/science.md](../reference/science.md)).
 
 ## 7. Ready-to-run classroom pilot protocol
 
@@ -123,14 +123,14 @@ Because JOSE requires educational software submissions to report authentic teach
 
 > *How do learners use interactive 3D construction and prediction in crystalminer to distinguish basic crystallographic symmetry operations (reflection, proper rotation, and inversion) and site multiplicity, and where do interface or spatial-navigation barriers arise during classroom adoption?*
 
-- **Recommended setting**: An introductory chemistry, mineralogy, materials science, or secondary-school science class (10–30 learners), ideally co-observed or taught by **an instructor who did not author the crystalminer codebase** to test independent adoptability of [docs/INSTALLATION.md](INSTALLATION.md) and Section 2 above.
+- **Recommended setting**: An introductory chemistry, mineralogy, materials science, or secondary-school science class (10–30 learners), ideally co-observed or taught by **an instructor who did not author the crystalminer codebase** to test independent adoptability of [docs/how-to/installation.md](../how-to/installation.md) and Section 2 above.
 - **Scope**: The 45-minute Tier 0–1 lesson paired with `crystalminer.assessment_scope = intro` (`/pretest intro` and `/posttest intro`), executed completely offline.
 
 ### 7.2 Evidence and observations to collect
 
 1. **Independent instructor setup log (before class)**:
    - Time required for the instructor to install Luanti + crystalminer offline, pre-build the world, configure `assessment_scope = intro`, and verify LAN client connection.
-   - Any ambiguity encountered in `docs/INSTALLATION.md` or `docs/TEACHERS.md`.
+   - Any ambiguity encountered in `docs/how-to/installation.md` or `docs/tutorials/teachers.md`.
 2. **In-session structured classroom observations**:
    - **Completion milestones**: Proportion of learners completing the 5-item `pre_intro`, unlocking Tier 1 (Gallery 1 `/quiz`), testing the Try-it Pad, visiting at least two Tier-1 worlds, and completing `/posttest intro` within 45 minutes.
    - **Conceptual confusions**: Which operations learners confuse on Gallery 1 Displays A–D, the Try-it Pad, or Tier-1 worlds (e.g., 2-fold rotation `2` vs. mirror reflection `m`, or reflection `m` vs. 3D inversion `-1`).
@@ -139,7 +139,7 @@ Because JOSE requires educational software submissions to report authentic teach
 3. **Exported game artefacts (`/exportdata pilot_YYYYMMDD`)**:
    - `crystalminer_tests_pilot_YYYYMMDD.csv` (`pre_intro` and `post_intro` responses across the 5 aligned items).
    - `crystalminer_predictions_pilot_YYYYMMDD.csv` (first-block multiplicity guesses vs. actual orbit counts per region).
-   - Analyze offline with `python3 tools/analyze_assessments.py <world>/crystalminer_tests_pilot_YYYYMMDD.csv [--json]` (exact agreement with `/class` summaries; see [docs/ASSESSMENT.md §5.5](ASSESSMENT.md#55-canonical-csv-pairing-and-reproducible-offline-analysis-toolsanalyze_assessmentspy)).
+   - Analyze offline with `python3 tools/analyze_assessments.py <world>/crystalminer_tests_pilot_YYYYMMDD.csv [--json]` (exact agreement with `/class` summaries; see [docs/reference/assessment.md §5.5](../reference/assessment.md#55-canonical-csv-pairing-and-reproducible-offline-analysis-toolsanalyze_assessmentspy)).
    - Keep claims strictly proportional to a single-group formative pilot: report raw pre/post score distributions, item-level response frequencies, paired participant counts, excluded/incomplete observations, prediction accuracy, qualitative misconceptions, and usability fixes as primary outputs, with Hake `<g>` and Marx–Cummings `c` as supplementary descriptive metrics.
 
 ### 7.3 Post-pilot reporting template (`TODO` after conducting pilot)
@@ -153,4 +153,4 @@ Because JOSE requires educational software submissions to report authentic teach
 
 ## 8. Scientific sources for real-world examples
 
-Every symmetry world's arrival board and guide window connects its group to a real molecule, mineral, crystal, or architectural tiling. Authoritative primary crystallographic and chemical references for all 21 real-world examples—along with unit-cell provenance and pedagogical simplifications—are compiled in **[docs/SCIENCE.md §8](SCIENCE.md#8-real-world-curriculum-examples-and-primary-sources)**.
+Every symmetry world's arrival board and guide window connects its group to a real molecule, mineral, crystal, or architectural tiling. Authoritative primary crystallographic and chemical references for all 21 real-world examples—along with unit-cell provenance and pedagogical simplifications—are compiled in **[docs/reference/science.md §8](../reference/science.md#8-real-world-curriculum-examples-and-primary-sources)**.

@@ -550,7 +550,7 @@ function cm.support_formspec(name)
 			.. "• Set crystalminer.tutor_model = deepseek/deepseek-flash, anthropic/claude-opus-5-5, openai/" .. UI.ht_esc("<model>") .. ", "
 			.. "gemini/" .. UI.ht_esc("<model>") .. ", groq/" .. UI.ht_esc("<model>") .. ", mistral/" .. UI.ht_esc("<model>") .. ", or openrouter/" .. UI.ht_esc("<org>/<model>") .. " and "
 			.. "provide the matching environment key (DEEPSEEK_API_KEY, ANTHROPIC_API_KEY, etc.).\n"
-			.. "• See <b>docs/INSTALLATION.md</b> for complete step-by-step instructions."
+			.. "• See <b>docs/how-to/ai-and-live-exhibits.md</b> and <b>docs/how-to/installation.md</b> for complete step-by-step instructions."
 		fs[#fs + 1] = "box[0.55,2.68;16.90,7.98;" .. UI.WELL .. "]"
 		fs[#fs + 1] = "hypertext[0.80,2.88;16.40,7.58;aiguide;" .. guide .. "]"
 	else

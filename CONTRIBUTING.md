@@ -5,8 +5,8 @@ Contributions from crystallography instructors, students, education researchers,
 ## Ways to contribute
 
 - **Report software bugs or usability friction**: Installation problems, unclear controls, multiplayer edge cases, or broken commands.
-- **Review scientific and crystallographic content**: Point-group, plane-group, or space-group descriptions, Hermann–Mauguin notation, stereograms, 3D symmetry markers, real-world mineral/molecular examples, or unit-cell representations (see [docs/SCIENCE.md](docs/SCIENCE.md)).
-- **Share classroom pilot feedback or lesson materials**: Observations from running the 45-minute introductory lesson or full curriculum, timing adjustments, common learner misconceptions, or new Free Lab challenges (see [docs/TEACHERS.md](docs/TEACHERS.md)).
+- **Review scientific and crystallographic content**: Point-group, plane-group, or space-group descriptions, Hermann–Mauguin notation, stereograms, 3D symmetry markers, real-world mineral/molecular examples, or unit-cell representations (see [docs/reference/science.md](docs/reference/science.md)).
+- **Share classroom pilot feedback or lesson materials**: Observations from running the 45-minute introductory lesson or full curriculum, timing adjustments, common learner misconceptions, or new Free Lab challenges (see [docs/tutorials/teachers.md](docs/tutorials/teachers.md)).
 - **Contribute code, curriculum text, or translations**: Bug fixes, regression tests, accessibility improvements, or curriculum edits in [`mods/crystalminer/content.lua`](mods/crystalminer/content.lua) and [`mods/crystalminer/guides.lua`](mods/crystalminer/guides.lua).
 
 ## Getting help and reporting issues
@@ -26,7 +26,7 @@ Include:
 Include:
 1. The exact location in the game (world ID from `/regions`, museum gallery, exhibit room, quiz question, or guide window) and the file/line if known (most learner-facing text lives in [`mods/crystalminer/content.lua`](mods/crystalminer/content.lua) and [`mods/crystalminer/guides.lua`](mods/crystalminer/guides.lua)).
 2. The crystallographic or pedagogical inaccuracy (e.g., group symbol, axis orientation, site multiplicity, coordination count, or ambiguous phrasing for first-time learners).
-3. An authoritative reference supporting the correction, such as *International Tables for Crystallography, Volume A* (ed. M. I. Aroyo, 2016) or peer-reviewed crystallographic literature, or an intentional pedagogical tradeoff to document in [docs/SCIENCE.md](docs/SCIENCE.md).
+3. An authoritative reference supporting the correction, such as *International Tables for Crystallography, Volume A* (ed. M. I. Aroyo, 2016) or peer-reviewed crystallographic literature, or an intentional pedagogical tradeoff to document in [docs/reference/science.md](docs/reference/science.md).
 
 ## Development setup and running tests
 

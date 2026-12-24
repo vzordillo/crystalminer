@@ -3,7 +3,7 @@
 -- and on the boards on site. Written for a first-time visitor of about 12: short sentences, one
 -- new word at a time, and the word explained before it is used.
 --
--- example: one sentence linking the place's symmetry to something real (sources in docs/TEACHERS.md).
+-- example: one sentence linking the place's symmetry to something real (sources in docs/reference/science.md).
 -- count: how many blocks one block placed away from every symmetry element becomes. The tests
 -- check it against the symmetry engine, and that the "see" text states it.
 -- Directions: north is the way you face when you arrive in a world.

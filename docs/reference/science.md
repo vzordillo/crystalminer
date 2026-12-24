@@ -1,6 +1,6 @@
 # Scientific and Crystallographic Reference
 
-This document describes the mathematical conventions, crystallographic group definitions, structure voxelization pipelines, and deliberate pedagogical simplifications implemented in crystalminer, verified directly against [`../mods/crystalminer/symmetry.lua`](../mods/crystalminer/symmetry.lua), [`../mods/crystalminer/elements.lua`](../mods/crystalminer/elements.lua), [`../mods/crystalminer/stereo.lua`](../mods/crystalminer/stereo.lua), [`../mods/crystalminer/structures.lua`](../mods/crystalminer/structures.lua), [`../mods/crystalminer/exhibit_live.lua`](../mods/crystalminer/exhibit_live.lua), [`../mods/crystalminer/content.lua`](../mods/crystalminer/content.lua), and [`../mods/crystalminer/guides.lua`](../mods/crystalminer/guides.lua). It is intended for crystallography instructors, reviewers, and contributors auditing scientific accuracy.
+This document describes the mathematical conventions, crystallographic group definitions, structure voxelization pipelines, and deliberate pedagogical simplifications implemented in crystalminer, verified directly against [`../../mods/crystalminer/symmetry.lua`](../../mods/crystalminer/symmetry.lua), [`../../mods/crystalminer/elements.lua`](../../mods/crystalminer/elements.lua), [`../../mods/crystalminer/stereo.lua`](../../mods/crystalminer/stereo.lua), [`../../mods/crystalminer/structures.lua`](../../mods/crystalminer/structures.lua), [`../../mods/crystalminer/exhibit_live.lua`](../../mods/crystalminer/exhibit_live.lua), [`../../mods/crystalminer/content.lua`](../../mods/crystalminer/content.lua), and [`../../mods/crystalminer/guides.lua`](../../mods/crystalminer/guides.lua). It is intended for crystallography instructors, reviewers, and contributors auditing scientific accuracy.
 
 ---
 
@@ -198,7 +198,7 @@ Gallery 3 constructs six canonical cubic crystal structures on closed integer gr
 
 ### 7.2 MPContribs crystal exhibits (`exhibit_live.lua`, `data/mpcontribs/`)
 
-The six Portal Hall exhibit rooms (`exhibit_1`–`exhibit_6`) and their Gallery 2 particle holograms use a deterministic voxelization pipeline (`mods/crystalminer/exhibit_live.lua` and `tools/make_exhibit_data.py`). In default offline mode (`crystalminer.live_exhibits = false`), rooms display three bundled CC BY 4.0 Materials Project / MPContribs records (Jain et al., 2013; Huck et al., 2016) from `data/mpcontribs/` (`CaTiO3` `61ee26ff6b5f3ffa9e3b0d18`, `SrTiO3` `602ec159388c44668e267444`, and `MgMn4O8-0` `5f1d4a5dea67c7d47f01af7c`; see [`../LICENSE.media`](../LICENSE.media)).
+The six Portal Hall exhibit rooms (`exhibit_1`–`exhibit_6`) and their Gallery 2 particle holograms use a deterministic voxelization pipeline (`mods/crystalminer/exhibit_live.lua` and `tools/make_exhibit_data.py`). In default offline mode (`crystalminer.live_exhibits = false`), rooms display three bundled CC BY 4.0 Materials Project / MPContribs records (Jain et al., 2013; Huck et al., 2016) from `data/mpcontribs/` (`CaTiO3` `61ee26ff6b5f3ffa9e3b0d18`, `SrTiO3` `602ec159388c44668e267444`, and `MgMn4O8-0` `5f1d4a5dea67c7d47f01af7c`; see [`../../LICENSE.media`](../../LICENSE.media)).
 
 Pipeline specification:
 1. **Validation and bulk filtering (`M.prepare`, `M.is_bulk`)**:

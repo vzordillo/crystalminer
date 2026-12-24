@@ -1,8 +1,8 @@
 # Assessment, Scoring, and Data Governance Reference
 
-This document specifies crystalminer's built-in learning assessment instruments, multiplicity prediction logging, statistical summary formulas, exported CSV schemas, and student data privacy model, verified directly against [`../mods/crystalminer/assess.lua`](../mods/crystalminer/assess.lua), [`../mods/crystalminer/learning.lua`](../mods/crystalminer/learning.lua), and [`../mods/crystalminer/content.lua`](../mods/crystalminer/content.lua).
+This document specifies crystalminer's built-in learning assessment instruments, multiplicity prediction logging, statistical summary formulas, exported CSV schemas, and student data privacy model, verified directly against [`../../mods/crystalminer/assess.lua`](../../mods/crystalminer/assess.lua), [`../../mods/crystalminer/learning.lua`](../../mods/crystalminer/learning.lua), and [`../../mods/crystalminer/content.lua`](../../mods/crystalminer/content.lua).
 
-> **Validation status:** All scoring formulas, input-bounds checks, scope separations, cross-language CSV reproducibility, and CSV serialization invariants are verified by automated unit and headless server tests (`tests/test_assess.lua`, `tests/test_csv_repro.lua`, `mods/crystalminer/selftest.lua`). **Classroom piloting and psychometric item validation with student cohorts have not yet been conducted** (`TODO: post-pilot item difficulty, completion rates, and empirical score distributions`; see [docs/TEACHERS.md §7](TEACHERS.md#7-ready-to-run-classroom-pilot-protocol)).
+> **Validation status:** All scoring formulas, input-bounds checks, scope separations, cross-language CSV reproducibility, and CSV serialization invariants are verified by automated unit and headless server tests (`tests/test_assess.lua`, `tests/test_csv_repro.lua`, `mods/crystalminer/selftest.lua`). **Classroom piloting and psychometric item validation with student cohorts have not yet been conducted** (`TODO: post-pilot item difficulty, completion rates, and empirical score distributions`; see [docs/tutorials/teachers.md §7](../tutorials/teachers.md#7-ready-to-run-classroom-pilot-protocol)).
 
 ---
 
@@ -65,7 +65,7 @@ In every multi-operation or periodic symmetry world (excluding `Free Lab`, `Myst
 
 ## 4. Scoring formulas, class dashboard views, and limitations
 
-`A.summary(records, items, scope)` in [`../mods/crystalminer/assess.lua`](../mods/crystalminer/assess.lua) computes separate descriptive summaries for `full` ($N = 11$) and `intro` ($N = 5$), displayed in the teacher `/class` dashboard and reproduced offline by [`../tools/analyze_assessments.py`](../tools/analyze_assessments.py).
+`A.summary(records, items, scope)` in [`../../mods/crystalminer/assess.lua`](../../mods/crystalminer/assess.lua) computes separate descriptive summaries for `full` ($N = 11$) and `intro` ($N = 5$), displayed in the teacher `/class` dashboard and reproduced offline by [`../../tools/analyze_assessments.py`](../../tools/analyze_assessments.py).
 
 ### 4.0 Teacher dashboard scopes (`/class [all|intro|full]`)
 
@@ -177,7 +177,7 @@ To reproduce `/class` summaries exactly from exported CSVs, follow the canonical
      2. Otherwise, if `post_intro` is complete **and** all **11** full items are present in `phase = pre`, reconstruct the introductory baseline from those `phase = pre` rows restricted to the 5 introductory item IDs.
      3. Incomplete `pre` records (fewer than 11 items) and incomplete `pre_intro`/`post_intro` records (fewer than 5 items) are excluded from paired scoring and reported explicitly under excluded/incomplete observations.
 
-crystalminer ships a zero-dependency Python 3 reference script, [`../tools/analyze_assessments.py`](../tools/analyze_assessments.py), implementing this exact procedure:
+crystalminer ships a zero-dependency Python 3 reference script, [`../../tools/analyze_assessments.py`](../../tools/analyze_assessments.py), implementing this exact procedure:
 
 ```bash
 python3 tools/analyze_assessments.py <world>/crystalminer_tests.csv
