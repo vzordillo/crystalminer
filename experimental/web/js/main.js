@@ -255,18 +255,34 @@ function hint() {
 
 // ------------------------------------------------------------------ building in the worlds
 
+function freeTrappedPlayer(imgs) {
+  if (!player.blocked(player.pos, voxels) && !imgs.some(([px, py, pz]) => player.occupies(px, py, pz))) return;
+  const x = player.pos[0], z = player.pos[2];
+  const startY = Math.floor(player.pos[1] + 0.5) + 1;
+  for (let y = startY; y <= startY + 64; y++) {
+    player.pos = [x, y - 0.5, z];
+    if (!player.blocked(player.pos, voxels) && !imgs.some(([px, py, pz]) => player.occupies(px, py, pz))) {
+      if (player.vel[1] < 0) player.vel[1] = 0;
+      return;
+    }
+  }
+  player.place(place.spawn, place.yaw);
+}
+
 function placeBlocks(x, y, z, colour, quiet) {
   const r = place.region;
   const imgs = images(r, x, y, z);
-  let n = 0;
   for (const [px, py, pz] of imgs) {
-    if (player.occupies(px, py, pz) && !quiet) continue;
     voxels.set(px, py, pz, colour);
     built.set(key(px, py, pz), colour);
-    n++;
   }
-  if (!quiet) { ui.toast(n === 1 ? "1 block: it lies on every symmetry element." : n + " blocks: yours and " + (n - 1) + " cop" + (n === 2 ? "y" : "ies") + "."); store(); }
-  return imgs.length;
+  const n = imgs.length;
+  if (!quiet) {
+    freeTrappedPlayer(imgs);
+    ui.toast(n === 1 ? "1 block: it lies on every symmetry element." : n + " blocks: yours and " + (n - 1) + " cop" + (n === 2 ? "y" : "ies") + ".");
+    store();
+  }
+  return n;
 }
 
 function removeBlocks(x, y, z) {

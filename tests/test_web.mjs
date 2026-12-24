@@ -2,6 +2,7 @@
 //   node tests/test_web.mjs
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import * as Module from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { images, inside, detect, wantsPrediction, whatSymmetryNote, placementCell } from "../experimental/web/js/symmetry.js";
@@ -903,6 +904,283 @@ if (PHP_BIN) {
 } else {
   skip("PHP API syntax and security suite", "php CLI not found on PATH");
 }
+
+// ------------------------------------------------------------------ Headless DOM + Three.js harness for browser entry modules
+
+const THREE_STUB_SRC = `
+export const SRGBColorSpace = "srgb", NearestFilter = 0, NearestMipmapLinearFilter = 1, LinearFilter = 2, RepeatWrapping = 3, FrontSide = 0, DoubleSide = 2;
+export class Vector2 { constructor(x = 0, y = 0) { this.x = x; this.y = y; } set(x, y) { this.x = x; this.y = y; return this; } }
+export class Vector3 {
+  constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+  set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+  fromBufferAttribute(a, i) { this.x = a.array[i * 3]; this.y = a.array[i * 3 + 1]; this.z = a.array[i * 3 + 2]; return this; }
+  clone() { return new Vector3(this.x, this.y, this.z); }
+  normalize() { const l = Math.hypot(this.x, this.y, this.z) || 1; this.x /= l; this.y /= l; this.z /= l; return this; }
+  multiplyScalar(s) { this.x *= s; this.y *= s; this.z *= s; return this; }
+  lerp(v, t) { this.x += (v.x - this.x) * t; this.y += (v.y - this.y) * t; this.z += (v.z - this.z) * t; return this; }
+}
+export class Color { constructor() { this.r = 1; this.g = 1; this.b = 1; } set() { return this; } setScalar() { return this; } convertSRGBToLinear() { return this; } }
+export class Fog {}
+export class Matrix4 { makeTranslation() { return this; } makeRotationY() { return this; } setPosition() { return this; } }
+export class BufferAttribute {
+  constructor(arr, itemSize) { this.array = arr instanceof Float32Array ? arr : new Float32Array(arr); this.itemSize = itemSize; this.count = this.array.length / itemSize; }
+  setXYZ(i, x, y, z) { this.array[i * 3] = x; this.array[i * 3 + 1] = y; this.array[i * 3 + 2] = z; }
+}
+export class Float32BufferAttribute extends BufferAttribute {}
+export class BufferGeometry {
+  constructor() { this.attributes = {}; this.groups = []; }
+  setAttribute(k, a) { this.attributes[k] = a; }
+  setIndex(i) { this.index = i; }
+  addGroup(s, c, m) { this.groups.push({ start: s, count: c, materialIndex: m }); }
+  setDrawRange() {}
+  computeVertexNormals() {}
+  dispose() {}
+}
+export class BoxGeometry extends BufferGeometry { constructor() { super(); this.attributes.position = new Float32BufferAttribute(new Float32Array(72), 3); } }
+export class PlaneGeometry extends BufferGeometry {}
+export class EdgesGeometry extends BufferGeometry {}
+export class Group {
+  constructor() { this.children = []; this.position = new Vector3(); this.rotation = { x: 0, y: 0, z: 0 }; this.userData = {}; }
+  add(...o) { this.children.push(...o); }
+  remove(o) { const i = this.children.indexOf(o); if (i >= 0) this.children.splice(i, 1); }
+  traverse(fn) { fn(this); for (const c of this.children) if (c && c.traverse) c.traverse(fn); }
+}
+export class Scene extends Group {}
+export class Mesh extends Group { constructor(g, m) { super(); this.geometry = g; this.material = m || {}; } }
+export class LineSegments extends Mesh {}
+export class Points extends Mesh {}
+export class InstancedMesh extends Mesh {
+  constructor(g, m, cap = 16) { super(g, m); this.count = cap; this.instanceMatrix = { count: cap, needsUpdate: false }; }
+  getMatrixAt() {} setMatrixAt() {} setColorAt() {} dispose() {}
+}
+class Mat { constructor(o = {}) { Object.assign(this, o); } clone() { return Object.assign(new this.constructor(), this); } dispose() {} }
+export class MeshBasicMaterial extends Mat {}
+export class MeshLambertMaterial extends Mat {}
+export class LineBasicMaterial extends Mat {}
+export class PointsMaterial extends Mat {}
+export class ShaderMaterial extends Mat {}
+export class CanvasTexture { constructor(c) { this.image = c; } clone() { return new CanvasTexture(this.image); } dispose() {} }
+function mkTex(src) { return { image: { src }, repeat: new Vector2(1, 1), clone() { return mkTex(src); }, dispose() {} }; }
+export class TextureLoader { load(src) { return mkTex(src); } }
+export class PerspectiveCamera { constructor() { this.position = new Vector3(); this.projectionMatrix = { elements: new Float32Array(16) }; } updateProjectionMatrix() {} lookAt() {} }
+export class HemisphereLight extends Group {}
+export class DirectionalLight extends Group {}
+export class WebGLRenderer { setPixelRatio() {} setSize() {} render() {} getDrawingBufferSize(v) { return v; } }
+export class Raycaster { intersectObjects() { return []; } }
+`;
+
+const THREE_STUB_URL = "data:text/javascript," + encodeURIComponent(THREE_STUB_SRC);
+if (typeof Module.registerHooks === "function") {
+  Module.registerHooks({
+    resolve(s, c, next) { return s === "three" ? { url: THREE_STUB_URL, shortCircuit: true } : next(s, c); },
+  });
+} else {
+  Module.register("data:text/javascript," + encodeURIComponent(
+    `export async function resolve(s, c, next) { return s === "three" ? { url: ${JSON.stringify(THREE_STUB_URL)}, shortCircuit: true } : next(s, c); }`,
+  ));
+}
+
+function makeMemoryStorage() {
+  const map = new Map();
+  return {
+    map,
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+    clear: () => map.clear(),
+  };
+}
+
+const memLocalStorage = makeMemoryStorage();
+const memSessionStorage = makeMemoryStorage();
+Object.defineProperty(globalThis, "localStorage", { value: memLocalStorage, configurable: true, writable: true });
+Object.defineProperty(globalThis, "sessionStorage", { value: memSessionStorage, configurable: true, writable: true });
+
+class FakeDomNode {
+  constructor(tag) {
+    this.tag = tag;
+    this.children = [];
+    this.listeners = {};
+    this.attrs = {};
+    this.dataset = {};
+    this.hidden = tag === "div";
+    this.value = "";
+    this.disabled = false;
+    this.className = "";
+    this._text = "";
+    this.classList = {
+      add: (c) => { if (!this.className.split(/\s+/).includes(c)) this.className = (this.className + " " + c).trim(); },
+      remove: (c) => { this.className = this.className.split(/\s+/).filter((x) => x && x !== c).join(" "); },
+    };
+    this.width = 0;
+    this.height = 0;
+    this.scrollTop = 0;
+    this.scrollHeight = 0;
+    this._canvasDraws = [];
+  }
+  get textContent() {
+    if (this._text) return this._text;
+    return this.children.map((c) => (typeof c.text === "string" ? c.text : (c && c.textContent) || "")).join("");
+  }
+  set textContent(v) { this._text = String(v); this.children = []; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); }
+  dispatchEvent(ev) {
+    let stopped = false;
+    const wrapped = {
+      preventDefault() {},
+      ...ev,
+      stopPropagation() { stopped = true; if (ev.stopPropagation) ev.stopPropagation(); },
+    };
+    for (const fn of this.listeners[ev.type] || []) fn(wrapped);
+    if (!stopped && this.parent && this.parent.dispatchEvent) return this.parent.dispatchEvent(wrapped);
+    if (!stopped && !this.parent && ev.bubbles !== false) {
+      for (const fn of winListeners[ev.type] || []) fn(wrapped);
+    }
+    return !stopped;
+  }
+  click() { this.dispatchEvent({ type: "click", bubbles: false }); }
+  focus() { globalThis.document.activeElement = this; }
+  requestPointerLock() { globalThis.document.pointerLockElement = this; return Promise.resolve(); }
+  append(...ns) {
+    this._text = "";
+    for (const n of ns) {
+      if (n && typeof n === "object") n.parent = this;
+      this.children.push(n);
+    }
+  }
+  replaceChildren(...ns) { this.children = []; this._text = ""; this.append(...ns); }
+  remove() {
+    if (this.parent) {
+      const i = this.parent.children.indexOf(this);
+      if (i >= 0) this.parent.children.splice(i, 1);
+      this.parent = null;
+    }
+  }
+  getContext() {
+    const self = this;
+    return {
+      fillRect() {},
+      strokeRect() {},
+      drawImage() {},
+      measureText: (s) => ({ width: String(s).length * 18 }),
+      fillText(str, x, y) { self._canvasDraws.push({ str: String(str), x, y }); },
+    };
+  }
+  findAll(pred, out = []) {
+    if (pred(this)) out.push(this);
+    for (const c of this.children) if (c && c.findAll) c.findAll(pred, out);
+    return out;
+  }
+}
+
+const domById = new Map();
+const getDomEl = (id) => {
+  if (!domById.has(id)) {
+    const n = new FakeDomNode(id === "view" ? "canvas" : "div");
+    n.id = id;
+    if (id === "start") n.hidden = true;
+    domById.set(id, n);
+  }
+  return domById.get(id);
+};
+const actionButtons = ["guide", "quiz", "progress", "prism", "hall", "symmetry", "lab"].map((act) => {
+  const b = new FakeDomNode("button");
+  b.dataset.action = act;
+  return b;
+});
+const winListeners = {};
+const docListeners = {};
+
+globalThis.Node = FakeDomNode;
+globalThis.Image = class { set src(_) { if (this.onload) this.onload(); } };
+globalThis.location = { search: "" };
+globalThis.devicePixelRatio = 1;
+globalThis.innerWidth = 1280;
+globalThis.innerHeight = 720;
+globalThis.addEventListener = (ev, fn) => { (winListeners[ev] ||= []).push(fn); };
+globalThis.dispatchWindowEvent = (ev) => { for (const fn of winListeners[ev.type] || []) fn({ preventDefault() {}, stopPropagation() {}, ...ev }); };
+globalThis.requestAnimationFrame = () => 0;
+const origSetInterval = globalThis.setInterval;
+globalThis.setInterval = (fn, ms) => { const t = origSetInterval(fn, ms); if (t && t.unref) t.unref(); return t; };
+const origSetTimeout = globalThis.setTimeout;
+globalThis.setTimeout = (fn, ms) => { const t = origSetTimeout(fn, ms); if (t && t.unref) t.unref(); return t; };
+globalThis.window = globalThis;
+globalThis.document = {
+  pointerLockElement: null,
+  activeElement: null,
+  body: new FakeDomNode("body"),
+  createElement: (t) => new FakeDomNode(t),
+  createTextNode: (s) => ({ text: String(s) }),
+  getElementById: getDomEl,
+  querySelectorAll: (sel) => (sel === "[data-action]" ? actionButtons : []),
+  addEventListener: (ev, fn) => { (docListeners[ev] ||= []).push(fn); },
+  exitPointerLock() { this.pointerLockElement = null; },
+};
+globalThis.fetch = async (url) => {
+  if (url === "data/crystalminer.json") return { ok: true, status: 200, json: async () => data };
+  if (url === "data/museum.json") return { ok: true, status: 200, json: async () => museum };
+  return { ok: false, status: 503, json: async () => ({ live: false }) };
+};
+
+await import("../experimental/web/js/main.js");
+const cmWeb = globalThis.window.crystalminer;
+
+await runAsync("[BUG-15] placeBlocks places full symmetry orbit when a copy overlaps the player, lifts player clear, and keeps toast/predict/detect consistent", async () => {
+  memLocalStorage.clear();
+  cmWeb.lessons.progress.tier = 4;
+  cmWeb.lessons.progress.guided.mirror_plaza = true;
+  delete cmWeb.lessons.progress.predicted.mirror_plaza;
+  cmWeb.lessons.save();
+
+  cmWeb.go("mirror_plaza");
+  const canvas = getDomEl("view");
+  const panel = getDomEl("panel");
+  const toast = getDomEl("toast");
+
+  // Stand at [13, 1, 2] (1 block east of mirror_plaza's x = 12 mirror plane) and aim west at [11, 1, 2] (dist = 2 <= REACH = 7).
+  cmWeb.player.place([13, 1, 2], Math.PI / 2);
+  cmWeb.player.pitch = Math.atan2(0.5 - cmWeb.player.eye()[1], 2);
+  globalThis.document.pointerLockElement = canvas;
+  canvas.dispatchEvent({ type: "mousedown", button: 2, bubbles: false });
+
+  // First block in mirror_plaza opens ui.predict modal; enter 2 (the true orbit size) and submit.
+  eq(panel.hidden, false, "predict modal opened on first placement");
+  const input = panel.findAll((n) => n.tag === "input")[0];
+  eq(!!input, true, "predict input rendered");
+  input.value = "2";
+  input.dispatchEvent({ type: "keydown", key: "Enter" });
+
+  // Both [11, 1, 2] and its mirror twin [13, 1, 2] must be placed, and the player lifted clear of [13, 1, 2].
+  eq(cmWeb.voxels.get(11, 1, 2), "red", "placed block at [11, 1, 2]");
+  eq(cmWeb.voxels.get(13, 1, 2), "red", "mirror twin placed at [13, 1, 2] despite player standing there");
+  eq(toast.textContent, "You predicted 2: exactly right!", "ui.predict agrees with placed count");
+  eq(cmWeb.player.occupies(13, 1, 2), false, "player lifted clear of newly placed mirror twin");
+  eq(cmWeb.player.blocked(cmWeb.player.pos, cmWeb.voxels), false, "lifted player position is collision-free");
+
+  // Place a second block from the lifted position onto [11, 2, 2] (twin [13, 2, 2] again overlaps lifted player): toast must say 2 blocks, never false "1 block: it lies on every symmetry element."
+  cmWeb.player.yaw = Math.PI / 2;
+  cmWeb.player.pitch = Math.atan2(1.5 - cmWeb.player.eye()[1], 2);
+  globalThis.document.pointerLockElement = canvas;
+  canvas.dispatchEvent({ type: "mousedown", button: 2, bubbles: false });
+
+  eq(cmWeb.voxels.get(11, 2, 2), "red", "second block placed at [11, 2, 2]");
+  eq(cmWeb.voxels.get(13, 2, 2), "red", "second mirror twin placed at [13, 2, 2]");
+  eq(toast.textContent, "2 blocks: yours and 1 copy.", "toast accurately reports 2 blocks, never false 1-block invariant claim");
+  eq(cmWeb.player.occupies(13, 2, 2), false, "player lifted clear of second mirror twin");
+
+  // Add [10, 1, 3] so the 3-block motif has no y-, z-, or diagonal mirror while keeping exact x = 12 mirror symmetry m.
+  cmWeb.player.place([10, 1, 5], Math.PI);
+  cmWeb.player.pitch = Math.atan2(0.5 - cmWeb.player.eye()[1], 2);
+  globalThis.document.pointerLockElement = canvas;
+  canvas.dispatchEvent({ type: "mousedown", button: 2, bubbles: false });
+  eq(cmWeb.voxels.get(10, 1, 3), "red", "third block placed at [10, 1, 3]");
+  eq(cmWeb.voxels.get(14, 1, 3), "red", "third mirror twin placed at [14, 1, 3]");
+
+  // Press X (whatSymmetry): detected symmetry must be exact m (monoclinic, 2 operations), never broken symmetry 1.
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "x", code: "KeyX" });
+  eq(toast.textContent.includes("point symmetry m (monoclinic, 2 operations)"), true, "whatSymmetry detects unbroken symmetry m: " + toast.textContent);
+});
 
 console.log(passed + " passed, " + failed + " failed" + (skipped ? ", " + skipped + " skipped" : ""));
 if (failed > 0) process.exit(1);
