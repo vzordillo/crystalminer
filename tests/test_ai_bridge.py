@@ -1225,6 +1225,89 @@ class AiBridgeKeepAliveAndProcessGroupTests(unittest.TestCase):
             parsed = json.loads(body_bytes.decode("utf-8"))
             self.assertEqual(parsed["error"]["type"], "invalid_request_error")
 
+    def test_r2_15_setsid_grandchild_inheriting_pipes_does_not_block_timeout_or_close(
+        self,
+    ) -> None:
+        if not hasattr(os, "setsid"):
+            self.skipTest("os.setsid requires POSIX")
+        spawned_pids: list[Path] = []
+        with tempfile.TemporaryDirectory(prefix="cm_setsid_test_") as tmp_dir:
+            try:
+                # Case 1: Parent hangs past timeout=1 while setsid grandchild sleeps 4.5s holding stdout & stderr.
+                hang_cli = Path(tmp_dir) / "claude_setsid_hang"
+                hang_pid_file = Path(tmp_dir) / "setsid_hang.pid"
+                spawned_pids.append(hang_pid_file)
+                hang_cli.write_text(
+                    f"#!{sys.executable}\n"
+                    "import os, subprocess, sys, time\n"
+                    f"m = {str(hang_pid_file)!r}\n"
+                    "code = f'import os, time; os.setsid(); open({m!r}, \"w\").write(str(os.getpid())); time.sleep(4.5)'\n"
+                    "subprocess.Popen([sys.executable, '-c', code], stdin=subprocess.DEVNULL, stdout=sys.stdout, stderr=sys.stderr, close_fds=False)\n"
+                    "deadline = time.monotonic() + 2.0\n"
+                    "while not os.path.exists(m) and time.monotonic() < deadline:\n"
+                    "    time.sleep(0.01)\n"
+                    "time.sleep(10)\n",
+                    encoding="utf-8",
+                )
+                hang_cli.chmod(stat.S_IRWXU)
+
+                t0 = time.monotonic()
+                with mock.patch(
+                    "ai_bridge.resolve_cli_binary", return_value=str(hang_cli)
+                ):
+                    with self.assertRaises(ai_bridge.BridgeError) as ctx:
+                        ai_bridge.run_cli_backend(
+                            ai_bridge.BridgeConfig(timeout=1), "claude", None, "hello"
+                        )
+                dt_timeout = time.monotonic() - t0
+                self.assertEqual(ctx.exception.status, 504)
+                self.assertLess(
+                    dt_timeout,
+                    2.8,
+                    f"setsid grandchild blocked stream.close() past timeout ({dt_timeout:.2f}s)",
+                )
+
+                # Case 2: Parent prints reply and exits 0 promptly while setsid grandchild sleeps 4.5s holding stdout & stderr.
+                ok_cli = Path(tmp_dir) / "claude_setsid_ok"
+                ok_pid_file = Path(tmp_dir) / "setsid_ok.pid"
+                spawned_pids.append(ok_pid_file)
+                ok_cli.write_text(
+                    f"#!{sys.executable}\n"
+                    "import os, subprocess, sys, time\n"
+                    f"m = {str(ok_pid_file)!r}\n"
+                    "code = f'import os, time; os.setsid(); open({m!r}, \"w\").write(str(os.getpid())); time.sleep(4.5)'\n"
+                    "subprocess.Popen([sys.executable, '-c', code], stdin=subprocess.DEVNULL, stdout=sys.stdout, stderr=sys.stderr, close_fds=False)\n"
+                    "deadline = time.monotonic() + 2.0\n"
+                    "while not os.path.exists(m) and time.monotonic() < deadline:\n"
+                    "    time.sleep(0.01)\n"
+                    "print('Detached daemon ok!', flush=True)\n",
+                    encoding="utf-8",
+                )
+                ok_cli.chmod(stat.S_IRWXU)
+
+                t1 = time.monotonic()
+                with mock.patch(
+                    "ai_bridge.resolve_cli_binary", return_value=str(ok_cli)
+                ):
+                    reply = ai_bridge.run_cli_backend(
+                        ai_bridge.BridgeConfig(timeout=5), "claude", None, "hello"
+                    )
+                dt_ok = time.monotonic() - t1
+                self.assertEqual(reply, "Detached daemon ok!")
+                self.assertLess(
+                    dt_ok,
+                    2.5,
+                    f"setsid grandchild blocked exit-0 CLI return ({dt_ok:.2f}s)",
+                )
+            finally:
+                for pf in spawned_pids:
+                    if pf.is_file():
+                        try:
+                            gpid = int(pf.read_text(encoding="utf-8").strip())
+                            os.kill(gpid, signal.SIGKILL)
+                        except (OSError, ValueError):
+                            pass
+
 
 if __name__ == "__main__":
     unittest.main()

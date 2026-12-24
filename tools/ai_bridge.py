@@ -34,6 +34,7 @@ from http.server import ThreadingHTTPServer
 import json
 import os
 import re
+import selectors
 import shutil
 import signal
 import socket
@@ -584,6 +585,164 @@ def _terminate_process_group(proc: subprocess.Popen[bytes]) -> None:
         pass
 
 
+def _run_cli_process_posix(
+    argv: list[str],
+    *,
+    input_bytes: bytes,
+    cwd: str,
+    env: dict[str, str],
+    timeout: int,
+) -> subprocess.CompletedProcess[str]:
+    """Runs a CLI command on POSIX with non-blocking pipes and bounded selector draining."""
+    in_r, in_w = (-1, -1)
+    if input_bytes:
+        in_r, in_w = os.pipe()
+    out_r, out_w = os.pipe()
+    err_r, err_w = os.pipe()
+    open_fds: set[int] = {
+        fd for fd in (in_r, in_w, out_r, out_w, err_r, err_w) if fd >= 0
+    }
+
+    def _close_fd(fd: int) -> None:
+        if fd in open_fds:
+            open_fds.remove(fd)
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+    proc: subprocess.Popen[bytes] | None = None
+    sel = selectors.DefaultSelector()
+    stdout_chunks: list[bytes] = []
+    stderr_chunks: list[bytes] = []
+    kept_by_fd: dict[int, int] = {out_r: 0, err_r: 0}
+    sink_by_fd: dict[int, list[bytes]] = {
+        out_r: stdout_chunks,
+        err_r: stderr_chunks,
+    }
+    in_offset = 0
+    deadline = time.monotonic() + timeout
+    post_exit_deadline: float | None = None
+    terminated_group = False
+
+    try:
+        proc = subprocess.Popen(
+            argv,
+            stdin=in_r if in_r >= 0 else subprocess.DEVNULL,
+            stdout=out_w,
+            stderr=err_w,
+            cwd=cwd,
+            env=env,
+            shell=False,
+            start_new_session=True,
+        )
+        _close_fd(in_r)
+        _close_fd(out_w)
+        _close_fd(err_w)
+
+        os.set_blocking(out_r, False)
+        os.set_blocking(err_r, False)
+        sel.register(out_r, selectors.EVENT_READ)
+        sel.register(err_r, selectors.EVENT_READ)
+        if in_w >= 0:
+            os.set_blocking(in_w, False)
+            sel.register(in_w, selectors.EVENT_WRITE)
+
+        while sel.get_map():
+            now = time.monotonic()
+            if proc.poll() is None:
+                if now >= deadline:
+                    raise subprocess.TimeoutExpired(cmd=argv, timeout=timeout)
+                wait_s = min(0.05, deadline - now)
+            else:
+                if not terminated_group:
+                    terminated_group = True
+                    _terminate_process_group(proc)
+                    if in_w in open_fds:
+                        try:
+                            sel.unregister(in_w)
+                        except KeyError:
+                            pass
+                        _close_fd(in_w)
+                    post_exit_deadline = min(deadline, time.monotonic() + 0.15)
+                assert post_exit_deadline is not None
+                wait_s = max(0.0, post_exit_deadline - now)
+
+            events = sel.select(timeout=wait_s)
+            if (
+                not events
+                and post_exit_deadline is not None
+                and time.monotonic() >= post_exit_deadline
+            ):
+                break
+
+            for key, _mask in events:
+                fd = key.fd
+                if fd == in_w:
+                    try:
+                        written = os.write(
+                            in_w,
+                            memoryview(input_bytes)[
+                                in_offset : in_offset + 16384
+                            ],
+                        )
+                        in_offset += written
+                        if in_offset >= len(input_bytes):
+                            sel.unregister(in_w)
+                            _close_fd(in_w)
+                    except (BlockingIOError, InterruptedError):
+                        continue
+                    except (BrokenPipeError, OSError):
+                        sel.unregister(in_w)
+                        _close_fd(in_w)
+                else:
+                    while True:
+                        try:
+                            chunk = os.read(fd, 65536)
+                        except (BlockingIOError, InterruptedError):
+                            break
+                        except OSError:
+                            chunk = b""
+                        if not chunk:
+                            sel.unregister(fd)
+                            _close_fd(fd)
+                            break
+                        kept = kept_by_fd[fd]
+                        if kept < MAX_CLI_OUTPUT_BYTES:
+                            take = chunk[: MAX_CLI_OUTPUT_BYTES - kept]
+                            sink_by_fd[fd].append(take)
+                            kept_by_fd[fd] = kept + len(take)
+                        if (
+                            post_exit_deadline is not None
+                            and time.monotonic() >= post_exit_deadline
+                        ):
+                            break
+
+            if (
+                post_exit_deadline is not None
+                and time.monotonic() >= post_exit_deadline
+            ):
+                break
+
+        remaining = max(0.0, deadline - time.monotonic())
+        returncode = proc.wait(timeout=remaining)
+    finally:
+        if proc is not None:
+            _terminate_process_group(proc)
+        sel.close()
+        for fd in list(open_fds):
+            _close_fd(fd)
+
+    stdout_text = b"".join(stdout_chunks).decode("utf-8", errors="replace")
+    stderr_text = b"".join(stderr_chunks).decode("utf-8", errors="replace")
+    return subprocess.CompletedProcess(
+        args=argv,
+        returncode=returncode,
+        stdout=stdout_text,
+        stderr=stderr_text,
+    )
+
+
 def _run_cli_process(
     argv: list[str],
     *,
@@ -593,14 +752,17 @@ def _run_cli_process(
     timeout: int,
 ) -> subprocess.CompletedProcess[str]:
     """Runs a CLI command in an isolated process group without hanging on inherited pipes."""
-    group_kwargs: dict[str, Any] = {}
-    if os.name == "nt":
-        group_kwargs["creationflags"] = getattr(
-            subprocess, "CREATE_NEW_PROCESS_GROUP", 0
+    input_bytes = input_text.encode("utf-8")
+    if os.name != "nt":
+        return _run_cli_process_posix(
+            argv,
+            input_bytes=input_bytes,
+            cwd=cwd,
+            env=env,
+            timeout=timeout,
         )
-    else:
-        group_kwargs["start_new_session"] = True
 
+    creationflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     proc = subprocess.Popen(
         argv,
         stdin=subprocess.PIPE,
@@ -609,7 +771,7 @@ def _run_cli_process(
         cwd=cwd,
         env=env,
         shell=False,
-        **group_kwargs,
+        creationflags=creationflags,
     )
     assert proc.stdin is not None
     assert proc.stdout is not None
@@ -653,7 +815,7 @@ def _run_cli_process(
     )
     in_thread = threading.Thread(
         target=_feed_stdin,
-        args=(proc.stdin, input_text.encode("utf-8")),
+        args=(proc.stdin, input_bytes),
         daemon=True,
     )
     out_thread.start()
@@ -669,8 +831,11 @@ def _run_cli_process(
         in_thread.join(timeout=1.0)
         out_thread.join(timeout=1.0)
         err_thread.join(timeout=1.0)
-        for stream in (proc.stdout, proc.stderr):
-            if not stream.closed:
+        for thread, stream in (
+            (out_thread, proc.stdout),
+            (err_thread, proc.stderr),
+        ):
+            if not thread.is_alive() and not stream.closed:
                 try:
                     stream.close()
                 except (OSError, BufferError, ValueError):
