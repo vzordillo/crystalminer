@@ -807,8 +807,16 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
         self._body_consumed = False
         if not super().parse_request():
             return False
+        cl_headers = self.headers.get_all("Content-Length") or []
+        if len(cl_headers) > 1 or any("," in value for value in cl_headers):
+            self.close_connection = True
+            self._send_error_json(
+                HTTPStatus.BAD_REQUEST,
+                "Multiple Content-Length headers are not allowed.",
+            )
+            return False
         te = self.headers.get("Transfer-Encoding")
-        cl = self.headers.get("Content-Length")
+        cl = cl_headers[0] if cl_headers else None
         if te is None and (
             (cl is not None and cl.strip() == "0")
             or (cl is None and self.command in {"GET", "HEAD", "OPTIONS"})
@@ -845,6 +853,7 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
                 self.send_header("Connection", "close")
             self.end_headers()
             self.wfile.write(encoded)
+            self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError):
             self.close_connection = True
 
@@ -918,24 +927,32 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
                 HTTPStatus.BAD_REQUEST,
                 "Transfer-Encoding is not supported; provide Content-Length.",
             )
-        raw_len = self.headers.get("Content-Length")
+        cl_headers = self.headers.get_all("Content-Length") or []
+        if len(cl_headers) > 1 or any("," in value for value in cl_headers):
+            self._body_consumed = False
+            self.close_connection = True
+            raise BridgeError(
+                HTTPStatus.BAD_REQUEST,
+                "Multiple Content-Length headers are not allowed.",
+            )
+        raw_len = cl_headers[0] if cl_headers else None
         if raw_len is None:
             raise BridgeError(
                 HTTPStatus.LENGTH_REQUIRED,
                 "Content-Length header is required.",
             )
-        try:
-            content_length = int(raw_len.strip())
-        except ValueError as exc:
-            raise BridgeError(
-                HTTPStatus.BAD_REQUEST,
-                "Invalid Content-Length header.",
-            ) from exc
-        if content_length < 0:
+        raw_stripped = raw_len.strip()
+        if raw_stripped.startswith("-") and raw_stripped[1:].isdigit():
             raise BridgeError(
                 HTTPStatus.BAD_REQUEST,
                 "Invalid negative Content-Length.",
             )
+        if not raw_stripped.isascii() or not raw_stripped.isdigit():
+            raise BridgeError(
+                HTTPStatus.BAD_REQUEST,
+                "Invalid Content-Length header.",
+            )
+        content_length = int(raw_stripped)
         if content_length > MAX_BODY_BYTES:
             raise BridgeError(
                 HTTPStatus.REQUEST_ENTITY_TOO_LARGE,

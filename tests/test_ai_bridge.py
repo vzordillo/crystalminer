@@ -7,6 +7,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import socket
 import stat
@@ -1094,6 +1095,135 @@ class AiBridgeKeepAliveAndProcessGroupTests(unittest.TestCase):
                 inherit_alive,
                 "orphaned background child inheriting stdout must be terminated",
             )
+
+    def test_r2_14_duplicate_content_length_rejected_with_400_and_closes_socket(
+        self,
+    ) -> None:
+        cfg = ai_bridge.BridgeConfig(
+            host="127.0.0.1", port=8787, expected_token="secret-123"
+        )
+        harness = _BridgeHarness(cfg)
+        smuggled = b"GET /health HTTP/1.1\r\nHost: 127.0.0.1:8787\r\n\r\n"
+        valid_body = b'{"model":"claude","messages":[{"role":"user","content":"hi"}]}'
+
+        raw_cases = [
+            (
+                "unauthenticated duplicate Content-Length (0 then N)",
+                (
+                    b"POST /v1/chat/completions HTTP/1.1\r\n"
+                    b"Host: 127.0.0.1:8787\r\n"
+                    b"Content-Type: application/json\r\n"
+                    b"Content-Length: 0\r\n"
+                    + f"Content-Length: {len(smuggled)}\r\n\r\n".encode("latin-1")
+                    + smuggled
+                ),
+            ),
+            (
+                "authenticated duplicate Content-Length (0 then N)",
+                (
+                    b"POST /v1/chat/completions HTTP/1.1\r\n"
+                    b"Host: 127.0.0.1:8787\r\n"
+                    b"Authorization: Bearer secret-123\r\n"
+                    b"Content-Type: application/json\r\n"
+                    b"Content-Length: 0\r\n"
+                    + f"Content-Length: {len(smuggled)}\r\n\r\n".encode("latin-1")
+                    + smuggled
+                ),
+            ),
+            (
+                "identical duplicate Content-Length (N and N)",
+                (
+                    b"POST /v1/chat/completions HTTP/1.1\r\n"
+                    b"Host: 127.0.0.1:8787\r\n"
+                    b"Authorization: Bearer secret-123\r\n"
+                    b"Content-Type: application/json\r\n"
+                    + f"Content-Length: {len(valid_body)}\r\n".encode("latin-1")
+                    + f"Content-Length: {len(valid_body)}\r\n\r\n".encode("latin-1")
+                    + valid_body
+                    + smuggled
+                ),
+            ),
+            (
+                "GET request with duplicate Content-Length (0 then N)",
+                (
+                    b"GET /health HTTP/1.1\r\n"
+                    b"Host: 127.0.0.1:8787\r\n"
+                    b"Content-Length: 0\r\n"
+                    + f"Content-Length: {len(smuggled)}\r\n\r\n".encode("latin-1")
+                    + smuggled
+                ),
+            ),
+            (
+                "comma-folded multiple Content-Length values",
+                (
+                    b"POST /v1/chat/completions HTTP/1.1\r\n"
+                    b"Host: 127.0.0.1:8787\r\n"
+                    b"Authorization: Bearer secret-123\r\n"
+                    b"Content-Type: application/json\r\n"
+                    + f"Content-Length: 0, {len(smuggled)}\r\n\r\n".encode("latin-1")
+                    + smuggled
+                ),
+            ),
+        ]
+
+        for label, raw_req in raw_cases:
+            s_server, s_client = socket.socketpair()
+            server_closed_eof = False
+            chunks: list[bytes] = []
+
+            def _serve_conn(conn: socket.socket = s_server) -> None:
+                try:
+                    with mock.patch("sys.stderr", new_callable=io.StringIO):
+                        ai_bridge.BridgeRequestHandler(
+                            conn, ("127.0.0.1", 54321), harness
+                        )
+                finally:
+                    conn.close()
+
+            t = threading.Thread(target=_serve_conn, daemon=True)
+            try:
+                s_client.settimeout(0.5)
+                t.start()
+                s_client.sendall(raw_req)
+                while True:
+                    try:
+                        chunk = s_client.recv(4096)
+                    except (TimeoutError, socket.timeout):
+                        break
+                    if not chunk:
+                        server_closed_eof = True
+                        break
+                    chunks.append(chunk)
+            finally:
+                try:
+                    s_client.close()
+                except OSError:
+                    pass
+                t.join(timeout=2.0)
+
+            wire = b"".join(chunks)
+            status_lines = [
+                m.decode("latin-1")
+                for m in re.findall(rb"HTTP/1\.1 [0-9]{3} [^\r\n]+", wire)
+            ]
+            head_bytes, _, body_bytes = wire.partition(b"\r\n\r\n")
+            head_lower = head_bytes.decode("latin-1").lower()
+            self.assertEqual(
+                status_lines,
+                ["HTTP/1.1 400 Bad Request"],
+                f"{label}: expected single 400 response (no smuggled 200), got {status_lines}",
+            )
+            self.assertIn(
+                "connection: close",
+                head_lower,
+                f"{label}: missing Connection: close header",
+            )
+            self.assertTrue(
+                server_closed_eof,
+                f"{label}: server did not close keep-alive socket after duplicate Content-Length",
+            )
+            parsed = json.loads(body_bytes.decode("utf-8"))
+            self.assertEqual(parsed["error"]["type"], "invalid_request_error")
 
 
 if __name__ == "__main__":
