@@ -14,8 +14,9 @@ export function el(tag, attrs = {}, ...children) {
 const $ = (id) => document.getElementById(id);
 
 export class UI {
-  constructor({ onClose }) {
-    this.onClose = onClose;
+  constructor({ onClose, onOpen } = {}) {
+    this.onClose = onClose || (() => {});
+    this.onOpen = onOpen || (() => {});
     this.onDismiss = null;
     this.panel = $("panel");
     this.toastTimer = null;
@@ -24,6 +25,7 @@ export class UI {
   isOpen() { return !this.panel.hidden; }
 
   open(title, body, { wide = false, buttons = [], onDismiss = null } = {}) {
+    this.onOpen();
     this.onDismiss = onDismiss;
     this.panel.replaceChildren(el("div", { class: "card" + (wide ? " wide" : "") },
       el("h2", {}, title), body,

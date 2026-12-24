@@ -66,7 +66,17 @@ let billboard = { mode: "idle", fact: data.glossary[0] };
 let factIndex = 0;
 const keys = {};
 
-const ui = new UI({ onClose: () => resume() });
+let quizTimer = null;
+let quizToken = 0;
+function cancelQuizTimer() {
+  quizToken++;
+  if (quizTimer !== null) {
+    clearTimeout(quizTimer);
+    quizTimer = null;
+  }
+}
+
+const ui = new UI({ onOpen: cancelQuizTimer, onClose: () => { cancelQuizTimer(); resume(); } });
 const chat = new Chat(data.tutor, {
   context: () => ({ tier: lessons.progress.tier, place: placeName(), inWorld: !!(place && place.area) }),
   onClose: () => resume(),
@@ -86,6 +96,8 @@ const placeName = () => (place && place.area ? place.name : room ? room.name : "
 // ------------------------------------------------------------------ places
 
 function clearPlace() {
+  flushStore();
+  cancelQuizTimer();
   if (!place) return;
   for (const o of place.objects) scene.remove(o);
   if (place.markers) scene.remove(place.markers);
@@ -229,6 +241,7 @@ function updateRoom(force) {
   if (!place || place.area) return;
   const r = roomAt(player.pos);
   if (!force && (r && room && r.id === room.id || !r && !room)) return;
+  if (!force) cancelQuizTimer();
   room = r;
   ui.setPlace(r ? r.name : "Museum of Crystals and Symmetry", "Museum of Crystals and Symmetry · tier " + lessons.progress.tier);
   if (r && (r.id === "gallery1" || r.id === "workshop")) firstGuide(r.id === "gallery1" ? data.gate.id : "tryit_pad");
@@ -293,11 +306,28 @@ function removeBlocks(x, y, z) {
 }
 
 let storeTimer = null;
-function store() {
+let pendingStore = null;
+function flushStore() {
+  if (!pendingStore) return;
   clearTimeout(storeTimer);
-  const id = place.id, blocks = [...built].map(([k, c]) => [...k.split(",").map(Number), c]);
-  storeTimer = setTimeout(() => saveBuild(id, blocks), 400);
+  storeTimer = null;
+  const { id, blocks } = pendingStore;
+  pendingStore = null;
+  saveBuild(id, blocks);
 }
+function cancelStore() {
+  clearTimeout(storeTimer);
+  storeTimer = null;
+  pendingStore = null;
+}
+function store() {
+  if (!place || !place.area) return;
+  clearTimeout(storeTimer);
+  pendingStore = { id: place.id, blocks: [...built].map(([k, c]) => [...k.split(",").map(Number), c]) };
+  storeTimer = setTimeout(flushStore, 400);
+}
+addEventListener("pagehide", flushStore);
+addEventListener("beforeunload", flushStore);
 
 function target() {
   const eye = player.eye(), dir = player.look();
@@ -446,6 +476,7 @@ function faceQuestionDisplay(q) {
 }
 
 function showQuiz() {
+  cancelQuizTimer();
   pause();
   const a = place.area || data.gate;
   const open = lessons.open(a);
@@ -455,7 +486,12 @@ function showQuiz() {
     return ui.quiz(a.name + ": quiz", q, () => {
       const up = lessons.recordCorrect(q.id);
       hint();
-      setTimeout(() => {
+      const areaId = a.id, placeId = place && place.id, roomId = room && room.id;
+      const token = ++quizToken;
+      quizTimer = setTimeout(() => {
+        quizTimer = null;
+        if (token !== quizToken || chat.isOpen() || !ui.isOpen()) return;
+        if ((place && place.id) !== placeId || (room && room.id) !== roomId || currentArea().id !== areaId) return;
         if (up) { ui.close(); ui.toast("Tier " + lessons.progress.tier + " unlocked: " + data.tiers[String(lessons.progress.tier)] + "! New worlds are open for building in the Portal Hall.", "right"); if (place.area) go(place.id); }
         else if (lessons.open(a).length) showQuiz();
         else { ui.close(); ui.toast("You have answered every question here for your tier.", "right"); }
@@ -481,7 +517,7 @@ function clearLab() {
   if (!lessons.unlocked(place.area)) return ui.toast("The Free Lab opens at tier " + place.area.tier + ".", "warn");
   for (const k of built.keys()) voxels.remove(...k.split(",").map(Number));
   built.clear();
-  clearTimeout(storeTimer);
+  cancelStore();
   saveBuild(place.id, []);
   ui.close();
   ui.toast("Cleared the Free Lab.", "right");
@@ -522,7 +558,7 @@ function whatSymmetry() {
   ui.toast(msg, ch && sym === ch.target ? "right" : "", note ? 6500 : 4200);
 }
 
-function openChat(q) { pause(); chat.open(q); }
+function openChat(q) { cancelQuizTimer(); pause(); chat.open(q); }
 
 function openBook(bookId, fallbackText) {
   const books = data.museum && Array.isArray(data.museum.books) ? data.museum.books : [];

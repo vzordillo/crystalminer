@@ -1182,5 +1182,67 @@ await runAsync("[BUG-15] placeBlocks places full symmetry orbit when a copy over
   eq(toast.textContent.includes("point symmetry m (monoclinic, 2 operations)"), true, "whatSymmetry detects unbroken symmetry m: " + toast.textContent);
 });
 
+await runAsync("[BUG-16] pending storeTimer flushes on world switch/reload and pagehide, and showQuiz 1800 ms timer never hijacks unrelated UI panels", async () => {
+  cmWeb.go("foyer");
+  memLocalStorage.clear();
+  cmWeb.lessons.progress.tier = 4;
+  cmWeb.lessons.progress.guided.mirror_plaza = true;
+  cmWeb.lessons.progress.predicted.mirror_plaza = true;
+  cmWeb.lessons.save();
+
+  const canvas = getDomEl("view");
+  const panel = getDomEl("panel");
+  const chatEl = getDomEl("chat");
+
+  // Part 1a: Place blocks in mirror_plaza (scheduling 400 ms storeTimer), then immediately reload mirror_plaza (< 400 ms).
+  cmWeb.go("mirror_plaza");
+  cmWeb.player.place([10, 1, 5], Math.PI);
+  cmWeb.player.pitch = Math.atan2(0.5 - cmWeb.player.eye()[1], 2);
+  globalThis.document.pointerLockElement = canvas;
+  canvas.dispatchEvent({ type: "mousedown", button: 2, bubbles: false });
+  eq(cmWeb.voxels.get(10, 1, 3), "red", "block placed in live world before reload");
+
+  // Immediate world reload within < 400 ms must flush storeTimer before loadBuild reads localStorage.
+  cmWeb.go("mirror_plaza");
+  eq(cmWeb.voxels.get(10, 1, 3), "red", "immediate world reload keeps newly placed block synchronized with localStorage");
+  eq(cmWeb.voxels.get(14, 1, 3), "red", "immediate world reload keeps symmetric twin synchronized with localStorage");
+
+  // Part 1b: Place a second block and trigger pagehide before 400 ms expires; localStorage must be flushed immediately.
+  cmWeb.player.place([9, 1, 5], Math.PI);
+  cmWeb.player.pitch = Math.atan2(0.5 - cmWeb.player.eye()[1], 2);
+  globalThis.document.pointerLockElement = canvas;
+  canvas.dispatchEvent({ type: "mousedown", button: 2, bubbles: false });
+  eq(cmWeb.voxels.get(9, 1, 3), "red", "second block placed before pagehide");
+  globalThis.dispatchWindowEvent({ type: "pagehide" });
+  const savedOnUnload = JSON.parse(memLocalStorage.getItem("crystalminer:build:mirror_plaza") || "[]");
+  eq(savedOnUnload.length, 4, "pagehide flushes pending 400 ms storeTimer synchronously to localStorage");
+
+  // Part 2: Answer a Symmetry Gate quiz item rightly (starting the 1800 ms advance timer), then immediately switch to Progress (I) and Chat (P).
+  cmWeb.lessons.progress.tier = 0;
+  cmWeb.lessons.progress.answered = {};
+  cmWeb.lessons.progress.guided.symmetry_gate = true;
+  cmWeb.lessons.save();
+  cmWeb.go("symmetry_gate");
+
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "q", code: "KeyQ" });
+  const h2Text = () => (panel.findAll((n) => n.tag === "h2")[0]?.textContent || "");
+  eq(h2Text(), "Symmetry Gate: quiz", "quiz modal opened");
+
+  const firstQ = cmWeb.lessons.open(cmWeb.data.gate)[0];
+  const optButtons = panel.findAll((n) => n.className === "options")[0].children;
+  optButtons[firstQ.answer].click();
+
+  // Immediately dismiss quiz with Esc and open Progress board (KeyI) within 50 ms.
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "Escape", code: "Escape" });
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "i", code: "KeyI" });
+  eq(h2Text(), "Your progress", "Progress board opened after dismissing quiz");
+
+  // Wait past 1800 ms: the cancelled quiz timer must NOT overwrite the Progress board.
+  await new Promise((r) => origSetTimeout(r, 1900));
+  eq(panel.hidden, false, "Progress board remains open after 1900 ms");
+  eq(h2Text(), "Your progress", "uncancelled quiz timer did not hijack Progress board");
+  eq(chatEl.hidden, true, "chat remained closed");
+});
+
 console.log(passed + " passed, " + failed + " failed" + (skipped ? ", " + skipped + " skipped" : ""));
 if (failed > 0) process.exit(1);
