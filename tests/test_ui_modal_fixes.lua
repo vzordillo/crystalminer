@@ -365,4 +365,14 @@ T.run("BUG-10: async AI persona replies stay isolated per persona when switching
 	end)
 end)
 
+T.run("BUG-35: support.lua dates Hauy's accidental calcite drop to around 1781", function()
+	T.eq(rawget(_G, "core"), nil, "pure-Lua load without core global")
+	local SP = assert(loadfile("mods/crystalminer/support.lua"))()
+	local reply = SP.offline_reply("librarian", "How did Hauy drop calcite?")
+	T.ok(reply:find("Around 1781 Rene-Just Hauy dropped a calcite crystal", 1, true) ~= nil,
+		"expected 'Around 1781 Rene-Just Hauy dropped a calcite crystal', got: " .. tostring(reply))
+	T.eq(reply:find("In 1784", 1, true), nil,
+		"must not date Hauy's accidental calcite drop to 1784")
+end)
+
 T.finish()

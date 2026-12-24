@@ -191,7 +191,7 @@ SP.OFFLINE_RULES = {
 		},
 		{
 			keys = { "hauy", "calcite", "drop", "unit cell", "dolomite" },
-			reply = "In 1784 Rene-Just Hauy dropped a calcite crystal and noticed every fragment kept the same "
+			reply = "Around 1781 Rene-Just Hauy dropped a calcite crystal and noticed every fragment kept the same "
 				.. "rhombohedral angles — inspiring the unit cell. Note: calcite is class -3m, while dolomite is -3!",
 		},
 		{
