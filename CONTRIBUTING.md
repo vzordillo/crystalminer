@@ -39,7 +39,7 @@ Include:
 
 ### Primary verification suite
 
-Run all 22 pure-Lua unit test suites and the headless Luanti in-server integration self-test (`mods/crystalminer/selftest.lua`):
+Run all 31 pure-Lua unit test suites and the headless Luanti in-server integration self-test (`mods/crystalminer/selftest.lua`):
 
 ```bash
 tests/run_all.sh [path-to-luanti-binary]
