@@ -246,6 +246,22 @@ T.run("Bragg's Law exact math, impossible orders, Snap to Bragg peak, and Point 
 	T.eq(sum_b, 14, "14 Bravais lattices total")
 	T.eq(sum_pg, 32, "32 point groups total")
 
+	-- BUG-19: Trigonal crystal system uses EITHER primitive hexagonal (hP / P, e.g. quartz P3_1 2 1)
+	-- or rhombohedral (hR / R, e.g. calcite R-3c), NOT exclusively R!
+	local trig = nil
+	for _, row in ipairs(I.POINT_GROUP_SYSTEMS) do
+		if row.system == "Trigonal" then trig = row; break end
+	end
+	T.ok(trig ~= nil, "Trigonal system row present")
+	T.ok(trig.centring ~= "R (rhombohedral)", "Trigonal centring does not claim exclusively R")
+	T.ok(trig.centring:find("P", 1, true) ~= nil and trig.centring:find("R", 1, true) ~= nil,
+		"Trigonal centring lists both rhombohedral R and shared hexagonal P")
+	local latte = I.CAFE_BY_ID.trigonal_hexagonal_latte
+	T.ok(latte ~= nil and latte.centring:find("R (trigonal) + P (hexagonal)", 1, true) == nil,
+		"Cafe Latte does not assign P exclusively to hexagonal")
+	T.ok(latte.centring:find("shared", 1, true) ~= nil or latte.note:find("quartz", 1, true) ~= nil,
+		"Cafe Latte explains that trigonal quartz shares hexagonal P while calcite uses R")
+
 	-- Bound UI test: Snap to Bragg peak triggers chime + switching to Quick Ref tab
 	local env = make_mock_env()
 	local alice = env.add_player("alice")
@@ -538,7 +554,13 @@ T.run("2-Fold Hedge Maze timed run, personal best persistence, and 180-degree sh
 	assert_near(best1, 18.5, 1e-4, "best 18.5s")
 	T.eq(new1, true, "first run is new best")
 	T.eq(env.shown[#env.shown].formname, I.FORMS.maze_finish, "opens maze_finish dialog")
-	T.ok(env.shown[#env.shown].fs:find("180", 1, true) ~= nil, "explains 180-degree symmetry shortcut")
+	local maze_fs = env.shown[#env.shown].fs
+	T.ok(maze_fs:find("180", 1, true) ~= nil, "explains 180-degree symmetry shortcut")
+	-- BUG-20: 180-degree proper rotation (point group 2) preserves handedness — NEVER a mirror-image!
+	T.ok(maze_fs:find("mirror-image", 1, true) == nil, "2-fold maze modal never calls 180-deg rotation a mirror-image")
+	T.ok(maze_fs:find("turn your turns by 180 degrees", 1, true) == nil, "2-fold maze modal avoids broken 'turn your turns' phrasing")
+	T.ok(maze_fs:find("left turns stay left turns", 1, true) ~= nil or maze_fs:find("left/right turns", 1, true) ~= nil,
+		"2-fold maze modal explains that proper 180-deg rotation preserves left/right handedness")
 	T.ok(tonumber(env.store["maze_best:alice"]) ~= nil, "persisted in mod_storage")
 
 	-- Second run (slower: 25.0s) -> keeps 18.5s best

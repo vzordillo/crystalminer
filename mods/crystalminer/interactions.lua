@@ -167,11 +167,11 @@ I.POINT_GROUP_SYSTEMS = {
 	},
 	{
 		system = "Trigonal",
-		cell = "a = b = c, alpha = beta = gamma != 90 deg (R) or hex axes",
+		cell = "Hex axes (P: a=b!=c, gamma=120 deg) or rhombohedral (R: a=b=c, alpha=beta=gamma!=90 deg)",
 		bravais = 1,
-		centring = "R (rhombohedral)",
+		centring = "R (unique hR) or shared hex P (hP)",
 		point_groups = 5,
-		examples = "3, -3 (dolomite), 32 (quartz), 3m, -3m (calcite)",
+		examples = "3, -3 (dolomite, R), 32 (quartz, hex P), 3m, -3m (calcite, R)",
 	},
 	{
 		system = "Hexagonal",
@@ -736,9 +736,9 @@ I.CAFE_DRINKS = {
 		name = "Trigonal/Hexagonal Honey Latte",
 		system = "Trigonal & Hexagonal",
 		bravais_count = 2,
-		centring = "R (trigonal) + P (hexagonal)",
-		params = "R: a=b=c, alpha=beta=gamma!=90 deg | Hex P: a=b!=c, alpha=beta=90 deg, gamma=120 deg",
-		note = "Honeycomb 6-fold foam meets rhombohedral sweetness (strictly zero 5-fold pastries!).",
+		centring = "R (rhombohedral hR) + P (primitive hexagonal hP, shared by trigonal & hexagonal)",
+		params = "hR: a=b=c, alpha=beta=gamma!=90 deg (calcite) | hP: a=b!=c, alpha=beta=90 deg, gamma=120 deg (quartz & emerald)",
+		note = "Two Bravais lattices (hR and hP) serve both crystal systems: calcite uses R, while trigonal quartz (P3_1 2 1) and hexagonal emerald share P (strictly zero 5-fold pastries!).",
 	},
 	{
 		id = "fcc_flat_white",
@@ -1124,8 +1124,8 @@ function I.maze_finish_formspec(elapsed, best, is_new_best)
 		.. "<style size=17 color=" .. UI.INFO_TEXT .. "><b>The 180-Degree Rotational Symmetry Shortcut</b></style>\n"
 		.. "This 35x35 Hedge Maze has exact <b>2-fold rotational symmetry (point group 2)</b> around the central emerald crystal: "
 		.. "every hedge wall at (dx, dz) has an identical twin at (-dx, -dz).\n\n"
-		.. "That means the shortest path from the <b>North gate</b> is the exact 180-degree rotated mirror-image of the shortest path from the <b>South gate</b> "
-		.. "(and <b>East</b> is the exact 180-degree twin of <b>West</b>). Once you map one route, turn your turns by 180 degrees to speed-run the opposite gate!"
+		.. "That means the shortest path from the <b>North gate</b> is the exact 180-degree rotated twin (no mirror involved — left turns stay left turns!) of the shortest path from the <b>South gate</b> "
+		.. "(and <b>East</b> is the exact 180-degree twin of <b>West</b>). Once you map one route, reverse your compass headings (N/S and E/W) while keeping every left/right turn identical to speed-run the opposite gate!"
 	return table.concat({
 		UI.preamble(14.2, 8.8),
 		UI.header(14.2, "Two-Fold Hedge Maze — Run Complete!",
