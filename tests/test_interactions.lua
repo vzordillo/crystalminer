@@ -401,6 +401,34 @@ T.run("Observatory ZOLZ diffractometer exact symmetries (4-fold [001] hk0 cubic,
 	T.ok(fs_dia:find("d-glide", 1, true) ~= nil and fs_dia:find("Wyckoff 8a", 1, true) ~= nil,
 		"diamond distinguishes hk0 d-glide from 3D Wyckoff 8a basis extinction")
 
+	-- R2-20: Verify Weiss zone law (h*u + k*v + l*w == 0) on every explicit (h,k,l) + [uvw] ZOLZ pairing
+	-- in NaCl & Diamond notes, and verify magnitude bars on |F| = 4|f_Na - f_Cl|.
+	do
+		local function parse_zone3(zstr)
+			local u, v, w = zstr:match("^(-?%d),?(-?%d),?(-?%d)$")
+			return tonumber(u), tonumber(v), tonumber(w)
+		end
+		for _, sid in ipairs({ "nacl", "diamond" }) do
+			local note = (sid == "nacl") and I.LAUE_BY_ID[sid].absent_note or I.LAUE_BY_ID[sid].friedel_note
+			T.ok(note:find("(1,1,1)", 1, true) == nil, sid .. " ZOLZ note does not pair (1,1,1) with [110] ZOLZ")
+			local h, k, l, zstr = note:match("%((-?%d+),(-?%d+),(-?%d+)%)%s+on%s+%[([%-0-9]+)%]%s+ZOLZ")
+			T.ok(h ~= nil and zstr ~= nil, sid .. " names an explicit (h,k,l) plane on [uvw] ZOLZ")
+			local u, v, w = parse_zone3(zstr)
+			T.ok(u ~= nil and v ~= nil and w ~= nil, sid .. " parses 3-index cubic zone axis [" .. tostring(zstr) .. "]")
+			T.eq(tonumber(h) * u + tonumber(k) * v + tonumber(l) * w, 0,
+				sid .. " obeys Weiss zone law hu + kv + lw == 0 for (" .. h .. "," .. k .. "," .. l .. ") on [" .. zstr .. "]")
+			T.eq(math.abs(tonumber(h)) % 2, 1, sid .. " h is odd")
+			T.eq(math.abs(tonumber(k)) % 2, 1, sid .. " k is odd")
+			T.eq(math.abs(tonumber(l)) % 2, 1, sid .. " l is odd")
+			T.ok(note:find("{111}", 1, true) ~= nil, sid .. " cites {111} family notation")
+		end
+		local nacl_note = I.LAUE_BY_ID.nacl.absent_note
+		T.ok(nacl_note:find("|F| = 4|f_Na - f_Cl|", 1, true) ~= nil,
+			"NaCl note uses magnitude bars |F| = 4|f_Na - f_Cl|")
+		T.ok(nacl_note:find("where F = 4|f_Na - f_Cl|", 1, true) == nil,
+			"NaCl note does not equate signed F to 4|f_Na - f_Cl|")
+	end
+
 	-- Bound UI: sample switch & Fire X-Ray Beam play chime and render box[...] spots
 	local env = make_mock_env()
 	local alice = env.add_player("alice")

@@ -454,7 +454,7 @@ I.LAUE_SAMPLES = {
 		zone_axis = "[001] ZOLZ (hk0)",
 		symmetry_fold = 4,
 		color = "#6EE7F9",
-		absent_note = "FCC [001] zero layer (hk0, l = 0): F-centring requires h, k, l all-even or all-odd, so l = 0 allows only even (h,k,0) spots (all-odd peaks like (1,1,1) lie off this plane, e.g. on [110] ZOLZ where F = 4|f_Na - f_Cl| is weak). Every (h,k,0) spot here — including (2,0,0), (4,2,0), and (6,0,0) — diffracts strongly with F = 4(f_Na + f_Cl).",
+		absent_note = "FCC [001] zero layer (hk0, l = 0): F-centring requires h, k, l all-even or all-odd, so l = 0 allows only even (h,k,0) spots (all-odd {111} peaks lie off this plane, e.g. (1,-1,1) on [110] ZOLZ where |F| = 4|f_Na - f_Cl| is weak). Every (h,k,0) spot here — including (2,0,0), (4,2,0), and (6,0,0) — diffracts strongly with F = 4(f_Na + f_Cl).",
 		friedel_note = "Centrosymmetric cubic Laue class m-3m: exact 4-fold (4mm) symmetry on the [001] hk0 zero-layer reciprocal slice matches the cube's 4-fold axis.",
 	},
 	{
@@ -479,7 +479,7 @@ I.LAUE_SAMPLES = {
 		symmetry_fold = 4,
 		color = "#C4B5FD",
 		absent_note = "Fd-3m d-glide absences on [001] ZOLZ (hk0, l = 0): besides F-centring (h, k even), the diamond d-glide requires h + k = 4n! Thus 16 FCC hk0 spots — including (2,0,0), (4,2,0), and (6,0,0) — are SYSTEMATICALLY ABSENT, leaving (2,2,0), (4,0,0), (4,4,0), and (6,2,0).",
-		friedel_note = "Exact 4-fold (4mm) [001] ZOLZ symmetry. In 3D, Diamond's Wyckoff 8a two-carbon basis at (0,0,0) & (1/4,1/4,1/4) additionally extinguishes general all-even reflections with h+k+l != 4n (such as (2,2,2)), while all-odd peaks like (1,1,1) lie off l = 0 (e.g. on [110] ZOLZ).",
+		friedel_note = "Exact 4-fold (4mm) [001] ZOLZ symmetry. In 3D, Diamond's Wyckoff 8a two-carbon basis at (0,0,0) & (1/4,1/4,1/4) additionally extinguishes general all-even reflections with h+k+l != 4n (such as (2,2,2)), while all-odd {111} peaks lie off l = 0 (e.g. (1,-1,1) on [110] ZOLZ).",
 	},
 	{
 		id = "quartz",
