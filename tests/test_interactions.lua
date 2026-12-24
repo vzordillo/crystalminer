@@ -1091,6 +1091,16 @@ T.run("Botanical Glasshouse Conservatory Guide: 5 biological/mineral symmetry ph
 		"viral capsids attributed chiral 532 (60 ops) due to L-amino acids")
 	T.ok(rad.summary:find("viral capsids build hollow silica or protein shells with 120-operation", 1, true) == nil,
 		"viral capsids not attributed achiral 120-op m-3-5")
+	-- R2-21: Coat proteins include achiral glycine (not exclusively chiral L-amino acids); preserve "many"/"icosahedral" qualifiers.
+	T.ok(rad.detail:find("consist exclusively of chiral L-amino acids", 1, true) == nil,
+		"viral capsid detail does not overgeneralise achiral glycine")
+	T.ok(rad.detail:find("achiral glycine", 1, true) ~= nil and rad.detail:find("no D-enantiomers", 1, true) ~= nil,
+		"viral capsid detail accounts for achiral glycine with no D-enantiomers")
+	T.ok(rad.symmetry:find("icosahedral viral capsids", 1, true) ~= nil
+		and rad.summary:find("many viral capsids", 1, true) ~= nil
+		and rad.detail:find("icosahedral viruses", 1, true) ~= nil
+		and rad.detail:find("icosahedral capsids", 1, true) ~= nil,
+		"viral capsid qualifiers ('many', 'icosahedral') preserved")
 	-- R2-06: Independently verify a planispiral logarithmic shell (pitch = 0, mirror plane m) is 3D-achiral
 	-- (R_y(180) o M_x superimposes it with Hausdorff distance 0), whereas a helicospiral shell (pitch > 0) is 3D-chiral.
 	do
