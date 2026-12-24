@@ -249,6 +249,13 @@ T.run("zero Mystery Lab leaks and lowercase crystalminer across all 37 NPCs and 
 		"Astrid explains ZOLZ slice vs 3-fold 3D Laue for quartz")
 	T.ok(astrid_all:find("quartz's 6-fold Friedel pattern", 1, true) == nil,
 		"Astrid does not conflate quartz 3D Laue with 6-fold")
+
+	-- BUG-39: Botanist Iris states Thomas Hales's (1999) 2D planar equal-area Honeycomb Theorem accurately.
+	local iris_all = table.concat(Roster.by_id("botanist_iris").lines, "\n")
+	T.ok(iris_all:find("divide a flat plane into equal areas", 1, true) ~= nil,
+		"Iris describes Hales (1999) as dividing a flat plane into equal areas")
+	T.ok(iris_all:find("divide space into equal cells", 1, true) == nil,
+		"Iris does not describe 2D Honeycomb Theorem as dividing 3D space")
 end)
 
 T.run("llamacpp and local_bridge presets work keyless with env overrides and default models", function()

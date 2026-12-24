@@ -1011,6 +1011,13 @@ T.run("Botanical Glasshouse Conservatory Guide: 5 biological/mineral symmetry ph
 	T.ok(I.GLASSHOUSE_BY_ID.honeycomb_tessellation.symmetry:find("p6m", 1, true) ~= nil, "honeycomb p6m")
 	T.ok(I.GLASSHOUSE_BY_ID.snowflake_dendrites.symmetry:find("6/mmm", 1, true) ~= nil, "snowflake 6/mmm")
 	T.ok(I.GLASSHOUSE_BY_ID.radiolaria_skeletons.symmetry:find("m-3-5", 1, true) ~= nil, "radiolaria m-3-5")
+	-- BUG-17: protein viral capsids built from chiral L-amino acids have chiral rotational 532 (60 ops), NOT achiral m-3-5 (120 ops).
+	local rad = I.GLASSHOUSE_BY_ID.radiolaria_skeletons
+	T.ok(rad.symmetry:find("532", 1, true) ~= nil, "radiolaria/capsid card cites chiral 532 for viral capsids")
+	T.ok(rad.summary:find("532", 1, true) ~= nil and rad.summary:find("60", 1, true) ~= nil and rad.summary:find("L-amino", 1, true) ~= nil,
+		"viral capsids attributed chiral 532 (60 ops) due to L-amino acids")
+	T.ok(rad.summary:find("viral capsids build hollow silica or protein shells with 120-operation", 1, true) == nil,
+		"viral capsids not attributed achiral 120-op m-3-5")
 	T.ok(I.GLASSHOUSE_BY_ID.nautilus_quartz_spirals.symmetry:find("P3_1 2 1", 1, true) ~= nil, "nautilus/quartz chirality")
 
 	local env = make_mock_env()
