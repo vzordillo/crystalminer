@@ -978,6 +978,7 @@ local function create_mock_server()
 		register_on_dignode = function(fn) srv.on_dignodes[#srv.on_dignodes + 1] = fn end,
 		register_on_player_receive_fields = function(fn) srv.on_receive_fields[#srv.on_receive_fields + 1] = fn end,
 		register_on_mods_loaded = function(fn) srv.on_mods_loaded[#srv.on_mods_loaded + 1] = fn end,
+		register_on_shutdown = function() end,
 		register_globalstep = function(fn) srv.globalsteps[#srv.globalsteps + 1] = fn end,
 		after = function(delay, fn, ...)
 			srv.after_queue[#srv.after_queue + 1] = { delay = delay, fn = fn, args = { ... }, n = select("#", ...) }
@@ -1046,6 +1047,7 @@ local function create_mock_server()
 			local removed = false
 			local luaent = { name = name }
 			local obj = {
+				is_player = function() return false end,
 				get_pos = function() return not removed and { x = pos.x, y = pos.y, z = pos.z } or nil end,
 				set_pos = function(_, p) pos = { x = p.x, y = p.y, z = p.z } end,
 				set_yaw = function() end,
@@ -1206,15 +1208,17 @@ local function create_mock_server()
 			}
 		end)
 		-- Avoid executing world build over 5,587 blocks during boot when we want fast targeted tests;
-		-- set world_version + exhibit_version + hologram_version so world_ready turns true on first tick.
-		srv.storage_data["world_version"] = "22"
-		srv.storage_data["exhibit_version"] = "7"
+		-- set world_version + exhibit_version + hologram_version dynamically from the loaded mod so
+		-- world_ready turns true on first tick without version drift.
 		srv.storage_data["exhibit_plaque_version"] = "1"
 		srv.storage_data["hologram_version"] = "3"
 		assert(loadfile("mods/crystalminer/init.lua"))()
+		local cm = _G.crystalminer
+		srv.storage_data["world_version"] = tostring(cm.WORLD_VERSION)
+		srv.storage_data["exhibit_version"] = tostring(cm.exhibit_version)
 		for _, fn in ipairs(srv.on_mods_loaded) do fn() end
 		srv.flush_after(0)
-		return _G.crystalminer
+		return cm
 	end
 
 	function srv.teardown()
@@ -1424,14 +1428,16 @@ T.run("[P2-2] bulk operations (clear_region, /clearlab, clear_box, clear_content
 		}
 
 		-- 5. exhibits.lua on_build -> build_all (9 legacy clear_box + 6 build_shell + 6 hall side portals)
-		-- Trigger exhibits.lua's registered cm.on_build callback (the one that sets exhibit_version = "7").
+		-- Trigger exhibits.lua's registered cm.on_build callback (the one that sets cm.exhibit_version).
+		local expected_exhibit_version = tostring(cm.exhibit_version)
+		local expected_portal_nodes = #cm.exhibit_rooms * 20
 		srv.storage_data["exhibit_version"] = nil
 		local exhibits_build_fn
 		for _, fn in ipairs(cm.on_build) do
 			srv.reset_counters()
 			srv.storage_data["exhibit_version"] = nil
 			fn()
-			if srv.storage_data["exhibit_version"] == "7" then
+			if srv.storage_data["exhibit_version"] == expected_exhibit_version then
 				exhibits_build_fn = fn
 				break
 			end
@@ -1442,7 +1448,7 @@ T.run("[P2-2] bulk operations (clear_region, /clearlab, clear_box, clear_content
 		exhibits_build_fn()
 		local ms_ba = (now_s() - t_ba) * 1000
 		T.eq(srv.counters.vm_write, 15, "build_all runs 15 VoxelManip batch writes (9 clear_box + 6 build_shell)")
-		T.eq(srv.counters.set_node, 90, "build_all uses core.set_node only for 6 x 15-node hall portals (90 vs 374,122)")
+		T.eq(srv.counters.set_node, expected_portal_nodes, "build_all uses core.set_node only for 6 x 20-node hall portals (120 vs 374,122)")
 		bulk_rows[#bulk_rows + 1] = {
 			op = "exhibits.build_all (9 clear_box + 6 rooms)",
 			voxels = 374080,
