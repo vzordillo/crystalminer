@@ -14,8 +14,8 @@ The primary research and educational release is the **offline-first Luanti game*
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/mirror_plaza.jpg" alt="Mirror Plaza seen through its entrance arch: a butterfly whose second half was made by the mirror"></td>
-    <td width="50%"><img src="docs/images/kaleidoscope.jpg" alt="The Kaleidoscope world: a 48-fold star built from one seed piece, with symmetry markers and the world's name banner"></td>
+    <td width="50%"><img src="docs/images/mirror_plaza.jpg" alt="Mirror Plaza: an orange-and-black butterfly bisected by the vertical blue mirror plane, with a symmetric pavilion and reflecting pool beyond"></td>
+    <td width="50%"><img src="docs/images/kaleidoscope.jpg" alt="The Kaleidoscope world: a 48-fold star built from one seed piece, framed inside the open glass cube with 3D symmetry markers"></td>
   </tr>
   <tr>
     <td>Mirror Plaza (<code>m</code>): build half a butterfly and the mirror plane generates the other half.</td>
