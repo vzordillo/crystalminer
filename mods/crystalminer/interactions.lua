@@ -2039,12 +2039,12 @@ I.GLASSHOUSE_TOPICS = {
 	{
 		id = "radiolaria_skeletons",
 		title = "Radiolaria Skeletons",
-		symmetry = "Icosahedral m-3-5 (radiolarians) / chiral 532 (viral capsids)",
+		symmetry = "Icosahedral m-3-5 (radiolarians) / chiral 532 (icosahedral viral capsids)",
 		angle_deg = 72.0,
 		category = "Finite biological polyhedra",
 		color = "#A78BFA",
-		summary = "Microscopic marine radiolarians (such as Circogonia icosahedra) build hollow silica polyhedra approaching 120-operation icosahedral symmetry m-3-5 (six 5-fold axes), whereas protein viral capsids built from chiral L-amino acids strictly obey chiral rotational icosahedral symmetry 532 (60 proper operations, zero mirrors or inversion)!",
-		detail = "How do radiolarians and viruses break the crystallographic restriction? They are finite closed objects, not infinitely repeating periodic lattices! And because biological viral coat proteins consist exclusively of chiral L-amino acids, mirror reflections and inversion are impossible — leaving the 60 proper rotations of point group 532.",
+		summary = "Microscopic marine radiolarians (such as Circogonia icosahedra) build hollow silica polyhedra approaching 120-operation icosahedral symmetry m-3-5 (six 5-fold axes), while many viral capsids have chiral rotational icosahedral symmetry 532 (60 proper rotations, no mirrors or inversion) because their coat proteins are built from chiral L-amino acids!",
+		detail = "How do radiolarians and icosahedral viruses break the crystallographic restriction? They are finite closed objects, not infinitely repeating periodic lattices! And because biological viral coat proteins consist exclusively of chiral L-amino acids, mirror reflections and inversion are impossible — leaving icosahedral capsids with only the 60 proper rotations of point group 532.",
 		connection = "Visit the Impossible Room to see why 5-fold pentagons fail to tile space periodically, and fire the Observatory Diffractometer on Al-Mn Quasicrystal for 10-fold SAED diffraction spots.",
 	},
 	{
