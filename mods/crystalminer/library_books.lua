@@ -713,17 +713,20 @@ function B.book_formspec(book_id, page, opts)
 	local shelf_name = type(opts) == "table" and type(opts.shelf_name) == "string"
 		and opts.shelf_name:match("^%s*(.-)%s*$") or ""
 	local passport = B.passport_label(read_count)
-	local shelf_tag = shelf_name ~= "" and ("   |   Shelf: " .. ht_escape(shelf_name)) or ""
-	local sub = "<i>" .. ht_escape(book.subtitle) .. "</i>   |   "
-		.. ht_escape(book.author) .. "   (" .. ht_escape(book.location) .. ")" .. shelf_tag .. "\n"
-		.. "<style color=" .. UI.OK_TEXT .. "><b>" .. ht_escape(passport) .. "</b></style>"
+	local shelf_tag = shelf_name ~= "" and ("  ·  Shelf: " .. shelf_name) or ""
+	local meta_left = "<b>" .. ht_escape(book.author) .. "</b>  ·  " .. ht_escape(book.location .. shelf_tag)
 	local fs = {
 		UI.preamble(15.6, 10.4),
-		UI.header(15.6, book.title, sub, {
-			h = 1.45, title_color = UI.ACCENT.library, sub_raw = true, close_name = "close", hdr_id = "book_hdr",
+		UI.header(15.6, book.title, "<i>" .. ht_escape(book.subtitle) .. "</i>", {
+			title_color = UI.ACCENT.library, title_size = 19, sub_size = 13, sub_raw = true,
+			close_name = "close", hdr_id = "book_hdr",
 		}),
-		"box[0.35,1.98;14.90,6.96;" .. UI.WELL .. "]",
-		"hypertext[0.65,2.20;14.30,6.52;book_body;" .. format_page_hypertext(book.pages[p]) .. "]",
+		"box[0.35,1.65;14.90,0.62;" .. UI.PANEL .. "]",
+		"hypertext[0.55,1.74;10.90,0.48;book_meta;<global size=12 color=" .. UI.SUB .. ">" .. meta_left .. "]",
+		"hypertext[11.55,1.82;3.50,0.36;book_pass;<global halign=right size=12 color=" .. UI.OK_TEXT .. "><b>"
+			.. ht_escape(passport) .. "</b>]",
+		"box[0.35,2.40;14.90,6.54;" .. UI.WELL .. "]",
+		"hypertext[0.65,2.60;14.30,6.14;book_body;" .. format_page_hypertext(book.pages[p]) .. "]",
 		"hypertext[6.60,9.38;5.50,0.48;page_num;<global halign=center size=14 color=" .. UI.SUB .. "><b>"
 			.. ht_escape("Page " .. p .. " of " .. total) .. "</b>]",
 	}

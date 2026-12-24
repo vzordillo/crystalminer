@@ -637,11 +637,11 @@ function N.map_formspec(state)
 		or N.museum_room_at(pos) or "Crystal World"
 	local dir = N.compass_dir(yaw)
 	local track_txt = tracked_lm
-		and ("  |  <style color=#FFD87A><b>★ Waypoint:</b> " .. ht_escape(tracked_lm.label)
-			.. " (" .. ht_escape(N.bearing_label(pos, tracked_lm.pos)) .. ")</style>")
-		or "  |  <style color=" .. UI.MUTED .. ">Click Track on any landmark for a 3D gold beacon</style>"
+		and ("  ·  <style color=#FFD87A><b>★ " .. ht_escape(tracked_lm.label) .. "</b> ("
+			.. ht_escape(N.bearing_label(pos, tracked_lm.pos)) .. ")</style>")
+		or "  ·  <style color=" .. UI.MUTED .. ">Track any landmark for a 3D gold beacon</style>"
 
-	local sub_ht = string.format("Facing <b>%s</b> · %s (%d, %d, %d)   |   <b>Your Tier:</b> %d",
+	local sub_ht = string.format("<b>%s</b> · %s (%d,%d,%d)  ·  <b>Tier %d</b>",
 		dir, ht_escape(zone_str), math.floor(pos.x + 0.5), math.floor(pos.y + 0.5), math.floor(pos.z + 0.5), tier)
 		.. track_txt
 
@@ -730,7 +730,7 @@ function N.map_formspec(state)
 	fs[#fs + 1] = "box[11.35,3.32;6.37,1.42;" .. UI.CARD_DARK .. "]"
 	local sel_locked = (sel_lm.category == "world" and (sel_lm.tier or 0) > tier)
 	local sel_extra = sel_lm.symbol
-		and ("  [" .. ht_escape(sel_lm.symbol) .. ", Tier " .. tostring(sel_lm.tier or 0)
+		and ht_escape("  [" .. sel_lm.symbol .. ", Tier " .. tostring(sel_lm.tier or 0)
 			.. (sel_locked and ", Locked" or "") .. "]")
 		or ""
 	local sel_info = "<global size=13 color=" .. UI.TEXT .. ">"

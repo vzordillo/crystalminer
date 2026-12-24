@@ -40,6 +40,83 @@ local function unescape(s)
 	return (tostring(s or ""):gsub("\\(.)", "%1"))
 end
 
+-- Strict Luanti formspec tokenizer & syntax validator matching GUIFormSpecMenu::parseElement:
+-- catches unescaped '[' inside elements, premature ']' leaking trailing text, unbalanced ']',
+-- invalid element arity (especially hypertext != 4 parts from unescaped ';'), and HTML entities
+-- (&amp;, &lt;, &gt;) which Luanti hypertext does NOT decode (and whose ';' breaks formspecs!).
+local function validate_luanti_syntax(tag, fs)
+	local i, len = 1, #fs
+	local elem_count = 0
+	local hypertext_nodes = {}
+	while i <= len do
+		local ws_s, ws_e = fs:find("^[ \t\r\n]+", i)
+		if ws_e then i = ws_e + 1 end
+		if i > len then break end
+		local ns, ne, name = fs:find("^([a-z0-9_]+)%[", i)
+		T.ok(ns ~= nil, string.format(
+			"%s: unexpected non-element token at byte %d: %q",
+			tag, i, fs:sub(i, math.min(len, i + 40))))
+		local j = ne + 1
+		local parts, cur = {}, {}
+		local closed = false
+		while j <= len do
+			local ch = fs:sub(j, j)
+			if ch == "\\" and j < len then
+				cur[#cur + 1] = fs:sub(j, j + 1)
+				j = j + 2
+			elseif ch == "[" then
+				error(string.format(
+					"%s: unescaped '[' inside %s[...] near %q",
+					tag, name, fs:sub(math.max(1, j - 15), math.min(len, j + 25))))
+			elseif ch == ";" then
+				parts[#parts + 1] = table.concat(cur)
+				cur = {}
+				j = j + 1
+			elseif ch == "]" then
+				parts[#parts + 1] = table.concat(cur)
+				closed = true
+				j = j + 1
+				break
+			else
+				cur[#cur + 1] = ch
+				j = j + 1
+			end
+		end
+		T.ok(closed, string.format("%s: unclosed element %s[...]", tag, name))
+		elem_count = elem_count + 1
+		if name == "hypertext" then
+			T.eq(#parts, 4, string.format(
+				"%s: hypertext '%s' must have exactly 4 ';'-separated parts (got %d; unescaped ';' in text?): %q",
+				tag, parts[3] or "?", #parts, (parts[4] or ""):sub(1, 80)))
+			local txt = parts[4] or ""
+			T.ok(txt:find("&amp;", 1, true) == nil and txt:find("&lt;", 1, true) == nil
+				and txt:find("&gt;", 1, true) == nil and txt:find("&quot;", 1, true) == nil,
+				string.format("%s: hypertext '%s' contains HTML entity (&amp;/&lt;/&gt;) unsupported by Luanti",
+					tag, parts[3] or "?"))
+			local _, _, hw, hh = (parts[2] or ""):find("^([^,]+),([^,]+)$")
+			hypertext_nodes[#hypertext_nodes + 1] = {
+				name = parts[3] or "",
+				w = tonumber(hw) or 0,
+				h = tonumber(hh) or 0,
+				raw = txt,
+			}
+		elseif name == "box" then
+			T.eq(#parts, 3, tag .. ": box must have 3 parts")
+		elseif name == "button" or name == "button_exit" then
+			T.eq(#parts, 4, tag .. ": " .. name .. " must have 4 parts")
+		elseif name == "label" then
+			T.eq(#parts, 2, tag .. ": label must have 2 parts")
+		elseif name == "image" then
+			T.eq(#parts, 3, tag .. ": image must have 3 parts")
+		elseif name == "field" or name == "textarea" then
+			T.eq(#parts, 5, tag .. ": " .. name .. " must have 5 parts")
+		end
+		i = j
+	end
+	T.ok(elem_count >= 2, tag .. ": parsed valid formspec elements")
+	return hypertext_nodes
+end
+
 local function parse_buttons(fs)
 	local out = {}
 	local i, len, in_scroll = 1, #fs, false
@@ -89,6 +166,24 @@ end
 local function audit_formspec(tag, fs, mode)
 	T.ok(type(fs) == "string" and #fs > 40, tag .. " returned non-empty formspec")
 	T.ok(fs:find("formspec_version%[4%]") ~= nil, tag .. " uses formspec_version[4]")
+	local hypertext_nodes = validate_luanti_syntax(tag, fs)
+	-- Check header bar hypertext vertical fit so titles/subtitles never clip or spawn scrollbars.
+	for _, ht in ipairs(hypertext_nodes) do
+		if ht.name == "hdr" or ht.name == "book_hdr" or ht.name == "npc_hdr" then
+			local plain = unescape(ht.raw):gsub("<[^>]+>", "")
+			local lines = 0
+			local chars_per_unit = 6.2
+			local per_line = math.max(12, math.floor(ht.w * chars_per_unit))
+			for para in (plain .. "\n"):gmatch("(.-)\n") do
+				lines = lines + math.max(1, math.ceil(utf8_len(para) / per_line))
+			end
+			-- Title (~0.42u) + subsequent lines (~0.30u each) must fit cleanly inside ht.h + small slack
+			local est_h = 0.42 + math.max(0, lines - 1) * 0.30
+			T.ok(est_h <= ht.h + 0.08, string.format(
+				"%s header '%s' overflows vertically: %d wrapped lines (est %.2fu > h=%.2fu, w=%.2fu, text=%q)",
+				tag, ht.name, lines, est_h, ht.h, ht.w, plain))
+		end
+	end
 	T.ok(fs:find("bgcolor%[[^%]]*;true%]") == nil, tag .. " has zero bgcolor[...;true]")
 	T.ok(fs:find("#0F172A", 1, true) ~= nil, tag .. " uses canonical #0F172A Slate background")
 	T.ok(fs:find("style_type%[button;bgcolor=#24324AFF;textcolor=#F1F5F9%]", 1) ~= nil,
@@ -220,6 +315,7 @@ T.run("pure-Lua modals: all 12 interactions labs, /map (3 tabs), and 14-book lib
 
 	local cases = {
 		{ "bragg:lab", I.bragg_formspec(I.default_bragg_state()) },
+		{ "bragg:impossible", I.bragg_formspec({ tab = "lab", d = 1.5, theta = 30, source = "cu", n = 3, notice = "No peak." }) },
 		{ "bragg:ref", I.bragg_formspec({ tab = "ref", d = 2.5, theta = 30, source = "cu", n = 1, notice = "" }) },
 		{ "shop:notice", I.unit_cell_shop_formspec("gemstone_vault", "Equipped Gemstone Vault!") },
 		{ "shop:plain", I.unit_cell_shop_formspec("classic_rainbow", "") },
@@ -231,6 +327,7 @@ T.run("pure-Lua modals: all 12 interactions labs, /map (3 tabs), and 14-book lib
 		{ "notebook:filled", I.mystery_notebook_formspec({ r2 = "yes", r3 = "no", r4 = "yes", mv = "no", mh = "yes", inv = "yes", cnt = 48 }) },
 		{ "geode:chal:0", I.geode_lab_formspec({ tab = "challenge", target_idx = 1 }) },
 		{ "geode:chal:solved", I.geode_lab_formspec({ tab = "challenge", target_idx = 3, step_hardness = true, step_cleavage = true, step_habit = true, solved = true }) },
+		{ "sync:outside", I.synchrotron_formspec({ energy_idx = 1, plane_id = "lysozyme", theta_max = 45 }) },
 		{ "books:cat:all", B.catalog_formspec({ read_map = all_read, read_count = 14, highlight = all_read, shelf_name = "Royal Library" }) },
 		{ "books:cat:empty", B.catalog_formspec({}) },
 	}
@@ -255,10 +352,11 @@ T.run("pure-Lua modals: all 12 interactions labs, /map (3 tabs), and 14-book lib
 	end
 	for _, tier in ipairs({ 0, 1, 4 }) do
 		cases[#cases + 1] = { "atlas:town:t" .. tier, I.continent_atlas_formspec({ x = 0, y = 1, z = 70 }, tier, "") }
-		cases[#cases + 1] = { "atlas:cont:t" .. tier, I.continent_atlas_formspec({ x = 1040, y = 1, z = 1040 }, tier, "Locked") }
+		cases[#cases + 1] = { "atlas:cont:t" .. tier, I.continent_atlas_formspec({ x = 720, y = 1, z = 720 }, tier, "Locked") }
+		cases[#cases + 1] = { "atlas:corner:t" .. tier, I.continent_atlas_formspec({ x = 1040, y = 1, z = 1040 }, tier, "") }
 	end
 	for _, bk in ipairs(B.list) do
-		cases[#cases + 1] = { "book:p1:" .. bk.id, B.book_formspec(bk.id, 1, { read_map = all_read, read_count = 14 }) }
+		cases[#cases + 1] = { "book:p1:" .. bk.id, B.book_formspec(bk.id, 1, { read_map = all_read, read_count = 14, shelf_name = "Royal Crystallographic Library" }) }
 		cases[#cases + 1] = { "book:p2:" .. bk.id, B.book_formspec(bk.id, 2, { read_map = all_read, read_count = 14 }) }
 		cases[#cases + 1] = { "book:last:" .. bk.id, B.book_formspec(bk.id, #bk.pages, { read_map = all_read, read_count = 14 }) }
 	end

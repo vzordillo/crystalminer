@@ -343,7 +343,7 @@ function I.bragg_formspec(state)
 			and "<style size=17 color=" .. UI.OK_TEXT .. "><b>CONSTRUCTIVE INTERFERENCE — BRAGG PEAK!</b></style>"
 			or (ev.possible
 				and "<style size=17 color=" .. UI.WARN_TEXT .. "><b>DESTRUCTIVE INTERFERENCE (Off-Peak)</b></style>"
-				or "<style size=17 color=" .. UI.ERR_TEXT .. "><b>NO DIFFRACTION POSSIBLE (n * lambda &gt; 2d)</b></style>")
+				or "<style size=17 color=" .. UI.ERR_TEXT .. "><b>NO DIFFRACTION POSSIBLE (n * lambda " .. UI.ht_esc(">") .. " 2d)</b></style>")
 		local exact_str = ev.possible and string.format("%.2f deg", ev.theta_exact) or "none (sin(theta) > 1)"
 
 		-- Left: Visual atomic-plane spacing + path-difference bar diagram.
@@ -421,7 +421,7 @@ function I.bragg_formspec(state)
 		-- Tab 2: Point Groups Quick Ref (7 systems, 14 Bravais lattices, 32 point groups; ZERO Mystery Lab spoilers).
 		local lines = {
 			"<global size=14 color=" .. UI.TEXT .. ">",
-			"<style size=18 color=" .. UI.INFO_TEXT .. "><b>The 7 Crystal Systems, 14 Bravais Lattices &amp; 32 Point Groups</b></style>\n",
+			"<style size=18 color=" .. UI.INFO_TEXT .. "><b>The 7 Crystal Systems, 14 Bravais Lattices & 32 Point Groups</b></style>\n",
 			"In 3D periodic crystals, only 1-, 2-, 3-, 4-, and 6-fold rotations fit a repeating lattice (25 of the 32 point groups fit crystalminer's cubic block grid).\n\n",
 		}
 		for _, row in ipairs(I.POINT_GROUP_SYSTEMS) do
@@ -654,7 +654,7 @@ function I.diffractometer_formspec(sample_id, beam_fired, scan_count)
 	local fs = {
 		UI.preamble(16.6, 11.2),
 		UI.header(16.6, "X-Ray Observatory — Virtual Laue Diffractometer",
-			"Select a crystal specimen and fire virtual X-rays to observe its reciprocal-space symmetry.",
+			"Select a specimen and fire X-rays to inspect its reciprocal-space symmetry.",
 			{ close_name = "close" }),
 		UI.style_accent("fire_beam"),
 	}
@@ -707,9 +707,9 @@ function I.diffractometer_formspec(sample_id, beam_fired, scan_count)
 		.. "   |   <b>Laue class:</b> " .. ht_escape(sample.laue_class) .. "\n"
 		.. "<b>Beam axis:</b> " .. ht_escape(sample.zone_axis)
 		.. "   |   <b>Plate symmetry:</b> " .. sample.symmetry_fold .. "-fold   |   <b>Spots:</b> " .. #spots .. "\n\n"
-		.. "<style color=" .. UI.INFO_TEXT .. "><b>Systematic Absences &amp; Pattern Structure</b></style>\n"
+		.. "<style color=" .. UI.INFO_TEXT .. "><b>Systematic Absences & Pattern Structure</b></style>\n"
 		.. ht_escape(sample.absent_note) .. "\n\n"
-		.. "<style color=" .. UI.INFO_TEXT .. "><b>Friedel's Law &amp; Symmetry Note</b></style>\n"
+		.. "<style color=" .. UI.INFO_TEXT .. "><b>Friedel's Law & Symmetry Note</b></style>\n"
 		.. ht_escape(sample.friedel_note)
 	fs[#fs + 1] = "box[8.30,4.80;7.72,5.84;" .. UI.WELL .. "]"
 	fs[#fs + 1] = "hypertext[8.52,5.00;7.28,5.44;diff_info;" .. info .. "]"
@@ -786,8 +786,8 @@ function I.cafe_formspec(ordered_id, boost_active)
 	local fs = {
 		UI.preamble(16.0, 10.6),
 		UI.header(16.0, "Café Lattice — 14 Bravais Lattices Espresso Menu",
-			"6 scientifically exact blends spanning all 7 crystal systems &amp; 14 Bravais lattices. Ordering grants a 60s speed + jump boost!",
-			{ title_color = UI.ACCENT.cafe, sub_raw = true, close_name = "close" }),
+			"6 blends spanning all 7 crystal systems & 14 Bravais lattices (+60s boost).",
+			{ title_color = UI.ACCENT.cafe, close_name = "close" }),
 		"box[0.35,1.68;15.30,4.82;" .. UI.PANEL .. "]",
 	}
 	for idx, drink in ipairs(I.CAFE_DRINKS) do
@@ -1081,7 +1081,7 @@ function I.unit_cell_shop_formspec(active_palette_id, notice)
 	local fs = {
 		UI.preamble(16.0, 10.6),
 		UI.header(16.0, "The Unit Cell Shop",
-			"Free Mineral Building Palette Kits for hotbar slots 1–8 + Museum Specimen Cards. Order 1 unit cell; a mole brings 6.02 x 10^23!",
+			"Free hotbar palette kits (slots 1–8) & Museum Specimen Cards.",
 			{ close_name = "close" }),
 	}
 	local has_notice = (type(notice) == "string" and notice ~= "")
@@ -1315,7 +1315,7 @@ function I.stage_demo_formspec(active_id, status_msg)
 	local fs = {
 		UI.preamble(15.4, 9.8),
 		UI.header(15.4, "Symmetry Amphitheatre — Live 3D Stage Demos",
-			"Launch a stepped 3D symmetry sculpture floating cleanly above the stage! Blocks auto-clear afterward.",
+			"Launch a stepped 3D symmetry demo above the stage (auto-clears afterward).",
 			{ close_name = "close" }),
 		UI.style_danger("clear_stage"),
 	}
@@ -1428,7 +1428,7 @@ function I.mystery_notebook_formspec(note)
 	local fs = {
 		UI.preamble(14.8, 10.2),
 		UI.header(14.8, "Mystery Lab — Detective's Elimination Notebook",
-			"Log your own experimental clues as you test the hidden region! Click each check to cycle: ? -> YES -> NO.",
+			"Log your clues for the hidden region. Click each check: ? / YES / NO.",
 			{ close_name = "close" }),
 		UI.style_danger("nb_reset"),
 		"box[0.35,1.68;14.10,3.52;" .. UI.PANEL .. "]",
@@ -1613,7 +1613,7 @@ function I.synchrotron_formspec(state)
 	local fs = {
 		UI.preamble(16.6, 11.2),
 		UI.header(16.6, "Synchrotron X-Ray Beamline Console",
-			"Tune relativistic storage-ring photon energy E (keV)  |  <b>lambda = 12.3984198 / E  (Angstroms, CODATA 2018)</b>",
+			"Tune storage-ring energy E (keV)  |  <b>lambda = 12.3984198 / E (CODATA 2018)</b>",
 			{ title_color = UI.ACCENT.teal, sub_raw = true, close_name = "close" }),
 	}
 
@@ -1673,8 +1673,8 @@ function I.synchrotron_formspec(state)
 	local status_str = resolvable
 		and string.format("<style size=17 color=%s><b>PEAK DETECTED AT 2*theta = %.2f deg</b></style>", UI.OK_TEXT, two_th)
 		or (two_th
-			and string.format("<style size=16 color=%s><b>OUTSIDE DETECTOR CONE (2*theta = %.2f deg &gt; %d deg)</b></style>", UI.WARN_TEXT, two_th, 2 * th_max)
-			or "<style size=16 color=" .. UI.ERR_TEXT .. "><b>NO REFLECTION POSSIBLE (lambda &gt; 2d)</b></style>")
+			and string.format("<style size=16 color=%s><b>OUTSIDE DETECTOR CONE (2*theta = %.2f deg %s %d deg)</b></style>", UI.WARN_TEXT, two_th, UI.ht_esc(">"), 2 * th_max)
+			or "<style size=16 color=" .. UI.ERR_TEXT .. "><b>NO REFLECTION POSSIBLE (lambda " .. UI.ht_esc(">") .. " 2d)</b></style>")
 	fs[#fs + 1] = "box[8.55,4.52;7.50,0.88;" .. banner_col .. "]"
 	fs[#fs + 1] = "hypertext[8.72,4.68;7.15,0.62;sync_stat;<global size=14 color=" .. UI.TEXT .. ">" .. status_str .. "]"
 
@@ -1921,8 +1921,8 @@ function I.geode_lab_formspec(state)
 	local fs = {
 		UI.preamble(16.6, 11.2),
 		UI.header(16.6, "Crystal Mine — Mineral Identifier",
-			"8 geode &amp; ore species: formulas, space groups, Mohs hardness &amp; field testing",
-			{ sub_raw = true, close_name = "close" }),
+			"8 geode & ore species: formulas, space groups, Mohs hardness & field testing",
+			{ close_name = "close" }),
 		is_challenge and UI.style_primary("tab_challenge") or UI.style_primary("tab_catalog"),
 		"button[0.35,1.65;3.80,0.68;tab_catalog;8 Mineral Cards]",
 		"button[4.35,1.65;4.20,0.68;tab_challenge;Field ID Challenge]",
@@ -1986,7 +1986,7 @@ function I.geode_lab_formspec(state)
 		fs[#fs + 1] = "box[0.35,4.52;15.90,2.98;" .. UI.WELL .. "]"
 		fs[#fs + 1] = "hypertext[0.65,4.72;15.30,2.60;clues;<global size=14 color=" .. UI.TEXT .. ">"
 			.. "<b>Step 1 — Hardness:</b> " .. c1 .. "\n\n"
-			.. "<b>Step 2 — Cleavage &amp; Luster:</b> " .. c2 .. "\n\n"
+			.. "<b>Step 2 — Cleavage & Luster:</b> " .. c2 .. "\n\n"
 			.. "<b>Step 3 — Crystal Habit:</b> " .. c3 .. "]"
 
 		fs[#fs + 1] = "box[0.35,7.68;15.90,3.12;" .. UI.PANEL .. "]"
@@ -2078,8 +2078,8 @@ function I.glasshouse_formspec(topic_id)
 	local fs = {
 		UI.preamble(16.2, 10.8),
 		UI.header(16.2, "Botanical & Natural Symmetry Conservatory Guide",
-			"Explore 5 real biological &amp; mineral symmetry phenomena — from golden-angle sunflowers to icosahedral radiolarians",
-			{ sub_raw = true, close_name = "close" }),
+			"Compare 5 biological & mineral symmetry phenomena in nature.",
+			{ close_name = "close" }),
 		-- Left sidebar: 5 topic buttons
 		"box[0.35,1.68;5.35,8.76;" .. UI.PANEL .. "]",
 		"label[0.55,1.94;Natural Phenomena (5):]",
@@ -2285,7 +2285,7 @@ function I.continent_atlas_formspec(player_pos, player_tier, notice)
 		[4] = "#165246FF",
 	}
 
-	local sub_ht = string.format("<b>Your Tier:</b> %d (%d/23 worlds unlocked)   |   <b>Here:</b> %s (%d, %d, %d)   |   <b>Nearest:</b> %s (%.0f m)",
+	local sub_ht = string.format("<b>Tier %d</b> (%d/23)  ·  <b>Here:</b> %s (%d, %d, %d)  ·  <b>Nearest:</b> %s (%.0fm)",
 		tier, unlocked_cnt, ht_escape(loc.label), math.floor(p.x or 0), math.floor(p.y or 1), math.floor(p.z or 0),
 		ht_escape(loc.nearest_world.name), loc.nearest_dist)
 
@@ -2301,8 +2301,8 @@ function I.continent_atlas_formspec(player_pos, player_tier, notice)
 	for _, item in ipairs(loc.neighbors) do
 		local w = item.world
 		local badge = (w.tier <= tier) and ("T" .. w.tier) or ("T" .. w.tier .. " Locked")
-		nb_parts[#nb_parts + 1] = string.format("<b>%s:</b> %s [%s, %s, %.0fm]",
-			item.dir, ht_escape(w.name), ht_escape(w.symbol), badge, I.continent_distance(p, w))
+		nb_parts[#nb_parts + 1] = "<b>" .. ht_escape(item.dir .. ":") .. "</b> "
+			.. ht_escape(string.format("%s [%s, %s, %.0fm]", w.name, w.symbol, badge, I.continent_distance(p, w)))
 	end
 	local nb_line = #nb_parts > 0
 		and ("<b>Crystal Avenue Connections:</b> " .. table.concat(nb_parts, "   |   "))
@@ -2338,7 +2338,7 @@ function I.continent_atlas_formspec(player_pos, player_tier, notice)
 			else
 				fs[#fs + 1] = string.format("box[%.2f,%.2f;3.24,1.10;%s]", bx, by, UI.PANEL)
 				local wild_txt = (col == 4)
-					and "<global size=11 color=" .. UI.MUTED .. "><b>Crystal Highlands</b>\nAmethyst peaks &amp; wild geode caves"
+					and "<global size=11 color=" .. UI.MUTED .. "><b>Crystal Highlands</b>\nAmethyst peaks & wild geode caves"
 					or "<global size=11 color=" .. UI.MUTED .. "><b>Compass: N=Row5</b>\n4 Junctions: (480/800, 480/800)"
 				fs[#fs + 1] = string.format("hypertext[%.2f,%.2f;3.05,0.95;wild_%d_%d;%s]",
 					bx + 0.10, by + 0.10, col, row, wild_txt)

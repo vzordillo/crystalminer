@@ -634,7 +634,7 @@ local function class_formspec(rows, recs, view_scope)
 		"button[2.70,1.66;2.60,0.68;scope_full;Full (11)]",
 		"button[5.45,1.66;2.60,0.68;scope_intro;Intro (5)]",
 		"hypertext[8.25,1.82;6.60,0.44;cls_leg;<global halign=right size=13 color=" .. UI.MUTED
-			.. ">Teacher view  ·  /exportdata [tag]  ·  /cleardata]",
+			.. ">" .. UI.ht_esc("Teacher view  ·  /exportdata [tag]  ·  /cleardata") .. "]",
 		"box[0.35,2.50;14.50,5.62;" .. UI.WELL .. "]",
 		UI.table_options(),
 		"tablecolumns[text;text,align=center;text,align=center;text,align=center;text,align=center;text,align=center;text,align=center;text]",

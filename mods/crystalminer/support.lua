@@ -463,13 +463,13 @@ function cm.support_formspec(name)
 			.. "• <b>T</b> or <b>/</b> type a command · <b>1–8</b> select free blocks\n"
 			.. "• <b>Left-click (punch)</b> portals, levers, gold clue crystals, NPCs\n"
 			.. "• <b>Right-click</b> desks, lecterns, NPCs, or empty air in a floating cube\n\n"
-			.. "<style size=18 color=" .. UI.ACCENT.support .. "><b>Navigation &amp; Helpful Commands</b></style>\n"
-			.. "• <b>/map</b> visual World Map · <b>/track &lt;place&gt;</b> 3D beacon · <b>/home</b> foyer\n"
-			.. "• <b>/minimap [on|wide|radar|off]</b> · <b>/compass [on|off]</b>\n"
+			.. "<style size=18 color=" .. UI.ACCENT.support .. "><b>Navigation & Helpful Commands</b></style>\n"
+			.. "• <b>/map</b> visual World Map · <b>/track " .. UI.ht_esc("<place>") .. "</b> 3D beacon · <b>/home</b> foyer\n"
+			.. "• <b>/minimap " .. UI.ht_esc("[on|wide|radar|off]") .. "</b> · <b>/compass " .. UI.ht_esc("[on|off]") .. "</b>\n"
 			.. "• <b>/support</b> this desk · <b>/ask</b> Prism AI tutor · <b>/books</b> 14 books\n"
 			.. "• <b>/quiz</b> unlock tiers · <b>/explain</b> place guide · <b>/tour</b> guided tour\n"
-			.. "• <b>/step</b> &amp; <b>/byhand</b> active modes · <b>/whatsymmetry</b> analyse build\n"
-			.. "• <b>/symmetry &lt;group&gt;</b>, <b>/challenge</b>, <b>/clearlab</b> (Free Lab)"
+			.. "• <b>/step</b> & <b>/byhand</b> active modes · <b>/whatsymmetry</b> analyse build\n"
+			.. "• <b>/symmetry " .. UI.ht_esc("<group>") .. "</b>, <b>/challenge</b>, <b>/clearlab</b> (Free Lab)"
 		fs[#fs + 1] = "box[0.55,2.68;8.65,6.90;" .. UI.WELL .. "]"
 		fs[#fs + 1] = "hypertext[0.75,2.84;8.25,6.58;ctrl;" .. controls .. "]"
 		fs[#fs + 1] = UI.style_primary("open_map")
@@ -494,7 +494,7 @@ function cm.support_formspec(name)
 			fs[#fs + 1] = string.format("button[%.2f,%.2f;3.90,0.62;warp_%s;%s]",
 				x, y, wp.id, core.formspec_escape(wp.label))
 		end
-		fs[#fs + 1] = "hypertext[9.45,7.86;8.00,0.45;th;<global size=15 color=" .. UI.TITLE .. "><b>Town &amp; Mine Landmarks (/goto)</b>]"
+		fs[#fs + 1] = "hypertext[9.45,7.86;8.00,0.45;th;<global size=15 color=" .. UI.TITLE .. "><b>Town & Mine Landmarks (/goto)</b>]"
 		for i, wp in ipairs(SP.TOWN_WAYPOINTS) do
 			local col = (i - 1) % 2
 			local row = math.floor((i - 1) / 2)
@@ -507,7 +507,7 @@ function cm.support_formspec(name)
 			.. "Tip: Click the Portal Hall Atlas Desk or any Mine Elevator waystone for fast travel.]"
 	elseif tab == 2 then
 		local faq = "<global size=15 color=" .. UI.TEXT .. ">"
-			.. "<style size=18 color=" .. UI.ACCENT.support .. "><b>Offline FAQ &amp; Troubleshooting</b></style>\n\n"
+			.. "<style size=18 color=" .. UI.ACCENT.support .. "><b>Offline FAQ & Troubleshooting</b></style>\n\n"
 			.. "<b>Why can't I build in a symmetry world yet?</b>\n"
 			.. "Worlds unlock by tier (0 to 4). Visit Gallery 1 (/goto symmetry_gate) and run /quiz to unlock Tier 1, "
 			.. "then press I to see which worlds have open questions for your tier.\n\n"
@@ -519,7 +519,7 @@ function cm.support_formspec(name)
 			.. "block grid, 25 of the 32 point groups and 12 of the 17 plane groups fit exactly.\n\n"
 			.. "<b>Does crystalminer need internet or an API key?</b>\n"
 			.. "No! crystalminer runs 100% offline by default with zero outbound HTTP requests. All 23 worlds, quizzes, "
-			.. "assessments, 6 atomic crystal exhibits, 14 books, /symmetry &lt;symbol&gt;, and 37 NPCs work offline.\n\n"
+			.. "assessments, 6 atomic crystal exhibits, 14 books, /symmetry " .. UI.ht_esc("<symbol>") .. ", and 37 NPCs work offline.\n\n"
 			.. "<b>How do I solve the Mystery Lab?</b>\n"
 			.. "No spoilers! Place an asymmetric shape off-centre, fly around to inspect rotation axes, mirror planes, "
 			.. "and inversion, then test your answer with /quiz.\n\n"
@@ -536,7 +536,7 @@ function cm.support_formspec(name)
 			.. "minetest.conf, then choose one backend below (never paste API keys or tokens into game chat):\n\n"
 			.. "<style color=" .. UI.INFO_TEXT .. "><b>1. Free Local AI Servers (no API key)</b></style>\n"
 			.. "• <b>Ollama</b> (http://localhost:11434/v1): crystalminer.tutor_model = ollama/llama3.2\n"
-			.. "• <b>LM Studio</b> (http://localhost:1234/v1): crystalminer.tutor_model = lm_studio/&lt;model&gt;\n"
+			.. "• <b>LM Studio</b> (http://localhost:1234/v1): crystalminer.tutor_model = lm_studio/" .. UI.ht_esc("<model>") .. "\n"
 			.. "• <b>llama.cpp</b> (http://127.0.0.1:8080/v1): crystalminer.tutor_model = llamacpp/local\n\n"
 			.. "<style color=" .. UI.OK_TEXT .. "><b>2. Non-API Subscription CLI Bridge (tools/ai_bridge.py)</b></style>\n"
 			.. "Use an existing signed-in Claude, Antigravity (agy), Codex, Gemini, or Ollama CLI over a hardened "
@@ -544,11 +544,11 @@ function cm.support_formspec(name)
 			.. "• Start locally: <b>python3 tools/ai_bridge.py</b> (listens on http://127.0.0.1:8787/v1)\n"
 			.. "• Claude CLI: <b>crystalminer.tutor_model = local_bridge/claude:sonnet</b> (or claude:opus)\n"
 			.. "• AGY CLI: <b>crystalminer.tutor_model = local_bridge/agy:gemini-4-hydrogen-low</b> "
-			.. "(or agy:gemini-4-carbon-low, agy:claude-sonnet-5-5-low; also codex, gemini, ollama:llama3.2)\n"
-			.. "• Check detected CLIs at <b>http://127.0.0.1:8787/health</b>; optional token via CRYSTALMINER_BRIDGE_TOKEN.\n\n"
+			.. "(or agy:gemini-4-carbon-low, agy:claude-sonnet-5-5-low\\; also codex, gemini, ollama:llama3.2)\n"
+			.. "• Check detected CLIs at <b>http://127.0.0.1:8787/health</b>\\; optional token via CRYSTALMINER_BRIDGE_TOKEN.\n\n"
 			.. "<style color=" .. UI.TITLE .. "><b>3. Hosted API Providers</b></style>\n"
-			.. "• Set crystalminer.tutor_model = deepseek/deepseek-flash, anthropic/claude-opus-5-5, openai/&lt;model&gt;, "
-			.. "gemini/&lt;model&gt;, groq/&lt;model&gt;, mistral/&lt;model&gt;, or openrouter/&lt;org&gt;/&lt;model&gt; and "
+			.. "• Set crystalminer.tutor_model = deepseek/deepseek-flash, anthropic/claude-opus-5-5, openai/" .. UI.ht_esc("<model>") .. ", "
+			.. "gemini/" .. UI.ht_esc("<model>") .. ", groq/" .. UI.ht_esc("<model>") .. ", mistral/" .. UI.ht_esc("<model>") .. ", or openrouter/" .. UI.ht_esc("<org>/<model>") .. " and "
 			.. "provide the matching environment key (DEEPSEEK_API_KEY, ANTHROPIC_API_KEY, etc.).\n"
 			.. "• See <b>docs/INSTALLATION.md</b> for complete step-by-step instructions."
 		fs[#fs + 1] = "box[0.55,2.68;16.90,7.98;" .. UI.WELL .. "]"
@@ -597,14 +597,18 @@ end
 function cm.persona_formspec(name)
 	local st = get_persona(name)
 	local meta = SP.PERSONA_META[st.persona] or SP.PERSONA_META.librarian
-	local online, badge = ai_status_text()
+	local online = ai_status_text()
 	local log = render_chat_log(st.msgs, string.format(meta.welcome, name), st.npc_name, meta.accent, st.waiting, st.notice)
 	local has_act = meta.action and meta.action.label ~= nil
-	local sub_ht = esc(meta.title) .. "  ·  <style color=" .. (online and UI.OK_TEXT or UI.WARN_TEXT) .. ">" .. esc(badge) .. "</style>"
+	local short_loc = meta.title:gsub("%s*%b()", "")
+	local short_badge = online
+		and ("Online · " .. (tutor and tutor.model or "AI"))
+		or "Offline (zero HTTP)"
+	local sub_ht = esc(short_loc) .. "  ·  <style color=" .. (online and UI.OK_TEXT or UI.WARN_TEXT) .. ">" .. esc(short_badge) .. "</style>"
 	local fs = {
 		UI.preamble(17.0, 10.8),
 		UI.header(17.0, st.npc_name, sub_ht, {
-			title_color = meta.accent, sub_raw = true, close_name = "p_close",
+			title_color = meta.accent, sub_size = 12, sub_raw = true, close_name = "p_close",
 			reserve_right = has_act and 5.55 or 0,
 		}),
 		UI.style_primary("p_send"),
