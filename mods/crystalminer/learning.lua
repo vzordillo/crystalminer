@@ -794,7 +794,12 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	if formname ~= "crystalminer:test" then return false end
 	local name = player:get_player_name()
 	local st = testing[name]
-	if not st then return true end
+	if not st then
+		if type(fields) ~= "table" or not fields.quit then
+			core.close_formspec(name, "crystalminer:test")
+		end
+		return true
+	end
 	local rec = st.intro and peek_record(name) or record(name)
 	local res = M.step_test_fields(st, rec, ITEMS, fields, os.time())
 	if res.saved then save_record(name) end
@@ -1122,12 +1127,20 @@ local function clear_records(who)
 	if who and who ~= "" then
 		local had_disc = read_progress and has_discoveries(read_progress(who).discoveries) and not ensure_cleared()[who]
 		local had = storage:get_string("assess:" .. who) ~= "" or records[who] ~= nil or testing[who] ~= nil or had_disc
+		if testing[who] and core.get_player_by_name(who) then
+			core.close_formspec(who, "crystalminer:test")
+		end
 		storage:set_string("assess:" .. who, "")
 		index_remove(who)
 		if had then cleared_add(who) end
 		records[who], testing[who], offered[who] = nil, nil, nil
 		post_state.offered[who], post_state.scheduled[who] = nil, nil
 		return had and 1 or 0
+	end
+	for name in pairs(testing) do
+		if core.get_player_by_name(name) then
+			core.close_formspec(name, "crystalminer:test")
+		end
 	end
 	local idx = ensure_index()
 	local targets = {}

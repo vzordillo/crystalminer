@@ -1051,4 +1051,45 @@ T.run("R2-03: double placement before crystalminer:predict_count reverts second 
 	end, { settings_bool = { ["crystalminer.pretest"] = false } })
 end)
 
+T.run("R2-04: /cleardata closes active crystalminer:test formspec and defensive close clears orphaned clicks", function()
+	with_server(function(env)
+		local cm = env.cm
+		env.connect("teacher1", { x = 0, y = 1, z = -44 }, true)
+		env.connect("alice", { x = 0, y = 1, z = -44 })
+		env.connect("bob", { x = 0, y = 1, z = -44 })
+
+		-- 1. Single-student /cleardata while alice is on Q1 of /pretest.
+		T.eq(env.srv.commands.pretest.func("alice", ""), true, "alice started /pretest")
+		env.submit("alice", "crystalminer:test", { start = "Start" })
+		T.eq(cm.window_open("alice"), "crystalminer:test", "crystalminer:test open before /cleardata")
+
+		local ok_c = env.srv.commands.cleardata.func("teacher1", "alice confirm")
+		T.eq(ok_c, true, "/cleardata alice confirm succeeded")
+		T.eq(env.srv.forms["alice"], nil, "/cleardata closed alice crystalminer:test formspec")
+		T.eq(cm.window_open("alice"), nil, "window_open cleared so protected dialog no longer blocks commands")
+
+		local ok_map = env.srv.commands.map.func("alice", "")
+		T.eq(ok_map, true, "/map works immediately after /cleardata")
+		env.core.close_formspec("alice", "crystalminer:map")
+		local ok_books = env.srv.commands.books.func("alice", "")
+		T.eq(ok_books, true, "/books works immediately after /cleardata")
+		env.core.close_formspec("alice", "crystalminer:books")
+
+		-- 2. Full-class /cleardata confirm closes active crystalminer:test for all online students.
+		T.eq(env.srv.commands.pretest.func("bob", ""), true, "bob started /pretest")
+		env.submit("bob", "crystalminer:test", { start = "Start" })
+		T.eq(cm.window_open("bob"), "crystalminer:test", "bob test open before global /cleardata")
+		T.eq(env.srv.commands.cleardata.func("teacher1", "confirm"), true, "global /cleardata confirm succeeded")
+		T.eq(env.srv.forms["bob"], nil, "global /cleardata closed bob crystalminer:test")
+		T.eq(cm.window_open("bob"), nil, "bob window_open cleared")
+
+		-- 3. Defensive close: non-quit fields arriving for crystalminer:test when st == nil close the dialog.
+		env.core.show_formspec("alice", "crystalminer:test", "size[4,4]")
+		T.eq(cm.window_open("alice"), "crystalminer:test", "simulated orphaned crystalminer:test")
+		env.submit("alice", "crystalminer:test", { opt_0 = "1" })
+		T.eq(env.srv.forms["alice"], nil, "stale non-quit click closed orphaned crystalminer:test")
+		T.eq(cm.window_open("alice"), nil, "stale non-quit click cleared window_open")
+	end, { settings_bool = { ["crystalminer.pretest"] = false } })
+end)
+
 T.finish()

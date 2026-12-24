@@ -2946,6 +2946,20 @@ local function run()
 					r203_reverted and count_in(sc_r, "crystalminer:red") == 8
 					and count_in(sc_r, "crystalminer:blue") == 0 and r203_det and r203_det.symbol == "4/mmm")
 				clear_region_box(sc_r)
+
+				-- R2-04: /cleardata closes active crystalminer:test and unblocks protected-form commands.
+				cm.progress("bf_miner").tier = 0
+				core.registered_chatcommands.pretest.func("bf_miner", "")
+				submit_form(m_obj, "crystalminer:test", { start = "Start" })
+				local r204_open_before = cm.window_open("bf_miner") == "crystalminer:test"
+				local r204_closes_before = bf_ctx.closes
+				local r204_clr = core.registered_chatcommands.cleardata.func("bf_teacher", "bf_miner confirm")
+				local r204_map_ok = core.registered_chatcommands.map.func("bf_miner", "")
+				core.close_formspec("bf_miner", "crystalminer:map")
+				check("R2-04: /cleardata closes active crystalminer:test and clears window_open",
+					r204_open_before and r204_clr == true
+					and bf_ctx.closes > r204_closes_before
+					and cm.window_open("bf_miner") == nil and r204_map_ok == true)
 			end)
 		end)
 	end
