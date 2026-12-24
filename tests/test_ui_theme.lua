@@ -289,8 +289,17 @@ T.run("source hygiene: zero bgcolor[...;true], zero 4/m leaks, and GSET == 0 acr
 		"mods/crystalminer/museum.lua",
 	}
 	local function count_gsets(path)
-		local p = assert(io.popen("luajit -bl " .. path))
-		local out = p:read("*a")
+		local ok, bc = pcall(require, "jit.bc")
+		if ok and bc and bc.dump then
+			local n = 0
+			bc.dump(assert(loadfile(path)), {
+				write = function(_, s) for _ in s:gmatch("%sGSET%s") do n = n + 1 end end,
+				flush = function() end,
+			}, true)
+			return n
+		end
+		local p = assert(io.popen("luajit -bl " .. path, "r"))
+		local out = p:read("*a") or ""
 		p:close()
 		local n = 0
 		for _ in out:gmatch("%sGSET%s") do n = n + 1 end

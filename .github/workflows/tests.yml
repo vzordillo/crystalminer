@@ -49,7 +49,7 @@ jobs:
         run: |
           real="$(command -v luajit)"
           mkdir -p "$RUNNER_TEMP/bin"
-          printf '#!/bin/sh\nexec %s -joff "$@"\n' "$real" > "$RUNNER_TEMP/bin/luajit"
+          printf '#!/bin/sh\ncase "$1" in -b*) exec %s "$@" ;; *) exec %s -joff "$@" ;; esac\n' "$real" "$real" > "$RUNNER_TEMP/bin/luajit"
           chmod +x "$RUNNER_TEMP/bin/luajit"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
@@ -108,7 +108,7 @@ jobs:
           sudo apt-get install -y luajit php-cli
           real="$(command -v luajit)"
           mkdir -p "$RUNNER_TEMP/bin"
-          printf '#!/bin/sh\nexec %s -joff "$@"\n' "$real" > "$RUNNER_TEMP/bin/luajit"
+          printf '#!/bin/sh\ncase "$1" in -b*) exec %s "$@" ;; *) exec %s -joff "$@" ;; esac\n' "$real" "$real" > "$RUNNER_TEMP/bin/luajit"
           chmod +x "$RUNNER_TEMP/bin/luajit"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 

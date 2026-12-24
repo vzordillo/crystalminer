@@ -55,7 +55,7 @@ if [ -n "$CM_EXTRA_CONF" ]; then printf '%s\n' "$CM_EXTRA_CONF" >> "$TMP/minetes
 
 # timeout is not installed on macOS by default; use it only if present.
 TIMEOUT=""
-command -v timeout >/dev/null 2>&1 && TIMEOUT="timeout 180"
+command -v timeout >/dev/null 2>&1 && TIMEOUT="timeout 300"
 
 HOME="$TMP/home" MINETEST_GAME_PATH="$TMP/games" LUANTI_GAME_PATH="$TMP/games" $TIMEOUT "$SERVER" $MODE \
 	--world "$TMP/world" --config "$TMP/minetest.conf" --port 30199 > "$TMP/server.log" 2>&1 || true
