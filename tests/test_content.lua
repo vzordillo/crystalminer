@@ -143,4 +143,41 @@ T.run("scientific accuracy checks on glossary, history, controls and assessment 
 	end
 end)
 
+local function read_text_file(path)
+	local f = assert(io.open(path, "r"))
+	local s = f:read("*a")
+	f:close()
+	return s
+end
+
+T.run("R2-09: settingtypes.txt provider API key env names match tutor.lua", function()
+	local Tutor = assert(loadfile("mods/crystalminer/tutor.lua"))(S, content)
+	local st = read_text_file("settingtypes.txt")
+	T.eq(st:find("FIREWORKS_AI_KEY", 1, true), nil,
+		"settingtypes.txt must not list stale FIREWORKS_AI_KEY")
+	T.ok(st:find("FIREWORKS_AI_API_KEY", 1, true) ~= nil,
+		"settingtypes.txt must document FIREWORKS_AI_API_KEY")
+	for _, pid in ipairs({
+		"deepseek", "anthropic", "openai", "gemini", "groq", "mistral",
+		"openrouter", "together_ai", "xai", "fireworks_ai", "perplexity", "cerebras",
+	}) do
+		local p = Tutor.PROVIDERS[pid]
+		T.ok(p and type(p.env) == "string", "provider " .. pid .. " has env key")
+		T.ok(st:find(p.env, 1, true) ~= nil,
+			"settingtypes.txt documents " .. p.env .. " for " .. pid)
+		local cfg, err = Tutor.config(
+			function(k)
+				if k == "crystalminer.tutor_model" then return pid .. "/test-model" end
+				return nil
+			end,
+			function(e)
+				if e == p.env then return "secret-for-" .. pid end
+				return nil
+			end
+		)
+		T.eq(err, nil, pid .. " Tutor.config succeeds with documented env " .. p.env)
+		T.ok(cfg ~= nil and cfg.api_key == "secret-for-" .. pid, pid .. " api_key resolved from " .. p.env)
+	end
+end)
+
 T.finish()
