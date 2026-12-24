@@ -360,7 +360,9 @@ local function region_near(pos, margin)
 	if not margin and world_box_of then
 		for _, live in ipairs(regions) do
 			local b = world_box_of(live)
-			if pos.x >= b.min[1] and pos.x < b.min[1] + b.size[1] and pos.z >= b.min[3] and pos.z < b.min[3] + b.size[3] then
+			if pos.x >= b.min[1] and pos.x < b.min[1] + b.size[1]
+				and pos.y >= b.min[2] - 2 and pos.y <= b.min[2] + b.size[2] + 40
+				and pos.z >= b.min[3] and pos.z < b.min[3] + b.size[3] then
 				return live
 			end
 		end
@@ -380,7 +382,9 @@ end
 local function near_gate(pos)
 	local b = G.box(content.gate.at)
 	-- The displays and the floor in front of them, where visitors stand to look (to Gallery 1's north wall).
-	return pos.x >= b.min[1] and pos.x <= b.min[1] + b.size[1] and pos.z >= b.min[3] - 1 and pos.z <= b.min[3] + b.size[3] + 15
+	return pos.x >= b.min[1] and pos.x <= b.min[1] + b.size[1]
+		and pos.y >= GROUND_Y - 1 and pos.y <= GROUND_Y + 20
+		and pos.z >= b.min[3] - 1 and pos.z <= b.min[3] + b.size[3] + 15
 end
 
 ---------------------------------------------------------------------------- the Try-it Pad
@@ -409,7 +413,9 @@ local function in_box(pos, corner)
 end
 
 local function near_pad(pos)
-	return pos.x >= PAD.at[1] - 3 and pos.x <= PAD.at[1] + 16 and pos.z >= PAD.at[3] - 3 and pos.z <= PAD.at[3] + 11
+	return pos.x >= PAD.at[1] - 3 and pos.x <= PAD.at[1] + 16
+		and pos.y >= GROUND_Y - 1 and pos.y <= GROUND_Y + 20
+		and pos.z >= PAD.at[3] - 3 and pos.z <= PAD.at[3] + 11
 end
 
 --- Nodes built in the pad's build box, as doubled-coordinate keys for S.detect, and as a list.

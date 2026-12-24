@@ -1,0 +1,588 @@
+-- Regression tests for core Lua engine, persistence, bounds, modes, quiz, and tutor bugfixes.
+-- Boots mods/crystalminer/init.lua in an isolated in-memory Luanti mock server (zero network).
+
+package.path = "mods/crystalminer/?.lua;tests/?.lua;" .. package.path
+
+local T = require("testlib")
+local unpack = table.unpack or unpack
+
+print("core bugfixes")
+
+local function with_server(fn, opts)
+	opts = opts or {}
+	local saved_core = rawget(_G, "core")
+	local saved_vec = rawget(_G, "vector")
+	local saved_va = rawget(_G, "VoxelArea")
+	local saved_is = rawget(_G, "ItemStack")
+	local saved_pcg = rawget(_G, "PcgRandom")
+	local saved_cm = rawget(_G, "crystalminer")
+	local saved_trim = string.trim
+
+	if not string.trim then
+		string.trim = function(s) return (tostring(s):gsub("^%s+", ""):gsub("%s+$", "")) end
+	end
+
+	local tmp_suffix = tostring(os.time()) .. "_" .. tostring(math.random(100000, 999999))
+	local world_dir = "/tmp/crystalminer_core_bugfixes_" .. tmp_suffix
+	os.execute("mkdir -p " .. string.format("%q", world_dir))
+
+	local srv = {
+		voxels = {},
+		meta = {},
+		nodes = {},
+		entities = {},
+		objects = {},
+		commands = {},
+		players = {},
+		privs = {},
+		chats = {},
+		forms = {},
+		on_newplayers = {},
+		on_joinplayers = {},
+		on_leaveplayers = {},
+		on_placenodes = {},
+		on_dignodes = {},
+		on_receive_fields = {},
+		on_mods_loaded = {},
+		globalsteps = {},
+		after_queue = {},
+		storage_data = {},
+		settings_bool = {},
+		settings_str = {},
+		us_time = 1000000000, -- 1000.0 s
+		next_spawner = 0,
+		live_spawners = {},
+		sounds = {},
+	}
+	for k, v in pairs(opts.storage or {}) do srv.storage_data[k] = v end
+	for k, v in pairs(opts.settings_bool or {}) do srv.settings_bool[k] = v end
+	for k, v in pairs(opts.settings_str or {}) do srv.settings_str[k] = v end
+
+	-- Pre-seed current world_version & exhibit_version unless opts.full_build is requested,
+	-- so unit tests boot in milliseconds while keeping all runtime callbacks identical.
+	if not opts.full_build then
+		local f = assert(io.open("mods/crystalminer/init.lua", "r"))
+		local init_src = f:read("*a")
+		f:close()
+		local wv = init_src:match('local WORLD_VERSION = "([^"]+)"')
+		if wv then srv.storage_data["world_version"] = wv end
+		local ef = assert(io.open("mods/crystalminer/exhibits.lua", "r"))
+		local ex_src = ef:read("*a")
+		ef:close()
+		local ev = ex_src:match('local EXHIBIT_VERSION = "([^"]+)"')
+		if ev then srv.storage_data["exhibit_version"] = ev end
+		srv.storage_data["exhibit_plaque_version"] = "1"
+	end
+
+	local name_to_cid = { air = 1, ignore = 2 }
+	local cid_to_name = { [1] = "air", [2] = "ignore" }
+	local next_cid = 3
+	local function get_cid(name)
+		local id = name_to_cid[name]
+		if not id then
+			id = next_cid
+			next_cid = next_cid + 1
+			name_to_cid[name] = id
+			cid_to_name[id] = name
+		end
+		return id
+	end
+	local function pkey(x, y, z) return x .. "," .. y .. "," .. z end
+
+	local VoxelAreaClass = {}
+	VoxelAreaClass.__index = VoxelAreaClass
+	function VoxelAreaClass:new(spec)
+		local mn, mx = spec.MinEdge, spec.MaxEdge
+		local sx = mx.x - mn.x + 1
+		local sy = mx.y - mn.y + 1
+		return setmetatable({
+			MinEdge = mn, MaxEdge = mx,
+			sx = sx, sy = sy, ystride = sx, zstride = sx * sy,
+		}, self)
+	end
+	function VoxelAreaClass:index(x, y, z)
+		return (z - self.MinEdge.z) * self.zstride + (y - self.MinEdge.y) * self.ystride + (x - self.MinEdge.x) + 1
+	end
+	function VoxelAreaClass:contains(x, y, z)
+		return x >= self.MinEdge.x and x <= self.MaxEdge.x
+			and y >= self.MinEdge.y and y <= self.MaxEdge.y
+			and z >= self.MinEdge.z and z <= self.MaxEdge.z
+	end
+
+	local function make_voxel_manip()
+		local emin, emax, buf
+		return {
+			read_from_map = function(_, p1, p2)
+				emin = { x = math.min(p1.x, p2.x), y = math.min(p1.y, p2.y), z = math.min(p1.z, p2.z) }
+				emax = { x = math.max(p1.x, p2.x), y = math.max(p1.y, p2.y), z = math.max(p1.z, p2.z) }
+				buf = {}
+				local idx = 1
+				local vox = srv.voxels
+				for z = emin.z, emax.z do
+					for y = emin.y, emax.y do
+						for x = emin.x, emax.x do
+							buf[idx] = vox[pkey(x, y, z)] or 1
+							idx = idx + 1
+						end
+					end
+				end
+				return emin, emax
+			end,
+			get_data = function(_, dst)
+				if type(dst) == "table" then
+					for i = 1, #buf do dst[i] = buf[i] end
+					buf = dst
+				end
+				return buf
+			end,
+			set_data = function(_, d) buf = d end,
+			calc_lighting = function() end,
+			write_to_map = function()
+				if not buf or not emin then return end
+				local idx = 1
+				local vox = srv.voxels
+				for z = emin.z, emax.z do
+					for y = emin.y, emax.y do
+						for x = emin.x, emax.x do
+							local cid = buf[idx]
+							local k = pkey(x, y, z)
+							if cid == 1 or cid == nil then vox[k] = nil else vox[k] = cid end
+							idx = idx + 1
+						end
+					end
+				end
+			end,
+		}
+	end
+
+	local function serialize_val(v)
+		local tv = type(v)
+		if tv == "number" or tv == "boolean" then
+			return tostring(v)
+		elseif tv == "string" then
+			return string.format("%q", v)
+		elseif tv == "table" then
+			local parts = {}
+			for k, val in pairs(v) do
+				local ks = type(k) == "number" and ("[" .. k .. "]") or ("[" .. string.format("%q", tostring(k)) .. "]")
+				parts[#parts + 1] = ks .. "=" .. serialize_val(val)
+			end
+			return "{" .. table.concat(parts, ",") .. "}"
+		end
+		return "nil"
+	end
+
+	local storage_obj = {
+		get_string = function(_, k) return srv.storage_data[k] or "" end,
+		set_string = function(_, k, v)
+			if v == nil or v == "" then srv.storage_data[k] = nil else srv.storage_data[k] = tostring(v) end
+		end,
+		to_table = function()
+			local copy = {}
+			for k, v in pairs(srv.storage_data) do copy[k] = v end
+			return { fields = copy }
+		end,
+	}
+
+	local vector_lib = {
+		round = function(p)
+			return { x = math.floor(p.x + 0.5), y = math.floor(p.y + 0.5), z = math.floor(p.z + 0.5) }
+		end,
+		add = function(a, b)
+			if type(b) == "number" then return { x = a.x + b, y = a.y + b, z = a.z + b } end
+			return { x = a.x + b.x, y = a.y + b.y, z = a.z + b.z }
+		end,
+		subtract = function(a, b)
+			if type(b) == "number" then return { x = a.x - b, y = a.y - b, z = a.z - b } end
+			return { x = a.x - b.x, y = a.y - b.y, z = a.z - b.z }
+		end,
+		multiply = function(a, s) return { x = a.x * s, y = a.y * s, z = a.z * s } end,
+		distance = function(a, b)
+			local dx, dy, dz = a.x - b.x, a.y - b.y, a.z - b.z
+			return math.sqrt(dx * dx + dy * dy + dz * dz)
+		end,
+	}
+
+	local core_mock = {
+		EMERGE_CANCELLED = 3,
+		EMERGE_ERRORED = 4,
+		features = { dynamic_add_media_table = true },
+		registered_nodes = srv.nodes,
+		registered_entities = srv.entities,
+		registered_chatcommands = srv.commands,
+		settings = {
+			get_bool = function(_, k, def)
+				if srv.settings_bool[k] ~= nil then return srv.settings_bool[k] end
+				return def
+			end,
+			set_bool = function(_, k, v) srv.settings_bool[k] = (v == true) end,
+			get = function(_, k) return srv.settings_str[k] end,
+			set = function(_, k, v) srv.settings_str[k] = v ~= nil and tostring(v) or nil end,
+		},
+		get_modpath = function() return "mods/crystalminer" end,
+		get_current_modname = function() return "crystalminer" end,
+		get_worldpath = function() return world_dir end,
+		get_mod_storage = function() return storage_obj end,
+		request_http_api = function() return nil end,
+		get_us_time = function() return srv.us_time end,
+		get_timeofday = function() return 0.5 end,
+		set_timeofday = function() end,
+		set_mapgen_setting = function() end,
+		log = function() end,
+		pos_to_string = function(p) return string.format("(%d,%d,%d)", p.x, p.y, p.z) end,
+		colorize = function(_, text) return tostring(text) end,
+		strip_colors = function(s) return tostring(s) end,
+		formspec_escape = function(s) return tostring(s or "") end,
+		serialize = function(v) return "return " .. serialize_val(v) end,
+		deserialize = function(s, safe)
+			if type(s) ~= "string" or s == "" then return nil end
+			local fn = loadstring(s)
+			if not fn then return nil end
+			if safe then setfenv(fn, {}) end
+			local ok_d, res = pcall(fn)
+			return ok_d and res or nil
+		end,
+		write_json = function() return "{}" end,
+		parse_json = function() return {} end,
+		dynamic_add_media = function(_, cb) if cb then cb() end; return true end,
+		sound_play = function(spec, params)
+			srv.sounds[#srv.sounds + 1] = { spec = spec, params = params }
+			return #srv.sounds
+		end,
+		register_privilege = function() end,
+		register_item = function() end,
+		register_alias = function() end,
+		register_lbm = function() end,
+		register_node = function(name, def)
+			srv.nodes[name] = def
+			get_cid(name)
+		end,
+		register_entity = function(name, def) srv.entities[name] = def end,
+		register_chatcommand = function(name, def) srv.commands[name] = def end,
+		override_chatcommand = function(name, def)
+			local cur = srv.commands[name] or {}
+			for k, v in pairs(def) do cur[k] = v end
+			srv.commands[name] = cur
+		end,
+		register_on_generated = function() end,
+		register_on_protection_violation = function() end,
+		record_protection_violation = function() end,
+		is_protected = function() return false end,
+		handle_node_drops = function() end,
+		item_drop = function(itemstack) return itemstack end,
+		register_on_newplayer = function(fn) srv.on_newplayers[#srv.on_newplayers + 1] = fn end,
+		register_on_respawnplayer = function() end,
+		register_on_joinplayer = function(fn) srv.on_joinplayers[#srv.on_joinplayers + 1] = fn end,
+		register_on_leaveplayer = function(fn) srv.on_leaveplayers[#srv.on_leaveplayers + 1] = fn end,
+		register_on_placenode = function(fn) srv.on_placenodes[#srv.on_placenodes + 1] = fn end,
+		register_on_dignode = function(fn) srv.on_dignodes[#srv.on_dignodes + 1] = fn end,
+		register_on_player_receive_fields = function(fn) table.insert(srv.on_receive_fields, 1, fn) end,
+		register_on_mods_loaded = function(fn) srv.on_mods_loaded[#srv.on_mods_loaded + 1] = fn end,
+		register_globalstep = function(fn) srv.globalsteps[#srv.globalsteps + 1] = fn end,
+		after = function(delay, fn, ...)
+			srv.after_queue[#srv.after_queue + 1] = { delay = delay, fn = fn, args = { ... }, n = select("#", ...) }
+		end,
+		load_area = function() end,
+		emerge_area = function(p1, p2, cb)
+			local bx0, bx1 = math.floor(math.min(p1.x, p2.x) / 16), math.floor(math.max(p1.x, p2.x) / 16)
+			local by0, by1 = math.floor(math.min(p1.y, p2.y) / 16), math.floor(math.max(p1.y, p2.y) / 16)
+			local bz0, bz1 = math.floor(math.min(p1.z, p2.z) / 16), math.floor(math.max(p1.z, p2.z) / 16)
+			local rem = (bx1 - bx0 + 1) * (by1 - by0 + 1) * (bz1 - bz0 + 1)
+			for bz = bz0, bz1 do
+				for by = by0, by1 do
+					for bx = bx0, bx1 do
+						rem = rem - 1
+						cb({ x = bx, y = by, z = bz }, 0, rem)
+					end
+				end
+			end
+		end,
+		get_content_id = get_cid,
+		get_name_from_content_id = function(cid) return cid_to_name[cid] or "air" end,
+		get_voxel_manip = make_voxel_manip,
+		set_node = function(pos, node)
+			local cid = get_cid(node.name)
+			local k = pkey(pos.x, pos.y, pos.z)
+			if cid == 1 then srv.voxels[k] = nil else srv.voxels[k] = cid end
+		end,
+		swap_node = function(pos, node)
+			local cid = get_cid(node.name)
+			local k = pkey(pos.x, pos.y, pos.z)
+			if cid == 1 then srv.voxels[k] = nil else srv.voxels[k] = cid end
+		end,
+		remove_node = function(pos) srv.voxels[pkey(pos.x, pos.y, pos.z)] = nil end,
+		get_node = function(pos)
+			local cid = srv.voxels[pkey(pos.x, pos.y, pos.z)] or 1
+			return { name = cid_to_name[cid] or "air", param2 = 0 }
+		end,
+		get_meta = function(pos)
+			local k = pkey(pos.x, pos.y, pos.z)
+			local m = srv.meta[k]
+			if not m then
+				local kv = {}
+				m = {
+					set_string = function(_, f, v) kv[f] = tostring(v or "") end,
+					get_string = function(_, f) return kv[f] or "" end,
+					set_int = function(_, f, v) kv[f] = tonumber(v) or 0 end,
+					get_int = function(_, f) return tonumber(kv[f]) or 0 end,
+				}
+				srv.meta[k] = m
+			end
+			return m
+		end,
+		add_entity = function(pos, name, staticdata)
+			local def = srv.entities[name]
+			local removed = false
+			local luaent = { name = name }
+			local obj = {
+				is_player = function() return false end,
+				get_pos = function() return not removed and { x = pos.x, y = pos.y, z = pos.z } or nil end,
+				set_pos = function(_, p) pos = { x = p.x, y = p.y, z = p.z } end,
+				set_yaw = function() end,
+				get_yaw = function() return 0 end,
+				set_velocity = function() end,
+				set_acceleration = function() end,
+				set_armor_groups = function() end,
+				set_properties = function() end,
+				get_luaentity = function() return luaent end,
+				remove = function(self)
+					removed = true
+					srv.objects[self] = nil
+				end,
+			}
+			luaent.object = obj
+			srv.objects[obj] = true
+			if def and def.on_activate then
+				setmetatable(luaent, { __index = def })
+				def.on_activate(luaent, staticdata or "", 0)
+			end
+			return not removed and obj or nil
+		end,
+		get_objects_inside_radius = function(centre, radius)
+			local out, r2 = {}, radius * radius
+			for obj in pairs(srv.objects) do
+				local p = obj:get_pos()
+				if p then
+					local dx, dy, dz = p.x - centre.x, p.y - centre.y, p.z - centre.z
+					if dx * dx + dy * dy + dz * dz <= r2 then out[#out + 1] = obj end
+				end
+			end
+			return out
+		end,
+		add_particlespawner = function(def)
+			srv.next_spawner = srv.next_spawner + 1
+			srv.live_spawners[srv.next_spawner] = def and def.playername or true
+			return srv.next_spawner
+		end,
+		delete_particlespawner = function(id) srv.live_spawners[id] = nil end,
+		chat_send_player = function(who, msg)
+			srv.chats[who] = srv.chats[who] or {}
+			srv.chats[who][#srv.chats[who] + 1] = tostring(msg)
+		end,
+		show_formspec = function(who, formname, fs)
+			srv.forms[who] = fs == "" and nil or { name = formname, fs = fs }
+		end,
+		close_formspec = function(who, formname)
+			if srv.forms[who] and (formname == "" or srv.forms[who].name == formname) then
+				srv.forms[who] = nil
+			end
+		end,
+		get_player_by_name = function(name) return srv.players[name] end,
+		player_exists = function(name)
+			return srv.players[name] ~= nil
+				or srv.storage_data["progress:" .. name] ~= nil
+				or srv.storage_data["assess:" .. name] ~= nil
+		end,
+		get_connected_players = function()
+			local list = {}
+			for _, p in pairs(srv.players) do list[#list + 1] = p end
+			return list
+		end,
+		get_player_privs = function(name)
+			srv.privs[name] = srv.privs[name] or {}
+			return srv.privs[name]
+		end,
+		set_player_privs = function(name, pv) srv.privs[name] = pv end,
+		check_player_privs = function(name_or_player, required)
+			local name = type(name_or_player) == "string" and name_or_player or name_or_player:get_player_name()
+			local pv = srv.privs[name] or {}
+			if type(required) == "string" then return pv[required] == true end
+			for k, v in pairs(required or {}) do
+				if v and not pv[k] then return false end
+			end
+			return true
+		end,
+	}
+
+	local function connect_player(name, pos, is_teacher)
+		local p = pos and { x = pos.x, y = pos.y, z = pos.z } or { x = 0, y = 1, z = -44 }
+		local huds, next_hud = {}, 0
+		local inv_items = {}
+		srv.privs[name] = { interact = true, shout = true, fly = true, fast = true, teacher = is_teacher == true or nil }
+		local player = {
+			is_player = function() return true end,
+			get_player_name = function() return name end,
+			get_pos = function() return { x = p.x, y = p.y, z = p.z } end,
+			set_pos = function(_, np) p = { x = np.x, y = np.y, z = np.z } end,
+			get_look_dir = function() return { x = 0, y = 0, z = 1 } end,
+			set_look_horizontal = function() end,
+			set_look_vertical = function() end,
+			get_properties = function() return { eye_height = 1.625 } end,
+			get_hp = function() return 20 end,
+			set_armor_groups = function() end,
+			hud_set_flags = function() end,
+			set_inventory_formspec = function() end,
+			hud_add = function(_, def)
+				next_hud = next_hud + 1
+				huds[next_hud] = def
+				return next_hud
+			end,
+			hud_change = function(_, id, field, val)
+				if huds[id] then huds[id][field] = val end
+			end,
+			hud_remove = function(_, id) huds[id] = nil end,
+			get_inventory = function()
+				return {
+					set_size = function() end,
+					contains_item = function(_, _, item) return inv_items[item] == true end,
+					add_item = function(_, _, item) inv_items[item:match("^%S+")] = true end,
+				}
+			end,
+			_huds = huds,
+		}
+		srv.players[name] = player
+		for _, cb in ipairs(srv.on_joinplayers) do cb(player) end
+		if pos then player:set_pos(pos) end
+		return player
+	end
+
+	local function disconnect_player(name)
+		local pl = srv.players[name]
+		if not pl then return end
+		for _, cb in ipairs(srv.on_leaveplayers) do cb(pl, false) end
+		srv.players[name] = nil
+	end
+
+	local function tick(dt)
+		for _, cb in ipairs(srv.globalsteps) do cb(dt or 0.6) end
+	end
+
+	local function flush_after(max_delay)
+		local q = srv.after_queue
+		srv.after_queue = {}
+		local kept = {}
+		for _, job in ipairs(q) do
+			if not max_delay or job.delay <= max_delay then
+				job.fn(unpack(job.args, 1, job.n))
+			else
+				kept[#kept + 1] = job
+			end
+		end
+		for _, job in ipairs(kept) do srv.after_queue[#srv.after_queue + 1] = job end
+	end
+
+	local function submit_form(who, formname, fields)
+		local pl = srv.players[who]
+		for _, cb in ipairs(srv.on_receive_fields) do
+			if cb(pl, formname, fields) then return true end
+		end
+		return false
+	end
+
+	local function place_node(placer, pos, nodename)
+		local old = core_mock.get_node(pos)
+		local node = { name = nodename }
+		core_mock.set_node(pos, node)
+		for _, cb in ipairs(srv.on_placenodes) do
+			cb(pos, node, placer, old, { get_name = function() return nodename end }, nil)
+		end
+	end
+
+	local function teardown()
+		rawset(_G, "core", saved_core)
+		rawset(_G, "vector", saved_vec)
+		rawset(_G, "VoxelArea", saved_va)
+		rawset(_G, "ItemStack", saved_is)
+		rawset(_G, "PcgRandom", saved_pcg)
+		rawset(_G, "crystalminer", saved_cm)
+		string.trim = saved_trim
+		os.execute("rm -rf " .. string.format("%q", world_dir))
+	end
+
+	local ok, err = pcall(function()
+		rawset(_G, "core", core_mock)
+		rawset(_G, "vector", vector_lib)
+		rawset(_G, "VoxelArea", VoxelAreaClass)
+		rawset(_G, "ItemStack", function(name) return { get_name = function() return name end } end)
+		rawset(_G, "PcgRandom", function(seed)
+			local s = math.abs(tonumber(seed) or 1) % 2147483647
+			if s == 0 then s = 1 end
+			return {
+				next = function(_, lo, hi)
+					s = (s * 48271) % 2147483647
+					return lo + (s % (hi - lo + 1))
+				end,
+			}
+		end)
+		assert(loadfile("mods/crystalminer/init.lua"))()
+		for _, cb in ipairs(srv.on_mods_loaded) do cb() end
+		flush_after(0)
+		local cm = rawget(_G, "crystalminer")
+		fn({
+			cm = cm, core = core_mock, srv = srv, storage = storage_obj, world_dir = world_dir,
+			connect = connect_player, disconnect = disconnect_player, tick = tick,
+			flush_after = flush_after, submit = submit_form, place = place_node,
+		})
+	end)
+	teardown()
+	if not ok then error(err) end
+end
+
+T.run("BUG-02: underground Pyrite Striation Chamber and mine depths do not trigger near_gate, near_pad, or region_near", function()
+	with_server(function(env)
+		local cm = env.cm
+		-- 1. Pyrite Striation Chamber floor (16, -18, -28) & ceiling (16, -7, -28) below Gallery 1.
+		local miner = env.connect("miner1", { x = 16, y = -18, z = -28 })
+		cm.progress("miner1").tier = 1
+		cm.save_progress("miner1")
+		env.tick(0.6)
+		T.eq(cm.zone_at(miner:get_pos()).id, "geode_pyrite", "underground mine zone detected")
+		T.eq(cm.current_area["miner1"], "", "underground Pyrite chamber must not trigger symmetry_gate")
+		local opened = cm.show_quiz("miner1")
+		T.eq(opened, false, "/quiz underground must not open Gate review quiz")
+		T.eq(miner:get_pos().x, 16, "player stays in mine x")
+		T.eq(miner:get_pos().y, -18, "player stays in mine y")
+		T.eq(miner:get_pos().z, -28, "player stays in mine z")
+
+		miner:set_pos({ x = 16, y = -7, z = -28 })
+		env.tick(0.6)
+		T.eq(cm.current_area["miner1"], "", "underground mine ceiling (y=-7) must not trigger symmetry_gate")
+
+		-- Above museum roof (y=25) also stays out of near_gate.
+		miner:set_pos({ x = 0, y = 25, z = -12 })
+		env.tick(0.6)
+		T.eq(cm.current_area["miner1"], "", "above museum roof (y=25) must not trigger symmetry_gate")
+
+		-- Inside Gallery 1 on surface (y=1) still triggers symmetry_gate cleanly.
+		miner:set_pos({ x = 0, y = 1, z = -12 })
+		env.tick(0.6)
+		T.eq(cm.current_area["miner1"], "symmetry_gate", "surface Gallery 1 still detects symmetry_gate")
+
+		-- 2. Underground beneath Try-it Pad does not trigger near_pad; surface Workshop still does.
+		local p2 = env.connect("padunder", { x = cm.PAD_RESULT.x + 2, y = -18, z = cm.PAD_RESULT.z + 2 })
+		env.tick(0.6)
+		T.eq(cm.current_area["padunder"], "", "underground below Try-it Pad must not trigger tryit_pad")
+		p2:set_pos({ x = cm.PAD_RESULT.x + 2, y = 1, z = cm.PAD_RESULT.z + 2 })
+		env.tick(0.6)
+		T.eq(cm.current_area["padunder"], "tryit_pad", "surface Workshop still detects tryit_pad")
+
+		-- 3. Unbounded region_near excludes subterranean cave depths while keeping surface & sky flight.
+		local mp = cm.live_by_id("mirror_plaza")
+		local mx, mz = mp.region.min[1] + 5, mp.region.min[3] + 5
+		T.eq(cm.region_near({ x = mx, y = -18, z = mz }), nil, "deep underground below Mirror Plaza excluded from region_near")
+		T.eq(cm.region_near({ x = mx, y = 1, z = mz }), mp, "surface Mirror Plaza still detected by region_near")
+		T.eq(cm.region_near({ x = mx, y = 25, z = mz }), mp, "flying above Mirror Plaza still detected by region_near")
+	end)
+end)
+
+T.finish()
