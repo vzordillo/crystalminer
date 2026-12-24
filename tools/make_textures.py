@@ -708,6 +708,360 @@ def copper_roof(seed=42):
     return px
 
 
+def basalt(seed=51):
+    """Columnar dark volcanic basalt with crisp vertical cleavage ribs (16x16)."""
+    rnd = random.Random(seed)
+    px = []
+    for y in range(16):
+        for x in range(16):
+            col = x % 4
+            band = -16 if col == 0 else (10 if col == 1 else (-4 if col == 3 else 0))
+            step = -12 if ((x // 4) % 2 == 0 and y == 7) or ((x // 4) % 2 == 1 and y == 13) else 0
+            k = rnd.uniform(-6, 6)
+            r = 50 + band + step + k
+            g = 53 + band + step + k
+            b = 60 + band + step + k
+            px.append((*_clamp_rgb(r, g, b), 255))
+    return px
+
+
+def limestone_raw(seed=52):
+    """Natural warm stratified limestone cliff rock matching crystalminer's stone palette (16x16)."""
+    rnd = random.Random(seed)
+    strata = [
+        (206, 196, 176), (200, 189, 169), (190, 179, 158), (212, 203, 184),
+        (198, 188, 168), (186, 175, 154), (208, 198, 178), (202, 192, 172),
+    ]
+    px = []
+    for y in range(16):
+        for x in range(16):
+            wobble = int(round(0.6 * math.sin(x * 0.45 + y * 0.2)))
+            row_idx = ((y + wobble) // 2) % len(strata)
+            base = strata[row_idx]
+            seam = -14 if ((y + wobble) % 4 == 3 and rnd.random() < 0.72) else 0
+            k = rnd.uniform(-7, 7)
+            px.append((*_clamp_rgb(base[0] + seam + k, base[1] + seam + k, base[2] + seam + k), 255))
+    return px
+
+
+def granite(seed=53):
+    """Speckled pink-grey igneous granite with feldspar, quartz, and biotite flecks (16x16)."""
+    rnd = random.Random(seed)
+    px = []
+    for _ in range(256):
+        p = rnd.random()
+        if p < 0.16:
+            base = (164, 134, 122)   # pink potassium feldspar
+        elif p < 0.30:
+            base = (180, 178, 174)   # pale quartz grain
+        elif p < 0.44:
+            base = (62, 60, 66)      # dark biotite mica fleck
+        else:
+            base = (126, 120, 116)   # medium grey granite matrix
+        k = rnd.uniform(-8, 8)
+        px.append((*_clamp_rgb(base[0] + k, base[1] + k, base[2] + k), 255))
+    return px
+
+
+def sandstone(seed=54):
+    """Warm golden-ochre canyon sandstone with fine sedimentary bedding lines (16x16)."""
+    rnd = random.Random(seed)
+    bands = [(214, 186, 134), (204, 174, 122), (222, 196, 146), (194, 162, 110)]
+    px = []
+    for y in range(16):
+        for x in range(16):
+            wave = int(round(0.5 * math.sin(x * 0.4 + y * 0.15)))
+            base = bands[((y + wave) // 2) % len(bands)]
+            ripple = -10 if (y % 4 == 2 and (x + y) % 5 < 3) else 0
+            k = rnd.uniform(-6, 6)
+            px.append((*_clamp_rgb(base[0] + ripple + k, base[1] + ripple + k, base[2] + ripple * 0.8 + k), 255))
+    return px
+
+
+def gravel_mineral(seed=55):
+    """Rounded river-bed mineral gravel pebbles with subtle quartz glints (16x16)."""
+    rnd = random.Random(seed)
+    pebbles = [
+        (3, 3, 2.3, (148, 144, 136)), (9, 2, 2.5, (118, 114, 110)), (14, 4, 2.2, (162, 156, 146)),
+        (2, 9, 2.4, (114, 110, 106)), (7, 8, 2.6, (156, 152, 144)), (13, 10, 2.4, (132, 128, 124)),
+        (4, 14, 2.4, (160, 154, 142)), (10, 14, 2.5, (124, 122, 118)), (15, 14, 2.1, (142, 138, 132)),
+    ]
+    px = []
+    for y in range(16):
+        for x in range(16):
+            base = (90, 86, 82)
+            for cx, cy, rad, col in pebbles:
+                dx = min(abs(x - cx), 16 - abs(x - cx))
+                dy = min(abs(y - cy), 16 - abs(y - cy))
+                d = math.hypot(dx, dy)
+                if d <= rad:
+                    shade = 1.08 if (x - cx) + (y - cy) < 0 else 0.90
+                    base = (col[0] * shade, col[1] * shade, col[2] * shade)
+                    break
+            if rnd.random() < 0.04:
+                base = (196, 212, 216)  # subtle quartz mineral glint
+            k = rnd.uniform(-6, 6)
+            px.append((*_clamp_rgb(base[0] + k, base[1] + k, base[2] + k), 255))
+    return px
+
+
+def calcite_snow(seed=56):
+    """Gleaming alpine calcite-snow with cool crystalline highlights (16x16)."""
+    rnd = random.Random(seed)
+    px = []
+    for y in range(16):
+        for x in range(16):
+            drift = 5 * math.sin((x + y * 0.5) * 0.45)
+            p = rnd.random()
+            if p < 0.09:
+                base = (252, 254, 255)   # bright crystal sparkle
+            elif p < 0.26:
+                base = (212, 228, 242)   # cool alpine shadow facet
+            else:
+                base = (238, 244, 248)   # alabaster calcite snow
+            k = rnd.uniform(-4, 4) + drift * 0.6
+            px.append((*_clamp_rgb(base[0] + k, base[1] + k, base[2] + k * 0.8), 255))
+    return px
+
+
+def moss_stone(seed=57):
+    """Weathered monolith stone laced with emerald-green moss patches (16x16)."""
+    rnd = random.Random(seed)
+    px = []
+    for y in range(16):
+        for x in range(16):
+            seam = (y % 8 == 7) or ((x + (4 if (y // 8) % 2 else 0)) % 8 == 7)
+            moss_field = math.sin(x * 0.55 + 0.4) * math.cos(y * 0.5 - 0.3) + (0.45 if y < 4 else 0.0)
+            if moss_field + rnd.uniform(-0.35, 0.35) > 0.32 or (seam and rnd.random() < 0.65):
+                base = (68, 126, 54) if rnd.random() < 0.55 else (88, 148, 66)
+            elif seam:
+                base = (82, 86, 82)
+            else:
+                base = (126, 128, 122)
+            k = rnd.uniform(-7, 7)
+            px.append((*_clamp_rgb(base[0] + k, base[1] + k, base[2] + k), 255))
+    return px
+
+
+def pine_bark(seed=58):
+    """Deep reddish-brown furrowed conifer bark, distinct from oak bark (16x16)."""
+    rnd = random.Random(seed)
+    px = []
+    for y in range(16):
+        for x in range(16):
+            furrow = (x % 4 == 0) or (x % 4 == 2 and (y + x) % 6 == 0)
+            if furrow:
+                base = (48, 32, 24)
+            elif x % 4 == 1:
+                base = (94, 62, 44)
+            else:
+                base = (76, 50, 36)
+            k = rnd.uniform(-6, 6)
+            px.append((*_clamp_rgb(base[0] + k, base[1] + k * 0.8, base[2] + k * 0.7), 255))
+    return px
+
+
+def pine_leaves(seed=59):
+    """Deep evergreen blue-green spruce/pine needle tufts (16x16)."""
+    rnd = random.Random(seed)
+    px = []
+    for y in range(16):
+        for x in range(16):
+            tuft = (x + y * 2) % 5
+            if tuft == 0 or rnd.random() < 0.22:
+                base = (22, 58, 38)      # deep needle shadow
+            elif tuft == 2 or rnd.random() < 0.20:
+                base = (56, 118, 76)     # sunlit evergreen tip
+            else:
+                base = (36, 86, 56)      # rich pine green
+            k = rnd.uniform(-6, 6)
+            px.append((*_clamp_rgb(base[0] + k, base[1] + k, base[2] + k), 255))
+    return px
+
+
+def crystal_ore(rgb, highlight, seed):
+    """Dark host rock studded with crisp faceted glowing crystal ore inclusions (16x16)."""
+    rnd = random.Random(seed)
+    px = []
+    for y in range(16):
+        for x in range(16):
+            band = -6 if (x + y * 2) % 7 == 0 else (4 if (x * 2 - y) % 9 == 0 else 0)
+            k = rnd.uniform(-6, 6)
+            px.append((*_clamp_rgb(66 + band + k, 68 + band + k, 76 + band + k), 255))
+    # 5 faceted crystal vein clusters embedded at well-spaced positions.
+    veins = [
+        (3, 3, [(0, 0, 2), (1, 0, 1), (0, 1, 1), (-1, 1, 0), (1, 1, 0)]),
+        (11, 2, [(0, 0, 2), (1, 0, 1), (0, 1, 1), (1, 1, 0), (2, 1, 0)]),
+        (7, 8, [(0, 0, 2), (-1, 0, 1), (1, 0, 1), (0, -1, 1), (0, 1, 1), (1, 1, 0)]),
+        (2, 12, [(0, 0, 2), (1, 0, 1), (0, 1, 0), (1, 1, 1), (2, 1, 0)]),
+        (12, 12, [(0, 0, 2), (-1, 0, 1), (0, -1, 1), (1, 0, 0), (0, 1, 0)]),
+    ]
+    dark_rim = tuple(int(c * 0.55) for c in rgb)
+    for vx, vy, offsets in veins:
+        for dx, dy, tier in offsets:
+            x, y = vx + dx, vy + dy
+            if 0 <= x < 16 and 0 <= y < 16:
+                col = highlight if tier == 2 else (rgb if tier == 1 else dark_rim)
+                px[y * 16 + x] = (*_clamp_rgb(*col), 255)
+    return px
+
+
+def awning(stripe_rgb, seed):
+    """Woven market-stall awning with 4px alternating stripes and shaded scalloped hem (16x16)."""
+    rnd = random.Random(seed)
+    cream = (236, 228, 210)
+    px = []
+    for y in range(16):
+        for x in range(16):
+            base = stripe_rgb if (x // 4) % 2 == 0 else cream
+            weave = 5 if (x + y) % 2 == 0 else -5
+            hem = 0.72 if y == 15 else (0.86 if y == 14 else (1.06 if y == 0 else 1.0))
+            if y == 15 and x % 4 in (0, 3):
+                hem = 0.56
+            k = rnd.uniform(-4, 4)
+            px.append((*_clamp_rgb(base[0] * hem + weave + k, base[1] * hem + weave + k,
+                                   base[2] * hem + weave + k), 255))
+    return px
+
+
+def clock_face(seed=66):
+    """Illuminated brass-rimmed astronomical clock dial with crisp cardinal ticks and hands (16x16)."""
+    rnd = random.Random(seed)
+    px = []
+    for y in range(16):
+        for x in range(16):
+            dx, dy = x - 7.5, y - 7.5
+            r = math.hypot(dx, dy)
+            k = rnd.uniform(-3, 3)
+            if x in (0, 15) or y in (0, 15):
+                col = (46, 50, 58)          # dark bronze-slate bezel
+            elif r >= 6.4:
+                col = (64, 68, 78)          # outer housing corner
+            elif r >= 5.4:
+                col = (212, 174, 78)        # gilded brass dial rim
+            else:
+                col = (248, 242, 224)       # warm glowing ivory face
+            px.append((*_clamp_rgb(col[0] + k, col[1] + k, col[2] + k), 255))
+    # Cardinal 12, 3, 6, 9 hour ticks + subtle 45-deg ticks.
+    for tx, ty in ((7, 2), (8, 2), (13, 7), (13, 8), (7, 13), (8, 13), (2, 7), (2, 8)):
+        px[ty * 16 + tx] = (40, 44, 52, 255)
+    for tx, ty in ((4, 4), (11, 4), (4, 11), (11, 11)):
+        px[ty * 16 + tx] = (146, 128, 86, 255)
+    # Wrought-iron minute hand (toward 2 o'clock) and hour hand (toward 10 o'clock).
+    for hx, hy in ((8, 6), (9, 5), (10, 4), (11, 4), (6, 6), (5, 5), (4, 5)):
+        px[hy * 16 + hx] = (30, 34, 42, 255)
+    # Brass central pivot pin.
+    for cx, cy in ((7, 7), (8, 7), (7, 8), (8, 8)):
+        px[cy * 16 + cx] = (206, 162, 62, 255)
+    return px
+
+
+def mine_rail(seed=67):
+    """Top-down minecart track with roasted-oak ties and parallel steel rails on clip alpha (16x16)."""
+    rnd = random.Random(seed)
+    px = [(0, 0, 0, 0)] * 256
+    # 4 oak crossties spanning x = 1..14.
+    for y in (1, 2, 5, 6, 9, 10, 13, 14):
+        shade = 1.06 if y % 4 == 1 else 0.86
+        for x in range(1, 15):
+            k = rnd.uniform(-5, 5)
+            px[y * 16 + x] = (*_clamp_rgb(104 * shade + k, 70 * shade + k, 42 * shade + k), 255)
+    # Twin continuous brushed-steel rails running N-S at x = 3..4 and x = 11..12.
+    for y in range(16):
+        k = rnd.uniform(-4, 4)
+        for rx in (3, 11):
+            px[y * 16 + rx] = (*_clamp_rgb(198 + k, 206 + k, 218 + k), 255)
+            px[y * 16 + rx + 1] = (*_clamp_rgb(122 + k, 130 + k, 144 + k), 255)
+        if y in (1, 5, 9, 13):
+            for bx in (2, 5, 10, 13):
+                px[y * 16 + bx] = (54, 58, 66, 255)  # iron rail spikes
+    return px
+
+
+def beamline_magnet(seed=68):
+    """Synchrotron dipole/quadrupole magnet block with copper coils and glowing X-ray band (16x16)."""
+    rnd = random.Random(seed)
+    px = []
+    for y in range(16):
+        for x in range(16):
+            k = rnd.uniform(-4, 4)
+            if x in (0, 15) or y in (0, 15):
+                base = (38, 44, 54)        # heavy slate-steel housing rim
+            elif x in (1, 14) and y in (1, 14):
+                base = (214, 178, 82)      # brass alignment bolt
+            elif y in (6, 9):
+                base = (72, 214, 236)      # cyan X-ray viewport bezel
+            elif y in (7, 8):
+                glow = 1.0 if 2 <= x <= 13 else 0.7
+                base = (206 * glow, 248 * glow, 255 * glow)  # bright synchrotron beamline core
+            elif y in (2, 3, 4, 11, 12, 13) and 2 <= x <= 13:
+                # Warm wound copper magnet coils with vertical turns.
+                coil = 1.12 if x % 2 == 0 else 0.86
+                base = (198 * coil, 116 * coil, 58 * coil)
+            else:
+                base = (66, 74, 86)        # brushed steel yoke
+            px.append((*_clamp_rgb(base[0] + k, base[1] + k, base[2] + k), 255))
+    return px
+
+
+def waystone_top(seed=69):
+    """Carved limestone waystone cap with antique gold octagon and glowing cyan compass core (16x16)."""
+    rnd = random.Random(seed)
+    px = []
+    for y in range(16):
+        for x in range(16):
+            dx, dy = abs(x - 7.5), abs(y - 7.5)
+            oct_d = max(dx, dy, (dx + dy) * 0.72)
+            k = rnd.uniform(-4, 4)
+            if x in (0, 15) or y in (0, 15):
+                base = (52, 58, 68)        # dark slate outer bezel
+            elif oct_d <= 2.2:
+                base = (214, 250, 255)     # luminous cyan crystal core
+            elif oct_d <= 3.6:
+                base = (74, 218, 240)      # glowing cyan compass ring
+            elif oct_d <= 4.7:
+                base = (214, 176, 78)      # inlaid gold octagonal border
+            elif dx <= 0.6 or dy <= 0.6:
+                base = (186, 152, 70)      # cardinal gold compass ticks
+            else:
+                base = (218, 208, 188)     # carved warm limestone cap
+            px.append((*_clamp_rgb(base[0] + k, base[1] + k, base[2] + k), 255))
+    return px
+
+
+def waystone_side(seed=70):
+    """Carved waystone obelisk side mapped to nodebox slices: crown (0-2), rune shaft (3-11), plinth (12-15)."""
+    rnd = random.Random(seed)
+    px = []
+    for y in range(16):
+        for x in range(16):
+            k = rnd.uniform(-4, 4)
+            if y <= 1:
+                # Glowing crystal jewel cap (rows 0..1)
+                base = (94, 232, 248) if 5 <= x <= 10 else (206, 168, 74)
+            elif y == 2:
+                # Gilded capital collar
+                base = (214, 176, 78) if 2 <= x <= 13 else (56, 62, 72)
+            elif y >= 12:
+                # Heavy stepped charcoal-slate base plinth (rows 12..15)
+                shade = 1.15 if y == 12 else (0.85 if y == 15 else 1.0)
+                base = (56 * shade, 62 * shade, 72 * shade)
+            else:
+                # Carved travertine shaft (rows 3..11) with central glowing cyan lattice rune.
+                if x <= 3 or x >= 12:
+                    base = (58, 64, 74)    # dark slate corner pilasters
+                elif x in (7, 8) and 4 <= y <= 10:
+                    base = (212, 250, 255) if y in (5, 7, 9) else (76, 222, 242)
+                elif x in (6, 9) and y in (5, 7, 9):
+                    base = (76, 222, 242)  # diamond rune points
+                elif x in (5, 10) and 4 <= y <= 10:
+                    base = (194, 158, 72)  # slender brass rune framing
+                else:
+                    base = (220, 210, 190) # warm carved limestone body
+            px.append((*_clamp_rgb(base[0] + k, base[1] + k, base[2] + k), 255))
+    return px
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name, rgb in COLOURS.items():
@@ -824,6 +1178,30 @@ def main():
         png(os.path.join(OUT, f"crystalminer_{name}.png"), crystal(rgb))
         png(os.path.join(OUT, f"crystalminer_{name.replace('crystal', 'crystal_block')}.png"),
             framed(tuple(int(v * 0.8) for v in rgb), 1.25, 230, 150))
+    # World-scale expansion terrain, pine, crystal ore, town, mine, beamline, and waystone textures (16x16).
+    png(os.path.join(OUT, "crystalminer_basalt.png"), basalt())
+    png(os.path.join(OUT, "crystalminer_limestone_raw.png"), limestone_raw())
+    png(os.path.join(OUT, "crystalminer_granite.png"), granite())
+    png(os.path.join(OUT, "crystalminer_sandstone.png"), sandstone())
+    png(os.path.join(OUT, "crystalminer_gravel_mineral.png"), gravel_mineral())
+    png(os.path.join(OUT, "crystalminer_calcite_snow.png"), calcite_snow())
+    png(os.path.join(OUT, "crystalminer_moss_stone.png"), moss_stone())
+    png(os.path.join(OUT, "crystalminer_pine_bark.png"), pine_bark())
+    png(os.path.join(OUT, "crystalminer_pine_leaves.png"), pine_leaves())
+    for name, (rgb, hi, seed) in {
+        "crystal_ore_cyan": ((70, 225, 245), (186, 250, 255), 60),
+        "crystal_ore_purple": ((178, 96, 245), (234, 188, 255), 61),
+        "crystal_ore_amber": ((245, 178, 46), (255, 234, 146), 62),
+        "crystal_ore_emerald": ((46, 206, 116), (164, 252, 200), 63),
+    }.items():
+        png(os.path.join(OUT, f"crystalminer_{name}.png"), crystal_ore(rgb, hi, seed))
+    png(os.path.join(OUT, "crystalminer_awning_red.png"), awning((178, 46, 44), 64))
+    png(os.path.join(OUT, "crystalminer_awning_teal.png"), awning((30, 128, 134), 65))
+    png(os.path.join(OUT, "crystalminer_clock_face.png"), clock_face())
+    png(os.path.join(OUT, "crystalminer_mine_rail.png"), mine_rail())
+    png(os.path.join(OUT, "crystalminer_beamline_magnet.png"), beamline_magnet())
+    png(os.path.join(OUT, "crystalminer_waystone_top.png"), waystone_top())
+    png(os.path.join(OUT, "crystalminer_waystone_side.png"), waystone_side())
 
 
 if __name__ == "__main__":

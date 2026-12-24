@@ -321,3 +321,121 @@ register_nodebox("cafe_counter", "Cafe counter",
 		on_rightclick = interact_counter,
 		on_punch = interact_counter,
 	})
+
+-- 24-30. Natural geological terrain nodes
+for _, rock in ipairs({
+	{ "basalt", "Basalt", "hard" },
+	{ "limestone_raw", "Raw limestone", "hard" },
+	{ "granite", "Granite", "hard" },
+	{ "sandstone", "Sandstone", "hard" },
+	{ "gravel_mineral", "Mineral gravel", "soft" },
+	{ "calcite_snow", "Calcite snow", "soft" },
+	{ "moss_stone", "Moss stone", "hard" },
+}) do
+	register_scenery(rock[1], {
+		description = rock[2],
+		drawtype = "normal",
+		tiles = { "crystalminer_" .. rock[1] .. ".png" },
+		sounds = cm.node_sounds(rock[3]),
+	})
+end
+
+-- 31-32. Conifer pine wood and foliage
+register_scenery("pine_bark", {
+	description = "Pine bark",
+	drawtype = "normal",
+	tiles = { "crystalminer_pine_bark.png" },
+	sounds = cm.node_sounds("wood"),
+})
+
+register_scenery("pine_leaves", {
+	description = "Pine leaves",
+	drawtype = "allfaces_optional",
+	paramtype = "light",
+	tiles = { "crystalminer_pine_leaves.png" },
+	sounds = cm.node_sounds("soft"),
+})
+
+-- 33-36. Glowing crystal ore veins (metadata-guarded landmark hooks for mine geode assaying)
+for _, ore in ipairs({
+	{ "cyan", "Cyan crystal ore" },
+	{ "purple", "Purple crystal ore" },
+	{ "amber", "Amber crystal ore" },
+	{ "emerald", "Emerald crystal ore" },
+}) do
+	register_scenery("crystal_ore_" .. ore[1], {
+		description = ore[2],
+		drawtype = "normal",
+		paramtype = "light",
+		light_source = 5,
+		tiles = { "crystalminer_crystal_ore_" .. ore[1] .. ".png" },
+		sounds = cm.node_sounds("hard"),
+		on_rightclick = interact_landmark_rightclick,
+		on_punch = interact_landmark_punch,
+	})
+end
+
+-- 37-38. Market stall awnings
+for _, aw in ipairs({
+	{ "awning_red", "Red market awning" },
+	{ "awning_teal", "Teal market awning" },
+}) do
+	register_scenery(aw[1], {
+		description = aw[2],
+		drawtype = "normal",
+		tiles = { "crystalminer_" .. aw[1] .. ".png" },
+		sounds = cm.node_sounds("soft"),
+	})
+end
+
+-- 39. Clock tower dial face
+register_scenery("clock_face", {
+	description = "Clock face",
+	drawtype = "normal",
+	paramtype = "light",
+	paramtype2 = "facedir",
+	light_source = 8,
+	tiles = { "crystalminer_clock_face.png" },
+	sounds = cm.node_sounds("hard"),
+})
+
+-- 40. Walkable bump-free mine rail track (exact carpet thickness -0.4375)
+register_nodebox("mine_rail", "Mine rail",
+	{ "crystalminer_mine_rail.png" },
+	{ -0.5, -0.5, -0.5, 0.5, -0.4375, 0.5 },
+	{
+		paramtype2 = "facedir",
+		use_texture_alpha = "clip",
+		sounds = cm.node_sounds("hard"),
+	})
+
+-- 41. Synchrotron beamline magnet (metadata-guarded landmark hook)
+register_scenery("beamline_magnet", {
+	description = "Synchrotron beamline magnet",
+	drawtype = "normal",
+	paramtype = "light",
+	paramtype2 = "facedir",
+	light_source = 6,
+	tiles = { "crystalminer_beamline_magnet.png" },
+	sounds = cm.node_sounds("hard"),
+	on_rightclick = interact_landmark_rightclick,
+	on_punch = interact_landmark_punch,
+})
+
+-- 42. Carved octagonal/stepped waystone pillar (metadata-guarded landmark hook)
+register_nodebox("waystone", "Crystal waystone",
+	{ "crystalminer_waystone_top.png", "crystalminer_waystone_top.png", "crystalminer_waystone_side.png" },
+	{
+		{ -0.4375, -0.5, -0.4375, 0.4375, -0.25, 0.4375 },      -- stepped slate base plinth
+		{ -0.3125, -0.25, -0.1875, 0.3125, 0.3125, 0.1875 },    -- octagonal carved shaft (X slab)
+		{ -0.1875, -0.25, -0.3125, 0.1875, 0.3125, 0.3125 },    -- octagonal carved shaft (Z slab)
+		{ -0.375, 0.3125, -0.375, 0.375, 0.4375, 0.375 },       -- gilded limestone capital
+		{ -0.21875, 0.4375, -0.21875, 0.21875, 0.5, 0.21875 },  -- glowing crystal crown
+	},
+	{
+		paramtype2 = "facedir",
+		light_source = 9,
+		sounds = cm.node_sounds("hard"),
+		on_rightclick = interact_landmark_rightclick,
+		on_punch = interact_landmark_punch,
+	})
