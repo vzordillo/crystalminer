@@ -4,6 +4,9 @@
 // Settings come from crystalminer-config.php or a .env file above DOCUMENT_ROOT (put them above public_html, where the web server cannot hand them out), else from the server's environment. See config.example.php.
 declare(strict_types=1);
 
+@ini_set('display_errors', '0');
+@ini_set('display_startup_errors', '0');
+
 function reply(int $code, array $body): void {
     http_response_code($code);
     echo json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

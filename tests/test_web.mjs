@@ -901,6 +901,50 @@ if (PHP_BIN) {
       rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  run("[BUG-28] PHP common.php disables display_errors and chat.php handles out-of-range float tier without overflow warnings", () => {
+    const apiCommon = resolve(WEB + "/api/common.php");
+    const apiChat = resolve(WEB + "/api/chat.php");
+    const tmp = mkdtempSync(join(tmpdir(), "crystalminer-php-bug28-"));
+    try {
+      for (const rawJson of [
+        '{"question":"What is a mirror?","tier":1e30}',
+        '{"question":"What is a mirror?","tier":1e100}',
+        '{"question":"What is a mirror?","tier":-1e100}',
+        '{"question":"What is a mirror?","tier":"1e100"}',
+        '{"question":"What is a mirror?","tier":1e309}',
+      ]) {
+        const res = spawnSync(PHP_BIN, ["-d", "error_log=/dev/null", "-d", "display_errors=1", "-d", "error_reporting=32767", "-r", `
+          $GLOBALS['__cm_warns'] = [];
+          set_error_handler(function($no, $str) { $GLOBALS['__cm_warns'][] = $str; return false; });
+          register_shutdown_function(function() {
+            if (!empty($GLOBALS['__cm_warns'])) fwrite(STDERR, "WARNS:" . implode(" | ", $GLOBALS['__cm_warns']));
+          });
+          $_SERVER = [
+            'REQUEST_METHOD' => 'POST',
+            'HTTP_HOST' => '127.0.0.1:8080',
+            'HTTP_ORIGIN' => 'http://127.0.0.1:8080',
+            'CONTENT_TYPE' => 'application/json',
+            'REMOTE_ADDR' => '127.0.0.1',
+          ];
+          require ${JSON.stringify(apiChat)};
+        `], {
+          encoding: "utf8",
+          input: rawJson,
+          env: { ...process.env, CRYSTALMINER_CACHE_DIR: tmp, CRYSTALMINER_TUTOR_MODEL: "bad_spec" },
+        });
+        eq(res.stderr.trim(), "", "zero PHP warnings for " + rawJson + " (stderr: " + res.stderr + ")");
+        eq(res.stdout.includes("Warning") || res.stdout.includes("chat.php"), false, "no warning/path leaked to stdout for " + rawJson + ": " + res.stdout);
+        const parsed = JSON.parse(res.stdout);
+        eq(parsed.error, "Prism is not set up on this site yet.", "valid JSON response for " + rawJson);
+      }
+
+      const dispCheck = spawnSync(PHP_BIN, ["-d", "display_errors=1", "-r", `require ${JSON.stringify(apiCommon)}; echo ini_get('display_errors');`], { encoding: "utf8" });
+      eq(dispCheck.stdout.trim() === "0" || dispCheck.stdout.trim() === "", true, "common.php suppresses display_errors even under -d display_errors=1 (got " + JSON.stringify(dispCheck.stdout) + ")");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 } else {
   skip("PHP API syntax and security suite", "php CLI not found on PATH");
 }

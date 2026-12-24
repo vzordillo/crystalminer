@@ -168,7 +168,14 @@ if (!isset($in['question']) || !is_string($in['question'])) reply(400, ['error' 
 $question = $clean($in['question'], 1000);
 if ($question === '') reply(400, ['error' => 'Ask a question first.']);
 if (mb_strlen($question) > 300) reply(400, ['error' => 'That is too long for the tutor. Please keep it under 300 characters.']);
-$tier = is_numeric($in['tier'] ?? null) ? max(0, min(5, (int) $in['tier'])) : 0;
+$raw_tier = $in['tier'] ?? 0;
+if (is_int($raw_tier)) {
+    $tier = max(0, min(5, $raw_tier));
+} elseif ((is_float($raw_tier) || is_string($raw_tier)) && is_numeric($raw_tier) && is_finite((float) $raw_tier)) {
+    $tier = (int) max(0.0, min(5.0, floor((float) $raw_tier)));
+} else {
+    $tier = 0;
+}
 $place = $clean($in['place'] ?? '', 100) ?: 'the museum';
 
 // Earlier turns: only questions with their answers, alternating, the last twelve messages (capped at 300 user / 900 assistant chars).
