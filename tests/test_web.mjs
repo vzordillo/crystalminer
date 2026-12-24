@@ -1445,5 +1445,77 @@ run("[BUG-32] Museum.updateNpcs prevents wandering visitors from clipping into b
   eq(v7.mesh.position.x > v7.home[0] + 0.8, true, "visitor_7 walks freely across carpet tiles");
 });
 
+await runAsync("[R2-12] showQuiz 1800 ms timer in Workshop auto-closes and shows Tier-1 unlock toast on Tier-0 Q5 while cancelling on area exit", async () => {
+  memLocalStorage.clear();
+  const panel = getDomEl("panel");
+  const toast = getDomEl("toast");
+  const tier0Qs = cmWeb.lessons.questionsForTier(0);
+  const q5 = tier0Qs.find((q) => !q.display);
+  eq(!!q5, true, "located display-less Tier-0 Symmetry Gate question");
+
+  // Part A: Answer Q5 inside the Workshop (tryit_pad) after Q1..Q4 are done -> must auto-close and toast Tier 1 unlock after 1800 ms.
+  cmWeb.lessons.progress.tier = 0;
+  cmWeb.lessons.progress.answered = {};
+  for (const q of tier0Qs) if (q.id !== q5.id) cmWeb.lessons.progress.answered[q.id] = true;
+  cmWeb.lessons.progress.guided.tryit_pad = true;
+  cmWeb.lessons.progress.guided.symmetry_gate = true;
+  cmWeb.lessons.save();
+
+  cmWeb.go("tryit_pad");
+  toast.textContent = "";
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "q", code: "KeyQ" });
+  const h2Text = () => (panel.findAll((n) => n.tag === "h2")[0]?.textContent || "");
+  eq(panel.hidden, false, "Symmetry Gate quiz opened inside Workshop");
+  eq(h2Text(), "Symmetry Gate: quiz", "quiz modal title in Workshop");
+
+  const optButtons = panel.findAll((n) => n.className === "options")[0].children;
+  optButtons[q5.answer].click();
+  eq(cmWeb.lessons.progress.tier, 1, "Tier 1 unlocked immediately on answering Q5");
+
+  await new Promise((r) => origSetTimeout(r, 1900));
+  eq(panel.hidden, true, "Workshop Tier-0 Q5 quiz modal auto-closed after 1800 ms");
+  eq(toast.textContent.includes("Tier 1 unlocked:"), true, "Tier 1 unlock toast displayed in Workshop: " + toast.textContent);
+
+  // Part B: Leaving the Workshop via go("foyer") and opening another modal cancels the timer cleanly.
+  cmWeb.lessons.progress.tier = 0;
+  cmWeb.lessons.progress.answered = {};
+  for (const q of tier0Qs) if (q.id !== q5.id) cmWeb.lessons.progress.answered[q.id] = true;
+  cmWeb.lessons.save();
+
+  cmWeb.go("tryit_pad");
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "q", code: "KeyQ" });
+  const optButtons2 = panel.findAll((n) => n.className === "options")[0].children;
+  optButtons2[q5.answer].click();
+
+  cmWeb.go("foyer");
+  toast.textContent = "STAYED_IN_FOYER";
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "Escape", code: "Escape" });
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "i", code: "KeyI" });
+  eq(h2Text(), "Your progress", "Progress board opened in Foyer");
+
+  await new Promise((r) => origSetTimeout(r, 1900));
+  eq(panel.hidden, false, "Progress board stays open after 1900 ms when player left Workshop");
+  eq(h2Text(), "Your progress", "cancelled Workshop quiz timer did not hijack Progress board");
+  eq(toast.textContent, "STAYED_IN_FOYER", "cancelled Workshop quiz timer did not overwrite toast after leaving Workshop");
+
+  // Part C: Moving physically out of Workshop into Foyer while the modal remains open also cancels auto-close/toast.
+  cmWeb.lessons.progress.tier = 0;
+  cmWeb.lessons.progress.answered = {};
+  for (const q of tier0Qs) if (q.id !== q5.id) cmWeb.lessons.progress.answered[q.id] = true;
+  cmWeb.lessons.save();
+
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "Escape", code: "Escape" });
+  cmWeb.go("tryit_pad");
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "q", code: "KeyQ" });
+  const optButtons3 = panel.findAll((n) => n.className === "options")[0].children;
+  optButtons3[q5.answer].click();
+  toast.textContent = "MOVED_TO_FOYER";
+  cmWeb.player.place([0, 1, -44], 0);
+
+  await new Promise((r) => origSetTimeout(r, 1900));
+  eq(toast.textContent, "MOVED_TO_FOYER", "moving out of Workshop cancels stale Tier-1 unlock toast");
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "Escape", code: "Escape" });
+});
+
 console.log(passed + " passed, " + failed + " failed" + (skipped ? ", " + skipped + " skipped" : ""));
 if (failed > 0) process.exit(1);

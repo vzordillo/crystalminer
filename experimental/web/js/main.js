@@ -258,6 +258,9 @@ function currentArea() {
   if (room && room.id === "workshop") return guideFor("tryit_pad");
   return data.gate;
 }
+function quizArea() {
+  return (place && place.area) || data.gate;
+}
 
 function hint() {
   const next = lessons.nextArea();
@@ -478,7 +481,7 @@ function faceQuestionDisplay(q) {
 function showQuiz() {
   cancelQuizTimer();
   pause();
-  const a = place.area || data.gate;
+  const a = quizArea();
   const open = lessons.open(a);
   if (open.length) {
     const q = open[0];
@@ -486,12 +489,13 @@ function showQuiz() {
     return ui.quiz(a.name + ": quiz", q, () => {
       const up = lessons.recordCorrect(q.id);
       hint();
-      const areaId = a.id, placeId = place && place.id, roomId = room && room.id;
+      const activeRoomId = () => (place && !place.area ? ((roomAt(player.pos) || {}).id || null) : (room && room.id) || null);
+      const areaId = a.id, placeId = place && place.id, roomId = activeRoomId();
       const token = ++quizToken;
       quizTimer = setTimeout(() => {
         quizTimer = null;
         if (token !== quizToken || chat.isOpen() || !ui.isOpen()) return;
-        if ((place && place.id) !== placeId || (room && room.id) !== roomId || currentArea().id !== areaId) return;
+        if ((place && place.id) !== placeId || activeRoomId() !== roomId || quizArea().id !== areaId) return;
         if (up) { ui.close(); ui.toast("Tier " + lessons.progress.tier + " unlocked: " + data.tiers[String(lessons.progress.tier)] + "! New worlds are open for building in the Portal Hall.", "right"); if (place.area) go(place.id); }
         else if (lessons.open(a).length) showQuiz();
         else { ui.close(); ui.toast("You have answered every question here for your tier.", "right"); }
