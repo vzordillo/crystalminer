@@ -80,15 +80,15 @@ Teacher commands require the `teacher` privilege. Singleplayer grants `teacher` 
 | `/elements <all\|axes\|mirrors\|centres\|cells\|none>` | Filter 3D *International Tables* symmetry-element markers |
 | `/stereogram <on\|off>` | Show or hide the corner stereographic projection |
 | `/tour [next\|back\|end]` | Run the 10-minute, 6-stop guided visitor tour |
-| `/books [book_id]` | Browse or read the 14 crystallography volumes offline (also on 15 museum/campus lecterns; blocked while quizzes, tests, clues, or predictions are active so reading never interrupts assessments) |
+| `/books [book_id]` | Browse or read the 14 crystallography volumes offline (also on 26 museum, campus, town, and mine lecterns; blocked while quizzes, tests, clues, or predictions are active so reading never interrupts assessments) |
 | `/support [controls\|faq\|ai\|ask]` | Open Concierge Aura's 4-tab Help Desk (controls, clickable campus `/goto` warps, offline FAQ, AI setup guide, and offline/online help chat) |
-| `/spawn`, `/goto <place>`, `/regions` | Return to the museum foyer, teleport to a region or campus landmark (`park`, `cafe`, `library`, `observatory`, `amphitheatre`, `promenade`, `help_desk`), or list all region IDs |
+| `/spawn`, `/home`, `/goto <place>`, `/regions` | Return to the museum foyer (`/home` is an alias for `/spawn`), teleport to a region, campus landmark (`park`, `cafe`, `library`, `observatory`, `amphitheatre`, `promenade`, `help_desk`), or Symmetry Town & Mine landmark (`market`, `clocktower`, `synchrotron`, `glasshouse`, `mine`, `geodes`, `belltower`, `artisans`), or list all region IDs |
 
 ## 4. Classroom multiplayer, security, and offline defaults
 
 crystalminer is hardened for shared local-network classrooms:
 
-- **Strict allowlist block protection (`core.is_protected`)**: Although every student receives `interact`, `fly`, `fast`, and infinite 99-block stacks, non-teachers can place or dig blocks **only** inside unlocked symmetry build regions (`tier >= region.tier`, or the active stop of `/tour`) and inside the Try-it Pad's `YOUR SHAPE` (`PAD_BUILD`) box. Museum walls and roofs, all four outdoor campus wings (South Park, West Bravais Park, Royal Library, X-Ray Observatory, North Promenade), signs, lecterns, portals, arrival plazas, themed world builds, exhibit rooms, and the Try-it Pad's `COPY` (`PAD_RESULT`) box cannot be altered by students. All 27 NPCs carry `immortal = 1` armor and cannot be damaged or removed.
+- **Strict allowlist block protection (`core.is_protected`)**: Although every student receives `interact`, `fly`, `fast`, and infinite 99-block stacks, non-teachers can place or dig blocks **only** inside unlocked symmetry build regions (`tier >= region.tier`, or the active stop of `/tour`) and inside the Try-it Pad's `YOUR SHAPE` (`PAD_BUILD`) box. Museum walls and roofs, all four outdoor campus wings (South Park, West Bravais Park, Royal Library, X-Ray Observatory, North Promenade), signs, lecterns, portals, arrival plazas, themed world builds, exhibit rooms, and the Try-it Pad's `COPY` (`PAD_RESULT`) box cannot be altered by students. All 37 NPCs carry `immortal = 1` armor and cannot be damaged or removed.
 - **Multiplayer isolation in shared spaces**:
   - Clicking a Try-it Pad lever snapshots `YOUR SHAPE` immediately for that student, so another student editing the box while the prediction prompt is open does not corrupt grading.
   - Non-teacher `/clearlab` and `/symmetry` commands require standing in or immediately beside the Free Lab, preventing a student elsewhere on the server from wiping classmates' Free Lab builds.

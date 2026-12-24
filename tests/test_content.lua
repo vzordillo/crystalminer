@@ -180,4 +180,46 @@ T.run("R2-09: settingtypes.txt provider API key env names match tutor.lua", func
 	end
 end)
 
+T.run("R2-17: offline tutor notice, .env.example, and tutorials match current docs, counts, landmarks, and compass HUD", function()
+	-- 1. content.tutor.off and .env.example point to docs/how-to/ai-and-live-exhibits.md (not removed README heading).
+	T.eq(content.tutor.off:find("Optional networked features", 1, true), nil,
+		"content.tutor.off must not cite removed README heading 'Optional networked features'")
+	T.ok(content.tutor.off:find("docs/how-to/ai-and-live-exhibits.md", 1, true) ~= nil,
+		"content.tutor.off references docs/how-to/ai-and-live-exhibits.md")
+	T.ok(content.tutor.off:find("/support", 1, true) ~= nil,
+		"content.tutor.off mentions /support")
+
+	local env_ex = read_text_file(".env.example")
+	T.eq(env_ex:find("Optional networked features", 1, true), nil,
+		".env.example must not cite removed README heading 'Optional networked features'")
+	T.ok(env_ex:find("docs/how-to/ai-and-live-exhibits.md", 1, true) ~= nil,
+		".env.example references docs/how-to/ai-and-live-exhibits.md")
+
+	-- 2. docs/tutorials/teachers.md reflects 26 lecterns, 37 immortal NPCs, /home, and Town/Mine /goto landmarks.
+	local Roster = require("npc_roster")
+	T.eq(#Roster.list, 37, "roster has 37 NPCs")
+	local teachers = read_text_file("docs/tutorials/teachers.md")
+	T.eq(teachers:find("15 museum/campus lecterns", 1, true), nil,
+		"teachers.md must not list stale 15 lecterns")
+	T.ok(teachers:find("26 ", 1, true) ~= nil and teachers:find("lecterns", 1, true) ~= nil,
+		"teachers.md lists 26 lecterns")
+	T.eq(teachers:find("All 27 NPCs", 1, true), nil,
+		"teachers.md must not list stale 27 NPCs")
+	T.ok(teachers:find("All 37 NPCs", 1, true) ~= nil,
+		"teachers.md lists All 37 NPCs")
+	T.ok(teachers:find("`/home`", 1, true) ~= nil,
+		"teachers.md documents /home")
+	for _, lm in ipairs({ "market", "clocktower", "synchrotron", "glasshouse", "mine", "geodes", "belltower", "artisans" }) do
+		T.ok(teachers:find("`" .. lm .. "`", 1, true) ~= nil,
+			"teachers.md documents Symmetry Town/Mine /goto landmark `" .. lm .. "`")
+	end
+
+	-- 3. docs/tutorials/learners.md describes the below-minimap Navigation & Compass bar.
+	local learners = read_text_file("docs/tutorials/learners.md")
+	T.eq(learners:find("top-center Navigation & Compass bar", 1, true), nil,
+		"learners.md must not call the compass HUD 'top-center'")
+	T.ok(learners:find("below-minimap Navigation & Compass bar", 1, true) ~= nil,
+		"learners.md describes the below-minimap Navigation & Compass bar")
+end)
+
 T.finish()

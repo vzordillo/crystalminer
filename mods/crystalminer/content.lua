@@ -320,7 +320,7 @@ return {
 		about = "Ask me about symmetry, crystals and this museum. I remember our chat until you start a new one.",
 		disclaimer = "I answer from the museum's own lesson text, but I can still be wrong. If something "
 			.. "looks odd, check it in the game or ask your teacher.",
-		off = "I'm asleep: the AI tutor isn't set up on this server yet. Teachers: see \"Optional networked features\" (\"Prism AI tutor\") in the README.",
+		off = "I'm asleep: the AI tutor isn't set up on this server yet. Teachers: open /support (Connect AI) or see docs/how-to/ai-and-live-exhibits.md.",
 		thinking = "Prism is thinking...",
 		-- Suggested questions, by tier, each at most 23 characters to fit its button; in a world the first is replaced by one about that world.
 		here = "Explain this world",

@@ -96,7 +96,7 @@ The **first block** you place in each symmetry world pauses before creating copi
 | `/support [controls\|faq\|ai\|ask]` | Open **Concierge Aura's** 4-tab Help Desk (controls, **World Map**, clickable museum/campus/town `/goto` warps, offline FAQ, AI setup info, and offline/online help chat). |
 | `/map [town\|mine\|continent]` | Open the interactive 3-tab visual **World Map** (Town & Campus, Underground Crystal Mine, and 5×5 Symmetry Continent) with a live **YOU** pin, `[Track]` 3D waypoints, `[Go]` fast travel, and **Back to Museum Foyer**. |
 | `/track <place\|off>` | Set a glowing gold 3D waypoint beacon pointing to any landmark (e.g. `/track museum`, `/track market`, `/track amethyst_cathedral`, `/track mirror_plaza`); clears automatically when you arrive. |
-| `/minimap [on\|wide\|radar\|off]`, `/compass [on\|off]` | Switch corner minimap modes (or press **V**; switches automatically to Underground Radar in the Crystal Mine unless turned off) or toggle the top-center Navigation & Compass bar. |
+| `/minimap [on\|wide\|radar\|off]`, `/compass [on\|off]` | Switch corner minimap modes (or press **V**; switches automatically to Underground Radar in the Crystal Mine unless turned off) or toggle the below-minimap Navigation & Compass bar. |
 | `/home`, `/spawn` | Return immediately to the Museum Foyer from anywhere in the world. |
 | `/signtheme [auto\|day\|night]` | Inspect or switch adaptive day/night museum and campus signage (`auto` follows Luanti's time of day). |
 | `/pretest [intro\|full]`, `/posttest [intro\|full]` | Short "before and after" concept checks (`intro` has 5 questions for a 45-minute first session; `full` has 11 questions for the complete game). Every item includes *"I don't know yet"* so you never have to guess blindly. |
