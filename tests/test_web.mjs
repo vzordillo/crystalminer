@@ -836,7 +836,7 @@ if (PHP_BIN) {
       // chat.php returns generic 503 without leaking env variable names or internal config details when unconfigured.
       const unconfigured = runPhp(
         `register_shutdown_function(function(){ echo "\\nCODE=" . http_response_code(); });
-         $_SERVER = ['REQUEST_METHOD' => 'POST', 'HTTP_HOST' => '127.0.0.1:8080', 'HTTP_ORIGIN' => 'http://127.0.0.1:8080', 'DOCUMENT_ROOT' => ${JSON.stringify(resolve("."))}];
+         $_SERVER = ['REQUEST_METHOD' => 'POST', 'HTTP_HOST' => '127.0.0.1:8080', 'HTTP_ORIGIN' => 'http://127.0.0.1:8080', 'CONTENT_TYPE' => 'application/json', 'DOCUMENT_ROOT' => ${JSON.stringify(resolve("."))}];
          require ${JSON.stringify(apiChat)};`,
         {
           env: { CRYSTALMINER_CACHE_DIR: tmp, CRYSTALMINER_TUTOR_MODEL: "openai/gpt-4o-mini", OPENAI_API_KEY: "", CRYSTALMINER_TUTOR_API_KEY: "" },
@@ -849,7 +849,7 @@ if (PHP_BIN) {
       // Non-string JSON fields must return HTTP 400 (or sanitize safely) with zero PHP warnings under display_errors=1.
       const runChatWarn = (payload) => spawnSync(PHP_BIN, ["-d", "error_log=/dev/null", "-d", "display_errors=1", "-d", "error_reporting=32767", "-r",
         `register_shutdown_function(function(){ echo "\\nCODE=" . http_response_code(); });
-         $_SERVER = ['REQUEST_METHOD' => 'POST', 'HTTP_HOST' => '127.0.0.1:8080', 'HTTP_ORIGIN' => 'http://127.0.0.1:8080', 'DOCUMENT_ROOT' => ${JSON.stringify(resolve("."))}];
+         $_SERVER = ['REQUEST_METHOD' => 'POST', 'HTTP_HOST' => '127.0.0.1:8080', 'HTTP_ORIGIN' => 'http://127.0.0.1:8080', 'CONTENT_TYPE' => 'application/json', 'DOCUMENT_ROOT' => ${JSON.stringify(resolve("."))}];
          require ${JSON.stringify(apiChat)};`], {
         encoding: "utf8",
         input: JSON.stringify(payload),
@@ -941,6 +941,59 @@ if (PHP_BIN) {
 
       const dispCheck = spawnSync(PHP_BIN, ["-d", "display_errors=1", "-r", `require ${JSON.stringify(apiCommon)}; echo ini_get('display_errors');`], { encoding: "utf8" });
       eq(dispCheck.stdout.trim() === "0" || dispCheck.stdout.trim() === "", true, "common.php suppresses display_errors even under -d display_errors=1 (got " + JSON.stringify(dispCheck.stdout) + ")");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  run("[BUG-29] PHP same_site_only compares normalized scheme+host+port and chat.php requires Content-Type: application/json", () => {
+    const apiCommon = resolve(WEB + "/api/common.php");
+    const apiChat = resolve(WEB + "/api/chat.php");
+    const callSameSite = (srv) => {
+      const srvJson = JSON.stringify(JSON.stringify(srv));
+      const code = `register_shutdown_function(function(){ echo "\\nCODE=" . http_response_code(); }); $_SERVER = json_decode(${srvJson}, true); require ${JSON.stringify(apiCommon)}; same_site_only(); echo "ALLOWED";`;
+      return runPhp(code).stdout;
+    };
+
+    // Cross-port and cross-scheme Origins/Referers and Sec-Fetch-Site: same-site must be rejected with 403.
+    eq(callSameSite({ REQUEST_METHOD: "POST", HTTP_HOST: "127.0.0.1:8080", HTTP_ORIGIN: "http://127.0.0.1:3000" }).includes("CODE=403"), true, "cross-port Origin rejected");
+    eq(callSameSite({ REQUEST_METHOD: "POST", HTTP_HOST: "127.0.0.1:8080", HTTP_REFERER: "http://127.0.0.1:3000/index.html" }).includes("CODE=403"), true, "cross-port Referer rejected");
+    eq(callSameSite({ REQUEST_METHOD: "POST", HTTPS: "on", HTTP_HOST: "example.com", HTTP_ORIGIN: "http://example.com" }).includes("CODE=403"), true, "cross-scheme http -> https Origin rejected");
+    eq(callSameSite({ REQUEST_METHOD: "POST", HTTP_HOST: "example.com", HTTP_ORIGIN: "https://example.com" }).includes("CODE=403"), true, "cross-scheme https -> http Origin rejected");
+    eq(callSameSite({ REQUEST_METHOD: "GET", HTTP_HOST: "127.0.0.1:8080", HTTP_SEC_FETCH_SITE: "same-site" }).includes("CODE=403"), true, "Sec-Fetch-Site: same-site rejected");
+    eq(callSameSite({ REQUEST_METHOD: "POST", HTTP_HOST: "127.0.0.1:8080", HTTP_ORIGIN: "null" }).includes("CODE=403"), true, "Origin: null rejected");
+
+    // Default ports 80/443 and matching non-default ports must be accepted.
+    eq(callSameSite({ REQUEST_METHOD: "POST", HTTP_HOST: "example.com", HTTP_ORIGIN: "http://example.com:80", HTTP_SEC_FETCH_SITE: "same-origin" }).includes("ALLOWED"), true, "explicit :80 matches default HTTP port");
+    eq(callSameSite({ REQUEST_METHOD: "POST", HTTP_HOST: "example.com:80", HTTP_ORIGIN: "http://example.com", HTTP_SEC_FETCH_SITE: "same-origin" }).includes("ALLOWED"), true, "HTTP_HOST :80 matches default HTTP Origin");
+    eq(callSameSite({ REQUEST_METHOD: "POST", HTTPS: "on", HTTP_HOST: "example.com", HTTP_ORIGIN: "https://EXAMPLE.COM:443", HTTP_SEC_FETCH_SITE: "same-origin" }).includes("ALLOWED"), true, "explicit :443 matches default HTTPS port");
+    eq(callSameSite({ REQUEST_METHOD: "POST", HTTP_HOST: "127.0.0.1:8080", HTTP_REFERER: "http://127.0.0.1:8080/experimental/web/?world=foyer", HTTP_SEC_FETCH_SITE: "same-origin" }).includes("ALLOWED"), true, "matching non-default port Referer accepted");
+
+    // chat.php must reject preflight-free text/plain, form-urlencoded, and missing Content-Type, while allowing application/json.
+    const tmp = mkdtempSync(join(tmpdir(), "crystalminer-php-bug29-"));
+    try {
+      const callChatCt = (ct) => {
+        const srv = {
+          REQUEST_METHOD: "POST",
+          HTTP_HOST: "127.0.0.1:8080",
+          HTTP_ORIGIN: "http://127.0.0.1:8080",
+          HTTP_SEC_FETCH_SITE: "same-origin",
+          REMOTE_ADDR: "127.0.0.1",
+        };
+        if (ct !== null) srv.CONTENT_TYPE = ct;
+        const srvJson = JSON.stringify(JSON.stringify(srv));
+        return runPhp(
+          `register_shutdown_function(function(){ echo "\\nCODE=" . http_response_code(); }); $_SERVER = json_decode(${srvJson}, true); require ${JSON.stringify(apiChat)};`,
+          {
+            env: { CRYSTALMINER_CACHE_DIR: tmp, CRYSTALMINER_TUTOR_MODEL: "bad_spec" },
+            input: JSON.stringify({ question: "What is a mirror?" }),
+          },
+        ).stdout;
+      };
+      eq(callChatCt("text/plain").includes("CODE=415"), true, "chat.php rejects text/plain POST with 415");
+      eq(callChatCt("application/x-www-form-urlencoded").includes("CODE=415"), true, "chat.php rejects form-urlencoded POST with 415");
+      eq(callChatCt(null).includes("CODE=415"), true, "chat.php rejects missing Content-Type POST with 415");
+      eq(callChatCt("application/json; charset=utf-8").includes("CODE=503"), true, "chat.php accepts application/json; charset=utf-8 POST");
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

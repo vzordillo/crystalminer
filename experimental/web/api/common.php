@@ -81,25 +81,67 @@ function request_host(): string {
     return is_string($h) ? strtolower($h) : '';
 }
 
-// Only this site's own pages may use the API from a browser. POST endpoints require a non-empty matching Origin or Referer.
+function request_scheme(): string {
+    $https = strtolower(trim((string) ($_SERVER['HTTPS'] ?? '')));
+    if ($https !== '' && $https !== 'off' && $https !== '0') return 'https';
+    $xfp = strtolower(trim(explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''), 2)[0]));
+    if ($xfp === 'https' || $xfp === 'http') return $xfp;
+    $rs = strtolower(trim((string) ($_SERVER['REQUEST_SCHEME'] ?? '')));
+    if ($rs === 'https' || $rs === 'http') return $rs;
+    if ((string) ($_SERVER['SERVER_PORT'] ?? '') === '443') return 'https';
+    return 'http';
+}
+
+function normalize_origin(string $url, bool $allow_path = false): string {
+    $parts = @parse_url($url);
+    if (!is_array($parts)) return '';
+    if (isset($parts['user']) || isset($parts['pass'])) return '';
+    if (!$allow_path && (isset($parts['path']) || isset($parts['query']) || isset($parts['fragment']))) return '';
+    $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+    if ($scheme !== 'http' && $scheme !== 'https') return '';
+    $host = strtolower((string) ($parts['host'] ?? ''));
+    if ($host === '') return '';
+    $default_port = $scheme === 'https' ? 443 : 80;
+    $port = isset($parts['port']) ? (int) $parts['port'] : $default_port;
+    if ($port < 1 || $port > 65535) return '';
+    return $scheme . '://' . $host . ':' . $port;
+}
+
+function request_origin(): string {
+    $raw = trim((string) ($_SERVER['HTTP_HOST'] ?? ''));
+    if ($raw === '') return '';
+    return normalize_origin(request_scheme() . '://' . $raw, false);
+}
+
+// Only this site's own pages (matching scheme, host and port) may use the API from a browser. POST endpoints require a non-empty matching Origin or Referer.
 function same_site_only(bool $require_origin = false): void {
     $fetch_site = strtolower(trim((string) ($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '')));
-    if ($fetch_site === 'cross-site') reply(403, ['error' => 'Not allowed from another site.']);
+    if ($fetch_site !== '' && $fetch_site !== 'same-origin' && $fetch_site !== 'none') {
+        reply(403, ['error' => 'Not allowed from another site.']);
+    }
     $require_origin = $require_origin || (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST');
-    $host = request_host();
+    $self = request_origin();
     $origin = trim((string) ($_SERVER['HTTP_ORIGIN'] ?? ''));
     if ($origin !== '') {
-        $oh = parse_url($origin, PHP_URL_HOST);
-        if ($host === '' || !is_string($oh) || strtolower($oh) !== $host) reply(403, ['error' => 'Not allowed from another site.']);
+        $oo = normalize_origin($origin, false);
+        if ($self === '' || $oo === '' || $oo !== $self) reply(403, ['error' => 'Not allowed from another site.']);
         return;
     }
     $referer = trim((string) ($_SERVER['HTTP_REFERER'] ?? ''));
     if ($referer !== '') {
-        $rh = parse_url($referer, PHP_URL_HOST);
-        if ($host === '' || !is_string($rh) || strtolower($rh) !== $host) reply(403, ['error' => 'Not allowed from another site.']);
+        $ro = normalize_origin($referer, true);
+        if ($self === '' || $ro === '' || $ro !== $self) reply(403, ['error' => 'Not allowed from another site.']);
         return;
     }
     if ($require_origin) reply(403, ['error' => 'Not allowed from another site.']);
+}
+
+function require_json_post(): void {
+    $ct = (string) ($_SERVER['CONTENT_TYPE'] ?? $_SERVER['HTTP_CONTENT_TYPE'] ?? '');
+    $media = strtolower(trim(explode(';', $ct, 2)[0]));
+    if ($media !== 'application/json') {
+        reply(415, ['error' => 'Use Content-Type: application/json.']);
+    }
 }
 
 // Counters and caches live in cache/. .htaccess denies them to the web; they are also .php files that begin by exiting, so a server that ignores .htaccess shows nothing of them either. Visitors are stored as a hash of their address (IPv6 masked to /64), never the raw address.

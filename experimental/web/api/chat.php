@@ -156,6 +156,7 @@ function post_upstream(string $url, array $body, array $headers, int $timeout): 
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') reply(405, ['error' => 'Use POST.']);
 same_site_only(true);
+require_json_post();
 
 $raw = file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 65536);
 $in = json_decode((string) $raw, true);
