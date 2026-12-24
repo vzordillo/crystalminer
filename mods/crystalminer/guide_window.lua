@@ -74,7 +74,13 @@ function cm.show_guide(name, id)
 	local live = cm.live_by_id and cm.live_by_id(id)
 	if live then
 		local a, p = live.area, cm.progress(name)
-		if p.tier < a.tier then
+		local is_unlocked
+		if type(cm.unlocked) == "function" then
+			is_unlocked = cm.unlocked(name, live)
+		else
+			is_unlocked = p.tier >= a.tier
+		end
+		if not is_unlocked then
 			locked = "You can look around now. Building here opens at tier " .. a.tier
 				.. ": answer the /quiz questions of the places you have already unlocked."
 		else
