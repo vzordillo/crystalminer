@@ -187,9 +187,9 @@ function cm.tutor_formspec(name)
 	end
 	fs[#fs + 1] = "box[5.20,9.25;10.10,0.85;" .. UI.WELL .. "]"
 	fs[#fs + 1] = "style[msg;border=false;textcolor=" .. UI.TEXT .. "]"
+	fs[#fs + 1] = "set_focus[msg;true]"
 	fs[#fs + 1] = "field[5.35,9.25;9.9,0.85;msg;;]"
 	fs[#fs + 1] = "field_close_on_enter[msg;false]"
-	fs[#fs + 1] = "set_focus[msg;true]"
 	fs[#fs + 1] = "button[15.45,9.25;2.50,0.85;send;Send]"
 	fs[#fs + 1] = "hypertext[5.20,10.20;12.75,0.65;note;" .. note .. "]"
 	return table.concat(fs)

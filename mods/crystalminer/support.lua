@@ -584,9 +584,9 @@ function cm.support_formspec(name)
 		end
 		fs[#fs + 1] = "box[0.55,9.20;12.25,0.82;" .. UI.WELL .. "]"
 		fs[#fs + 1] = "style[sup_msg;border=false;textcolor=" .. UI.TEXT .. "]"
+		fs[#fs + 1] = "set_focus[sup_msg;true]"
 		fs[#fs + 1] = "field[0.70,9.20;11.95,0.82;sup_msg;;]"
 		fs[#fs + 1] = "field_close_on_enter[sup_msg;false]"
-		fs[#fs + 1] = "set_focus[sup_msg;true]"
 		fs[#fs + 1] = UI.style_primary("sup_send")
 		fs[#fs + 1] = "button[13.00,9.20;2.20,0.82;sup_send;Send]"
 		fs[#fs + 1] = "button[15.38,9.20;2.07,0.82;sup_clear;Clear]"
@@ -648,9 +648,9 @@ function cm.persona_formspec(name)
 	end
 	fs[#fs + 1] = "box[0.35,9.12;11.65,0.82;" .. UI.WELL .. "]"
 	fs[#fs + 1] = "style[p_msg;border=false;textcolor=" .. UI.TEXT .. "]"
+	fs[#fs + 1] = "set_focus[p_msg;true]"
 	fs[#fs + 1] = "field[0.50,9.12;11.35,0.82;p_msg;;]"
 	fs[#fs + 1] = "field_close_on_enter[p_msg;false]"
-	fs[#fs + 1] = "set_focus[p_msg;true]"
 	fs[#fs + 1] = "button[12.18,9.12;2.15,0.82;p_send;Send]"
 	fs[#fs + 1] = "button[14.50,9.12;2.15,0.82;p_new;New chat]"
 	fs[#fs + 1] = "hypertext[0.35,10.08;16.30,0.52;p_foot;<global size=12 color=" .. UI.MUTED .. ">"

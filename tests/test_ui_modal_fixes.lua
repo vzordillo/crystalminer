@@ -375,4 +375,40 @@ T.run("BUG-35: support.lua dates Hauy's accidental calcite drop to around 1781",
 		"must not date Hauy's accidental calcite drop to 1784")
 end)
 
+T.run("R2-07: set_focus precedes field in /support Tab 4, persona chat, and /ask tutor formspecs", function()
+	local function assert_focus_before_field(fs, field_name, label)
+		local focus_idx = fs:find("set_focus[" .. field_name .. ";true]", 1, true)
+		local field_idx = fs:find(";" .. field_name .. ";;]", 1, true)
+		T.ok(focus_idx ~= nil, label .. ": missing set_focus[" .. field_name .. ";true]")
+		T.ok(field_idx ~= nil, label .. ": missing field[...;" .. field_name .. ";;]")
+		local field_start = fs:sub(1, field_idx):match(".*()field%[")
+		T.ok(field_start ~= nil, label .. ": missing field[ start token")
+		T.ok(focus_idx < field_start, string.format(
+			"%s: set_focus[%s;true] (at %d) must precede field[...] (at %d)",
+			label, field_name, focus_idx or -1, field_start or -1))
+	end
+
+	with_ui_harness({ tier = 1, tutor_on = false }, function(env)
+		-- 1. /support Tab 4 (sup_msg), on initial open and after sending a message.
+		T.eq(env.cm.open_support("alice", 4), true)
+		assert_focus_before_field(env.forms[#env.forms].fs, "sup_msg", "support Tab 4 open")
+		env.send_fields("alice", "crystalminer:support", { sup_send = "Send", sup_msg = "How do I fly?" })
+		assert_focus_before_field(env.forms[#env.forms].fs, "sup_msg", "support Tab 4 post-send")
+
+		-- 2. Persona chats (p_msg) across librarian, barista, and scout, on open and post-send.
+		for _, pid in ipairs({ "librarian", "barista", "scout" }) do
+			T.eq(env.cm.open_persona_chat("alice", pid), true)
+			assert_focus_before_field(env.forms[#env.forms].fs, "p_msg", "persona " .. pid .. " open")
+			env.send_fields("alice", "crystalminer:persona_chat", { p_send = "Send", p_msg = "Hello!" })
+			assert_focus_before_field(env.forms[#env.forms].fs, "p_msg", "persona " .. pid .. " post-send")
+		end
+
+		-- 3. /ask Prism tutor window (msg), on open and post-send.
+		T.eq(env.cm.open_tutor("alice"), true)
+		assert_focus_before_field(env.forms[#env.forms].fs, "msg", "tutor /ask open")
+		env.send_fields("alice", "crystalminer:tutor", { send = "Send", msg = "What is symmetry?" })
+		assert_focus_before_field(env.forms[#env.forms].fs, "msg", "tutor /ask post-send")
+	end)
+end)
+
 T.finish()
