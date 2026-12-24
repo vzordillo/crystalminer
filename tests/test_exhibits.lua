@@ -358,6 +358,28 @@ T.run("dynamic exhibits: private deps, offline default, CC BY 4.0, URL/pcall gua
 		T.eq(cd_env.cm.exhibit_reload("spammer", 1), true, "allowed after >= 2.0 s")
 		T.ok(cd_env.cm.exhibit_dynamic_records[1].gen > gen_after_1, "reload after cooldown rebuilt room")
 		T.ok(spammer and other)
+
+		-- 6. BUG-23: build_all() clears full exhibit_4 Z=-20..14 extent (not truncated at z=10)
+		-- and build_side_portal calls cm.load_region for the portal wall and plaque.
+		local b_env = new_env()
+		b_env.nodes["195,5,5"] = "crystalminer:red"
+		b_env.nodes["195,5,13"] = "crystalminer:red"
+		for _, fn in ipairs(b_env.cm.on_build) do fn() end
+		T.eq(b_env.nodes["195,5,5"], "air", "exhibit_4 interior z=5 cleared by build_all")
+		T.eq(b_env.nodes["195,5,13"], "air", "exhibit_4 interior z=13 cleared by build_all (not truncated at z=10)")
+		T.eq(b_env.cm.exhibit_version, "10", "EXHIBIT_VERSION bumped to 10")
+		local before_loads = #b_env.load_region_calls
+		b_env.cm.exhibit_build_side_portal(59, 58, "w", "exhibit_4", nil, 75)
+		local loaded_portal = false
+		for i = before_loads + 1, #b_env.load_region_calls do
+			local box = b_env.load_region_calls[i]
+			if box.min[1] <= 58 and box.min[1] + box.size[1] - 1 >= 59
+				and box.min[2] <= 0 and box.min[2] + box.size[2] - 1 >= 6
+				and box.min[3] <= 73 and box.min[3] + box.size[3] - 1 >= 77 then
+				loaded_portal = true
+			end
+		end
+		T.ok(loaded_portal, "build_side_portal called cm.load_region covering portal wall and plaque")
 	end)
 	rawset(_G, "core", saved_core)
 	rawset(_G, "crystalminer", saved_cm)

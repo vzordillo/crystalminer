@@ -15,7 +15,7 @@ local structures = load_shared("exhibit_structures.lua")
 cm.exhibit_data = data
 cm.exhibit_elements = elements
 
-local EXHIBIT_VERSION = "9"
+local EXHIBIT_VERSION = "10"
 cm.exhibit_version = EXHIBIT_VERSION
 local exhibit_ready, callbacks = false, {}
 
@@ -109,6 +109,11 @@ end
 
 local function build_side_portal(room)
 	local z, x, wall = room.portal.z, room.portal.x, room.wall_x
+	if cm.load_region then
+		local x0 = math.min(x, wall) - 1
+		local x1 = math.max(x, wall) + 1
+		cm.load_region({ min = { x0, 0, z - 2 }, size = { x1 - x0 + 1, 7, 5 } })
+	end
 	core.set_node({ x = wall, y = 1, z = z - 2 }, { name = "crystalminer:slate" })
 	core.set_node({ x = wall, y = 1, z = z + 2 }, { name = "crystalminer:slate" })
 	for y = 2, 4 do
@@ -251,7 +256,7 @@ cm.exhibit_build_shell, cm.exhibit_room_max = build_shell, room_max
 local LEGACY_BOXES = {
 	{ min = { -230, -1, -20 }, size = { 41, 38, 47 } }, { min = { 180, -1, -20 }, size = { 35, 26, 31 } },
 	{ min = { -230, -1, -20 }, size = { 31, 17, 35 } }, { min = { 180, -1, -20 }, size = { 35, 17, 31 } },
-	{ min = { 180, -1, -20 }, size = { 35, 36, 31 } },
+	{ min = { 180, -1, -20 }, size = { 35, 36, 35 } },
 	{ min = { -280, -1, -20 }, size = { 35, 32, 35 } }, { min = { 230, -1, -20 }, size = { 35, 32, 35 } },
 	{ min = { -330, -1, -20 }, size = { 35, 32, 35 } }, { min = { 280, -1, -20 }, size = { 35, 32, 35 } },
 }
