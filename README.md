@@ -133,20 +133,47 @@ Players spawn in the foyer of the **Museum of Crystals and Symmetry**:
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/town_market_clocktower.jpg" alt="Symmetry Town South showing the Crystal Canal, arched stone bridges, Symmetry Market Square craft stalls, Octahedral Clock Tower, and Academic Townhouses"></td>
-    <td width="50%"><img src="docs/images/town_synchrotron.jpg" alt="Synchrotron Storage Ring Lab north of campus with its circular copper roof, central courtyard fountain, glowing beamline transfer pipes, and four tangential beamline hutches"></td>
+    <td width="50%"><img src="docs/images/aerial_south_town.jpg" alt="South aerial panorama of Symmetry Town: Market Square, 24 m Octahedral Clock Tower, Crystal Canal and arched bridges, Bragg Reflecting Pool, Museum, Botanical Glasshouse, Mine Headframe, Lookout and Bell Towers, and snow-capped Crystal Highlands on the horizon"></td>
+    <td width="50%"><img src="docs/images/aerial_north_synchrotron.jpg" alt="North aerial panorama over the circular Synchrotron Storage Ring and four tangential beamline hutches, North Promenade, Observatory dome, Bell and Lookout Towers, Museum, and southern mountain horizon"></td>
+  </tr>
+  <tr>
+    <td>South Town Panorama: Market Square, Clock Tower, Crystal Canal, Bragg Park, Museum, Glasshouse, Mine Headframe, and Crystal Highlands horizon.</td>
+    <td>North Panorama: Synchrotron Storage Ring with four beamline hutches, North Promenade, Observatory dome, Lookout &amp; Bell Towers, and Museum.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/town_market_clocktower.jpg" alt="Symmetry Town South showing the Crystal Canal, arched stone bridges, Symmetry Market Square craft stalls, Octahedral Clock Tower, and Academic Townhouses"></td>
+    <td><img src="docs/images/town_synchrotron_ring.jpg" alt="Synchrotron Storage Ring Lab front atrium with Dr. Lin, glowing blue beamline magnets visible through the curved glass ring, tangential beamline hutch, and twin snow-capped crystal peaks"></td>
   </tr>
   <tr>
     <td>Symmetry Town South: Crystal Canal, arched stone bridges, Market Square stalls, Octahedral Clock Tower, and Academic Townhouses.</td>
-    <td>Synchrotron Storage Ring Lab: circular storage ring, walk-in courtyard park, beamline magnets, and four tangential hutches.</td>
+    <td>Synchrotron Storage Ring Lab: glowing <code>beamline_magnet</code> ring, Dr. Lin, tangential beamline hutches, and snow-capped peaks.</td>
   </tr>
   <tr>
-    <td><img src="docs/images/town_glasshouse_canal.jpg" alt="Arched Botanical Glasshouse and Phyllotaxis Conservatory with honeycomb mosaic floor, botanical beds, and Crystal Canal beyond"></td>
-    <td><img src="docs/images/town_mine_geodes.jpg" alt="Amethyst Cathedral walk-in giant crystal geode cavern inside the Underground Crystal Mine with glowing purple crystal spires, basalt dome, and mineral reflecting pool"></td>
+    <td><img src="docs/images/town_glasshouse_interior.jpg" alt="Interior barrel-vault view of the Botanical Glasshouse and Phyllotaxis Conservatory with Fibonacci crystal-orchid beds, hexagonal mosaic_6 floor, and Botanist Iris"></td>
+    <td><img src="docs/images/town_mine_headframe.jpg" alt="Southeast Mineralogy Guild Hall and 23 m timber Crystal Mine Headframe above the spiral descent shaft and glowing Mine Cage Elevator waystone, with snow peaks behind"></td>
   </tr>
   <tr>
-    <td>Botanical Glasshouse &amp; Phyllotaxis Conservatory: arched glass vault, honeycomb <code>mosaic_6</code> floor, and natural symmetry exhibits.</td>
-    <td>Underground Crystal Mine: <em>Amethyst Cathedral</em> walk-in giant geode cavern (depth <code>Y = -18</code>), one of four subterranean geode vaults.</td>
+    <td>Botanical Glasshouse interior: arched glass vault, Fibonacci crystal-orchid beds, hexagonal <code>mosaic_6</code> floor, and Botanist Iris.</td>
+    <td>SE Mineralogy Guild &amp; Crystal Mine Headframe: spiral descent shaft, Mine Cage Elevator <code>waystone</code>, ore rail, and mountain backdrop.</td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/biome_highlands_river.jpg" alt="Live procedural Crystal World terrain showing 48 m snow-capped Amethyst and Quartz Highlands with crystal spires, a winding mineral river in a sandstone canyon, pine and oak forest hills, and basalt monoliths"></td>
+    <td width="50%"><img src="docs/images/continent_junction.jpg" alt="Southwest Symmetry Continent Junction Plaza at (480, 480) with Cartographer Vera, glowing Atlas waystone, mosaic plaza, corner lanterns, radiating Crystal Avenues, and stone river bridge"></td>
+  </tr>
+  <tr>
+    <td>Procedural Crystal World biomes: 48 m Amethyst &amp; Quartz Highlands, winding mineral river canyon, pine/oak forest, and basalt monoliths.</td>
+    <td>SW Continent Junction Plaza <code>(480, 480)</code>: Cartographer Vera, Atlas <code>waystone</code>, and Crystal Avenues linking neighbouring symmetry worlds.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/world_spiral_tower.jpg" alt="Expanded R=68 Spiral Tower (P4_1) world showing the central four-fold screw helix, walkable helical tower folly, Quartz Pavilion, pine and oak sanctuary, and cardinal avenues"></td>
+    <td><img src="docs/images/world_weave_tiles.jpg" alt="Expanded R=68 Weave Tiles (p4g) Pattern Garden showing the 36x36 symmetry floor, Weaver's Studio, Trellis Garden, corner pergolas, perimeter ring path, and cardinal avenues"></td>
+  </tr>
+  <tr>
+    <td>Expanded <code>R = 68</code> Spiral Tower (<code>P4_1</code>): helical screw sculpture, walkable tower folly, pine/oak sanctuary, and cardinal avenues.</td>
+    <td>Expanded <code>R = 68</code> Pattern Garden — Weave Tiles (<code>p4g</code>): <code>36 × 36</code> symmetry tessellation, studios, pergolas, and North Belvedere.</td>
   </tr>
 </table>
 
@@ -168,6 +195,68 @@ Players spawn in the foyer of the **Museum of Crystals and Symmetry**:
     <td>West Bravais Park: Café Lattice, 2-Fold Hedge Maze (180° symmetry), Crystal Gazebo, and Amphitheatre.</td>
   </tr>
 </table>
+
+<details>
+<summary><strong>More world showcase views: Underground Crystal Mine &amp; all 4 Geode Caverns, Town towers &amp; street, Campus courtyards, and Mystery Lab (13 views)</strong></summary>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/mine_hub_tunnel.jpg" alt="Underground Mine Hub at depth Y=-18 with Chief Geologist Dr. Mohs, return elevator waystone, spiral shaft stairs, and timber-shored mine_rail tunnel"></td>
+    <td width="50%"><img src="docs/images/geode_amethyst.jpg" alt="Amethyst Cathedral walk-in giant crystal geode cavern inside the Underground Crystal Mine with glowing purple quartz prisms, basalt dome, and mineral reflecting pool"></td>
+  </tr>
+  <tr>
+    <td>Underground Mine Hub (<code>Y = -18</code>): Chief Geologist Dr. Mohs, return elevator, and timber-shored <code>mine_rail</code> drift.</td>
+    <td><em>Amethyst Cathedral</em>: Quartz (<code>SiO2</code>, trigonal <code>P3_1 2 1</code>) vaulted basalt/ore dome and glowing prisms.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/geode_fluorite.jpg" alt="Fluorite Cube Vault giant geode cavern with stepped cyan and pink CaF2 cubic Fm-3m formations over underground mineral pools"></td>
+    <td><img src="docs/images/geode_pyrite.jpg" alt="Pyrite Striation Chamber giant geode cavern with glowing amber FeS2 cubic Pa-3 crystal pillars, ore veins, and assay desk"></td>
+  </tr>
+  <tr>
+    <td><em>Fluorite Cube Vault</em>: Fluorite (<code>CaF2</code>, cubic <code>Fm-3m</code>) stepped cyan &amp; pink cube clusters.</td>
+    <td><em>Pyrite Striation Chamber</em>: Pyrite (<code>FeS2</code>, cubic <code>Pa-3</code>) glowing amber pillars and ore veins.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/geode_emerald.jpg" alt="Emerald Beryl Grotto giant geode cavern with tall hexagonal P6/mcc emerald prisms, stone bridge over mineral pool, and moss-stone vault"></td>
+    <td><img src="docs/images/town_market_street.jpg" alt="Street view inside Symmetry Market Square with the 24 m Octahedral Clock Tower, six red and teal craft stalls, Clockmaker Horatio, Gem Cutter Maya, Baker Emil, and townhouses"></td>
+  </tr>
+  <tr>
+    <td><em>Emerald Beryl Grotto</em>: Beryl (<code>Be3Al2Si6O18</code>, hexagonal <code>P6/mcc</code>) emerald prisms and mineral pool bridge.</td>
+    <td>Symmetry Market Square street view: 24 m Octahedral Clock Tower, six craft stalls, and town NPCs.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/town_artisans_lookout.jpg" alt="Northwest Artisans' Lapidary Workshop Quarter with Lapidary Master Kaito, studio vitrines, and the climbable 22 m West Crystal Lookout Tower"></td>
+    <td><img src="docs/images/town_bell_tower.jpg" alt="Northeast 26 m Crystal Bell Tower with verdigris spire and crystal carillon, Bellkeeper Sol, and Geode Sculpture Park"></td>
+  </tr>
+  <tr>
+    <td>NW Artisans' Lapidary Quarter: Master Kaito, specimen studio, and 22 m climbable West Crystal Lookout Tower.</td>
+    <td>NE Crystal Bell Tower: 26 m verdigris spire, crystal carillon, Bellkeeper Sol, and Geode Sculpture Park.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/town_synchrotron.jpg" alt="Overhead view of the Synchrotron Storage Ring Lab north of campus showing the circular copper roof, central courtyard fountain, and all four tangential beamline hutches"></td>
+    <td><img src="docs/images/town_glasshouse_canal.jpg" alt="Exterior view of the arched Botanical Glasshouse and Phyllotaxis Conservatory beside the Crystal Canal and Academic Townhouses"></td>
+  </tr>
+  <tr>
+    <td>Synchrotron Storage Ring overview: full accelerator ring, interior courtyard park, and all four beamline hutches.</td>
+    <td>Botanical Glasshouse exterior overlooking the Crystal Canal and Symmetry Town townhouses.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/campus_bravais_orchard.jpg" alt="Southwest Campus Bravais Orchard and Outdoor Symmetry Chess Pavilion with 2D p4m checkered travertine and slate patio, crystal rooks, and timber pergola"></td>
+    <td><img src="docs/images/campus_hauy_courtyard.jpg" alt="Southeast Campus Haüy Cleavage Courtyard and -3m Calcite Fountain with four specimen vitrines, colonnade, Royal Library, and Mine Headframe beyond"></td>
+  </tr>
+  <tr>
+    <td>SW Campus: Bravais Orchard &amp; Outdoor Symmetry Chess Pavilion (<code>2D p4m</code> patio and Bragg pergola).</td>
+    <td>SE Campus: Haüy Cleavage Courtyard &amp; <code>-3m</code> Calcite Fountain with four specimen vitrines.</td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/images/world_mystery_lab.jpg" alt="Expanded R=68 Mystery Lab world showing the Detective's Study Manor, neutral courtyard, pine and oak sanctuary, crystal outcrops, and cardinal avenue"></td>
+  </tr>
+  <tr>
+    <td colspan="2">Expanded <code>R = 68</code> Mystery Lab: Detective's Study Manor, neutral courtyard, crystal sanctuary, and cardinal avenue (hidden symmetry kept spoiler-free).</td>
+  </tr>
+</table>
+
+</details>
 
 ### Interactive museum, campus, town, and signage systems
 
