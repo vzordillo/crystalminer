@@ -25,8 +25,13 @@ export class Museum {
     this.kinds = new NodeKinds(dump.defs);
     this.group = new THREE.Group();
     this.blocks = [];          // [x, y, z, name, param2]
+    this.cells = new Map();    // "x,y,z" -> [name, param2], for standalone NPC collision checks
     const n = dump.nodes;
-    for (let i = 0; i < n.length; i += 5) this.blocks.push([n[i], n[i + 1], n[i + 2], dump.palette[n[i + 3]], n[i + 4]]);
+    for (let i = 0; i < n.length; i += 5) {
+      const entry = [n[i], n[i + 1], n[i + 2], dump.palette[n[i + 3]], n[i + 4]];
+      this.blocks.push(entry);
+      this.cells.set(key(entry[0], entry[1], entry[2]), [entry[3], entry[4]]);
+    }
     this.meta = new Map(dump.meta.map((m) => [key(...m.pos), m]));
     this.instanced = new Map();   // name -> { mesh, keys: [], index: Map }
     this.where = new Map();       // key -> name, for instanced blocks
@@ -175,6 +180,7 @@ export class Museum {
       this.removeInstanced(...p);
       this.addInstanced(...p, next, p2);
       voxels.setStatic(...p, next, p2);
+      this.cells.set(key(...p), [next, p2]);
     }
     return true;
   }
@@ -224,25 +230,73 @@ export class Museum {
     }
   }
 
+  // Whether a wandering NPC's 0.6 x 1.8 x 0.6 collision box at (nx, footY, nz) overlaps any solid block.
+  npcBlocked(nx, footY, nz, voxels) {
+    const box = [nx - 0.3, footY, nz - 0.3, nx + 0.3, footY + 1.8, nz + 0.3];
+    const x0 = Math.floor(box[0] + 0.5), x1 = Math.ceil(box[3] - 0.5);
+    const y0 = Math.floor(box[1] + 0.5), y1 = Math.ceil(box[4] - 0.5);
+    const z0 = Math.floor(box[2] + 0.5), z1 = Math.ceil(box[5] - 0.5);
+    for (let x = x0; x <= x1; x++) {
+      if (box[0] >= x + 0.5 || box[3] <= x - 0.5) continue;
+      for (let y = y0; y <= y1; y++) {
+        if (box[1] >= y + 0.5 || box[4] <= y - 0.5) continue;
+        for (let z = z0; z <= z1; z++) {
+          if (box[2] >= z + 0.5 || box[5] <= z - 0.5) continue;
+          if (voxels && voxels.collides) {
+            if (voxels.collides(x, y, z, box)) return true;
+            continue;
+          }
+          const cell = this.cells.get(key(x, y, z));
+          if (!cell) { if (y <= 0) return true; continue; }
+          const shape = this.shape(cell[0], cell[1]);
+          if (shape === null) continue;
+          if (shape === "full") return true;
+          for (const b of shape) {
+            if (box[0] < x + b[3] && box[3] > x + b[0] && box[1] < y + b[4] && box[4] > y + b[1] && box[2] < z + b[5] && box[5] > z + b[2]) return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
   // Wandering NPCs stroll within their configured wanderRadius at 0.6 blocks a second; stationary NPCs keep their spawn yaw.
-  updateNpcs(dt, now) {
+  updateNpcs(dt, now, voxels) {
     for (const v of this.npcs) {
       if (!v.wanderRadius || v.wanderRadius <= 0) continue;
       const p = v.mesh.position;
-      const here = [p.x, -p.z];
-      if (!v.target || now > v.until || Math.hypot(v.target[0] - here[0], v.target[1] - here[1]) < 0.4) {
-        const a = Math.random() * 2 * Math.PI, r = Math.random() * v.wanderRadius;
-        v.target = [v.home[0] + Math.cos(a) * r, v.home[2] + Math.sin(a) * r];
+      let hx = p.x, hz = -p.z;
+      const footY = v.home[1] - 0.5;
+      if (!v.target || now > v.until || Math.hypot(v.target[0] - hx, v.target[1] - hz) < 0.4) {
+        let picked = null;
+        for (let tries = 0; tries < 8; tries++) {
+          const a = Math.random() * 2 * Math.PI, r = Math.random() * v.wanderRadius;
+          const tx = v.home[0] + Math.cos(a) * r, tz = v.home[2] + Math.sin(a) * r;
+          if (!this.npcBlocked(tx, footY, tz, voxels)) { picked = [tx, tz]; break; }
+        }
+        v.target = picked || [v.home[0], v.home[2]];
         v.until = now + 3000 + Math.random() * 5000;
       }
-      const dx = v.target[0] - here[0], dz = v.target[1] - here[1];
+      const dx = v.target[0] - hx, dz = v.target[1] - hz;
       const d = Math.hypot(dx, dz);
       if (d < 0.1) continue;
       const step = Math.min(d, 0.6 * dt);
-      p.x += (dx / d) * step;
-      p.z -= (dz / d) * step;
-      // The face is on the +X side: turn it the way the NPC walks.
-      v.mesh.rotation.y = Math.atan2(dz, dx);
+      const nSteps = Math.max(1, Math.ceil(step / 0.2));
+      const ux = (dx / d) * (step / nSteps), uz = (dz / d) * (step / nSteps);
+      let moved = false;
+      for (let s = 0; s < nSteps; s++) {
+        const nx = hx + ux, nz = hz + uz;
+        if (this.npcBlocked(nx, footY, nz, voxels)) { v.target = null; break; }
+        hx = nx;
+        hz = nz;
+        moved = true;
+      }
+      if (moved) {
+        p.x = hx;
+        p.z = -hz;
+        // The face is on the +X side: turn it the way the NPC walks.
+        v.mesh.rotation.y = Math.atan2(dz, dx);
+      }
     }
   }
 

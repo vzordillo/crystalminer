@@ -1392,5 +1392,54 @@ run("[BUG-31] Billboard.draw enforces maxLines and bottom-margin room() across n
   eq(qDraws.includes(moreStr), false, "short answer with trailing newline does not falsely trigger W.more");
 });
 
+run("[BUG-32] Museum.updateNpcs prevents wandering visitors from clipping into benches, posts, and walls while allowing carpets", () => {
+  cmWeb.go("foyer");
+  const npcsById = new Map(cmWeb.museum.npcs.map((n) => [n.id, n]));
+  const boxCollides = (nx, footY, nz) => {
+    const box = [nx - 0.3, footY, nz - 0.3, nx + 0.3, footY + 1.8, nz + 0.3];
+    for (let x = Math.floor(box[0] + 0.5); x <= Math.ceil(box[3] - 0.5); x++) {
+      if (box[0] >= x + 0.5 || box[3] <= x - 0.5) continue;
+      for (let y = Math.floor(box[1] + 0.5); y <= Math.ceil(box[4] - 0.5); y++) {
+        if (box[1] >= y + 0.5 || box[4] <= y - 0.5) continue;
+        for (let z = Math.floor(box[2] + 0.5); z <= Math.ceil(box[5] - 0.5); z++) {
+          if (box[2] >= z + 0.5 || box[5] <= z - 0.5) continue;
+          if (cmWeb.voxels.collides(x, y, z, box)) return `${cmWeb.voxels.get(x, y, z)}@(${x},${y},${z})`;
+        }
+      }
+    }
+    return null;
+  };
+
+  const cases = [
+    ["visitor_1", [-9, -45]],   // crystalminer:bench at (-8, 1, -45) and (-9, 1, -45)
+    ["visitor_5", [-30, -13]],  // crystalminer:post at (-30, 1, -13)
+    ["visitor_6", [30, -13]],   // crystalminer:post at (30, 1, -13)
+    ["visitor_8", [38, 10]],    // crystalminer:stone_brick wall at (38, 1, 10)
+  ];
+
+  for (const [id, obstacleTarget] of cases) {
+    const v = npcsById.get(id);
+    eq(!!v, true, "found " + id);
+    for (const voxArg of [cmWeb.voxels, undefined]) {
+      v.mesh.position.set(v.home[0], v.home[1] - 0.5 + 1, -v.home[2]);
+      v.target = obstacleTarget.slice();
+      v.until = 1e9;
+      for (let tick = 1; tick <= 160; tick++) {
+        cmWeb.museum.updateNpcs(0.05, tick * 50, voxArg);
+        const hit = boxCollides(v.mesh.position.x, v.home[1] - 0.5, -v.mesh.position.z);
+        eq(hit, null, id + " must never clip into solid obstacle (hit " + hit + ")");
+      }
+    }
+  }
+
+  // visitor_7 in Gallery 3 must still walk freely across floor carpets.
+  const v7 = npcsById.get("visitor_7");
+  v7.mesh.position.set(v7.home[0], v7.home[1] - 0.5 + 1, -v7.home[2]);
+  v7.target = [v7.home[0] + 2, v7.home[2]];
+  v7.until = 1e9;
+  for (let tick = 1; tick <= 40; tick++) cmWeb.museum.updateNpcs(0.05, tick * 50, cmWeb.voxels);
+  eq(v7.mesh.position.x > v7.home[0] + 0.8, true, "visitor_7 walks freely across carpet tiles");
+});
+
 console.log(passed + " passed, " + failed + " failed" + (skipped ? ", " + skipped + " skipped" : ""));
 if (failed > 0) process.exit(1);

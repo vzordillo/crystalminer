@@ -696,7 +696,7 @@ function step(now) {
   const t = place && document.pointerLockElement ? target() : null;
   cursor.visible = !!(t && t.hit && t.hit.kind !== "ground");
   if (cursor.visible) cursor.position.set(t.hit.x, t.hit.y, -t.hit.z);
-  if (!place.area) { museum.updateNpcs(dt, now); museum.holograms.update(dt, player.pos); updateRoom(false); }
+  if (!place.area) { museum.updateNpcs(dt, now, voxels); museum.holograms.update(dt, player.pos); updateRoom(false); }
   // Between conversations the billboard shows the words to know, one every 20 seconds; an answer stays up for five minutes.
   factTimer += dt;
   if (factTimer > 20 && (billboard.mode === "idle" || (billboard.mode === "answer" && Date.now() - billboard.at > 300000))) {
