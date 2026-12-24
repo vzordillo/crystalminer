@@ -1043,6 +1043,23 @@ T.run("Underground Crystal Mine Mineral Identifier: 8 crystal species & 3-step F
 		"geode dolomite note explains calcite R-3c c-glide breaking")
 	T.ok(I.GEODE_BY_ID.dolomite.note:find("removing calcite's mirror planes", 1, true) == nil,
 		"geode dolomite note does not claim calcite atomic structure has pure mirrors")
+	-- R2-18: Independently verify chalcopyrite (CuFeS2, I-42d, No. 122) Wyckoff 4a (Cu) & 4b (Fe)
+	-- coordinates have 50:50 mixed Cu/Fe on every (001) metal plane z in {0, 1/4, 1/2, 3/4}.
+	do
+		local cu_4a = { { 0, 0, 0 }, { 0, 0.5, 0.25 }, { 0.5, 0.5, 0.5 }, { 0.5, 0, 0.75 } }
+		local fe_4b = { { 0, 0, 0.5 }, { 0, 0.5, 0.75 }, { 0.5, 0.5, 0 }, { 0.5, 0, 0.25 } }
+		for _, z in ipairs({ 0, 0.25, 0.5, 0.75 }) do
+			local ncu, nfe = 0, 0
+			for _, p in ipairs(cu_4a) do if p[3] == z then ncu = ncu + 1 end end
+			for _, p in ipairs(fe_4b) do if p[3] == z then nfe = nfe + 1 end end
+			T.eq(ncu, 1, "I-42d chalcopyrite z=" .. z .. " has 1 Cu (mixed 50:50 plane)")
+			T.eq(nfe, 1, "I-42d chalcopyrite z=" .. z .. " has 1 Fe (mixed 50:50 plane)")
+		end
+	end
+	T.ok(I.GEODE_BY_ID.chalcopyrite.note:find("Ordered copper and iron layers", 1, true) == nil,
+		"geode chalcopyrite note does not claim pure Cu/Fe (001) layers")
+	T.ok(I.GEODE_BY_ID.chalcopyrite.note:find("Ordered Cu and Fe cations double the cubic sphalerite cell vertically along c", 1, true) ~= nil,
+		"geode chalcopyrite note accurately describes ordered Cu and Fe cations doubling along c")
 
 	-- Bound UI test: switch to Field Identification Challenge, run all 3 steps, wrong guess vs right guess, next specimen
 	local env = make_mock_env()

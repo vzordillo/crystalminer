@@ -1794,7 +1794,7 @@ I.GEODE_SPECIES = {
 		luster = "Metallic (deep brass-yellow, often iridescent peacock tarnish)",
 		habit = "Disphenoidal tetragonal wedges showcasing a genuine -4 rotoinversion axis",
 		color = "#F59E0B",
-		note = "Ordered copper and iron layers double the cubic sphalerite cell vertically, dropping symmetry to tetragonal -42m.",
+		note = "Ordered Cu and Fe cations double the cubic sphalerite cell vertically along c, dropping symmetry to tetragonal -42m.",
 	},
 	{
 		id = "dolomite",
