@@ -264,6 +264,11 @@ T.run("zero Mystery Lab leaks and lowercase crystalminer across all 37 NPCs and 
 		"Dr. Steno dates Hauy's calcite drop around 1781")
 	T.ok(owen_all:find("1781", 1, true) ~= nil and owen_all:find("drop on a parquet floor in 1784", 1, true) == nil,
 		"Reader Owen dates Hauy's calcite drop around 1781")
+
+	-- BUG-38: Dr. Lin quotes CODATA 2018/2022 Si(111) d = 3.1356 A.
+	local lin_all = table.concat(Roster.by_id("dr_lin").lines, "\n")
+	T.ok(lin_all:find("3.1356 A", 1, true) ~= nil and lin_all:find("3.1355 A", 1, true) == nil,
+		"Dr. Lin quotes CODATA Si(111) d = 3.1356 A")
 end)
 
 T.run("llamacpp and local_bridge presets work keyless with env overrides and default models", function()

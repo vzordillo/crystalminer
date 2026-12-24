@@ -1463,9 +1463,10 @@ I.HC_KEV_ANGSTROM = 12.3984198
 
 I.SYNCHROTRON_ENERGIES = { 6, 8, 10, 12.4, 15, 20, 25 }
 
+-- NIST SRD 128 K-alpha1 (K-L3) characteristic lines: Cu 8047.78 eV (1.5406 A), Mo 17479.34 eV (0.7093 A).
 I.SYNCHROTRON_LAB_REFS = {
-	cu_ka = { label = "Cu-K-alpha", lambda = 1.5406, kev = 8.0478 },
-	mo_ka = { label = "Mo-K-alpha", lambda = 0.7107, kev = 17.4454 },
+	cu_ka = { label = "Cu-K-alpha1", lambda = 1.5406, kev = 8.0478 },
+	mo_ka = { label = "Mo-K-alpha1", lambda = 0.7093, kev = 17.4793 },
 }
 
 I.SYNCHROTRON_PLANES = {
@@ -1473,7 +1474,7 @@ I.SYNCHROTRON_PLANES = {
 		id = "si_111",
 		label = "Si (111)",
 		short = "Si (111)",
-		d = 3.1355,
+		d = 3.1356, -- CODATA 2018/2022 a_Si = 5.431020511 A => a/sqrt(3) = 3.1356012 A
 		crystal = "Silicon (Fd-3m)",
 		note = "Workhorse synchrotron double-crystal monochromator plane — filters white undulator radiation to one crisp photon energy.",
 	},
@@ -1635,13 +1636,17 @@ function I.synchrotron_formspec(state)
 	fs[#fs + 1] = "box[0.62,5.34;6.90,0.34;" .. UI.CARD_DARK .. "]"
 	fs[#fs + 1] = string.format("box[0.62,5.34;%.2f,0.34;#2DD4BFFF]", bar_w(lam, 2.2))
 
-	fs[#fs + 1] = "label[0.62,5.92;" .. I.formspec_escape("Lab Cu-K-alpha (8.05 keV):  lambda = 1.5406 A") .. "]"
+	local cu_ref = I.SYNCHROTRON_LAB_REFS.cu_ka
+	local mo_ref = I.SYNCHROTRON_LAB_REFS.mo_ka
+	fs[#fs + 1] = "label[0.62,5.92;" .. I.formspec_escape(
+		string.format("Lab %s (%.2f keV):  lambda = %.4f A", cu_ref.label, cu_ref.kev, cu_ref.lambda)) .. "]"
 	fs[#fs + 1] = "box[0.62,6.18;6.90,0.34;" .. UI.CARD_DARK .. "]"
-	fs[#fs + 1] = string.format("box[0.62,6.18;%.2f,0.34;#F59E0BFF]", bar_w(1.5406, 2.2))
+	fs[#fs + 1] = string.format("box[0.62,6.18;%.2f,0.34;#F59E0BFF]", bar_w(cu_ref.lambda, 2.2))
 
-	fs[#fs + 1] = "label[0.62,6.76;" .. I.formspec_escape("Lab Mo-K-alpha (17.45 keV): lambda = 0.7107 A") .. "]"
+	fs[#fs + 1] = "label[0.62,6.76;" .. I.formspec_escape(
+		string.format("Lab %s (%.2f keV): lambda = %.4f A", mo_ref.label, mo_ref.kev, mo_ref.lambda)) .. "]"
 	fs[#fs + 1] = "box[0.62,7.02;6.90,0.34;" .. UI.CARD_DARK .. "]"
-	fs[#fs + 1] = string.format("box[0.62,7.02;%.2f,0.34;#60A5FAFF]", bar_w(0.7107, 2.2))
+	fs[#fs + 1] = string.format("box[0.62,7.02;%.2f,0.34;#60A5FAFF]", bar_w(mo_ref.lambda, 2.2))
 
 	-- Detector half-angle selector
 	fs[#fs + 1] = "label[0.62,7.78;" .. I.formspec_escape(string.format("Detector Half-Angle theta_max = %d deg  (2*theta_max = %d deg):", th_max, 2 * th_max)) .. "]"
@@ -1671,10 +1676,10 @@ function I.synchrotron_formspec(state)
 		.. string.format("<b>Interplanar spacing d:</b> %.4f A\n", plane.d)
 		.. string.format("<b>Synchrotron (%.1f keV, %.4f A):</b>  2*theta = %s\n",
 			kev, lam, two_th and string.format("%.2f deg  (theta = %.2f deg)", two_th, two_th / 2) or "unreachable")
-		.. string.format("<b>With lab Cu-K-alpha (1.5406 A):</b>  2*theta = %s\n",
-			cu_2th and string.format("%.2f deg", cu_2th) or "unreachable")
-		.. string.format("<b>With lab Mo-K-alpha (0.7107 A):</b>  2*theta = %s\n\n",
-			mo_2th and string.format("%.2f deg", mo_2th) or "unreachable")
+		.. string.format("<b>With lab %s (%.4f A):</b>  2*theta = %s\n",
+			cu_ref.label, cu_ref.lambda, cu_2th and string.format("%.2f deg", cu_2th) or "unreachable")
+		.. string.format("<b>With lab %s (%.4f A):</b>  2*theta = %s\n\n",
+			mo_ref.label, mo_ref.lambda, mo_2th and string.format("%.2f deg", mo_2th) or "unreachable")
 		.. "<style color=" .. UI.INFO_TEXT .. "><b>Beamline Physics Note</b></style>\n"
 		.. ht_escape(plane.note) .. "\n\n"
 		.. "<i>Raising E shortens lambda, compressing diffraction cones (smaller 2*theta) and shrinking d_min so fine atomic details fit onto the detector!</i>"

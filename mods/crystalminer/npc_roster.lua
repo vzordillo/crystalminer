@@ -811,7 +811,7 @@ local RAW_LIST = {
 			"Welcome to the Synchrotron Storage Ring! Relativistic electrons race around our bending magnets, radiating X-rays millions of times brighter than a lab Cu-K-alpha tube.",
 			"Best superpower of a synchrotron: tunable wavelength on demand via lambda = 12.3984198 / E (CODATA 2018)! Dial 12.4 keV and you land right on 1.00 angstrom.",
 			"Raise photon energy to 20 or 25 keV and lambda shrinks, pulling Bragg scattering cones (2 theta) inward so tiny spacings like lysozyme protein (1.50 A) resolve on the detector!",
-			"Every hutch starts with a silicon (111) double-crystal monochromator (d = 3.1355 A) slicing white undulator light into one crisp energy — try tuning our Beamline Console below!",
+			"Every hutch starts with a silicon (111) double-crystal monochromator (d = 3.1356 A) slicing white undulator light into one crisp energy — try tuning our Beamline Console below!",
 		},
 	},
 	{

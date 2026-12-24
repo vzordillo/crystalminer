@@ -938,9 +938,22 @@ T.run("Synchrotron beamline console: exact CODATA 2018 lambda=12.3984198/E, Brag
 	end
 	assert_near(I.synchrotron_wavelength(12.4), 0.9998725645, 1e-7, "12.4 keV ~ 1.00 A")
 
-	-- Exact Bragg 2*theta = 2 * arcsin(lambda / (2*d)) for all 5 planes at 12.4 keV and Cu-Ka (1.5406 A) / Mo-Ka (0.7107 A)
+	-- Exact Bragg 2*theta = 2 * arcsin(lambda / (2*d)) for all 5 planes at 12.4 keV and
+	-- consistent NIST SRD 128 K-alpha1 lines: Cu-K-alpha1 (1.5406 A / 8.0478 keV) & Mo-K-alpha1 (0.7093 A / 17.4793 keV).
+	-- Independently derive CODATA 2018/2022 Si(111) d = a_Si / sqrt(3) = 5.431020511 / sqrt(3) = 3.1356012 -> 3.1356 A.
+	local si_d_codata = math.floor((5.431020511 / math.sqrt(3)) * 10000 + 0.5) / 10000
+	T.eq(si_d_codata, 3.1356, "CODATA Si(111) d-spacing rounds to 3.1356 A")
+	T.eq(I.SYNCHROTRON_LAB_REFS.cu_ka.label, "Cu-K-alpha1", "Cu lab ref explicitly labeled K-alpha1")
+	T.eq(I.SYNCHROTRON_LAB_REFS.mo_ka.label, "Mo-K-alpha1", "Mo lab ref explicitly labeled K-alpha1")
+	assert_near(I.SYNCHROTRON_LAB_REFS.cu_ka.lambda, 1.5406, 1e-9, "Cu-Ka1 lambda")
+	assert_near(I.SYNCHROTRON_LAB_REFS.cu_ka.kev, 8.0478, 1e-9, "Cu-Ka1 keV")
+	assert_near(I.SYNCHROTRON_LAB_REFS.mo_ka.lambda, 0.7093, 1e-9, "Mo-Ka1 lambda")
+	assert_near(I.SYNCHROTRON_LAB_REFS.mo_ka.kev, 17.4793, 2e-4, "Mo-Ka1 keV (NIST SRD 128 17479.34 eV)")
+	assert_near(I.HC_KEV_ANGSTROM / I.SYNCHROTRON_LAB_REFS.cu_ka.kev, I.SYNCHROTRON_LAB_REFS.cu_ka.lambda, 1e-4, "Cu-Ka1 lambda == hc/E")
+	assert_near(I.HC_KEV_ANGSTROM / I.SYNCHROTRON_LAB_REFS.mo_ka.kev, I.SYNCHROTRON_LAB_REFS.mo_ka.lambda, 1e-4, "Mo-Ka1 lambda == hc/E")
+
 	local expected_d = {
-		si_111 = 3.1355, nacl_200 = 2.8201, diamond_111 = 2.0593,
+		si_111 = si_d_codata, nacl_200 = 2.8201, diamond_111 = 2.0593,
 		quartz_101 = 3.3435, lysozyme = 1.50,
 	}
 	local lam124 = I.synchrotron_wavelength(12.4)
@@ -951,10 +964,10 @@ T.run("Synchrotron beamline console: exact CODATA 2018 lambda=12.3984198/E, Brag
 		local two_th = I.bragg_two_theta(pl.d, lam124)
 		assert_near(two_th, 2 * math.deg(math.asin(lam124 / (2 * pl.d))), 1e-9, pid .. " 2*theta at 12.4 keV")
 		local cu_2th = I.bragg_two_theta(pl.d, 1.5406)
-		assert_near(cu_2th, 2 * math.deg(math.asin(1.5406 / (2 * pl.d))), 1e-9, pid .. " Cu-Ka 2*theta")
-		local mo_2th = I.bragg_two_theta(pl.d, 0.7107)
-		assert_near(mo_2th, 2 * math.deg(math.asin(0.7107 / (2 * pl.d))), 1e-9, pid .. " Mo-Ka 2*theta")
-		T.ok(mo_2th < cu_2th, pid .. " shorter Mo-Ka gives smaller 2*theta than Cu-Ka")
+		assert_near(cu_2th, 2 * math.deg(math.asin(1.5406 / (2 * pl.d))), 1e-9, pid .. " Cu-Ka1 2*theta")
+		local mo_2th = I.bragg_two_theta(pl.d, 0.7093)
+		assert_near(mo_2th, 2 * math.deg(math.asin(0.7093 / (2 * pl.d))), 1e-9, pid .. " Mo-Ka1 2*theta")
+		T.ok(mo_2th < cu_2th, pid .. " shorter Mo-Ka1 gives smaller 2*theta than Cu-Ka1")
 	end
 
 	-- Impossible Bragg reflection (lambda > 2*d) returns nil
@@ -976,7 +989,8 @@ T.run("Synchrotron beamline console: exact CODATA 2018 lambda=12.3984198/E, Brag
 	T.ok(fs:find("25.0 keV", 1, true) ~= nil, "displays 25.0 keV")
 	T.ok(fs:find("0.4959 A", 1, true) ~= nil, "displays exact 25 keV wavelength 0.4959 A")
 	T.ok(fs:find("Lysozyme protein", 1, true) ~= nil, "displays Lysozyme plane")
-	T.ok(fs:find("1.5406 A", 1, true) ~= nil and fs:find("0.7107 A", 1, true) ~= nil, "compares Cu-Ka and Mo-Ka")
+	T.ok(fs:find("Cu-K-alpha1", 1, true) ~= nil and fs:find("Mo-K-alpha1", 1, true) ~= nil, "labels both lab lines as K-alpha1")
+	T.ok(fs:find("1.5406 A", 1, true) ~= nil and fs:find("0.7093 A", 1, true) ~= nil, "compares Cu-Ka1 and Mo-Ka1")
 end)
 
 ---------------------------------------------------------------------------- 10. Underground Mine Mineral Identifier
