@@ -489,8 +489,8 @@ end
 function M.dots(record, origin)
 	local dots = {}
 	local function add(voxel, colour, kind, size)
-		dots[#dots + 1] = { pos = { x = origin.x + voxel[1] - record.lo[1] - 0.5,
-			y = origin.y + voxel[3] - record.lo[3] - 0.5, z = origin.z + voxel[2] - record.lo[2] - 0.5 },
+		dots[#dots + 1] = { pos = { x = origin.x + voxel[1] - record.lo[1],
+			y = origin.y + voxel[3] - record.lo[3], z = origin.z + voxel[2] - record.lo[2] },
 			colour = colour, kind = kind, size = size }
 	end
 	for _, voxel in ipairs(record.bonds) do add(voxel, "#FFFFFF", "bonds", 1.7) end

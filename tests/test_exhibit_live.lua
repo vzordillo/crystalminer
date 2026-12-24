@@ -213,6 +213,26 @@ T.run("live dots are white bonds and orange cells", function()
 	for i = #out.bonds + 1, #dots do T.eq(dots[i].colour, "#FF8C00"); T.eq(dots[i].kind, "cells") end
 end)
 
+T.run("live dots align with integer atom node centers without (-0.5) plinth shift", function()
+	local origin = { x = -271, y = 2, z = -10 }
+	for _, rec in ipairs(baked) do
+		local dots = Live.dots(rec, origin)
+		T.ok(#dots == #rec.bonds + #rec.cell and #dots > 0, rec.formula .. " dot count")
+		local b1 = rec.bonds[1]
+		T.eq(dots[1].pos.x, origin.x + b1[1] - rec.lo[1], rec.formula .. " bond[1] x")
+		T.eq(dots[1].pos.y, origin.y + b1[3] - rec.lo[3], rec.formula .. " bond[1] y")
+		T.eq(dots[1].pos.z, origin.z + b1[2] - rec.lo[2], rec.formula .. " bond[1] z")
+		local c1 = rec.cell[1]
+		local ci = #rec.bonds + 1
+		T.eq(dots[ci].pos.x, origin.x + c1[1] - rec.lo[1], rec.formula .. " cell[1] x")
+		T.eq(dots[ci].pos.y, origin.y + c1[3] - rec.lo[3], rec.formula .. " cell[1] y")
+		T.eq(dots[ci].pos.z, origin.z + c1[2] - rec.lo[2], rec.formula .. " cell[1] z")
+		for _, d in ipairs(dots) do
+			T.ok(d.pos.y >= origin.y, rec.formula .. " dot above plinth top (got y=" .. tostring(d.pos.y) .. ")")
+		end
+	end
+end)
+
 T.run("runtime pipeline matches the three baked structures", function()
 	for i, fixture in ipairs(fixtures) do
 		local out = assert(Live.prepare(fixture))
