@@ -2960,6 +2960,22 @@ local function run()
 					r204_open_before and r204_clr == true
 					and bf_ctx.closes > r204_closes_before
 					and cm.window_open("bf_miner") == nil and r204_map_ok == true)
+
+				-- R2-05: /showcase clears pre-existing region blocks and resets /byhand before stamping.
+				local r205_r = mp_l.region
+				clear_region_box(r205_r)
+				local r205_stray = { x = r205_r.min[1] + 1, y = r205_r.min[2] + 4, z = r205_r.min[3] + 1 }
+				cm.progress("bf_miner").tier = 1
+				core.registered_chatcommands.predict.func("bf_miner", "off")
+				core.registered_chatcommands.byhand.func("bf_miner", "")
+				place_as(m_obj, r205_stray, "crystalminer:cyan")
+				local r205_bh_before = cm.byhand["bf_miner"] ~= nil
+				core.registered_chatcommands.showcase.func("bf_teacher", "mirror_plaza")
+				local _, r205_det = cm.analyse(mp_l)
+				check("R2-05: /showcase clears stray blocks, resets /byhand, and produces exact region symmetry",
+					r205_bh_before and core.get_node(r205_stray).name == "air"
+					and cm.byhand["bf_miner"] == nil and r205_det and r205_det.symbol == "m")
+				clear_region_box(r205_r)
 			end)
 		end)
 	end

@@ -1927,6 +1927,10 @@ cmd("settier", {
 local function place_showcase(live)
 	local r = live.region
 	load_region(r)
+	fill_fast(r.min[1], r.min[1] + r.size[1] - 1, r.min[2], r.min[2] + r.size[2] - 1, r.min[3], r.min[3] + r.size[3] - 1, "air")
+	if cm.reset_region_modes then
+		cm.reset_region_modes(live, "A showcase build was placed in " .. live.area.name .. ", so by-hand mode has ended.")
+	end
 	local n, changed = 0, {}
 	for _, b in ipairs(L.showcase_blocks(live.area)) do
 		local pos = { x = r.min[1] + b[1], y = r.min[2] + b[2], z = r.min[3] + b[3] }

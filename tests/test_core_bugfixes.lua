@@ -1088,7 +1088,46 @@ T.run("R2-04: /cleardata closes active crystalminer:test formspec and defensive 
 		T.eq(cm.window_open("alice"), "crystalminer:test", "simulated orphaned crystalminer:test")
 		env.submit("alice", "crystalminer:test", { opt_0 = "1" })
 		T.eq(env.srv.forms["alice"], nil, "stale non-quit click closed orphaned crystalminer:test")
-		T.eq(cm.window_open("alice"), nil, "stale non-quit click cleared window_open")
+		T.eq(env.cm.window_open("alice"), nil, "stale non-quit click cleared window_open")
+	end, { settings_bool = { ["crystalminer.pretest"] = false } })
+end)
+
+T.run("R2-05: /showcase clears pre-existing region blocks and resets /byhand and in-flight /step modes", function()
+	with_server(function(env)
+		local cm = env.cm
+		local mp = cm.live_by_id("mirror_plaza")
+		local r = mp.region
+		env.connect("teacher1", { x = 0, y = 1, z = -44 }, true)
+		local s1 = env.connect("stud1", { x = r.min[1] + 2, y = r.min[2], z = r.min[3] + 2 })
+		local s2 = env.connect("stud2", { x = r.min[1] + 2, y = r.min[2], z = r.min[3] + 4 })
+		cm.progress("stud1").tier = 1
+		cm.progress("stud2").tier = 1
+		env.srv.commands.predict.func("stud1", "off")
+		env.srv.commands.predict.func("stud2", "off")
+
+		-- Seed an uncopied asymmetric block via /byhand and an in-flight /step job in mirror_plaza.
+		local stray = { x = r.min[1] + 1, y = r.min[2] + 4, z = r.min[3] + 1 }
+		env.srv.commands.byhand.func("stud1", "")
+		env.place(s1, stray, "crystalminer:cyan")
+		T.ok(cm.byhand["stud1"] and cm.byhand["stud1"].seed ~= nil, "stud1 /byhand active before /showcase")
+
+		local step_seed = { x = r.min[1] + 2, y = r.min[2] + 5, z = r.min[3] + 2 }
+		local step_img = { x = r.min[1] + 22, y = r.min[2] + 5, z = r.min[3] + 2 }
+		env.srv.commands.step.func("stud2", "on")
+		env.place(s2, step_seed, "crystalminer:pink")
+		T.eq(env.core.get_node(step_img).name, "air", "/step copy pending before /showcase")
+
+		local ok_sc = env.srv.commands.showcase.func("teacher1", "mirror_plaza")
+		T.eq(ok_sc, true, "/showcase mirror_plaza succeeded")
+		T.eq(env.core.get_node(stray).name, "air", "pre-existing stray block cleared before stamping showcase")
+		T.eq(cm.byhand["stud1"], nil, "/showcase ended active /byhand session in region")
+
+		env.flush_after()
+		env.srv.commands.step.func("stud2", "off")
+		T.eq(env.core.get_node(step_img).name, "air", "cancelled /step job did not stamp over showcase")
+
+		local _, det = cm.analyse(mp)
+		T.eq(det and det.symbol, "m", "Mirror Plaza showcase has exact symmetry m (not 1)")
 	end, { settings_bool = { ["crystalminer.pretest"] = false } })
 end)
 
