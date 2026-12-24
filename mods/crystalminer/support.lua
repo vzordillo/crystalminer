@@ -330,7 +330,8 @@ local T = tutor and tutor.T or nil
 local MAX_KEPT = 30
 
 local support_state = {}   -- player_name -> { tab = 1..4, msgs = {}, waiting = bool, notice = str }
-local persona_state = {}   -- player_name -> { persona = id, npc_name = str, msgs = {}, waiting = bool, notice = str }
+local persona_chats = {}   -- player_name -> { [persona_id] = { persona = id, npc_name = str, msgs = {}, waiting = bool, notice = str } }
+local active_persona = {}  -- player_name -> active persona_id in SP.PERSONA_FORM
 
 local function esc(t)
 	return core.formspec_escape((tostring(t or ""):gsub("\\", "\\\\"):gsub("<", "\\<")))
@@ -391,16 +392,28 @@ local function get_support(name)
 	return support_state[name]
 end
 
+local function normalize_persona_id(persona_id)
+	local id = type(persona_id) == "string" and persona_id:lower() or nil
+	if id and id ~= "support" and SP.PERSONA_META[id] then return id end
+	return nil
+end
+
 local function get_persona(name, persona_id, npc_name)
-	local cur = persona_state[name]
-	if not cur or (persona_id and cur.persona ~= persona_id) then
-		local meta = SP.PERSONA_META[persona_id or "librarian"] or SP.PERSONA_META.librarian
+	local id = normalize_persona_id(persona_id) or active_persona[name] or "librarian"
+	local by_persona = persona_chats[name]
+	if not by_persona then
+		by_persona = {}
+		persona_chats[name] = by_persona
+	end
+	local cur = by_persona[id]
+	if not cur then
+		local meta = SP.PERSONA_META[id] or SP.PERSONA_META.librarian
 		cur = {
-			persona = persona_id or "librarian",
-			npc_name = npc_name or meta.name,
+			persona = id,
+			npc_name = (npc_name and npc_name ~= "") and npc_name or meta.name,
 			msgs = {},
 		}
-		persona_state[name] = cur
+		by_persona[id] = cur
 	elseif npc_name and npc_name ~= "" then
 		cur.npc_name = npc_name
 	end
@@ -668,7 +681,9 @@ function cm.open_persona_chat(name, persona_id, npc_name)
 		return cm.open_support(name, 4)
 	end
 	if not can_open_window(name) then return false end
-	get_persona(name, id, npc_name)
+	local resolved = normalize_persona_id(id) or "librarian"
+	active_persona[name] = resolved
+	get_persona(name, resolved, npc_name)
 	return show_persona(name)
 end
 
@@ -705,7 +720,21 @@ local function dispatch_chat(name, st, persona_id, speaker_name, form_id, redraw
 		core.write_json, core.parse_json, function(answer, err)
 			T.finish(tutor.limits, name)
 			local cleaned = answer and T.strip_persona_label(answer, speaker_name) or nil
-			local target_state = (form_id == SP.SUPPORT_FORM) and support_state[name] or persona_state[name]
+			local target_state
+			if form_id == SP.SUPPORT_FORM then
+				target_state = support_state[name]
+				if not target_state and core.get_player_by_name(name) then
+					target_state = get_support(name)
+					push_msg(target_state.msgs, "user", text)
+				end
+			else
+				local by_persona = persona_chats[name]
+				target_state = by_persona and by_persona[persona_id] or nil
+				if not target_state and core.get_player_by_name(name) then
+					target_state = get_persona(name, persona_id, speaker_name)
+					push_msg(target_state.msgs, "user", text)
+				end
+			end
 			if target_state then
 				target_state.waiting = false
 				if cleaned then
@@ -715,7 +744,9 @@ local function dispatch_chat(name, st, persona_id, speaker_name, form_id, redraw
 				end
 			end
 			if not core.get_player_by_name(name) then return end
-			if cm.window_open and cm.window_open(name) == form_id then
+			local same_open = cm.window_open and cm.window_open(name) == form_id
+				and (form_id ~= SP.PERSONA_FORM or active_persona[name] == persona_id)
+			if same_open then
 				redraw(name)
 			else
 				core.chat_send_player(name, core.colorize("#5EEAD4", speaker_name .. ": ")
@@ -837,7 +868,8 @@ end)
 core.register_on_leaveplayer(function(player)
 	local name = player:get_player_name()
 	support_state[name] = nil
-	persona_state[name] = nil
+	persona_chats[name] = nil
+	active_persona[name] = nil
 end)
 
 cm.support_offline_reply = SP.offline_reply

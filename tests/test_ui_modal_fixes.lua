@@ -306,4 +306,63 @@ T.run("BUG-26: show_guide, open_tutor, tutor_ask, and support/persona chat never
 	end)
 end)
 
+T.run("BUG-10: async AI persona replies stay isolated per persona when switching NPCs mid-request", function()
+	with_ui_harness({ tier = 2, tutor_on = true }, function(env)
+		-- 1. Open Archivist Clara and send an async AI question.
+		env.cm.open_persona_chat("alice", "librarian", "Archivist Clara")
+		T.eq(env.forms[#env.forms].form, "crystalminer:persona_chat")
+		env.send_fields("alice", "crystalminer:persona_chat", {
+			p_send = "Send",
+			p_msg = "Tell me about Shelf 231",
+		})
+		T.eq(#env.http_reqs, 1, "Clara HTTP request dispatched")
+		T.ok(env.forms[#env.forms].fs:find("Archivist Clara is thinking...", 1, true) ~= nil,
+			"Clara shows thinking indicator")
+
+		-- 2. Switch to Barista Matteo while Clara's HTTP request is still in flight.
+		env.cm.open_persona_chat("alice", "barista", "Barista Matteo")
+		local matteo_open_idx = #env.forms
+		local matteo_fs = env.forms[matteo_open_idx].fs
+		T.ok(matteo_fs:find("Barista Matteo", 1, true) ~= nil, "Matteo window opened")
+		T.eq(matteo_fs:find("Shelf 231", 1, true), nil, "Clara question absent from Matteo log")
+		T.eq(matteo_fs:find("is thinking...", 1, true), nil, "Matteo is not falsely marked waiting")
+
+		-- 3. Resolve Clara's async HTTP response while Matteo's window is open.
+		local chats_before = #env.chats
+		env.http_reqs[1].cb({
+			succeeded = true,
+			code = 200,
+			data = "Shelf 231 is strictly empty in the Royal Library!",
+		})
+
+		-- Matteo's active window must NOT be redrawn with Clara's reply or polluted with Clara's message.
+		T.eq(#env.forms, matteo_open_idx, "Matteo window was not overwritten by Clara callback")
+		local matteo_after_fs = env.cm.persona_formspec("alice")
+		T.eq(matteo_after_fs:find("Shelf 231", 1, true), nil,
+			"Clara async reply did not bleed into Matteo formspec")
+		T.ok(#env.chats > chats_before, "chat notification delivered for background persona reply")
+		T.ok(env.chats[#env.chats].msg:find("Archivist Clara", 1, true) ~= nil
+			and env.chats[#env.chats].msg:find("Shelf 231 is strictly empty", 1, true) ~= nil,
+			"background notification attributed to Archivist Clara")
+
+		-- 4. Asking Matteo a question sends clean history (only system + Matteo's 1 user turn, zero Clara turns).
+		env.send_fields("alice", "crystalminer:persona_chat", {
+			p_send = "Send",
+			p_msg = "Why no 5-fold pastries?",
+		})
+		T.eq(#env.http_reqs, 2, "Matteo HTTP request dispatched")
+		T.eq(env.http_reqs[2].req.data:find("Tell me about Shelf 231", 1, true), nil,
+			"Clara user turn absent from Matteo LLM prompt history")
+		T.eq(env.http_reqs[2].req.data:find("Shelf 231 is strictly empty in the Royal Library!", 1, true), nil,
+			"Clara assistant reply absent from Matteo LLM prompt history")
+
+		-- 5. Re-opening Archivist Clara shows Clara's preserved question and async reply.
+		env.cm.open_persona_chat("alice", "librarian", "Archivist Clara")
+		local clara_fs = env.forms[#env.forms].fs
+		T.ok(clara_fs:find("Tell me about Shelf 231", 1, true) ~= nil
+			and clara_fs:find("Shelf 231 is strictly empty in the Royal Library!", 1, true) ~= nil,
+			"Clara retained her completed Q&A history")
+	end)
+end)
+
 T.finish()
