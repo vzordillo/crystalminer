@@ -790,4 +790,48 @@ T.run("campus.lua VoxelManip batch writer writes nodes and param2 accurately", f
 	T.ok(cids["crystalminer:water_tile"] ~= nil and cids["crystalminer:copper_roof"] ~= nil, "scenery cids resolved lazily")
 end)
 
+T.run("filled campus corner lawns (SW Bravais Orchard & p4m Chess, SE Haüy Courtyard, NE Sundial, South Forecourt walks) pass invariants", function()
+	-- 1. SW Bravais Orchard & exact 2D p4m Symmetry Chess Pavilion centered at (-93, -51).
+	local cx, cz = -93, -51
+	for dx = -7, 7 do
+		for dz = -7, 7 do
+			local n0 = node_at(cx + dx, 0, cz + dz)
+			for _, o in ipairs({ { -dx, dz }, { dx, -dz }, { dz, dx }, { -dz, dx }, { dz, -dx }, { -dz, -dx } }) do
+				T.eq(node_at(cx + o[1], 0, cz + o[2]), n0,
+					"SW Chess patio 2D p4m mismatch at (" .. dx .. "," .. dz .. ")")
+			end
+		end
+	end
+	T.eq(node_at(-93, 2, -38), "crystalminer:chalkboard", "SW Chess pergola interactive chalkboard")
+	T.eq(plan.meta_map[vkey(-93, 2, -38)].fields.interact, "bragg_lab", "SW Chess chalkboard meta")
+	T.eq(node_at(-123, 1, -64), "crystalminer:pine_bark", "SW Bravais Orchard pine tree")
+	T.eq(node_at(-128, 0, -51), "crystalminer:plaza", "SW west connector to town_sw")
+
+	-- 2. SE Haüy Cleavage Courtyard & Calcite Fountain centered at (98, -52).
+	T.eq(node_at(98, 7, -52), "crystalminer:crystal_cyan", "Haüy Calcite Fountain peak")
+	T.eq(plan.meta_map[vkey(98, 4, -52)].fields.specimen, "calcite", "Haüy Calcite Fountain specimen meta")
+	for _, vp in ipairs({ { 84, -45, "calcite" }, { 112, -45, "dolomite" }, { 84, -59, "fluorite" }, { 112, -59, "halite" } }) do
+		T.eq(node_at(vp[1], 2, vp[2]), "crystalminer:display_case", "Haüy vitrine case")
+		T.eq(plan.meta_map[vkey(vp[1], 2, vp[2])].fields.specimen, vp[3], "Haüy vitrine specimen " .. vp[3])
+	end
+	T.eq(node_at(128, 0, -52), "crystalminer:plaza", "SE east connector to town_se")
+
+	-- 3. NE Astronomer's Sundial Terrace centered at (100, 76).
+	T.eq(node_at(100, 0, 76), "crystalminer:mosaic_6", "Sundial center mosaic_6")
+	T.eq(node_at(100, 9, 76), "crystalminer:crystal_amber", "Sundial gnomon apex")
+	T.eq(node_at(128, 0, 76), "crystalminer:plaza", "NE east connector to town_ne")
+
+	-- 4. South Forecourt diagonal walkways & North Promenade exit gate.
+	T.eq(node_at(0, 0, -122), "crystalminer:plaza", "South Promenade connects to town_south at Z=-122")
+	T.eq(node_at(-60, 0, -122), "crystalminer:plaza", "SW diagonal walkway reaches Z=-122")
+	T.eq(node_at(60, 0, -122), "crystalminer:plaza", "SE diagonal walkway reaches Z=-122")
+	T.eq(node_at(0, 1, 136), "air", "North Promenade exit gate open at Z=136")
+	T.eq(node_at(0, 0, 142), "crystalminer:plaza", "North Promenade connects to town_north at Z=142")
+
+	-- 5. New zones resolve accurately.
+	T.eq(CL.zone_at(-93, -51).id, "bravais_orchard", "SW Bravais Orchard zone")
+	T.eq(CL.zone_at(98, -52).id, "hauy_courtyard", "SE Haüy Courtyard zone")
+	T.eq(CL.zone_at(100, 76).id, "sundial_terrace", "NE Sundial Terrace zone")
+end)
+
 T.finish()

@@ -27,9 +27,12 @@ CL.ZONES = {
 	{ id = "hedge_maze",      name = "Two-Fold Hedge Maze",             min = { -118, 8 },   max = { -84, 42 } },
 	{ id = "crystal_gazebo",  name = "Hexagonal Crystal Gazebo",        min = { -82, 16 },   max = { -68, 30 } },
 	{ id = "amphitheatre",    name = "Symmetry Amphitheatre",           min = { -120, 54 },  max = { -72, 88 } },
+	{ id = "bravais_orchard", name = "Bravais Orchard & Chess Pavilion", min = { -126, -68 }, max = { -70, -35 } },
 	{ id = "bravais_park",    name = "West Bravais Park",               min = { -128, -70 }, max = { -63, 90 } },
+	{ id = "hauy_courtyard",  name = "Haüy Cleavage Courtyard",         min = { 70, -68 },   max = { 126, -36 } },
 	{ id = "royal_library",   name = "Royal Crystallographic Library",  min = { 72, -34 },   max = { 108, 4 } },
 	{ id = "observatory",     name = "X-Ray Diffraction Observatory",   min = { 74, 22 },    max = { 114, 62 } },
+	{ id = "sundial_terrace", name = "Astronomer's Sundial Terrace",    min = { 74, 64 },    max = { 126, 88 } },
 	{ id = "east_campus",     name = "East Campus Gardens",             min = { 63, -70 },   max = { 128, 90 } },
 	{ id = "north_promenade", name = "North Crystal Promenade",         min = { -66, 91 },   max = { 66, 142 } },
 }
@@ -431,7 +434,7 @@ local function make_writer()
 		}
 	end
 
-	-- Compact campus tree (canopy dx, dz in -2..2, height h + 3).
+	-- Compact campus oak tree (canopy dx, dz in -2..2, height h + 3).
 	function W.tree(tx, tz, h)
 		h = h or 4
 		for y = 1, h do put(map, tx, y, tz, "bark") end
@@ -446,6 +449,42 @@ local function make_writer()
 				end
 			end
 		end
+	end
+
+	-- Tapered conifer pine tree (canopy dx, dz in -2..2, height h + 4).
+	function W.pine_tree(tx, tz, h)
+		h = h or 4
+		for y = 1, h + 1 do put(map, tx, y, tz, "pine_bark") end
+		for dx = -2, 2 do
+			for dz = -2, 2 do
+				local m = math.abs(dx) + math.abs(dz)
+				if m <= 3 and not (dx == 0 and dz == 0) then
+					put(map, tx + dx, h - 1, tz + dz, "pine_leaves")
+				end
+				if m <= 2 and not (dx == 0 and dz == 0) then
+					put(map, tx + dx, h, tz + dz, "pine_leaves")
+				end
+				if m <= 2 and not (dx == 0 and dz == 0) then
+					put(map, tx + dx, h + 1, tz + dz, "pine_leaves")
+				end
+				if m <= 1 then
+					put(map, tx + dx, h + 2, tz + dz, "pine_leaves")
+				end
+			end
+		end
+		put(map, tx, h + 3, tz, "pine_leaves")
+	end
+
+	-- Outdoor specimen vitrine (marble plinth + glass display case + glowing crystal cluster).
+	function W.vitrine(x, z, crystal_kind, specimen, label)
+		put(map, x, 1, z, "marble")
+		put(map, x, 2, z, "display_case")
+		put(map, x, 3, z, "crystal_" .. crystal_kind)
+		W.meta(x, 2, z, {
+			interact = "specimen",
+			specimen = specimen,
+			infotext = "Specimen Vitrine: " .. label .. " (click for mineral card)",
+		})
 	end
 
 	-- Freestanding 3-wide architectural plaque stele (100% solid backing left-to-right).
@@ -782,11 +821,52 @@ local function build_south_park(W)
 		end
 	end
 
-	-- South Promenade walk through the South Gateway Arch (Z = -120..-107).
-	for z = -120, -107 do
+	-- South Promenade walk through the South Gateway Arch all the way to Z = -122 (connecting to town_south).
+	for z = -122, -107 do
 		W.set(-4, 0, z, "slate_tile")
 		for x = -3, 3 do W.set(x, 0, z, "plaza") end
 		W.set(4, 0, z, "slate_tile")
+	end
+
+	-- Diagonal stone walkways linking the parterre south walks smoothly into town_south's
+	-- west/east canal bridges (X = ±64, Z = -123) and outward toward town_sw / town_se.
+	for _, sign in ipairs({ -1, 1 }) do
+		for t = 0, 14 do
+			local z = -108 - t
+			local cx = sign * math.floor(37 + t * 23 / 14 + 0.5)
+			for dx = -2, 2 do
+				local x = cx + dx
+				if x >= -62 and x <= 62 then
+					W.set(x, 0, z, (math.abs(dx) == 2) and "slate_tile" or "plaza")
+				end
+			end
+		end
+		-- East/West side walks outside the 23x23 parterres heading toward town_sw & town_se.
+		for x_abs = 49, 62 do
+			local x = sign * x_abs
+			W.set(x, 0, -92, "slate_tile")
+			for z = -91, -89 do W.set(x, 0, z, "plaza") end
+			W.set(x, 0, -88, "slate_tile")
+		end
+		-- Formal lantern & topiary avenues flanking the South Promenade and Forecourt lawns.
+		for _, lz in ipairs({ -119, -110 }) do
+			W.bollard(sign * 7, lz)
+			W.set(sign * 9, 1, lz, "topiary")
+		end
+		for _, fx in ipairs({ 10, 18 }) do
+			W.set(sign * fx, 1, -72, "topiary")
+			W.bollard(sign * (fx + 4), -72)
+		end
+		-- Formal wildflower borders along the south forecourt lawns (strictly outside 4mm parterres).
+		local fls = { "flower_white", "flower_blue", "flower_pink" }
+		for i, x_abs in ipairs({ 12, 14, 16, 18, 20, 22 }) do
+			W.set(sign * x_abs, 1, -111, fls[(i % 3) + 1])
+			W.set(sign * x_abs, 1, -119, fls[((i + 1) % 3) + 1])
+		end
+		for i, z in ipairs({ -105, -101, -97, -83, -79, -75 }) do
+			W.set(sign * 52, 1, z, fls[(i % 3) + 1])
+			if z == -101 or z == -79 then W.set(sign * 54, 1, z, "topiary") end
+		end
 	end
 
 	-- South Gateway Arch at Z = -115..-113, X = -6..6 (open 7-wide portal X = -3..3, y = 1..5).
@@ -828,14 +908,18 @@ local function build_south_park(W)
 		"# Amber Parterre (4mm)\n23x23 square · Eight symmetries around one spire",
 		"east parterre plaque")
 
-	-- Perimeter shade trees & lawns (strictly inside X=-60..60, Z=-120..-70 so canopies stay inside campus_south).
+	-- Perimeter shade trees & lawns (strictly inside X=-60..60, Z=-120..-70 and clear of diagonal walks).
 	for _, t in ipairs({
-		{ -55, -116, 4 }, { -43, -116, 5 }, { -29, -116, 4 }, { -16, -116, 5 },
-		{ 16, -116, 5 },  { 29, -116, 4 },  { 43, -116, 5 },  { 55, -116, 4 },
-		{ -56, -103, 4 }, { -56, -90, 5 },  { -56, -76, 4 },
-		{ 56, -103, 4 },  { 56, -90, 5 },   { 56, -76, 4 },
+		{ -30, -117, 4 }, { -16, -116, 5 }, { 16, -116, 5 }, { 30, -117, 4 },
+		{ -56, -104, 4 }, { -56, -77, 4 },  { 56, -104, 4 }, { 56, -77, 4 },
 	}) do
 		W.tree(t[1], t[2], t[3])
+	end
+	for _, p in ipairs({
+		{ -44, -106, 4 }, { 44, -106, 4 }, { -56, -96, 4 }, { 56, -96, 4 },
+		{ -56, -84, 4 },  { 56, -84, 4 },  { -26, -73, 4 }, { 26, -73, 4 },
+	}) do
+		W.pine_tree(p[1], p[2], p[3])
 	end
 end
 
@@ -1205,6 +1289,146 @@ local function build_amphitheatre(W)
 		"amphitheatre plaque")
 end
 
+local function build_bravais_orchard_chess(W)
+	-- SW Corner Lawn (X = -126..-70, Z = -68..-35): Bravais Orchard & Outdoor Symmetry Chess Pavilion.
+	local cx, cz = -93, -51
+
+	-- Outer slate-bordered Chess Pavilion terrace (X = -104..-82, Z = -62..-40).
+	for x = -104, -82 do
+		for z = -62, -40 do
+			local edge = x == -104 or x == -82 or z == -62 or z == -40
+			W.set(x, 0, z, edge and "slate_tile" or "plaza")
+		end
+	end
+	-- Exact 2D p4m (D4) checkered travertine-and-slate patio (15x15 centered at (-93, -51)).
+	for dx = -7, 7 do
+		for dz = -7, 7 do
+			local x, z = cx + dx, cz + dz
+			local mat
+			if math.abs(dx) <= 1 and math.abs(dz) <= 1 then
+				mat = "mosaic_4"
+			elseif (math.abs(dx) + math.abs(dz)) % 2 == 0 then
+				mat = "plaza"
+			else
+				mat = "slate_tile"
+			end
+			W.set(x, 0, z, mat)
+		end
+	end
+	-- Open cardinal patio thresholds.
+	for z = -53, -49 do
+		W.set(-104, 0, z, "plaza")
+		W.set(-82, 0, z, "plaza")
+	end
+	for x = -95, -91 do
+		W.set(x, 0, -62, "plaza")
+		W.set(x, 0, -40, "plaza")
+	end
+
+	-- North Timber Pergola & interactive Bragg/2D Symmetry Chalkboard bay (X = -101..-85, Z = -43..-37).
+	for x = -101, -85 do
+		for z = -43, -37 do
+			W.set(x, 0, z, (x == -101 or x == -85 or z == -37) and "slate_tile" or "plaza")
+		end
+	end
+	for _, px in ipairs({ -101, -93, -85 }) do
+		for _, pz in ipairs({ -43, -37 }) do
+			W.set(px, 1, pz, "slate")
+			for y = 2, 4 do W.set(px, y, pz, "wood_beam") end
+		end
+	end
+	for x = -101, -85 do
+		for z = -43, -37 do
+			local beam = x == -101 or x == -93 or x == -85 or z == -43 or z == -37 or (x + 101) % 4 == 0
+			W.set(x, 5, z, beam and "wood_beam" or "roof_glass")
+		end
+	end
+	W.set(-97, 4, -40, "lantern")
+	W.set(-89, 4, -40, "lantern")
+	-- Solid stone backing wall (Z = -37) + interactive chalkboard (Z = -38, X = -95..-91, y = 2..3).
+	local chess_bragg_meta = { interact = "bragg_lab", infotext = "Chalkboard: 2D p4m Symmetry & Bragg's Law Lab (click)" }
+	for x = -96, -90 do
+		for y = 1, 4 do W.set(x, y, -37, y == 1 and "slate" or "stone_brick") end
+	end
+	for x = -95, -91 do
+		W.set(x, 1, -38, "slate")
+		W.set(x, 2, -38, "chalkboard")
+		W.set(x, 3, -38, "chalkboard")
+		W.meta(x, 2, -38, chess_bragg_meta)
+		W.meta(x, 3, -38, chess_bragg_meta)
+	end
+
+	-- Patio benches, corner lanterns, and ornamental crystal chess-rook markers.
+	for z = -54, -48 do
+		if z ~= -51 then
+			W.set(-103, 1, z, "bench", FACE.e)
+			W.set(-83, 1, z, "bench", FACE.w)
+		end
+	end
+	for _, x in ipairs({ -99, -98, -97, -89, -88, -87 }) do
+		W.set(x, 1, -61, "bench", FACE.n)
+	end
+	for _, cp in ipairs({ { -104, -62 }, { -82, -62 }, { -104, -40 }, { -82, -40 } }) do
+		W.bollard(cp[1], cp[2])
+	end
+	for _, rp in ipairs({ { -102, -60, "cyan" }, { -84, -60, "amber" }, { -102, -42, "amber" }, { -84, -42, "cyan" } }) do
+		W.set(rp[1], 1, rp[2], "marble")
+		W.set(rp[1], 2, rp[2], "crystal_" .. rp[3])
+	end
+
+	-- Connecting walks: west to town_sw Botanical Glasshouse (X = -128), east to West Boulevard, south to Z = -70.
+	for x = -128, -105 do
+		W.set(x, 0, -53, "slate_tile")
+		for z = -52, -50 do W.set(x, 0, z, "plaza") end
+		W.set(x, 0, -49, "slate_tile")
+	end
+	for x = -81, -66 do
+		W.set(x, 0, -53, "slate_tile")
+		for z = -52, -50 do W.set(x, 0, z, "plaza") end
+		W.set(x, 0, -49, "slate_tile")
+	end
+	for z = -70, -63 do
+		W.set(-95, 0, z, "slate_tile")
+		for x = -94, -92 do W.set(x, 0, z, "plaza") end
+		W.set(-91, 0, z, "slate_tile")
+	end
+
+	-- Bravais Orchard (X = -126..-106, Z = -67..-36): rectangular 2x4 lattice of alternating pine & oak trees.
+	for z = -66, -37 do
+		if z < -53 or z > -49 then W.set(-117, 0, z, "path") end
+	end
+	local orchard = {
+		{ -123, -64, "pine" }, { -111, -64, "oak" },
+		{ -123, -57, "oak" },  { -111, -57, "pine" },
+		{ -123, -44, "pine" }, { -111, -44, "oak" },
+		{ -123, -37, "oak" },  { -111, -37, "pine" },
+	}
+	for _, ot in ipairs(orchard) do
+		if ot[3] == "pine" then W.pine_tree(ot[1], ot[2], 4) else W.tree(ot[1], ot[2], 4) end
+		W.set(ot[1] + 2, 1, ot[2], ot[3] == "pine" and "flower_blue" or "flower_white")
+		W.set(ot[1] - 2, 1, ot[2], "flower_pink")
+	end
+	W.bollard(-117, -64)
+	W.bollard(-117, -40)
+	W.set(-119, 1, -54, "topiary")
+	W.set(-115, 1, -48, "topiary")
+
+	-- East pocket flower garden between West Park Spine and West Boulevard (X = -74..-68, Z = -64..-38).
+	for _, gz in ipairs({ -62, -57, -45, -40 }) do
+		W.set(-72, 1, gz, "topiary")
+		W.set(-70, 1, gz, gz < -50 and "flower_white" or "flower_pink")
+		W.set(-74, 1, gz, "flower_blue")
+	end
+	W.set(-72, 1, -60, "bench", FACE.w)
+	W.set(-72, 1, -42, "bench", FACE.w)
+	W.bollard(-74, -64)
+	W.bollard(-74, -38)
+
+	W.stele(-87, -64, "s",
+		"# Bravais Orchard & Chess Patio\n2D p4m checkerboard · Click pergola chalkboard",
+		"bravais orchard chess plaque")
+end
+
 local function build_west_park(W)
 	-- North-south West Park Spine path linking Café Lattice, Gazebo, Maze, and Amphitheatre.
 	for z = -66, 66 do
@@ -1219,24 +1443,30 @@ local function build_west_park(W)
 	for z = -67, -33 do
 		for x = -78, -77 do W.set(x, 0, z, "plaza") end
 	end
+	-- West connector from Amphitheatre out to town_nw Artisans' Quarter (X = -128..-120, Z = 65..68).
+	for x = -128, -120 do
+		W.set(x, 0, 65, "slate_tile")
+		W.set(x, 0, 66, "plaza")
+		W.set(x, 0, 67, "plaza")
+		W.set(x, 0, 68, "slate_tile")
+	end
 
+	build_bravais_orchard_chess(W)
 	build_cafe_lattice(W)
 	build_hedge_maze(W)
 	build_crystal_gazebo(W)
 	build_amphitheatre(W)
 
-	-- Bravais Park landscaping: trees, flowers, and benches in open lawns (strictly inside X=-126..-68, Z=-66..88).
+	-- Bravais Park landscaping north of Z = -34 (strictly inside X=-126..-68, Z=-34..88).
 	for _, t in ipairs({
-		{ -118, -56, 5 }, { -104, -54, 4 }, { -88, -56, 5 }, { -72, -52, 4 },
-		{ -116, -34, 4 }, { -108, -18, 5 }, { -118, -4, 4 },
+		{ -116, -30, 4 }, { -108, -18, 5 }, { -118, -4, 4 },
 		{ -96, -2, 4 },   { -84, 0, 4 },    { -70, 4, 4 },
 		{ -114, 49, 4 },  { -86, 48, 5 },   { -70, 46, 4 },
-		{ -122, 62, 4 },  { -122, 82, 5 },
+		{ -122, 58, 4 },  { -122, 82, 5 },
 	}) do
 		W.tree(t[1], t[2], t[3])
 	end
 	for _, fl in ipairs({
-		{ -100, -44, "flower_white" }, { -96, -42, "flower_blue" }, { -88, -40, "flower_pink" },
 		{ -106, -6, "flower_blue" },   { -90, 2, "flower_white" },  { -72, 10, "flower_pink" },
 		{ -92, 50, "flower_white" },   { -72, 56, "flower_blue" },
 	}) do
@@ -1704,6 +1934,249 @@ local function build_observatory(W)
 	W.sign_wall(94, 7.5, 26, "s", "banner", "# X-RAY DIFFRACTION OBSERVATORY\n4-fold Laue skylight · Reciprocal space dome", "observatory entrance banner")
 end
 
+local function build_hauy_courtyard(W)
+	-- SE Corner Lawn (X = 70..126, Z = -68..-36): Haüy Cleavage Courtyard & Calcite Fountain.
+	local cx, cz = 98, -52
+
+	-- Paved stone courtyard floor (X = 76..120, Z = -64..-40) with trigonal mosaic_3 diamond inlay.
+	for x = 76, 120 do
+		for z = -64, -40 do
+			local edge = x == 76 or x == 120 or z == -64 or z == -40
+			local d = math.abs(x - cx) + math.abs(z - cz)
+			local mat = edge and "slate_tile" or ((d <= 9 and d >= 7) and "mosaic_3" or "plaza")
+			W.set(x, 0, z, mat)
+		end
+	end
+	-- Open cardinal approaches: west to East Boulevard, east to town_se Guild Hall/Mine, north & south.
+	for x = 67, 76 do
+		W.set(x, 0, -54, "slate_tile")
+		for z = -53, -51 do W.set(x, 0, z, "plaza") end
+		W.set(x, 0, -50, "slate_tile")
+	end
+	for x = 120, 128 do
+		W.set(x, 0, -54, "slate_tile")
+		for z = -53, -51 do W.set(x, 0, z, "plaza") end
+		W.set(x, 0, -50, "slate_tile")
+	end
+	for z = -70, -64 do
+		W.set(96, 0, z, "slate_tile")
+		for x = 97, 99 do W.set(x, 0, z, "plaza") end
+		W.set(100, 0, z, "slate_tile")
+	end
+	for z = -40, -35 do
+		W.set(96, 0, z, "slate_tile")
+		for x = 97, 99 do W.set(x, 0, z, "plaza") end
+		W.set(100, 0, z, "slate_tile")
+	end
+
+	-- Stone colonnade framing the courtyard perimeter (with wide 5-block portals on all 4 sides).
+	for x = 76, 120 do
+		for _, z in ipairs({ -64, -40 }) do
+			local in_gate = math.abs(x - cx) <= 2
+			W.set(x, 5, z, "stone_brick")
+			W.set(x, 6, z, "copper_roof")
+			if not in_gate and (x == 76 or x == 120 or math.abs(x - cx) == 3 or (x - 76) % 6 == 0) then
+				W.set(x, 1, z, "slate")
+				for y = 2, 4 do W.set(x, y, z, "pillar") end
+			elseif not in_gate and (x - 76) % 6 == 3 then
+				W.set(x, 4, z, "lantern")
+			end
+		end
+	end
+	for z = -63, -41 do
+		for _, x in ipairs({ 76, 120 }) do
+			local in_gate = math.abs(z - cz) <= 2
+			W.set(x, 5, z, "stone_brick")
+			W.set(x, 6, z, "copper_roof")
+			if not in_gate and (math.abs(z - cz) == 3 or (z + 64) % 6 == 0) then
+				W.set(x, 1, z, "slate")
+				for y = 2, 4 do W.set(x, y, z, "pillar") end
+			elseif not in_gate and (z + 64) % 6 == 3 then
+				W.set(x, 4, z, "lantern")
+			end
+		end
+	end
+
+	-- Stepped rhombohedral / octahedral Calcite Fountain centered at (98, -52).
+	for dx = -5, 5 do
+		for dz = -5, 5 do
+			local x, z = cx + dx, cz + dz
+			local adx, adz = math.abs(dx), math.abs(dz)
+			local rim = adx == 5 or adz == 5
+			W.set(x, 0, z, (not rim and (dx == 0 or dz == 0)) and "mosaic_3" or "slate_tile")
+			if rim then
+				W.set(x, 1, z, "marble")
+				if adx == 5 and adz == 5 then W.set(x, 2, z, "lantern") end
+			else
+				W.set(x, 1, z, "water_tile")
+			end
+		end
+	end
+	local calcite_meta = {
+		interact = "specimen",
+		specimen = "calcite",
+		infotext = "Calcite Cleavage Fountain (-3m) (click for mineral card)",
+	}
+	for dx = -2, 2 do
+		for dz = -2, 2 do
+			if math.abs(dx) + math.abs(dz) <= 2 then
+				W.set(cx + dx, 1, cz + dz, "marble")
+				if math.abs(dx) + math.abs(dz) <= 1 then
+					W.set(cx + dx, 2, cz + dz, "calcite_snow")
+					W.meta(cx + dx, 2, cz + dz, calcite_meta)
+				end
+			end
+		end
+	end
+	for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+		W.set(cx + d[1], 3, cz + d[2], "crystal_block_cyan")
+		W.meta(cx + d[1], 3, cz + d[2], calcite_meta)
+		W.set(cx + d[1], 4, cz + d[2], "crystal_cyan")
+		W.meta(cx + d[1], 4, cz + d[2], calcite_meta)
+	end
+	for y = 3, 5 do
+		W.set(cx, y, cz, y == 4 and "calcite_snow" or "crystal_block_amber")
+		W.meta(cx, y, cz, calcite_meta)
+	end
+	W.set(cx, 6, cz, "crystal_block_cyan")
+	W.meta(cx, 6, cz, calcite_meta)
+	W.set(cx, 7, cz, "crystal_cyan")
+	W.meta(cx, 7, cz, calcite_meta)
+
+	-- 4 Specimen Vitrines in the diagonal bays + wooden benches + perimeter greenery.
+	W.vitrine(84, -45, "cyan",    "calcite",  "Calcite (-3m)")
+	W.vitrine(112, -45, "amber",  "dolomite", "Dolomite (-3)")
+	W.vitrine(84, -59, "purple",  "fluorite", "Fluorite (m-3m)")
+	W.vitrine(112, -59, "emerald","halite",   "Halite (m-3m)")
+
+	for _, x in ipairs({ 89, 90, 91, 105, 106, 107 }) do
+		W.set(x, 1, -62, "bench", FACE.n)
+		W.set(x, 1, -42, "bench", FACE.s)
+	end
+	for _, z in ipairs({ -57, -56, -48, -47 }) do
+		W.set(78, 1, z, "bench", FACE.e)
+		W.set(118, 1, z, "bench", FACE.w)
+	end
+
+	-- Corner pine/oak trees and flower accents strictly inside campus_east (X = 63..128, Z = -70..90).
+	W.pine_tree(71, -65, 4)
+	W.tree(124, -65, 4)
+	W.tree(71, -39, 4)
+	W.pine_tree(124, -39, 4)
+	for _, fl in ipairs({
+		{ 71, -58, "flower_blue" }, { 71, -46, "flower_white" },
+		{ 124, -58, "flower_pink" }, { 124, -46, "flower_white" },
+		{ 84, -37, "flower_blue" }, { 112, -37, "flower_pink" },
+	}) do
+		W.set(fl[1], 1, fl[2], fl[3])
+	end
+
+	W.stele(88, -52, "w",
+		"# Haüy Cleavage Courtyard\nCalcite breaks into identical rhombohedra (-3m)",
+		"hauy cleavage courtyard plaque")
+end
+
+local function build_sundial_terrace(W)
+	-- NE Corner Lawn (X = 74..126, Z = 64..88): Astronomer's Sundial Terrace.
+	local cx, cz, R = 100, 76, 11
+
+	-- Circular stone sundial dial face (r <= 11.2) with central mosaic_6 rose.
+	for dx = -R, R do
+		for dz = -R, R do
+			local r = math.sqrt(dx * dx + dz * dz)
+			if r <= R + 0.2 then
+				local mat = "plaza"
+				if r <= 3.2 then mat = "mosaic_6"
+				elseif r > R - 1.1 then mat = "slate_tile"
+				end
+				W.set(cx + dx, 0, cz + dz, mat)
+			end
+		end
+	end
+	-- 12 Radial hour-sector rays inlaid in slate_tile (every 30 degrees).
+	for k = 0, 11 do
+		local ang = k * math.pi / 6
+		local ca, sa = math.cos(ang), math.sin(ang)
+		for step = 7, 19 do
+			local t = step * 0.5
+			local rx = math.floor(cx + t * ca + 0.5)
+			local rz = math.floor(cz + t * sa + 0.5)
+			W.set(rx, 0, rz, "slate_tile")
+		end
+		-- Perimeter hour-marker plinths (keep W/E approach gates at Z = 75..77 clear).
+		local mx = math.floor(cx + 10.4 * ca + 0.5)
+		local mz = math.floor(cz + 10.4 * sa + 0.5)
+		if not (math.abs(mz - cz) <= 1 and math.abs(mx - cx) >= 9) then
+			if k == 3 or k == 9 then
+				W.set(mx, 1, mz, "marble")
+				W.set(mx, 2, mz, "crystal_amber")
+			elseif k % 2 == 0 then
+				W.bollard(mx, mz)
+			else
+				W.set(mx, 1, mz, "topiary")
+			end
+		end
+	end
+	-- Twin gate lantern bollards flanking the open West & East sundial entrances.
+	for _, gp in ipairs({ { 89, 74 }, { 89, 78 }, { 111, 74 }, { 111, 78 } }) do
+		W.bollard(gp[1], gp[2])
+	end
+
+	-- Vertical Gnomon Pillar & north shadow-fin at (100, 76).
+	for dx = -1, 1 do
+		for dz = -1, 1 do
+			if math.abs(dx) + math.abs(dz) <= 1 then W.set(cx + dx, 1, cz + dz, "slate") end
+		end
+	end
+	W.set(cx, 2, cz, "marble")
+	for y = 3, 7 do W.set(cx, y, cz, "slate_pillar") end
+	W.set(cx, 3, cz + 1, "marble")
+	W.set(cx, 4, cz + 1, "wood_beam")
+	W.set(cx, 5, cz + 1, "wood_beam")
+	W.set(cx, 8, cz, "crystal_block_amber")
+	W.set(cx, 9, cz, "crystal_amber")
+
+	-- Paved West Avenue (East Boulevard -> Sundial), East Avenue (Sundial -> town_ne Bell Tower),
+	-- and South Connector down toward Observatory East lawn.
+	for x = 67, 89 do
+		W.set(x, 0, 74, "slate_tile")
+		for z = 75, 77 do W.set(x, 0, z, "plaza") end
+		W.set(x, 0, 78, "slate_tile")
+	end
+	for x = 111, 128 do
+		W.set(x, 0, 74, "slate_tile")
+		for z = 75, 77 do W.set(x, 0, z, "plaza") end
+		W.set(x, 0, 78, "slate_tile")
+	end
+	for z = 58, 74 do
+		W.set(116, 0, z, "slate_tile")
+		W.set(117, 0, z, "plaza")
+		W.set(118, 0, z, "slate_tile")
+	end
+
+	-- Perimeter viewing benches, pine/oak groves, and flowers (all canopies strictly inside campus_east).
+	for x = 98, 102 do
+		W.set(x, 1, 64, "bench", FACE.n)
+		W.set(x, 1, 88, "bench", FACE.s)
+	end
+	W.pine_tree(74, 67, 4)
+	W.tree(74, 85, 4)
+	W.tree(82, 85, 4)
+	W.tree(123, 67, 4)
+	W.pine_tree(123, 85, 4)
+	for _, fl in ipairs({
+		{ 79, 71, "flower_white" }, { 79, 81, "flower_blue" },
+		{ 118, 70, "flower_pink" }, { 118, 82, "flower_white" },
+		{ 114, 66, "flower_blue" }, { 114, 86, "flower_pink" },
+	}) do
+		W.set(fl[1], 1, fl[2], fl[3])
+	end
+
+	W.stele(86, 70, "w",
+		"# Astronomer's Sundial\n12-sector solar dial · Twelve 30° symmetry hours",
+		"sundial terrace plaque")
+end
+
 local function build_east_campus(W)
 	-- East Campus Promenade connecting Library north lawn (Z = 5) to Observatory south entrance (Z = 25).
 	for z = 5, 26 do
@@ -1724,10 +2197,12 @@ local function build_east_campus(W)
 		W.set(x, 0, 43, "slate_tile")
 	end
 
+	build_hauy_courtyard(W)
 	build_royal_library(W)
 	build_observatory(W)
+	build_sundial_terrace(W)
 
-	-- Scholar's garden benches & landscaping in East Campus open lawns (strictly inside X=68..126, Z=-66..88).
+	-- Scholar's garden benches & landscaping in East Campus mid-lawns (strictly inside X=68..126, Z=-34..62).
 	for _, z in ipairs({ 9, 19 }) do
 		W.bollard(91, z)
 		W.bollard(97, z)
@@ -1736,16 +2211,12 @@ local function build_east_campus(W)
 		W.set(x, 1, 11, "bench", FACE.n)
 	end
 	for _, t in ipairs({
-		{ 74, -56, 4 },  { 90, -56, 5 },  { 106, -54, 4 }, { 118, -46, 5 },
-		{ 118, -26, 4 }, { 118, -6, 5 },  { 118, 12, 4 },
-		{ 74, 66, 5 },   { 90, 72, 4 },   { 108, 70, 5 },  { 118, 80, 4 },
-		{ 74, 82, 4 },
+		{ 118, -26, 4 }, { 118, -6, 5 }, { 118, 12, 4 }, { 122, 34, 4 },
 	}) do
 		W.tree(t[1], t[2], t[3])
 	end
 	for _, fl in ipairs({
-		{ 82, -46, "flower_blue" }, { 98, -44, "flower_white" }, { 114, -16, "flower_pink" },
-		{ 82, 20, "flower_white" }, { 106, 18, "flower_blue" },  { 98, 68, "flower_pink" },
+		{ 114, -16, "flower_pink" }, { 82, 20, "flower_white" }, { 106, 18, "flower_blue" },
 	}) do
 		W.set(fl[1], 1, fl[2], fl[3])
 	end
@@ -1843,16 +2314,24 @@ local function build_north_promenade(W)
 	-- Open central approach from North Cross-Boulevard (Z = 96) onto the terrace.
 	for x = -4, 4 do W.set(x, 0, 97, "plaza") end
 
-	-- Marble balustrade along north overlook (z = 136, x = -54..54) & side returns (x = ±54, z = 104..136).
+	-- Marble balustrade along north overlook (z = 136, x = -54..54) with a 7-wide central North Gate
+	-- (x = -3..3) & stone avenue (z = 136..142) connecting cleanly into town_north's Synchrotron Lab.
 	for x = -54, 54 do
-		W.set(x, 0, 136, "slate_tile")
-		W.set(x, 1, 136, "marble")
-		if x % 12 == 0 then
-			W.set(x, 2, 136, "pillar")
-			W.set(x, 3, 136, "lantern")
-		elseif x % 2 == 0 then
-			W.set(x, 2, 136, "post")
+		W.set(x, 0, 136, math.abs(x) <= 3 and "plaza" or "slate_tile")
+		if math.abs(x) > 3 then
+			W.set(x, 1, 136, "marble")
+			if x % 12 == 0 or math.abs(x) == 4 then
+				W.set(x, 2, 136, "pillar")
+				W.set(x, 3, 136, "lantern")
+			elseif x % 2 == 0 then
+				W.set(x, 2, 136, "post")
+			end
 		end
+	end
+	for z = 137, 142 do
+		W.set(-4, 0, z, "slate_tile")
+		for x = -3, 3 do W.set(x, 0, z, "plaza") end
+		W.set(4, 0, z, "slate_tile")
 	end
 	for _, bx in ipairs({ -54, 54 }) do
 		for z = 104, 135 do
