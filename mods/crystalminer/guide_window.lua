@@ -51,7 +51,7 @@ function cm.guide_formspec(id, extra, locked)
 		parts[#parts + 1] = "\n<style color=#9FD8FF><b>More, for your tier</b></style>\n"
 		for _, l in ipairs(extra) do parts[#parts + 1] = esc(l) .. "\n" end
 	end
-	local fs = { "formspec_version[4]size[17,10.4]bgcolor[#141A26F0;true]",
+	local fs = { "formspec_version[4]size[17,10.4]bgcolor[#141A26F0;both;#00000060]",
 		"hypertext[" .. text_x .. ",0.4;" .. text_w .. ",8.6;guide;" .. table.concat(parts) .. "]",
 		"button_exit[" .. (17 - 5.4) .. ",9.3;5,0.8;ok;OK, let's go]",
 		"label[0.5,9.7;" .. core.formspec_escape("Type /explain to see this again.") .. "]" }

@@ -592,13 +592,13 @@ function cm.persona_formspec(name)
 		"style[p_action;bgcolor=#0F766E;textcolor=#FFFFFF]",
 		"style[p_close;bgcolor=#334155]",
 		"box[0.3,0.3;16.4,1.15;#1E2433FF]",
-		"hypertext[0.55,0.42;" .. (meta.action and "9.1" or "12.8") .. ",0.95;phdr;<global size=15 color=#F8FAFC>"
+		"hypertext[0.55,0.42;" .. (meta.action and "8.1" or "12.8") .. ",0.95;phdr;<global size=15 color=#F8FAFC>"
 			.. "<style size=21 color=" .. meta.accent .. "><b>" .. esc(st.npc_name) .. "</b></style>"
 			.. "  <style size=14 color=#CBD5E1>" .. esc(meta.title) .. "</style>\n"
 			.. "<style size=12 color=" .. (online and "#86EFAC" or "#FCD34D") .. ">" .. esc(badge) .. "</style>]",
 	}
 	if meta.action and meta.action.label then
-		fs[#fs + 1] = "button[9.8,0.52;4.3,0.7;p_action;" .. core.formspec_escape(meta.action.label) .. "]"
+		fs[#fs + 1] = "button[8.8,0.52;5.3,0.7;p_action;" .. core.formspec_escape(meta.action.label) .. "]"
 	end
 	fs[#fs + 1] = "button_exit[14.3,0.52;2.15,0.7;p_close;Close]"
 	fs[#fs + 1] = "box[0.3,1.65;16.4,6.45;#0D1220FF]"

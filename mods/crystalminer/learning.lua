@@ -587,9 +587,9 @@ local function class_formspec(rows, recs, view_scope)
 		"formspec_version[4]size[14.6,10.5]",
 		"label[0.4,0.55;" .. core.formspec_escape("Class progress (" .. #rows .. " players) — " .. CLASS_VIEW_LABELS[view_scope]) .. "]",
 		"style[" .. CLASS_VIEW_BUTTONS[view_scope] .. ";bgcolor=#3B6EA5]",
-		"button[8.4,0.2;1.8,0.7;scope_all;All]",
-		"button[10.35,0.2;1.9,0.7;scope_full;Full (11)]",
-		"button[12.4,0.2;1.8,0.7;scope_intro;Intro (5)]",
+		"button[8.25,0.2;1.65,0.7;scope_all;All]",
+		"button[10.05,0.2;2.00,0.7;scope_full;Full (11)]",
+		"button[12.20,0.2;2.00,0.7;scope_intro;Intro (5)]",
 		"tablecolumns[text;text,align=center;text,align=center;text,align=center;text,align=center;text,align=center;text,align=center;text]",
 		"table[0.4,1.1;13.8,6.8;class;Name,Tier,Answered," .. pre_col .. "," .. post_col .. ",Predictions right,Discoveries,Online",
 	}

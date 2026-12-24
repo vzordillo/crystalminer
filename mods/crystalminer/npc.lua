@@ -259,10 +259,10 @@ function cm.npc_dialog_formspec(spec, line_idx)
 	}
 
 	if spec.action and spec.action.label then
-		fs[#fs + 1] = "button[0.3,5.65;5.6,0.9;npc_action;" .. core.formspec_escape(spec.action.label) .. "]"
-		fs[#fs + 1] = "button[6.15,5.65;4.2,0.9;npc_next;"
+		fs[#fs + 1] = "button[0.3,5.65;6.5,0.9;npc_action;" .. core.formspec_escape(spec.action.label) .. "]"
+		fs[#fs + 1] = "button[7.05,5.65;3.8,0.9;npc_next;"
 			.. core.formspec_escape("Next (" .. idx .. "/" .. total .. ") >") .. "]"
-		fs[#fs + 1] = "button_exit[10.6,5.65;3.3,0.9;npc_close;Close]"
+		fs[#fs + 1] = "button_exit[11.1,5.65;2.8,0.9;npc_close;Close]"
 	else
 		fs[#fs + 1] = "button[0.3,5.65;7.2,0.9;npc_next;"
 			.. core.formspec_escape("Next (" .. idx .. "/" .. total .. ") >") .. "]"

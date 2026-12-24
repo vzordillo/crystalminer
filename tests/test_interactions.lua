@@ -1088,4 +1088,145 @@ T.run("Densified museum interiors (furniture.lua): Compass Rose, Gallery 1-3 sig
 	end
 end)
 
+---------------------------------------------------------------------------- 14. Formspec UI Hygiene & Anti-Clipping Guards
+
+T.run("Formspec UI hygiene: zero bgcolor[...;true], zero clipped buttons, zero overlaps across all modals", function()
+	local function utf8_len(s)
+		local n = 0
+		for _ in tostring(s or ""):gmatch("[%z\1-\127\194-\244][\128-\191]*") do n = n + 1 end
+		return n
+	end
+	local function unescape(s) return (s:gsub("\\(.)", "%1")) end
+	local function parse_buttons(fs)
+		local out = {}
+		local i, len, in_scroll = 1, #fs, false
+		while i <= len do
+			local s, e, kind = fs:find("([a-z_]+)%[", i)
+			if not s then break end
+			if kind == "scroll_container" then in_scroll = true
+			elseif kind == "scroll_container_end" then in_scroll = false end
+			if kind == "button" or kind == "button_exit" then
+				local j, buf = e + 1, {}
+				while j <= len do
+					local ch = fs:sub(j, j)
+					if ch == "\\" and j < len then buf[#buf + 1] = fs:sub(j, j + 1); j = j + 2
+					elseif ch == "]" then break
+					else buf[#buf + 1] = ch; j = j + 1 end
+				end
+				local inner = table.concat(buf)
+				local parts, cur, k = {}, {}, 1
+				while k <= #inner do
+					local ch = inner:sub(k, k)
+					if ch == "\\" and k < #inner then cur[#cur + 1] = inner:sub(k, k + 1); k = k + 2
+					elseif ch == ";" then parts[#parts + 1] = table.concat(cur); cur = {}; k = k + 1
+					else cur[#cur + 1] = ch; k = k + 1 end
+				end
+				parts[#parts + 1] = table.concat(cur)
+				local x, y = parts[1]:match("^([^,]+),([^,]+)$")
+				local w, h = parts[2]:match("^([^,]+),([^,]+)$")
+				local label = unescape(parts[4] or "")
+				local max_line = 0
+				for line in (label .. "\n"):gmatch("(.-)\n") do
+					local l = utf8_len(line)
+					if l > max_line then max_line = l end
+				end
+				out[#out + 1] = {
+					x = tonumber(x), y = tonumber(y), w = tonumber(w), h = tonumber(h),
+					name = parts[3] or "", label = label, chars = max_line, scroll = in_scroll,
+				}
+				i = j + 1
+			else
+				i = e + 1
+			end
+		end
+		return out
+	end
+
+	-- 1. Zero bgcolor[...;true] across every Lua file in mods/crystalminer/
+	local p_ls = assert(io.popen("ls mods/crystalminer/*.lua"))
+	local lua_files = p_ls:read("*a")
+	p_ls:close()
+	local file_count = 0
+	for path in lua_files:gmatch("[^\r\n]+") do
+		file_count = file_count + 1
+		local f = assert(io.open(path, "rb"))
+		local src = f:read("*a")
+		f:close()
+		T.ok(src:find("bgcolor%[[^%]]*;true%]") == nil,
+			path .. " must not use bgcolor[...;true] (leaves formspec window transparent in formspec_version[4])")
+	end
+	T.ok(file_count >= 50, "scanned all crystalminer Lua modules (" .. file_count .. ")")
+
+	-- 2. Every button in every state of every modal passes anti-clipping and zero-overlap checks
+	local all_read = {}
+	for _, bk in ipairs(B.list) do all_read[bk.id] = true end
+	local cases = {
+		{ "bragg:lab", I.bragg_formspec(I.default_bragg_state()) },
+		{ "bragg:ref", I.bragg_formspec({ tab = "ref", d = 2.5, theta = 30, source = "cu", n = 1, notice = "" }) },
+		{ "shop", I.unit_cell_shop_formspec("gemstone_vault", "Equipped!") },
+		{ "maze_finish", I.maze_finish_formspec(14.5, 14.5, true) },
+		{ "stage_demo", I.stage_demo_formspec("roto_bar4", "Running") },
+		{ "notebook:?", I.mystery_notebook_formspec(I.default_notebook()) },
+		{ "notebook:yes", I.mystery_notebook_formspec({ r2 = "yes", r3 = "no", r4 = "yes", mv = "no", mh = "yes", inv = "yes", cnt = 48 }) },
+		{ "geode:chal", I.geode_lab_formspec({ tab = "challenge", target_idx = 3, step_hardness = true, step_cleavage = true, step_habit = true, solved = true }) },
+		{ "books:cat:all", B.catalog_formspec({ read_map = all_read, read_count = 14, highlight = all_read }) },
+		{ "books:cat:empty", B.catalog_formspec({}) },
+	}
+	for _, s in ipairs(I.LAUE_SAMPLES) do
+		cases[#cases + 1] = { "diff:" .. s.id, I.diffractometer_formspec(s.id, true, 1) }
+	end
+	for _, d in ipairs(I.CAFE_DRINKS) do
+		cases[#cases + 1] = { "cafe:" .. d.id, I.cafe_formspec(d.id, true) }
+	end
+	for _, sp in ipairs(I.SPECIMENS) do
+		cases[#cases + 1] = { "spec:" .. sp.id, I.specimen_formspec(sp.id) }
+	end
+	for ei = 1, #I.SYNCHROTRON_ENERGIES do
+		cases[#cases + 1] = { "sync:e" .. ei, I.synchrotron_formspec({ energy_idx = ei, plane_id = "lysozyme", theta_max = 90 }) }
+	end
+	for _, sp in ipairs(I.GEODE_SPECIES) do
+		cases[#cases + 1] = { "geode:cat:" .. sp.id, I.geode_lab_formspec({ tab = "catalog", selected = sp.id }) }
+	end
+	for _, tp in ipairs(I.GLASSHOUSE_TOPICS) do
+		cases[#cases + 1] = { "glasshouse:" .. tp.id, I.glasshouse_formspec(tp.id) }
+	end
+	for _, tier in ipairs({ 0, 1, 4 }) do
+		cases[#cases + 1] = { "atlas:town:t" .. tier, I.continent_atlas_formspec({ x = 0, y = 1, z = 70 }, tier, "") }
+		cases[#cases + 1] = { "atlas:cont:t" .. tier, I.continent_atlas_formspec({ x = 1040, y = 1, z = 1040 }, tier, "Locked") }
+	end
+	for _, bk in ipairs(B.list) do
+		cases[#cases + 1] = { "book:" .. bk.id, B.book_formspec(bk.id, 2, { read_map = all_read, read_count = 14 }) }
+	end
+
+	local checked_buttons = 0
+	for _, c in ipairs(cases) do
+		local tag, fs = c[1], c[2]
+		T.ok(fs:find("bgcolor%[[^%]]*;true%]") == nil, tag .. " has solid modal bgcolor")
+		local btns = parse_buttons(fs)
+		local sz_w, sz_h = fs:match("size%[([^,]+),([^%]]+)%]")
+		sz_w, sz_h = tonumber(sz_w), tonumber(sz_h)
+		for idx, b in ipairs(btns) do
+			checked_buttons = checked_buttons + 1
+			local need = b.chars * 0.160 + 0.30
+			T.ok(b.w and b.w >= need, string.format(
+				"%s button '%s' clips text: w=%.2f < need=%.2f (chars=%d, label=%q)",
+				tag, b.name, b.w or -1, need, b.chars, b.label))
+			if not b.scroll and sz_w and sz_h then
+				T.ok(b.x >= 0 and b.y >= 0 and b.x + b.w <= sz_w + 0.01 and b.y + b.h <= sz_h + 0.01,
+					string.format("%s button '%s' stays inside modal bounds", tag, b.name))
+			end
+			for j = idx + 1, #btns do
+				local o = btns[j]
+				if b.scroll == o.scroll then
+					local ox = math.min(b.x + b.w, o.x + o.w) - math.max(b.x, o.x)
+					local oy = math.min(b.y + b.h, o.y + o.h) - math.max(b.y, o.y)
+					T.ok(not (ox > 0.005 and oy > 0.005), string.format(
+						"%s buttons '%s' and '%s' overlap (ox=%.2f, oy=%.2f)", tag, b.name, o.name, ox, oy))
+				end
+			end
+		end
+	end
+	T.ok(checked_buttons >= 500, "verified >= 500 formspec buttons (" .. checked_buttons .. ")")
+end)
+
 T.finish()

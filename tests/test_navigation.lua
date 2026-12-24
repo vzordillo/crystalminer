@@ -577,4 +577,109 @@ T.run("STRICT ZERO 4/m or CrystalMiner leaks across source & all rendered map fo
 	T.eq(count_gsets("mods/crystalminer/init.lua"), 1, "init.lua has GSET == 1")
 end)
 
+T.run("Formspec UI hygiene: zero bgcolor[...;true], zero clipped buttons, zero overlaps across all /map tabs", function()
+	local function utf8_len(s)
+		local n = 0
+		for _ in tostring(s or ""):gmatch("[%z\1-\127\194-\244][\128-\191]*") do n = n + 1 end
+		return n
+	end
+	local function unescape(s) return (s:gsub("\\(.)", "%1")) end
+	local function parse_buttons(fs)
+		local out = {}
+		local i, len, in_scroll = 1, #fs, false
+		while i <= len do
+			local s, e, kind = fs:find("([a-z_]+)%[", i)
+			if not s then break end
+			if kind == "scroll_container" then in_scroll = true
+			elseif kind == "scroll_container_end" then in_scroll = false end
+			if kind == "button" or kind == "button_exit" then
+				local j, buf = e + 1, {}
+				while j <= len do
+					local ch = fs:sub(j, j)
+					if ch == "\\" and j < len then buf[#buf + 1] = fs:sub(j, j + 1); j = j + 2
+					elseif ch == "]" then break
+					else buf[#buf + 1] = ch; j = j + 1 end
+				end
+				local inner = table.concat(buf)
+				local parts, cur, k = {}, {}, 1
+				while k <= #inner do
+					local ch = inner:sub(k, k)
+					if ch == "\\" and k < #inner then cur[#cur + 1] = inner:sub(k, k + 1); k = k + 2
+					elseif ch == ";" then parts[#parts + 1] = table.concat(cur); cur = {}; k = k + 1
+					else cur[#cur + 1] = ch; k = k + 1 end
+				end
+				parts[#parts + 1] = table.concat(cur)
+				local x, y = parts[1]:match("^([^,]+),([^,]+)$")
+				local w, h = parts[2]:match("^([^,]+),([^,]+)$")
+				local label = unescape(parts[4] or "")
+				local max_line = 0
+				for line in (label .. "\n"):gmatch("(.-)\n") do
+					local l = utf8_len(line)
+					if l > max_line then max_line = l end
+				end
+				out[#out + 1] = {
+					x = tonumber(x), y = tonumber(y), w = tonumber(w), h = tonumber(h),
+					name = parts[3] or "", label = label, chars = max_line, scroll = in_scroll,
+				}
+				i = j + 1
+			else
+				i = e + 1
+			end
+		end
+		return out
+	end
+
+	-- Verify ZERO bgcolor[...;true] across mods/crystalminer/*.lua
+	local p_ls = assert(io.popen("ls mods/crystalminer/*.lua"))
+	local lua_files = p_ls:read("*a")
+	p_ls:close()
+	for path in lua_files:gmatch("[^\r\n]+") do
+		local f = assert(io.open(path, "rb"))
+		local src = f:read("*a")
+		f:close()
+		T.ok(src:find("bgcolor%[[^%]]*;true%]") == nil, path .. " has zero bgcolor[...;true]")
+	end
+
+	local checked = 0
+	for tab = 1, 3 do
+		for _, tier in ipairs({ 0, 1, 4 }) do
+			for _, trk in ipairs({ false, true }) do
+				local fs = N.map_formspec({
+					pos = tab == 2 and { x = 146, y = -18, z = -76 }
+						or (tab == 3 and { x = 480, y = 1, z = 480 } or { x = 0, y = 1, z = -44 }),
+					yaw = 0,
+					tab = tab,
+					tier = tier,
+					tracked_id = trk and (tab == 2 and "amethyst_cathedral" or (tab == 3 and "mystery_lab" or "market")) or nil,
+				})
+				T.ok(fs:find("bgcolor%[[^%]]*;both;", 1) ~= nil, "tab=" .. tab .. " uses solid both bgcolor")
+				local btns = parse_buttons(fs)
+				local sz_w, sz_h = fs:match("size%[([^,]+),([^%]]+)%]")
+				sz_w, sz_h = tonumber(sz_w), tonumber(sz_h)
+				for idx, b in ipairs(btns) do
+					checked = checked + 1
+					local need = b.chars * 0.160 + 0.30
+					T.ok(b.w and b.w >= need, string.format(
+						"/map tab=%d tier=%d button '%s' clips text: w=%.2f < need=%.2f (chars=%d, label=%q)",
+						tab, tier, b.name, b.w or -1, need, b.chars, b.label))
+					if not b.scroll and sz_w and sz_h then
+						T.ok(b.x >= 0 and b.y >= 0 and b.x + b.w <= sz_w + 0.01 and b.y + b.h <= sz_h + 0.01,
+							string.format("/map tab=%d button '%s' inside bounds", tab, b.name))
+					end
+					for j = idx + 1, #btns do
+						local o = btns[j]
+						if b.scroll == o.scroll then
+							local ox = math.min(b.x + b.w, o.x + o.w) - math.max(b.x, o.x)
+							local oy = math.min(b.y + b.h, o.y + o.h) - math.max(b.y, o.y)
+							T.ok(not (ox > 0.005 and oy > 0.005), string.format(
+								"/map tab=%d buttons '%s' and '%s' overlap (ox=%.2f, oy=%.2f)", tab, b.name, o.name, ox, oy))
+						end
+					end
+				end
+			end
+		end
+	end
+	T.ok(checked >= 400, "verified >= 400 /map buttons (" .. checked .. ")")
+end)
+
 T.finish()

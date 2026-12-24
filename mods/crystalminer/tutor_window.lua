@@ -62,7 +62,7 @@ end
 
 -- Text in a bubble is 15 px. In a 1280 x 800 window a formspec unit is about 54 px, which fits 7.5 characters of it and a line is 0.33 units; the margins here leave room for a larger GUI scale, so a bubble is rather a little too tall than cut off.
 local CHARS_PER_UNIT, LINE, PAD = 6.4, 0.37, 0.18
-local VIEW_X, VIEW_Y, VIEW_W, VIEW_H = 5.3, 0.4, 11.9, 7.7
+local VIEW_X, VIEW_Y, VIEW_W, VIEW_H = 5.3, 0.4, 12.2, 7.7
 local BUBBLE_W, ICON = 9.4, 0.75
 local COLOURS = { user = "#1F3A5A", assistant = "#2B2346", error = "#4A2228", note = "#2B2346" }
 
@@ -148,7 +148,7 @@ function cm.tutor_formspec(name)
 	local note = "<global size=12 color=#8A8FA3>" .. esc(TC.disclaimer)
 		.. (service() and (" Powered by " .. esc(service()) .. ".") or "")
 	local fs = {
-		"formspec_version[4]size[18,11]",
+		"formspec_version[4]size[18.3,11]",
 		"bgcolor[#141A26F5;both;#00000050]",
 		"style_type[button;bgcolor=#4A3A7A;textcolor=#F4F0FF]",
 		"style[send;bgcolor=#7A52D0;textcolor=#FFFFFF]",
@@ -160,25 +160,25 @@ function cm.tutor_formspec(name)
 		"button[0.55,9.0;4.1,0.75;new;New chat]",
 		"button_exit[0.55,9.9;4.1,0.75;close;Close]",
 		-- The conversation
-		"box[5.2,0.3;12.5,7.9;#0D1220FF]",
+		"box[5.2,0.3;12.8,7.9;#0D1220FF]",
 		"scroll_container[" .. VIEW_X .. "," .. VIEW_Y .. ";" .. VIEW_W .. "," .. VIEW_H .. ";chat_scroll;vertical;0.1]",
 		table.concat(view),
 		"scroll_container_end[]",
 		"scrollbaroptions[min=0;max=" .. max .. ";smallstep=6;largestep=" .. math.floor(VIEW_H * 10)
 			.. ";thumbsize=" .. math.floor(VIEW_H * 10) .. "]",
-		"scrollbar[17.3,0.4;0.3,7.7;vertical;chat_scroll;" .. max .. "]",
+		"scrollbar[17.6,0.4;0.3,7.7;vertical;chat_scroll;" .. max .. "]",
 	}
 	-- Suggested questions, then the question box (on a box of its own: a field without a border draws no background), then where the answers come from.
 	for i, s in ipairs(c.suggested) do
-		fs[#fs + 1] = "button[" .. (5.2 + (i - 1) * 4.2) .. ",8.35;4.1,0.7;q" .. i .. ";" .. core.formspec_escape(s) .. "]"
+		fs[#fs + 1] = "button[" .. (5.2 + (i - 1) * 4.3) .. ",8.35;4.2,0.7;q" .. i .. ";" .. core.formspec_escape(s) .. "]"
 	end
 	fs[#fs + 1] = "box[5.2,9.25;10.1,0.85;#0D1220FF]"
 	fs[#fs + 1] = "style[msg;border=false;textcolor=#F4F0FF]"
 	fs[#fs + 1] = "field[5.35,9.25;9.9,0.85;msg;;]"
 	fs[#fs + 1] = "field_close_on_enter[msg;false]"
 	fs[#fs + 1] = "set_focus[msg;true]"
-	fs[#fs + 1] = "button[15.45,9.25;2.25,0.85;send;Send]"
-	fs[#fs + 1] = "hypertext[5.2,10.2;12.5,0.75;note;" .. note .. "]"
+	fs[#fs + 1] = "button[15.45,9.25;2.55,0.85;send;Send]"
+	fs[#fs + 1] = "hypertext[5.2,10.2;12.8,0.75;note;" .. note .. "]"
 	return table.concat(fs)
 end
 

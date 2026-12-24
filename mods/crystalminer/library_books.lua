@@ -594,6 +594,33 @@ function B.formspec_escape(s)
 	return pure_formspec_escape(s)
 end
 
+local function utf8_len(s)
+	local n = 0
+	for _ in tostring(s or ""):gmatch("[%z\1-\127\194-\244][\128-\191]*") do n = n + 1 end
+	return n
+end
+
+local function wrap_button_label(text, max_chars)
+	if utf8_len(text) <= max_chars then return text end
+	local words = {}
+	for w in text:gmatch("%S+") do words[#words + 1] = w end
+	local line1, line2 = {}, {}
+	local target = math.floor(utf8_len(text) / 2)
+	local cur = 0
+	for _, w in ipairs(words) do
+		local wl = utf8_len(w)
+		local sep = #line1 == 0 and 0 or 1
+		if #line1 == 0 or (#line2 == 0 and cur + sep + wl <= max_chars and cur < target) then
+			line1[#line1 + 1] = w
+			cur = cur + sep + wl
+		else
+			line2[#line2 + 1] = w
+		end
+	end
+	if #line2 == 0 then return table.concat(line1, " ") end
+	return table.concat(line1, " ") .. "\n" .. table.concat(line2, " ")
+end
+
 local function ht_escape(text)
 	return B.formspec_escape((tostring(text or ""):gsub("\\", "\\\\"):gsub("<", "\\<")))
 end
@@ -631,7 +658,7 @@ function B.catalog_formspec(opts)
 
 	local fs = {
 		"formspec_version[4]size[16.6,10.8]",
-		"bgcolor[#151A26F5;true]",
+		"bgcolor[#151A26F5;both;#00000060]",
 		"style_type[button;bgcolor=#28324A;textcolor=#F2F4FA]",
 		"style[close;bgcolor=#3D4356]",
 		"box[0.3,0.3;16.0,1.25;#1E2638FF]",
@@ -653,7 +680,7 @@ function B.catalog_formspec(opts)
 		elseif is_read then
 			fs[#fs + 1] = "style[" .. btn_name .. ";bgcolor=#213D35;textcolor=#E4F9EE]"
 		end
-		local label = (is_hi and "* " or "") .. i .. ". " .. book.title .. (is_read and " (Read)" or "")
+		local label = wrap_button_label((is_hi and "* " or "") .. i .. ". " .. book.title .. (is_read and " (Read)" or ""), 42)
 		fs[#fs + 1] = string.format("button[%.2f,%.2f;7.75,0.92;%s;%s]",
 			x, y, btn_name, B.formspec_escape(label))
 	end
@@ -682,7 +709,7 @@ function B.book_formspec(book_id, page, opts)
 		.. "<style color=#7CE8B0><b>" .. ht_escape(passport) .. "</b></style>"
 	local fs = {
 		"formspec_version[4]size[15.6,10.4]",
-		"bgcolor[#151A26F5;true]",
+		"bgcolor[#151A26F5;both;#00000060]",
 		"style_type[button;bgcolor=#2D3954;textcolor=#F4F6FC]",
 		"style[close;bgcolor=#3D4356]",
 		"box[0.35,0.35;14.9,1.55;#1E2638FF]",

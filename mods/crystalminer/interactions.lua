@@ -316,16 +316,16 @@ function I.bragg_formspec(state)
 	local is_lab = st.tab ~= "ref"
 	local fs = {
 		"formspec_version[4]size[16.2,11.2]",
-		"bgcolor[#151A26F5;true]",
+		"bgcolor[#151A26F5;both;#00000060]",
 		"style_type[button;bgcolor=#28324A;textcolor=#F2F4FA]",
 		"style[close;bgcolor=#3D4356]",
 		is_lab and "style[tab_lab;bgcolor=#2D5B72;textcolor=#FFF6CC]" or "style[tab_ref;bgcolor=#2D5B72;textcolor=#FFF6CC]",
 		"box[0.35,0.35;15.5,1.15;#1E2638FF]",
-		"hypertext[0.55,0.44;10.2,0.95;hdr;<global size=14 color=#C8D4EA>"
+		"hypertext[0.55,0.44;7.8,0.95;hdr;<global size=14 color=#C8D4EA>"
 			.. "<style size=20 color=#FFD866><b>Chalkboard: Bragg's Law Lab</b></style>\n"
-			.. "Interactive X-ray interference workbench  |  <b>2 d sin(theta) = n * lambda</b>]",
-		"button[10.9,0.52;2.3,0.75;tab_lab;Bragg's Law Lab]",
-		"button[13.35,0.52;2.35,0.75;tab_ref;Point Groups Quick Ref]",
+			.. "X-ray interference workbench  |  <b>2 d sin(theta) = n * lambda</b>]",
+		"button[8.50,0.52;2.95,0.75;tab_lab;Bragg's Law Lab]",
+		"button[11.60,0.52;4.10,0.75;tab_ref;Point Groups Quick Ref]",
 	}
 
 	if is_lab then
@@ -366,47 +366,49 @@ function I.bragg_formspec(state)
 
 		-- Right: Interactive parameter controls.
 		fs[#fs + 1] = "box[8.1,1.7;7.75,7.3;#192132FF]"
-		fs[#fs + 1] = "box[8.3,1.9;7.35,1.25;" .. banner_col .. "]"
-		fs[#fs + 1] = "hypertext[8.5,2.02;6.95,1.05;status;<global size=13 color=#E6EDF8>"
+		fs[#fs + 1] = "box[8.25,1.9;7.45,1.25;" .. banner_col .. "]"
+		fs[#fs + 1] = "hypertext[8.45,2.02;7.05,1.05;status;<global size=13 color=#E6EDF8>"
 			.. status_txt .. "\n" .. ht_escape(st.notice) .. "]"
 
 		-- d spacing steppers
-		fs[#fs + 1] = "label[8.35,3.55;" .. I.formspec_escape(string.format("Interplanar spacing d:  %.2f A  (1.50 .. 5.00 A)", st.d)) .. "]"
-		fs[#fs + 1] = "button[8.35,3.82;1.8,0.68;d_dec;- 0.25 A]"
-		fs[#fs + 1] = "button[10.35,3.82;1.8,0.68;d_inc;+ 0.25 A]"
+		fs[#fs + 1] = "label[8.25,3.55;" .. I.formspec_escape(string.format("Interplanar spacing d:  %.2f A  (1.50 .. 5.00 A)", st.d)) .. "]"
+		fs[#fs + 1] = "button[8.25,3.82;1.8,0.68;d_dec;- 0.25 A]"
+		fs[#fs + 1] = "button[10.25,3.82;1.8,0.68;d_inc;+ 0.25 A]"
 
 		-- theta steppers
-		fs[#fs + 1] = "label[8.35,4.85;" .. I.formspec_escape(string.format("Grazing angle theta:  %.1f deg  (10 .. 80 deg)", st.theta)) .. "]"
-		fs[#fs + 1] = "button[8.35,5.12;1.6,0.68;th_dec5;-5 deg]"
-		fs[#fs + 1] = "button[10.1,5.12;1.5,0.68;th_dec1;-1 deg]"
-		fs[#fs + 1] = "button[11.75,5.12;1.5,0.68;th_inc1;+1 deg]"
-		fs[#fs + 1] = "button[13.4,5.12;1.6,0.68;th_inc5;+5 deg]"
+		fs[#fs + 1] = "label[8.25,4.85;" .. I.formspec_escape(string.format("Grazing angle theta:  %.1f deg  (10 .. 80 deg)", st.theta)) .. "]"
+		fs[#fs + 1] = "button[8.25,5.12;1.6,0.68;th_dec5;-5 deg]"
+		fs[#fs + 1] = "button[10.0,5.12;1.5,0.68;th_dec1;-1 deg]"
+		fs[#fs + 1] = "button[11.65,5.12;1.5,0.68;th_inc1;+1 deg]"
+		fs[#fs + 1] = "button[13.3,5.12;1.6,0.68;th_inc5;+5 deg]"
 
 		-- X-ray source selector
-		fs[#fs + 1] = "label[8.35,6.15;" .. I.formspec_escape("X-ray tube wavelength lambda (" .. src.label .. "):") .. "]"
+		fs[#fs + 1] = "label[8.25,6.15;" .. I.formspec_escape("X-ray tube wavelength lambda (" .. src.label .. "):") .. "]"
 		for idx, item in ipairs(I.XRAY_SOURCES) do
-			local bx = 8.35 + (idx - 1) * 2.45
+			local bx = 8.25 + (idx - 1) * 2.51
 			if item.id == st.source then
 				fs[#fs + 1] = "style[src_" .. item.id .. ";bgcolor=#2C5B6E;textcolor=#FFF6CC]"
 			end
-			fs[#fs + 1] = string.format("button[%.2f,6.42;2.3,0.68;src_%s;%s]", bx, item.id, I.formspec_escape(item.label))
+			local btn_lbl = string.format("%s %.2f Å", item.short, item.lambda)
+			fs[#fs + 1] = string.format("button[%.2f,6.42;2.43,0.68;src_%s;%s]", bx, item.id, I.formspec_escape(btn_lbl))
 		end
 
 		-- Diffraction order n
-		fs[#fs + 1] = "label[8.35,7.42;" .. I.formspec_escape("Diffraction order n (1..3):") .. "]"
+		fs[#fs + 1] = "label[8.25,7.42;" .. I.formspec_escape("Diffraction order n (1..3):") .. "]"
 		for ord = 1, 3 do
-			local bx = 8.35 + (ord - 1) * 1.45
+			local bx = 8.25 + (ord - 1) * 1.33
 			if ord == st.n then
 				fs[#fs + 1] = "style[n_" .. ord .. ";bgcolor=#2C5B6E;textcolor=#FFF6CC]"
 			end
-			fs[#fs + 1] = string.format("button[%.2f,7.68;1.3,0.68;n_%d;n = %d]", bx, ord, ord)
+			fs[#fs + 1] = string.format("button[%.2f,7.68;1.25,0.68;n_%d;n = %d]", bx, ord, ord)
 		end
 
 		-- Snap learning button
 		fs[#fs + 1] = "style[snap;bgcolor=#275B43;textcolor=#E8FFF4]"
-		fs[#fs + 1] = "button[12.75,7.68;2.9,0.68;snap;Snap to Bragg peak]"
+		fs[#fs + 1] = "button[12.26,7.68;3.44,0.68;snap;Snap to Bragg peak]"
 
-		fs[#fs + 1] = "label[0.45,9.45;" .. I.formspec_escape("Physics tip: " .. src.note) .. "]"
+		fs[#fs + 1] = "box[0.35,9.18;15.5,0.74;#182032FF]"
+		fs[#fs + 1] = "hypertext[0.55,9.34;15.1,0.46;tip;<global size=13 color=#CBD8EC><b>Physics tip:</b> " .. ht_escape(src.note) .. "]"
 	else
 		-- Tab 2: Point Groups Quick Ref (7 systems, 14 Bravais lattices, 32 point groups; ZERO Mystery Lab spoilers).
 		local lines = {
@@ -425,11 +427,11 @@ function I.bragg_formspec(state)
 		lines[#lines + 1] = "<b>-3, -4, -6</b>: rotoinversion (rotate then invert)   |   <b>/</b>: mirror perpendicular to axis (as in 2/m or 6/mmm)\n"
 		lines[#lines + 1] = "<b>Total counts:</b> 7 crystal systems  |  14 Bravais lattices  |  32 point groups  |  230 space groups."
 
-		fs[#fs + 1] = "box[0.35,1.7;15.5,7.6;#101622FF]"
-		fs[#fs + 1] = "hypertext[0.65,1.9;14.9,7.2;ref_body;" .. table.concat(lines) .. "]"
+		fs[#fs + 1] = "box[0.35,1.7;15.5,8.2;#101622FF]"
+		fs[#fs + 1] = "hypertext[0.65,1.9;14.9,7.8;ref_body;" .. table.concat(lines) .. "]"
 	end
 
-	fs[#fs + 1] = "button_exit[12.75,10.1;3.1,0.78;close;Close]"
+	fs[#fs + 1] = "button_exit[12.75,10.12;3.1,0.78;close;Close]"
 	return table.concat(fs)
 end
 
@@ -644,7 +646,7 @@ function I.diffractometer_formspec(sample_id, beam_fired, scan_count)
 	local scans = math.max(0, math.floor(tonumber(scan_count) or 0))
 	local fs = {
 		"formspec_version[4]size[16.6,11.2]",
-		"bgcolor[#111622F5;true]",
+		"bgcolor[#111622F5;both;#00000060]",
 		"style_type[button;bgcolor=#253048;textcolor=#F2F4FA]",
 		"style[close;bgcolor=#3D4356]",
 		"style[fire_beam;bgcolor=#1F5C52;textcolor=#E8FFF9]",
@@ -781,7 +783,7 @@ function I.cafe_formspec(ordered_id, boost_active)
 	local sel = (type(ordered_id) == "string" and I.CAFE_BY_ID[ordered_id]) or nil
 	local fs = {
 		"formspec_version[4]size[16.0,10.6]",
-		"bgcolor[#1A1614F5;true]",
+		"bgcolor[#1A1614F5;both;#00000060]",
 		"style_type[button;bgcolor=#3A2C24;textcolor=#FAF0E6]",
 		"style[close;bgcolor=#463E3A]",
 		"box[0.35,0.35;15.3,1.2;#2A201BFF]",
@@ -797,7 +799,7 @@ function I.cafe_formspec(ordered_id, boost_active)
 		if sel and sel.id == drink.id then
 			fs[#fs + 1] = "style[order_" .. drink.id .. ";bgcolor=#5A3D22;textcolor=#FFF5D6]"
 		end
-		local title = string.format("%s  (%s · %d Bravais)", drink.name, drink.system, drink.bravais_count)
+		local title = string.format("%s\n%s · %d Bravais", drink.name, drink.system, drink.bravais_count)
 		fs[#fs + 1] = string.format("button[%.2f,%.2f;7.45,1.22;order_%s;%s]",
 			bx, by, drink.id, I.formspec_escape(title))
 	end
@@ -831,6 +833,8 @@ I.SPECIMENS = {
 	{
 		id = "fluorite",
 		name = "Fluorite",
+		short = "Fluorite",
+		shop_label = "Fluorite (CaF2)",
 		formula = "CaF2",
 		system = "Cubic",
 		point_group = "m-3m",
@@ -843,6 +847,8 @@ I.SPECIMENS = {
 	{
 		id = "pyrite",
 		name = "Pyrite (Fool's Gold)",
+		short = "Pyrite",
+		shop_label = "Pyrite (FeS2)",
 		formula = "FeS2",
 		system = "Cubic",
 		point_group = "m-3",
@@ -855,6 +861,8 @@ I.SPECIMENS = {
 	{
 		id = "halite",
 		name = "Halite (Rock Salt)",
+		short = "Halite",
+		shop_label = "Halite (NaCl)",
 		formula = "NaCl",
 		system = "Cubic",
 		point_group = "m-3m",
@@ -867,6 +875,8 @@ I.SPECIMENS = {
 	{
 		id = "quartz",
 		name = "Alpha-Quartz",
+		short = "Quartz",
+		shop_label = "Quartz (SiO2)",
 		formula = "SiO2",
 		system = "Trigonal",
 		point_group = "32",
@@ -879,6 +889,8 @@ I.SPECIMENS = {
 	{
 		id = "calcite",
 		name = "Calcite (Iceland Spar)",
+		short = "Calcite",
+		shop_label = "Calcite (CaCO3)",
 		formula = "CaCO3",
 		system = "Trigonal",
 		point_group = "-3m",
@@ -891,6 +903,8 @@ I.SPECIMENS = {
 	{
 		id = "dolomite",
 		name = "Dolomite",
+		short = "Dolomite",
+		shop_label = "Dolomite (R-3)",
 		formula = "CaMg(CO3)2",
 		system = "Trigonal",
 		point_group = "-3",
@@ -903,6 +917,8 @@ I.SPECIMENS = {
 	{
 		id = "emerald",
 		name = "Emerald (Green Beryl)",
+		short = "Emerald",
+		shop_label = "Emerald (Beryl)",
 		formula = "Be3Al2Si6O18 (Cr3+)",
 		system = "Hexagonal",
 		point_group = "6/mmm",
@@ -915,6 +931,8 @@ I.SPECIMENS = {
 	{
 		id = "chalcopyrite",
 		name = "Chalcopyrite",
+		short = "Chalcopyrite",
+		shop_label = "Chalcopyrite (-42m)",
 		formula = "CuFeS2",
 		system = "Tetragonal",
 		point_group = "-42m",
@@ -967,24 +985,28 @@ I.PALETTES = {
 	{
 		id = "classic_rainbow",
 		name = "Classic Rainbow",
+		tag = "8 vivid primary spectrum hues",
 		subtitle = "High-contrast primary spectrum for symmetry regions",
 		blocks = { "red", "orange", "yellow", "lime", "green", "cyan", "blue", "purple" },
 	},
 	{
 		id = "gemstone_vault",
 		name = "Gemstone Vault",
+		tag = "Crystals, gems & crystal glass",
 		subtitle = "Amethyst, aquamarine, emerald, ruby, sapphire & crystal glass",
 		blocks = { "purple", "cyan", "green", "magenta", "pink", "light_blue", "blue", "glass" },
 	},
 	{
 		id = "earth_mineral",
 		name = "Earth & Mineral",
+		tag = "Ochre, pyrite, malachite & calcite",
 		subtitle = "Ochre, amber, pyrite gold, cinnabar, malachite, olivine & calcite",
 		blocks = { "brown", "orange", "yellow", "red", "green", "lime", "grey", "white" },
 	},
 	{
 		id = "monochrome_blueprint",
 		name = "Monochrome Blueprint",
+		tag = "Slate neutrals, cyan & glass",
 		subtitle = "Crisp architectural drafting neutrals with cyan & glass accents",
 		blocks = { "white", "light_grey", "grey", "black", "blue", "light_blue", "cyan", "glass" },
 	},
@@ -1021,7 +1043,7 @@ function I.specimen_formspec(specimen_id)
 	local sp = I.resolve_specimen(specimen_id)
 	local fs = {
 		"formspec_version[4]size[15.6,10.0]",
-		"bgcolor[#151A26F5;true]",
+		"bgcolor[#151A26F5;both;#00000060]",
 		"style_type[button;bgcolor=#28324A;textcolor=#F2F4FA]",
 		"style[close;bgcolor=#3D4356]",
 		"style[open_shop;bgcolor=#2C5548;textcolor=#E8FFF4]",
@@ -1045,15 +1067,17 @@ function I.specimen_formspec(specimen_id)
 	for idx, item in ipairs(I.SPECIMENS) do
 		local col = (idx - 1) % 4
 		local row = math.floor((idx - 1) / 4)
-		local bx = 0.4 + col * 3.74
+		local bx = 0.35 + col * 3.76
 		local by = 6.95 + row * 0.92
 		if item.id == sp.id then
 			fs[#fs + 1] = "style[spec_" .. item.id .. ";bgcolor=#34527A;textcolor=#FFF6CC]"
 		end
-		fs[#fs + 1] = string.format("button[%.2f,%.2f;3.55,0.78;spec_%s;%s]",
-			bx, by, item.id, I.formspec_escape(item.name .. " (" .. item.point_group .. ")"))
+		fs[#fs + 1] = string.format("button[%.2f,%.2f;3.62,0.78;spec_%s;%s]",
+			bx, by, item.id, I.formspec_escape(item.short .. " (" .. item.point_group .. ")"))
+		fs[#fs + 1] = string.format("tooltip[spec_%s;%s]",
+			item.id, I.formspec_escape(item.name .. " — " .. item.formula))
 	end
-	fs[#fs + 1] = "button[0.4,8.95;4.4,0.75;open_shop;Visit The Unit Cell Shop]"
+	fs[#fs + 1] = "button[0.35,8.95;4.4,0.75;open_shop;Visit The Unit Cell Shop]"
 	fs[#fs + 1] = "button_exit[12.0,8.95;3.25,0.75;close;Close]"
 	return table.concat(fs)
 end
@@ -1061,7 +1085,7 @@ end
 function I.unit_cell_shop_formspec(active_palette_id, notice)
 	local fs = {
 		"formspec_version[4]size[16.0,10.6]",
-		"bgcolor[#151A26F5;true]",
+		"bgcolor[#151A26F5;both;#00000060]",
 		"style_type[button;bgcolor=#28324A;textcolor=#F2F4FA]",
 		"style[close;bgcolor=#3D4356]",
 		"box[0.35,0.35;15.3,1.25;#1E2638FF]",
@@ -1082,9 +1106,11 @@ function I.unit_cell_shop_formspec(active_palette_id, notice)
 		if pal.id == active_palette_id then
 			fs[#fs + 1] = "style[pal_" .. pal.id .. ";bgcolor=#255848;textcolor=#E8FFF4]"
 		end
-		local label = pal.name .. "  [" .. table.concat(pal.blocks, ", ") .. "]"
+		local label = pal.name .. "\n" .. pal.tag
 		fs[#fs + 1] = string.format("button[%.2f,%.2f;7.45,1.24;pal_%s;%s]",
 			bx, by, pal.id, I.formspec_escape(label))
+		fs[#fs + 1] = string.format("tooltip[pal_%s;%s]",
+			pal.id, I.formspec_escape("Hotbar slots 1-8: " .. table.concat(pal.blocks, ", ")))
 	end
 	fs[#fs + 1] = "label[0.45,6.22;Inspect Curated Mineral Specimen Cards (Vitrines):]"
 	for idx, item in ipairs(I.SPECIMENS) do
@@ -1093,7 +1119,9 @@ function I.unit_cell_shop_formspec(active_palette_id, notice)
 		local bx = 0.4 + col * 3.82
 		local by = 6.55 + row * 0.96
 		fs[#fs + 1] = string.format("button[%.2f,%.2f;3.64,0.8;spec_%s;%s]",
-			bx, by, item.id, I.formspec_escape(item.name .. " (" .. item.formula .. ")"))
+			bx, by, item.id, I.formspec_escape(item.shop_label))
+		fs[#fs + 1] = string.format("tooltip[spec_%s;%s]",
+			item.id, I.formspec_escape(item.name .. " (" .. item.formula .. ", " .. item.point_group .. ")"))
 	end
 	fs[#fs + 1] = "label[0.45,9.85;All building blocks in crystalminer are free and unlimited.]"
 	fs[#fs + 1] = "button_exit[12.3,9.5;3.3,0.78;close;Close]"
@@ -1128,7 +1156,7 @@ function I.maze_finish_formspec(elapsed, best, is_new_best)
 		.. "(and <b>East</b> is the exact 180-degree twin of <b>West</b>). Once you map one route, turn your turns by 180 degrees to speed-run the opposite gate!"
 	return table.concat({
 		"formspec_version[4]size[14.2,8.8]",
-		"bgcolor[#121D1BF5;true]",
+		"bgcolor[#121D1BF5;both;#00000060]",
 		"style_type[button;bgcolor=#23453C;textcolor=#EEFFF8]",
 		"style[close;bgcolor=#3A4644]",
 		"box[0.35,0.35;13.5,1.15;#1B332DFF]",
@@ -1137,7 +1165,7 @@ function I.maze_finish_formspec(elapsed, best, is_new_best)
 			.. "Symmetry 2 (180-degree rotation around the emerald centre)]",
 		"box[0.35,1.72;13.5,5.7;#0D1514FF]",
 		"hypertext[0.65,1.95;12.9,5.25;maze_body;" .. body .. "]",
-		"button[0.4,7.7;4.2,0.78;restart_maze;Start Another Timed Run]",
+		"button[0.4,7.7;4.4,0.78;restart_maze;Start Another Timed Run]",
 		"button_exit[10.6,7.7;3.25,0.78;close;Close]",
 	})
 end
@@ -1294,7 +1322,7 @@ end
 function I.stage_demo_formspec(active_id, status_msg)
 	local fs = {
 		"formspec_version[4]size[15.4,9.8]",
-		"bgcolor[#151A26F5;true]",
+		"bgcolor[#151A26F5;both;#00000060]",
 		"style_type[button;bgcolor=#28324A;textcolor=#F2F4FA]",
 		"style[close;bgcolor=#3D4356]",
 		"style[clear_stage;bgcolor=#553438;textcolor=#FFE6E6]",
@@ -1415,7 +1443,7 @@ function I.mystery_notebook_formspec(note)
 	}
 	local fs = {
 		"formspec_version[4]size[14.8,10.2]",
-		"bgcolor[#141824F5;true]",
+		"bgcolor[#141824F5;both;#00000060]",
 		"style_type[button;bgcolor=#28324A;textcolor=#F2F4FA]",
 		"style[close;bgcolor=#3D4356]",
 		"style[nb_reset;bgcolor=#4C353B;textcolor=#FFE8EB]",
@@ -1472,6 +1500,7 @@ I.SYNCHROTRON_PLANES = {
 	{
 		id = "si_111",
 		label = "Si (111)",
+		short = "Si (111)",
 		d = 3.1355,
 		crystal = "Silicon (Fd-3m)",
 		note = "Workhorse synchrotron double-crystal monochromator plane — filters white undulator radiation to one crisp photon energy.",
@@ -1479,6 +1508,7 @@ I.SYNCHROTRON_PLANES = {
 	{
 		id = "nacl_200",
 		label = "NaCl (200)",
+		short = "NaCl (200)",
 		d = 2.8201,
 		crystal = "Rock Salt (Fm-3m)",
 		note = "Classic cubic cleavage plane solved by W. H. and W. L. Bragg in 1913.",
@@ -1486,6 +1516,7 @@ I.SYNCHROTRON_PLANES = {
 	{
 		id = "diamond_111",
 		label = "Diamond (111)",
+		short = "Diamond (111)",
 		d = 2.0593,
 		crystal = "Diamond (Fd-3m)",
 		note = "Strong tetrahedral carbon reflection; high-heat-load synchrotron beamlines use diamond monochromators.",
@@ -1493,6 +1524,7 @@ I.SYNCHROTRON_PLANES = {
 	{
 		id = "quartz_101",
 		label = "Quartz (101)",
+		short = "Quartz (101)",
 		d = 3.3435,
 		crystal = "Alpha-Quartz (P3_1 2 1)",
 		note = "Strongest powder diffraction line of quartz, used globally as a d-spacing calibration standard.",
@@ -1500,6 +1532,7 @@ I.SYNCHROTRON_PLANES = {
 	{
 		id = "lysozyme",
 		label = "Lysozyme protein",
+		short = "Lysozyme",
 		d = 1.50,
 		crystal = "Tetragonal Lysozyme (P4_3 2_1 2)",
 		note = "High-resolution macromolecular crystallography spacing — requires bright, tunable synchrotron X-rays!",
@@ -1595,7 +1628,7 @@ function I.synchrotron_formspec(state)
 
 	local fs = {
 		"formspec_version[4]size[16.6,11.2]",
-		"bgcolor[#0E1422F5;true]",
+		"bgcolor[#0E1422F5;both;#00000060]",
 		"style_type[button;bgcolor=#23304A;textcolor=#F0F5FF]",
 		"style[close;bgcolor=#3D4356]",
 		"box[0.35,0.35;15.9,1.15;#182238FF]",
@@ -1616,31 +1649,31 @@ function I.synchrotron_formspec(state)
 	end
 
 	-- Plane selector row
-	fs[#fs + 1] = "label[0.45,3.02;Select Target Crystal Plane (hkl):]"
+	fs[#fs + 1] = "label[0.45,3.00;Select Target Crystal Plane (hkl):]"
 	for i, pl in ipairs(I.SYNCHROTRON_PLANES) do
 		local bx = 0.4 + (i - 1) * 3.18
 		if pl.id == plane.id then
 			fs[#fs + 1] = "style[pl_" .. pl.id .. ";bgcolor=#2C5282;textcolor=#FFF8D6]"
 		end
-		fs[#fs + 1] = string.format("button[%.2f,3.3;3.02,0.74;pl_%s;%s]",
-			bx, pl.id, I.formspec_escape(pl.label .. " (" .. string.format("%.2f A", pl.d) .. ")"))
+		fs[#fs + 1] = string.format("button[%.2f,3.26;3.02,0.88;pl_%s;%s]",
+			bx, pl.id, I.formspec_escape(pl.short .. "\nd = " .. string.format("%.2f Å", pl.d)))
 	end
 
 	-- Left panel: Wavelength comparison bars + scattering angle readout
-	fs[#fs + 1] = "box[0.4,4.28;7.7,5.55;#0A101CFF]"
-	fs[#fs + 1] = "label[0.65,4.55;Wavelength Comparison vs Laboratory X-Ray Tubes (max 2.2 A):]"
+	fs[#fs + 1] = "box[0.4,4.34;7.7,5.50;#0A101CFF]"
+	fs[#fs + 1] = "label[0.65,4.60;Wavelength Comparison vs Laboratory X-Ray Tubes (max 2.2 A):]"
 	local function bar_w(val, max_v) return clamp((val / max_v) * 6.8, 0.12, 6.8) end
-	fs[#fs + 1] = "label[0.65,4.95;" .. I.formspec_escape(string.format("Synchrotron (%.1f keV):  lambda = %.4f A", kev, lam)) .. "]"
-	fs[#fs + 1] = "box[0.65,5.2;6.8,0.34;#1B263BFF]"
-	fs[#fs + 1] = string.format("box[0.65,5.2;%.2f,0.34;#2DD4BFFF]", bar_w(lam, 2.2))
+	fs[#fs + 1] = "label[0.65,5.00;" .. I.formspec_escape(string.format("Synchrotron (%.1f keV):  lambda = %.4f A", kev, lam)) .. "]"
+	fs[#fs + 1] = "box[0.65,5.24;6.8,0.34;#1B263BFF]"
+	fs[#fs + 1] = string.format("box[0.65,5.24;%.2f,0.34;#2DD4BFFF]", bar_w(lam, 2.2))
 
-	fs[#fs + 1] = "label[0.65,5.75;" .. I.formspec_escape("Lab Cu-K-alpha (8.05 keV):  lambda = 1.5406 A") .. "]"
-	fs[#fs + 1] = "box[0.65,6.0;6.8,0.34;#1B263BFF]"
-	fs[#fs + 1] = string.format("box[0.65,6.0;%.2f,0.34;#F59E0BFF]", bar_w(1.5406, 2.2))
+	fs[#fs + 1] = "label[0.65,5.78;" .. I.formspec_escape("Lab Cu-K-alpha (8.05 keV):  lambda = 1.5406 A") .. "]"
+	fs[#fs + 1] = "box[0.65,6.02;6.8,0.34;#1B263BFF]"
+	fs[#fs + 1] = string.format("box[0.65,6.02;%.2f,0.34;#F59E0BFF]", bar_w(1.5406, 2.2))
 
-	fs[#fs + 1] = "label[0.65,6.55;" .. I.formspec_escape("Lab Mo-K-alpha (17.45 keV): lambda = 0.7107 A") .. "]"
-	fs[#fs + 1] = "box[0.65,6.8;6.8,0.34;#1B263BFF]"
-	fs[#fs + 1] = string.format("box[0.65,6.8;%.2f,0.34;#60A5FAFF]", bar_w(0.7107, 2.2))
+	fs[#fs + 1] = "label[0.65,6.56;" .. I.formspec_escape("Lab Mo-K-alpha (17.45 keV): lambda = 0.7107 A") .. "]"
+	fs[#fs + 1] = "box[0.65,6.80;6.8,0.34;#1B263BFF]"
+	fs[#fs + 1] = string.format("box[0.65,6.80;%.2f,0.34;#60A5FAFF]", bar_w(0.7107, 2.2))
 
 	-- Detector half-angle selector
 	fs[#fs + 1] = "label[0.65,7.48;" .. I.formspec_escape(string.format("Detector Half-Angle theta_max = %d deg  (2*theta_max = %d deg):", th_max, 2 * th_max)) .. "]"
@@ -1649,13 +1682,13 @@ function I.synchrotron_formspec(state)
 		if th == th_max then
 			fs[#fs + 1] = "style[thmax_" .. th .. ";bgcolor=#0F766E;textcolor=#FFF8D6]"
 		end
-		fs[#fs + 1] = string.format("button[%.2f,7.78;2.2,0.68;thmax_%d;theta_max %d deg]", bx, th, th)
+		fs[#fs + 1] = string.format("button[%.2f,7.78;2.20,0.68;thmax_%d;Max %d deg]", bx, th, th)
 	end
 	fs[#fs + 1] = "label[0.65,8.82;" .. I.formspec_escape(string.format("Resolvable d_min = lambda/(2 sin theta_max) = %.4f A", d_min)) .. "]"
 	fs[#fs + 1] = "label[0.65,9.3;" .. I.formspec_escape(string.format("Theoretical backscattering limit (lambda/2) = %.4f A", d_limit)) .. "]"
 
 	-- Right panel: Exact Bragg angle 2*theta & beamline physics readout
-	fs[#fs + 1] = "box[8.35,4.28;7.85,5.55;#131C2EFF]"
+	fs[#fs + 1] = "box[8.35,4.34;7.85,5.50;#131C2EFF]"
 	local banner_col = resolvable and "#164A3BFF" or "#4B232BFF"
 	local status_str = resolvable
 		and string.format("<style size=17 color=#7CE8B0><b>PEAK DETECTED AT 2*theta = %.2f deg</b></style>", two_th)
@@ -1907,17 +1940,17 @@ function I.geode_lab_formspec(state)
 	local is_challenge = st.tab == "challenge"
 	local fs = {
 		"formspec_version[4]size[16.6,11.2]",
-		"bgcolor[#13121DF5;true]",
+		"bgcolor[#13121DF5;both;#00000060]",
 		"style_type[button;bgcolor=#2B2844;textcolor=#F4F2FF]",
 		"style[close;bgcolor=#3D4054]",
 		is_challenge and "style[tab_challenge;bgcolor=#5B3A8C;textcolor=#FFF8D6]"
 			or "style[tab_catalog;bgcolor=#5B3A8C;textcolor=#FFF8D6]",
 		"box[0.35,0.35;15.9,1.15;#201D35FF]",
-		"hypertext[0.55,0.44;9.8,0.98;hdr;<global size=14 color=#D2CEE8>"
-			.. "<style size=20 color=#C084FC><b>Underground Crystal Mine — Mineral Identifier</b></style>\n"
-			.. "8 geode &amp; ore species with exact formulas, space groups, Mohs hardness &amp; field testing]",
-		"button[10.55,0.52;2.65,0.75;tab_catalog;8 Mineral Cards]",
-		"button[13.35,0.52;2.75,0.75;tab_challenge;Field ID Challenge]",
+		"hypertext[0.55,0.44;8.8,0.98;hdr;<global size=14 color=#D2CEE8>"
+			.. "<style size=20 color=#C084FC><b>Crystal Mine — Mineral Identifier</b></style>\n"
+			.. "8 geode &amp; ore species: formulas, space groups, Mohs &amp; field testing]",
+		"button[9.50,0.52;2.95,0.75;tab_catalog;8 Mineral Cards]",
+		"button[12.60,0.52;3.50,0.75;tab_challenge;Field ID Challenge]",
 	}
 
 	if not is_challenge then
@@ -1945,7 +1978,7 @@ function I.geode_lab_formspec(state)
 				fs[#fs + 1] = "style[geo_" .. item.id .. ";bgcolor=#4C3478;textcolor=#FFF8D6]"
 			end
 			fs[#fs + 1] = string.format("button[%.2f,%.2f;3.82,0.95;geo_%s;%s]",
-				bx, by, item.id, I.formspec_escape(item.name .. " (Mohs " .. item.mohs .. ")"))
+				bx, by, item.id, I.formspec_escape(item.name .. "\nMohs " .. item.mohs))
 		end
 	else
 		local tidx = clamp(math.floor(tonumber(st.target_idx) or 1), 1, #I.GEODE_SPECIES)
@@ -2071,7 +2104,7 @@ function I.glasshouse_formspec(topic_id)
 	local tp = I.GLASSHOUSE_BY_ID[id]
 	local fs = {
 		"formspec_version[4]size[16.2,10.8]",
-		"bgcolor[#0F1D18F5;true]",
+		"bgcolor[#0F1D18F5;both;#00000060]",
 		"style_type[button;bgcolor=#1E3A30;textcolor=#ECFFF6]",
 		"style[close;bgcolor=#334640]",
 		"box[0.35,0.35;15.5,1.15;#172E26FF]",
@@ -2087,13 +2120,13 @@ function I.glasshouse_formspec(topic_id)
 		if item.id == id then
 			fs[#fs + 1] = "style[gh_" .. item.id .. ";bgcolor=#15604B;textcolor=#FFF8D6]"
 		end
-		fs[#fs + 1] = string.format("button[0.4,%.2f;4.75,1.26;gh_%s;%s]",
+		fs[#fs + 1] = string.format("button[0.4,%.2f;5.10,1.26;gh_%s;%s]",
 			by, item.id, I.formspec_escape(idx .. ". " .. item.title))
 	end
 
 	-- Right detail conservatory card
-	fs[#fs + 1] = "box[5.4,1.72;10.45,7.75;#0A1411FF]"
-	fs[#fs + 1] = "box[5.6,1.95;10.05,0.14;" .. tp.color .. "FF]"
+	fs[#fs + 1] = "box[5.75,1.72;10.10,7.75;#0A1411FF]"
+	fs[#fs + 1] = "box[5.95,1.95;9.70,0.14;" .. tp.color .. "FF]"
 	local body = "<global size=15 color=#E8F6F0>"
 		.. "<style size=21 color=" .. tp.color .. "><b>" .. ht_escape(tp.title) .. "</b></style>\n"
 		.. "<b>Symmetry Classification:</b> <style color=#FDE68A><b>" .. ht_escape(tp.symmetry) .. "</b></style>\n"
@@ -2105,7 +2138,7 @@ function I.glasshouse_formspec(topic_id)
 		.. ht_escape(tp.detail) .. "\n\n"
 		.. "<style color=#FCD34D><b>Where to Explore in crystalminer</b></style>\n"
 		.. ht_escape(tp.connection)
-	fs[#fs + 1] = "hypertext[5.65,2.22;9.95,7.05;gh_body;" .. body .. "]"
+	fs[#fs + 1] = "hypertext[6.00,2.22;9.60,7.05;gh_body;" .. body .. "]"
 	fs[#fs + 1] = "button_exit[12.6,9.72;3.25,0.78;close;Close]"
 	return table.concat(fs)
 end
@@ -2129,18 +2162,18 @@ I.CONTINENT_WORLDS = {
 
 	{ id = "rotoinversion_room", name = "Rotoinversion Room", short = "Rotoinv.",    symbol = "-4",   tier = 3, col = 1, row = 3, cx = 400,  cz = 720 },
 	{ id = "bar_three_room",     name = "Bar-Three Room",     short = "Bar-Three",   symbol = "-3",   tier = 3, col = 2, row = 3, cx = 560,  cz = 720 },
-	{ id = "kaleidoscope",       name = "Kaleidoscope",       short = "Kaleidosc.",  symbol = "m-3m", tier = 3, col = 3, row = 3, cx = 720,  cz = 720 },
+	{ id = "kaleidoscope",       name = "Kaleidoscope",       short = "Kaleid.",     symbol = "m-3m", tier = 3, col = 3, row = 3, cx = 720,  cz = 720 },
 	{ id = "impossible_room",    name = "Impossible Room",    short = "Impossible",  symbol = "1",    tier = 3, col = 4, row = 3, cx = 880,  cz = 720 },
-	{ id = "screw_hall",         name = "Screw Hall",         short = "Screw Hall",  symbol = "P2_1", tier = 4, col = 5, row = 3, cx = 1040, cz = 720 },
+	{ id = "screw_hall",         name = "Screw Hall",         short = "Screw",       symbol = "P2_1", tier = 4, col = 5, row = 3, cx = 1040, cz = 720 },
 
 	{ id = "glide_hall",         name = "Glide Hall",         short = "Glide Hall",  symbol = "Pa",   tier = 4, col = 1, row = 4, cx = 400,  cz = 880 },
-	{ id = "spiral_tower",       name = "Spiral Tower",       short = "Spiral Twr.", symbol = "P4_1", tier = 4, col = 2, row = 4, cx = 560,  cz = 880 },
+	{ id = "spiral_tower",       name = "Spiral Tower",       short = "Spiral",      symbol = "P4_1", tier = 4, col = 2, row = 4, cx = 560,  cz = 880 },
 	{ id = "mystery_lab",        name = "Mystery Lab",        short = "Mystery Lab", symbol = "?",    tier = 4, col = 3, row = 4, cx = 720,  cz = 880 },
 	{ id = "free_lab",           name = "Free Lab",           short = "Free Lab",    symbol = "1",    tier = 4, col = 4, row = 4, cx = 880,  cz = 880 },
 	{ id = "mirror_tiles",       name = "Mirror Tiles",       short = "Mirror T.",   symbol = "pmm",  tier = 4, col = 5, row = 4, cx = 1040, cz = 880 },
 
 	{ id = "glide_tiles",        name = "Glide Tiles",        short = "Glide T.",    symbol = "pgg",  tier = 4, col = 1, row = 5, cx = 400,  cz = 1040 },
-	{ id = "pinwheel_tiles",     name = "Pinwheel Tiles",     short = "Pinwheel T.", symbol = "p4",   tier = 4, col = 2, row = 5, cx = 560,  cz = 1040 },
+	{ id = "pinwheel_tiles",     name = "Pinwheel Tiles",     short = "Pinwheel",    symbol = "p4",   tier = 4, col = 2, row = 5, cx = 560,  cz = 1040 },
 	{ id = "weave_tiles",        name = "Weave Tiles",        short = "Weave T.",    symbol = "p4g",  tier = 4, col = 3, row = 5, cx = 720,  cz = 1040 },
 }
 
@@ -2159,11 +2192,11 @@ I.CONTINENT_JUNCTIONS = {
 }
 
 I.ATLAS_HUB_DESTS = {
-	{ id = "portal_hall", label = "Portal Hall", x = 0, z = 70 },
-	{ id = "foyer",       label = "Museum Foyer", x = 0, z = -44 },
-	{ id = "market",      label = "Market Square", x = 0, z = -153 },
-	{ id = "synchrotron", label = "Synchrotron Lab", x = 0, z = 148 },
-	{ id = "geodes",      label = "Underground Mine", x = 146, z = -76 },
+	{ id = "portal_hall", label = "Portal Hall",      short = "Portal Hall",  x = 0,   z = 70 },
+	{ id = "foyer",       label = "Museum Foyer",     short = "Museum Foyer", x = 0,   z = -44 },
+	{ id = "market",      label = "Market Square",    short = "Market Sq.",   x = 0,   z = -153 },
+	{ id = "synchrotron", label = "Synchrotron Lab",  short = "Synchrotron",  x = 0,   z = 148 },
+	{ id = "geodes",      label = "Underground Mine", short = "Mine Hub",     x = 146, z = -76 },
 }
 
 I.MINE_SURFACE_POS = { x = 146, y = 1, z = -76 }
@@ -2285,7 +2318,7 @@ function I.continent_atlas_formspec(player_pos, player_tier, notice)
 
 	local fs = {
 		"formspec_version[4]size[17.4,11.6]",
-		"bgcolor[#0E1420F5;true]",
+		"bgcolor[#0E1420F5;both;#00000060]",
 		"style_type[button;bgcolor=#232E45;textcolor=#F0F5FF]",
 		"style[close;bgcolor=#3D4356]",
 		"box[0.35,0.35;16.7,1.25;#172136FF]",
@@ -2344,15 +2377,15 @@ function I.continent_atlas_formspec(player_pos, player_tier, notice)
 	end
 
 	-- Bottom Town Hub one-click quick travel strip
-	fs[#fs + 1] = "label[0.42,9.42;Symmetry Town & Museum Hub Quick Travel:]"
+	fs[#fs + 1] = "label[0.42,9.38;Symmetry Town & Museum Hub Quick Travel:]"
 	for i, hub in ipairs(I.ATLAS_HUB_DESTS) do
 		local bx = 0.35 + (i - 1) * 2.75
 		local d = math.floor(I.continent_distance(p, hub) + 0.5)
 		fs[#fs + 1] = "style[hub_" .. hub.id .. ";bgcolor=#1E4A4A;textcolor=#E8FFF8]"
-		fs[#fs + 1] = string.format("button[%.2f,9.7;2.62,0.85;hub_%s;%s]",
-			bx, hub.id, I.formspec_escape(hub.label .. " (" .. d .. "m)"))
+		fs[#fs + 1] = string.format("button[%.2f,9.65;2.62,0.90;hub_%s;%s]",
+			bx, hub.id, I.formspec_escape(hub.short .. "\n(" .. d .. "m)"))
 	end
-	fs[#fs + 1] = "button_exit[14.25,9.7;2.8,0.85;close;Close]"
+	fs[#fs + 1] = "button_exit[14.25,9.65;2.8,0.90;close;Close]"
 	fs[#fs + 1] = "label[0.42,10.85;Tier Badges: T1 Single Ops | T2 Combining | T3 3D & Cubic | T4 Lattices, Screws, Glides & Tiles (unlock via /quiz)]"
 	return table.concat(fs)
 end

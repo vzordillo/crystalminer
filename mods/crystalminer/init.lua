@@ -1278,8 +1278,8 @@ local function board_formspec(name)
 	fs[#fs + 1] = "style[open_map;bgcolor=#0F766E;textcolor=#FFFFFF]"
 	fs[#fs + 1] = "style[go_foyer;bgcolor=#2B4C7E;textcolor=#FFFFFF]"
 	fs[#fs + 1] = "button[0.4," .. (y + 0.1) .. ";3.6,0.65;open_map;World Map (/map)]"
-	fs[#fs + 1] = "button[4.2," .. (y + 0.1) .. ";3.8,0.65;go_foyer;Return to Museum]"
-	fs[#fs + 1] = "button[8.2," .. (y + 0.1) .. ";3.4,0.65;ask_tutor;Ask Prism, the tutor]"
+	fs[#fs + 1] = "button[4.2," .. (y + 0.1) .. ";3.6,0.65;go_foyer;Return to Museum]"
+	fs[#fs + 1] = "button[8.0," .. (y + 0.1) .. ";3.6,0.65;ask_tutor;Ask Prism (/ask)]"
 	fs[#fs + 1] = "label[0.4," .. (y + 1.0) .. ";Blocks are free: you never run out.  (Press V for minimap)]"
 	fs[#fs + 1] = "list[current_player;main;0.4," .. (y + 1.35) .. ";8,4;]"
 	return table.concat(fs)
