@@ -668,10 +668,15 @@ T.run("worlds.lua places signs/lecterns/waystones/crystal_ore meta, clears R=68 
 	cm.on_clear[1]()
 	T.ok(cleared_stale, "on_clear removes stale world signs")
 	T.eq(#fill_calls, 8, "on_clear clears 4 outer strips (air + ground) around region build box")
+	local g_ir = WB.grid_info(ir.id)
 	for _, fc in ipairs(fill_calls) do
-		-- Ensure clear strips never intrude into the region build box [b.x0..b.x1, b.z0..b.z1].
+		-- Ensure clear strips never intrude into the region build box [b.x0..b.x1, b.z0..b.z1]
+		-- AND never erase inter-world Crystal Avenues / lamps outside gcx +/- ISLAND_RADIUS (68).
 		local overlaps_build = not (fc.x1 < b_ir.x0 or fc.x0 > b_ir.x1 or fc.z1 < b_ir.z0 or fc.z0 > b_ir.z1)
 		T.ok(not overlaps_build, "on_clear strip must never wipe region build box")
+		T.ok(fc.x0 >= g_ir.gcx - D.ISLAND_RADIUS and fc.x1 <= g_ir.gcx + D.ISLAND_RADIUS
+			and fc.z0 >= g_ir.gcz - D.ISLAND_RADIUS and fc.z1 <= g_ir.gcz + D.ISLAND_RADIUS,
+			"on_clear strip must stay strictly inside gcx/gcz +/- ISLAND_RADIUS (68)")
 	end
 	cm.on_build[1]()
 	local ex = D.world_extras(live.region, live.area.style, live.area.id)

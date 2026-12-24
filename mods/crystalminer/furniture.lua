@@ -40,6 +40,25 @@ core.register_node("crystalminer:plant", {
 core.register_node("crystalminer:marble", {
 	description = "Marble", tiles = { "crystalminer_marble.png" }, groups = { not_in_creative_inventory = 1 },
 	is_ground_content = false, sounds = cm.node_sounds("hard"),
+	on_rightclick = function(pos, n, player, itemstack, pointed_thing)
+		if player and player:is_player() and cm.interact_landmark
+			and core.get_meta(pos):get_string("interact") ~= "" then
+			cm.interact_landmark(pos, n, player)
+			return itemstack
+		end
+		if itemstack and pointed_thing and core.item_place_node
+			and itemstack.is_empty and not itemstack:is_empty()
+			and core.registered_nodes and core.registered_nodes[itemstack:get_name()] then
+			return core.item_place_node(itemstack, player, pointed_thing)
+		end
+		return itemstack
+	end,
+	on_punch = function(pos, n, player)
+		if player and player:is_player() and cm.interact_landmark
+			and core.get_meta(pos):get_string("interact") ~= "" then
+			cm.interact_landmark(pos, n, player)
+		end
+	end,
 })
 node("post", "Brass post", { "crystalminer_brass.png" }, {
 	{ -0.08, -0.5, -0.08, 0.08, 0.35, 0.08 }, { -0.14, 0.35, -0.14, 0.14, 0.5, 0.14 }, { -0.2, -0.5, -0.2, 0.2, -0.4, 0.2 },

@@ -32,6 +32,7 @@ local content = load_pure("content")
 local E = load_pure("elements", S)
 local G = load_pure("gate", S)
 local D = load_pure("decor")
+local WB = load_pure("world_builds")
 local guides = load_pure("guides")
 local sculptures = load_pure("sculptures")
 local Tutor = load_pure("tutor", S, content, guides, sculptures)
@@ -788,12 +789,17 @@ local function decor_placements()
 end
 
 --- The part of the map one region's world uses (region, architecture, plaza and landscape).
+-- Centred on the continent grid centre (gcx, gcz) with R = ISLAND_RADIUS + 1 = 69 (<= WORLD_FLAT_R = 70)
+-- so every decor.lua placement (<= +/-68) is emerged while inter-world avenues (d >= 69),
+-- avenue lamp posts (d = 73), and surrounding terrain slopes (d >= 71) stay untouched.
 local function world_box(live)
 	local b = D.extent(live.region)
-	local R = D.ISLAND_RADIUS + 6
-	local cz = math.floor((b.z0 + b.z1) / 2)
+	local g = WB.grid_info(live.area and live.area.id or b)
+	local cx = g and g.gcx or b.cx
+	local cz = g and g.gcz or math.floor((b.z0 + b.z1) / 2)
+	local R = D.ISLAND_RADIUS + 1
 	local z0 = math.min(cz - R, D.plaza(live.region).z0 - 4)
-	return { min = { b.cx - R, GROUND_Y - 1, z0 }, size = { 2 * R + 1, b.y1 + 12, cz + R - z0 + 1 } }
+	return { min = { cx - R, GROUND_Y - 1, z0 }, size = { 2 * R + 1, b.y1 + 12, cz + R - z0 + 1 } }
 end
 cm.world_box = world_box
 world_box_of = function(live)
@@ -1195,6 +1201,8 @@ local function zone_at(pos)
 			local b = MT.biome_at(pos.x, pos.z)
 			return { id = "biome_" .. b, name = BIOME_LABELS[b] or b }
 		end
+	elseif MT.is_cave and MT.is_cave(pos.x, ry, pos.z) then
+		return { id = "biome_geode_caverns", name = BIOME_LABELS.geode_caverns }
 	end
 	return nil
 end

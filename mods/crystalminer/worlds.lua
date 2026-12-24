@@ -55,16 +55,22 @@ local function apply_batch(nodes)
 	end
 end
 
---- Clears stale landscape/follies across the expanded R = 68 world_box outside the region's
---- build space (preserving any player build inside the region box itself).
+--- Clears stale landscape/follies strictly inside each world's R = 68 island footprint around
+--- its continent grid centre (gcx, gcz) outside the region's build space (preserving player builds
+--- inside the region box, all inter-world Crystal Avenues & lamp posts at d >= 69, and terrain slopes).
 local function clear_world_surroundings(live)
 	if not cm.fill_fast then return end
 	local wb = cm.world_box(live)
 	local b = D.extent(live.region)
-	local wx0, wy0, wz0 = wb.min[1], wb.min[2], wb.min[3]
-	local wx1 = wx0 + wb.size[1] - 1
-	local wy1 = wy0 + wb.size[2] - 1
-	local wz1 = wz0 + wb.size[3] - 1
+	local g = WB.grid_info(live.area and live.area.id or b)
+	local gcx = g and g.gcx or b.cx
+	local gcz = g and g.gcz or math.floor((b.z0 + b.z1) / 2)
+	local R = D.ISLAND_RADIUS
+	local wx0 = math.max(wb.min[1], gcx - R)
+	local wx1 = math.min(wb.min[1] + wb.size[1] - 1, gcx + R)
+	local wz0 = math.max(wb.min[3], math.min(gcz - R, D.plaza(live.region).z0 - 2))
+	local wz1 = math.min(wb.min[3] + wb.size[3] - 1, gcz + R)
+	local wy1 = wb.min[2] + wb.size[2] - 1
 	local strips = {
 		{ wx0, wx1, wz0, b.z0 - 1 },
 		{ wx0, wx1, b.z1 + 1, wz1 },

@@ -2411,6 +2411,32 @@ local function run()
 				and p_down.x == 146 and p_down.y == cm.GROUND_Y - 18 and p_down.z == -76
 				and p_up.x == 146 and p_up.y == cm.GROUND_Y + 1 and p_up.z == -76,
 				string.format("down=(%d,%d,%d) up=(%d,%d,%d)", p_down.x, p_down.y, p_down.z, p_up.x, p_up.y, p_up.z))
+
+			-- Landmark hook coverage: Calcite Cleavage Fountain (calcite_snow), Bragg Obelisk & Geode plinths (marble),
+			-- Pyrite cluster (slate), Fluorite wall (limestone_raw), and Emerald wall (moss_stone) all open live dialogs.
+			local lm_probes = {
+				{ "Calcite Fountain", { x = 98, y = cm.GROUND_Y + 2, z = -52 }, "crystalminer:calcite_snow", "crystalminer:specimen_card" },
+				{ "Bragg Obelisk base", { x = 0, y = cm.GROUND_Y + 3, z = -90 }, "crystalminer:marble", "crystalminer:specimen_card" },
+				{ "Amethyst plinth", { x = 86, y = cm.GROUND_Y - 18, z = -24 }, "crystalminer:marble", "crystalminer:geode_lab" },
+				{ "Pyrite cluster", { x = 25, y = cm.GROUND_Y - 18, z = -28 }, "crystalminer:slate", "crystalminer:geode_lab" },
+				{ "Fluorite wall", { x = 89, y = cm.GROUND_Y - 18, z = -89 }, "crystalminer:limestone_raw", "crystalminer:geode_lab" },
+				{ "Emerald wall", { x = -26, y = cm.GROUND_Y - 16, z = -79 }, "crystalminer:moss_stone", "crystalminer:geode_lab" },
+			}
+			local bad_lm = {}
+			for _, lp in ipairs(lm_probes) do
+				ctx.forms["interactor"] = nil
+				local got_n = click_node(lp[2])
+				local got_f = ctx.forms["interactor"] and ctx.forms["interactor"].name or "nil"
+				if got_n ~= lp[3] or got_f ~= lp[4] then
+					bad_lm[#bad_lm + 1] = lp[1] .. ":" .. got_n .. "->" .. got_f
+				end
+				if ctx.forms["interactor"] then
+					submit_form(pl, got_f, { quit = "true" })
+					cm.note_window_closed("interactor", got_f)
+				end
+			end
+			check("landmark hooks: Calcite Fountain, Bragg Obelisk, and Mine Geode marble/slate/limestone/moss blocks open dialogs",
+				#bad_lm == 0, table.concat(bad_lm, ", "))
 		end)
 
 		-- Live mapgen_terrain (wild mountains + SW Continent Junction Plaza) + Symmetry Town + Underground Mine + R=68 world waystones/roads + protection.
@@ -2490,20 +2516,29 @@ local function run()
 					bad_ws[#bad_ws + 1] = lv.area.id .. ":" .. wn .. "/" .. wi
 				end
 			end
-			-- Verify Mirror Plaza (400, 400) east cardinal road connector reaches x = 468.
-			core.load_area({ x = 467, y = 0, z = 399 }, { x = 469, y = 1, z = 401 })
-			local road_east = core.get_node({ x = 468, y = 0, z = 400 }).name
-			local road_ok = road_east == "crystalminer:path" or road_east == "crystalminer:plaza"
+			-- Verify full Mirror Plaza <-> Twofold Yard Crystal Avenue continuity (x = 468..492, z = 400, 0 ground gaps)
+			-- AND verify inter-world avenue lamp post at (473, 4, 397) survived on_clear intact!
+			core.load_area({ x = 466, y = 0, z = 396 }, { x = 494, y = 5, z = 404 })
+			local road_gaps = {}
+			for rx = 468, 492 do
+				local rn = core.get_node({ x = rx, y = 0, z = 400 }).name
+				if rn ~= "crystalminer:path" and rn ~= "crystalminer:plaza" then
+					road_gaps[#road_gaps + 1] = rx .. "=" .. rn
+				end
+			end
+			local ave_lamp = core.get_node({ x = 473, y = 4, z = 397 }).name
+			local road_ok = (#road_gaps == 0) and (ave_lamp == "crystalminer:lamp")
 			-- Non-teacher protection holds across Town, Underground Mine, Continent Junction, and Wild Highlands.
 			local prot_ok = core.is_protected({ x = 0, y = 1, z = -153 }, "explorer")
 				and core.is_protected({ x = 0, y = 1, z = 156 }, "explorer")
 				and core.is_protected({ x = 146, y = -18, z = -76 }, "explorer")
 				and core.is_protected({ x = 480, y = 1, z = 480 }, "explorer")
 				and core.is_protected({ x = 220, y = 39, z = -280 }, "explorer")
-			check("expanded R=68 worlds: all 23 continent_atlas waystones, cardinal road connectors, protection, and 0 HTTP",
+			check("expanded R=68 worlds: all 23 continent_atlas waystones, full avenue continuity + lamp (473,4,397), protection, and 0 HTTP",
 				ws_ok == 23 and road_ok and prot_ok and (not http_spy or http_spy.count() == 0),
-				string.format("ws=%d/23 road=%s prot=%s http=%d bad=%s",
-					ws_ok, road_east, tostring(prot_ok), http_spy and http_spy.count() or 0, table.concat(bad_ws, ",")))
+				string.format("ws=%d/23 gaps=%s lamp=%s prot=%s http=%d bad=%s",
+					ws_ok, table.concat(road_gaps, ","), ave_lamp, tostring(prot_ok),
+					http_spy and http_spy.count() or 0, table.concat(bad_ws, ",")))
 		end)
 
 		-- World buildability across all 23 symmetry worlds (incl. place_in_air across all 13 floating worlds)
@@ -2633,11 +2668,13 @@ cm.when_exhibits_ready(function()
 		spots[#spots + 1] = { x = p.x, y = p.y, z = p.z }
 	end
 	for _, p in ipairs(spots) do core.forceload_block(p, true) end
-	-- Explicitly emerge wild Highlands/Forest terrain and SW Continent Junction Plaza (Cartographer Vera + waystone)
+	-- Explicitly emerge wild Highlands/Forest terrain, SW Continent Junction Plaza (Cartographer Vera + waystone),
+	-- and the Mirror Plaza <-> Twofold Yard Crystal Avenue span (x=468..492, z=400 + lamp at 473,4,397)
 	-- before running checks so live mapgen_terrain assertions never race with async emerge threads.
 	local emerge_boxes = {
 		{ { x = 216, y = 0, z = -288 }, { x = 248, y = 56, z = -256 } },
 		{ { x = 472, y = -2, z = 472 }, { x = 488, y = 8, z = 488 } },
+		{ { x = 464, y = -2, z = 392 }, { x = 496, y = 8, z = 408 } },
 	}
 	local pending_emerges = #emerge_boxes
 	local started_run = false

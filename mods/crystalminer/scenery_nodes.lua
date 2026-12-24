@@ -280,13 +280,14 @@ for _, c in ipairs({ { "amber", "Amber" }, { "emerald", "Emerald" } }) do
 	})
 end
 
--- Attach metadata-guarded landmark interaction hooks to crystal nodes registered in init.lua
--- (Amphitheatre stage console, Bragg Pool obelisk, North Promenade monuments).
+-- Attach metadata-guarded landmark interaction hooks to crystal and slate nodes registered in init.lua
+-- (Amphitheatre stage console, Bragg Pool obelisk, North Promenade monuments, Mine pyrite clusters).
 if core.override_item then
 	for _, cname in ipairs({
 		"crystal_cyan", "crystal_block_cyan",
 		"crystal_purple", "crystal_block_purple",
 		"crystal_pink", "crystal_block_pink",
+		"slate",
 	}) do
 		local full = "crystalminer:" .. cname
 		if not core.registered_nodes or core.registered_nodes[full] then
@@ -322,22 +323,27 @@ register_nodebox("cafe_counter", "Cafe counter",
 		on_punch = interact_counter,
 	})
 
--- 24-30. Natural geological terrain nodes
+-- 24-30. Natural geological terrain nodes (metadata-guarded landmark hooks on interactive sculpture/cavern rocks)
 for _, rock in ipairs({
-	{ "basalt", "Basalt", "hard" },
-	{ "limestone_raw", "Raw limestone", "hard" },
-	{ "granite", "Granite", "hard" },
-	{ "sandstone", "Sandstone", "hard" },
-	{ "gravel_mineral", "Mineral gravel", "soft" },
-	{ "calcite_snow", "Calcite snow", "soft" },
-	{ "moss_stone", "Moss stone", "hard" },
+	{ "basalt", "Basalt", "hard", false },
+	{ "limestone_raw", "Raw limestone", "hard", true },
+	{ "granite", "Granite", "hard", false },
+	{ "sandstone", "Sandstone", "hard", false },
+	{ "gravel_mineral", "Mineral gravel", "soft", false },
+	{ "calcite_snow", "Calcite snow", "soft", true },
+	{ "moss_stone", "Moss stone", "hard", true },
 }) do
-	register_scenery(rock[1], {
+	local rdef = {
 		description = rock[2],
 		drawtype = "normal",
 		tiles = { "crystalminer_" .. rock[1] .. ".png" },
 		sounds = cm.node_sounds(rock[3]),
-	})
+	}
+	if rock[4] then
+		rdef.on_rightclick = interact_landmark_rightclick
+		rdef.on_punch = interact_landmark_punch
+	end
+	register_scenery(rock[1], rdef)
 end
 
 -- 31-32. Conifer pine wood and foliage

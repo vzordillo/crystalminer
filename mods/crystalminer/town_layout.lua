@@ -2420,7 +2420,7 @@ local function build_crystal_mine(W)
 		shell = "moss_stone", floor = "granite", ore = "crystal_ore_emerald",
 		blk = "crystal_block_emerald", blk2 = "crystal_block_cyan",
 		tip = "crystal_emerald", tip2 = "crystal_cyan", vitrine_c = "emerald",
-		plaque = "# Emerald Beryl Grotto\nBe₃Al₂Si6O18 · Hexagonal P6/mmm prisms",
+		plaque = "# Emerald Beryl Grotto\nBe3Al2Si6O18 · Hexagonal P6/mcc prisms",
 	})
 end
 
