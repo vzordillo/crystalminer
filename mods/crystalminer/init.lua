@@ -1925,6 +1925,8 @@ cmd("settier", {
 			local _, live = area_id_at(pos)
 			update_stereogram(online, live)
 			sync_markers(who, region_near(pos) or (crystalminer.exhibit_live_at and crystalminer.exhibit_live_at(pos)))
+		else
+			progress_cache[who] = nil
 		end
 		return true, who .. " is now tier " .. t .. "."
 	end,

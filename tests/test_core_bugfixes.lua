@@ -1232,4 +1232,43 @@ T.run("R2-10: teleport(name, 'symmetry_gate') synchronously updates current_area
 	end, { settings_bool = { ["crystalminer.pretest"] = false } })
 end)
 
+T.run("R2-16: offline /settier evicts progress_cache and on_levelled leaves no records entry for offline targets", function()
+	with_server(function(env)
+		local cm = env.cm
+		env.connect("teacher1", { x = 0, y = 1, z = -44 }, true)
+
+		-- 1. Offline student with no assessment record: raising tier via /settier must evict progress_cache and not populate records.
+		env.connect("off_stud", { x = 0, y = 1, z = -44 })
+		cm.save_progress("off_stud")
+		env.disconnect("off_stud")
+
+		local ok1 = env.srv.commands.settier.func("teacher1", "4 off_stud")
+		T.eq(ok1, true, "offline /settier 4 off_stud succeeded")
+		T.eq(cm.all_records()["off_stud"], nil, "offline on_levelled must not allocate an in-memory records[who] entry")
+
+		-- Black-box check that progress_cache["off_stud"] was evicted:
+		env.srv.storage_data["progress:off_stud"] = 'return {["tier"]=2,["answered"]={},["challenge"]=1}'
+		T.eq(cm.progress("off_stud").tier, 2, "offline /settier evicted progress_cache[off_stud]")
+
+		-- 2. Offline student who completed pre-test: /settier 4 must not retain records[who] or schedule offline post-test.
+		env.connect("off_pre", { x = 0, y = 1, z = -44 })
+		cm.offer_test("off_pre", "pre", "full")
+		env.submit("off_pre", "crystalminer:test", { start = "Start" })
+		for _, it in ipairs(cm.content.assessment.items) do
+			env.submit("off_pre", "crystalminer:test", { ["opt_" .. it.answer] = "x" })
+		end
+		cm.save_progress("off_pre")
+		env.disconnect("off_pre")
+
+		local ok2 = env.srv.commands.settier.func("teacher1", "4 off_pre")
+		T.eq(ok2, true, "offline /settier 4 off_pre succeeded")
+		T.eq(cm.posttest_state.scheduled["off_pre"], nil, "offline on_levelled does not schedule post-test for offline player")
+
+		-- Black-box check that records["off_pre"] was not retained in memory:
+		env.srv.storage_data["assess:off_pre"] = 'return {["id"]="deadbeef",["pre"]={},["post"]={},["pre_intro"]={},["post_intro"]={},["predictions"]={}}'
+		local rec_after = cm.all_records()["off_pre"]
+		T.eq(rec_after and rec_after.id, "deadbeef", "offline on_levelled did not retain stale records[off_pre] in memory")
+	end)
+end)
+
 T.finish()

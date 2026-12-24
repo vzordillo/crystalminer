@@ -2999,6 +2999,15 @@ local function run()
 				check("R2-10: teleport(name, 'symmetry_gate') synchronously updates current_area and fires on_area",
 					cm.current_area["bf_pad"] == content.gate.id
 					and (cm.progress("bf_pad").guided or {}).symmetry_gate == true)
+
+				-- R2-16: offline /settier evicts progress_cache and on_levelled leaves no records entry.
+				ensure_auth("bf_off_tier", { interact = true, shout = true })
+				local r216_ok = core.registered_chatcommands.settier.func("bf_teacher", "4 bf_off_tier")
+				local r216_no_rec = cm.all_records()["bf_off_tier"] == nil
+				storage:set_string("progress:bf_off_tier", core.serialize({ tier = 2, answered = {}, challenge = 1 }))
+				local r216_evicted = cm.progress("bf_off_tier").tier == 2
+				check("R2-16: offline /settier evicts progress_cache and leaves no offline records entry",
+					r216_ok == true and r216_no_rec and r216_evicted)
 			end)
 		end)
 	end

@@ -804,4 +804,13 @@ T.run("predictions: dismissed prompts write no rows, /predict repeats stay separ
 	T.eq(LM.format_prediction_cell(r2), "1/1")
 end)
 
+T.run("R2-16: learning.lua on_levelled skips offline players without populating records or scheduling timers", function()
+	with_learning_env(function(env)
+		env.get_prog("offline_user").tier = 4
+		for _, cb in ipairs(env.cm.on_levelled) do cb("offline_user") end
+		T.eq(#env.timers, 0, "no post-test timer scheduled for offline player")
+		T.eq(env.cm.all_records()["offline_user"], nil, "no in-memory records entry created for offline player")
+	end)
+end)
+
 T.finish()

@@ -873,8 +873,9 @@ table.insert(cm.on_join, function(name)
 end)
 
 table.insert(cm.on_levelled, function(name)
+	if not core.get_player_by_name(name) then return end
 	local due, phase, scope = M.schedule_posttest(
-		post_state, name, record(name), ITEMS, cm.progress(name).tier, L.max_tier(content),
+		post_state, name, peek_record(name), ITEMS, cm.progress(name).tier, L.max_tier(content),
 		assessment_enabled(), configured_scope())
 	if due then
 		core.after(4, offer_post_when_free, name, phase, scope)
