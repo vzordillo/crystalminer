@@ -2301,7 +2301,7 @@ core.register_on_mods_loaded(function()
 		local name = player:get_player_name()
 		pending_question[name] = nil
 		review_turn[name] = nil
-		tutor_limits.last[name] = nil
+		Tutor.prune_limiter(tutor_limits, now_s())
 		progress_cache[name] = nil
 	end)
 end)

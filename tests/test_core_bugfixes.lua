@@ -895,4 +895,30 @@ T.run("BUG-24: apply_lever frees players trapped by solid blocks placed in prote
 	end)
 end)
 
+T.run("BUG-27: on_leaveplayer preserves unexpired AI tutor cooldown across reconnects and prunes expired entries", function()
+	with_server(function(env)
+		local cm = env.cm
+		local lim = cm.tutor.limits
+		local Tutor = cm.tutor.T
+		env.connect("bob", { x = 0, y = 1, z = -44 })
+		local ok1 = Tutor.try_start(lim, "bob", cm.tutor.now())
+		T.eq(ok1, true, "bob initial tutor request permitted")
+		Tutor.finish(lim, "bob")
+
+		-- Disconnect 1 second later and reconnect 1 second later -> cooldown MUST still apply!
+		env.srv.us_time = env.srv.us_time + 1000000
+		env.disconnect("bob")
+		env.srv.us_time = env.srv.us_time + 1000000
+		env.connect("bob", { x = 0, y = 1, z = -44 })
+		local ok2, msg2 = Tutor.try_start(lim, "bob", cm.tutor.now())
+		T.eq(ok2, false, "reconnect cannot bypass unexpired tutor cooldown")
+		T.ok(type(msg2) == "string" and msg2:find("ask again", 1, true) ~= nil, "cooldown wait message shown")
+
+		-- After cooldown expires, leaving (or another player leaving) prunes expired entries so memory stays bounded.
+		env.srv.us_time = env.srv.us_time + (Tutor.COOLDOWN + 5) * 1000000
+		env.disconnect("bob")
+		T.eq(lim.last["bob"], nil, "expired cooldown timestamp pruned on leave")
+	end)
+end)
+
 T.finish()

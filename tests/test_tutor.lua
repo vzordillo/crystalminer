@@ -106,6 +106,25 @@ T.run("cooldown per player and cap on requests in flight", function()
 	T.ok(not Tutor.try_start(lim2, "c", 10))
 end)
 
+T.run("BUG-27: limiter prunes expired cooldown entries while preserving active cooldowns", function()
+	local lim = Tutor.new_limiter(20, 6)
+	T.ok(type(Tutor.prune_limiter) == "function", "Tutor.prune_limiter exported")
+	T.ok(Tutor.try_start(lim, "alice", 1000)); Tutor.finish(lim, "alice")
+	T.ok(Tutor.try_start(lim, "bob", 1015)); Tutor.finish(lim, "bob")
+	T.ok(Tutor.try_start(lim, "busy_p", 1000)) -- still busy at t=1025
+	-- At t=1021: alice expired (21 >= 20), bob still active (6 < 20), busy_p still busy.
+	Tutor.prune_limiter(lim, 1021)
+	T.eq(lim.last.alice, nil, "expired alice pruned")
+	T.eq(lim.last.bob, 1015, "unexpired bob preserved")
+	T.eq(lim.last.busy_p, 1000, "in-flight player entry preserved")
+	-- Lazy prune on try_start also clears expired entries so lim.last stays bounded.
+	Tutor.finish(lim, "busy_p")
+	T.ok(Tutor.try_start(lim, "carol", 1040))
+	T.eq(lim.last.bob, nil, "try_start lazily pruned expired bob")
+	T.eq(lim.last.busy_p, nil, "try_start lazily pruned finished expired busy_p")
+	T.eq(lim.last.carol, 1040, "active carol recorded")
+end)
+
 T.run("send reports an encode failure instead of hanging", function()
 	local got
 	Tutor.send({ fetch = function() error("should not fetch") end }, "k", {}, function() return nil, "bad" end,

@@ -54,9 +54,21 @@ function T.new_limiter(cooldown, max_in_flight)
 	return { last = {}, busy = {}, in_flight = 0, cooldown = cooldown, max_in_flight = cap }
 end
 
+--- Removes expired per-player cooldown timestamps while keeping active cooldowns and in-flight slots.
+function T.prune_limiter(lim, now)
+	if type(lim) ~= "table" or type(lim.last) ~= "table" then return end
+	local cooldown = lim.cooldown or T.COOLDOWN
+	for who, ts in pairs(lim.last) do
+		if not (lim.busy and lim.busy[who]) and now - ts >= cooldown then
+			lim.last[who] = nil
+		end
+	end
+end
+
 --- Reserves a request slot for a player. now is in seconds.
 -- Returns true, or false and a friendly message.
 function T.try_start(lim, name, now)
+	T.prune_limiter(lim, now)
 	if lim.busy[name] then
 		return false, "The tutor is still thinking about your last question."
 	end
