@@ -259,10 +259,10 @@ T.run("Bragg's Law exact math, impossible orders, Snap to Bragg peak, and Point 
 	T.ok(env.shown[#env.shown].fs:find("32 Point Groups", 1, true) ~= nil, "shows Quick Ref tab")
 end)
 
----------------------------------------------------------------------------- 2. Virtual Laue Diffractometer
+---------------------------------------------------------------------------- 2. Zero-Layer Reciprocal-Space (ZOLZ) Diffractometer
 
-T.run("Laue diffractometer exact symmetries (4-fold cubic, Diamond absences, 6-fold Quartz, 10-fold golden-ratio Quasicrystal)", function()
-	T.eq(#I.LAUE_SAMPLES, 5, "5 Laue samples")
+T.run("Observatory ZOLZ diffractometer exact symmetries (4-fold [001] hk0 cubic, Diamond d-glide absences, 6-fold Quartz hk.0 ZOLZ vs 3m 3D Laue, 10-fold SAED Quasicrystal)", function()
+	T.eq(#I.LAUE_SAMPLES, 5, "5 diffractometer samples")
 
 	local by_id = {}
 	for _, s in ipairs(I.LAUE_SAMPLES) do
@@ -278,6 +278,47 @@ T.run("Laue diffractometer exact symmetries (4-fold cubic, Diamond absences, 6-f
 		by_id[s.id] = spots
 	end
 
+	-- BUG-04: Cubic [001] ZOLZ (hk0) spots MUST lie strictly on the single reciprocal plane l == 0
+	-- (ZERO l = 1 overlay!), with exact coordinates from cubic reciprocal basis a*=(1,0), b*=(0,1).
+	local expected_fcc, expected_dia = {}, {}
+	for h = -6, 6, 2 do
+		for k = -6, 6, 2 do
+			local r2 = h * h + k * k
+			if r2 > 0 and r2 <= 40 then
+				local lbl = string.format("(%d,%d,0)", h, k)
+				expected_fcc[lbl] = { h = h, k = k, l = 0 }
+				if (h + k) % 4 == 0 then
+					expected_dia[lbl] = { h = h, k = k, l = 0 }
+				end
+			end
+		end
+	end
+	local function check_cubic_zolz(id, expected_map, want_count)
+		local spots = by_id[id]
+		T.eq(#spots, want_count, id .. " exact [001] hk0 spot count")
+		local scale = nil
+		local seen = {}
+		for _, sp in ipairs(spots) do
+			T.eq(sp.l, 0, id .. " spot " .. sp.hkl_label .. " strictly on l=0 ZOLZ")
+			T.ok(sp.h % 2 == 0 and sp.k % 2 == 0, id .. " spot " .. sp.hkl_label .. " has even h,k")
+			local exp = expected_map[sp.hkl_label]
+			T.ok(exp ~= nil, id .. " unexpected hk0 spot: " .. sp.hkl_label)
+			seen[sp.hkl_label] = true
+			local r_hkl = math.sqrt(sp.h * sp.h + sp.k * sp.k)
+			local r_uv = math.sqrt(sp.u * sp.u + sp.v * sp.v)
+			local s_here = r_hkl / r_uv
+			scale = scale or s_here
+			assert_near(sp.u, sp.h / scale, 1e-9, id .. " u == h/scale for " .. sp.hkl_label)
+			assert_near(sp.v, sp.k / scale, 1e-9, id .. " v == k/scale for " .. sp.hkl_label)
+		end
+		for lbl in pairs(expected_map) do
+			T.ok(seen[lbl], id .. " missing expected hk0 reflection " .. lbl)
+		end
+	end
+	check_cubic_zolz("nacl", expected_fcc, 36)
+	check_cubic_zolz("copper", expected_fcc, 36)
+	check_cubic_zolz("diamond", expected_dia, 20)
+
 	-- Exact rotational symmetries:
 	for _, cid in ipairs({ "nacl", "copper", "diamond" }) do
 		T.eq(is_n_fold_symmetric(by_id[cid], 4), true, cid .. " is exact 4-fold")
@@ -285,13 +326,22 @@ T.run("Laue diffractometer exact symmetries (4-fold cubic, Diamond absences, 6-f
 		T.eq(is_n_fold_symmetric(by_id[cid], 10), false, cid .. " is NOT 10-fold")
 	end
 
-	-- Quartz (P3_1 2 1 / P3_2 2 1, Laue class -3m): exact 6-fold via Friedel's Law!
-	T.eq(is_n_fold_symmetric(by_id.quartz, 6), true, "quartz is exact 6-fold down [0001]")
+	-- Quartz [0001] hk.0 ZOLZ (l = 0): exact reciprocal hexagonal basis a*=(1,0), b*=(1/2, sqrt(3)/2)
+	-- yields 36 spots with exact 6-fold (6mm) slice symmetry via Friedel's law, while 3D [0001] Laue is 3m!
+	T.eq(#by_id.quartz, 36, "quartz exact hk.0 ZOLZ spot count")
+	local s3h = math.sqrt(3) / 2
+	for _, sp in ipairs(by_id.quartz) do
+		T.eq(sp.l, 0, "quartz spot strictly on l=0 hk.0 ZOLZ")
+		T.eq(sp.i, -(sp.h + sp.k), "quartz Miller-Bravais i = -(h+k)")
+		assert_near(sp.u, (sp.h + 0.5 * sp.k) / 3.3, 1e-9, "quartz u from hexagonal reciprocal basis")
+		assert_near(sp.v, (sp.k * s3h) / 3.3, 1e-9, "quartz v from hexagonal reciprocal basis")
+	end
+	T.eq(is_n_fold_symmetric(by_id.quartz, 6), true, "quartz hk.0 ZOLZ is exact 6-fold")
 	T.eq(is_n_fold_symmetric(by_id.quartz, 4), false, "quartz is NOT 4-fold")
 	T.eq(is_n_fold_symmetric(by_id.quartz, 10), false, "quartz is NOT 10-fold")
 
-	-- Al-Mn Quasicrystal: exact 10-fold + exact golden ratio phi = (1+sqrt(5))/2 radial scaling!
-	T.eq(is_n_fold_symmetric(by_id.quasicrystal, 10), true, "quasicrystal is exact 10-fold")
+	-- Al-Mn Quasicrystal 5-fold-axis SAED ZOLZ: exact 10-fold + exact golden ratio phi = (1+sqrt(5))/2 radial scaling!
+	T.eq(is_n_fold_symmetric(by_id.quasicrystal, 10), true, "quasicrystal SAED ZOLZ is exact 10-fold")
 	T.eq(is_n_fold_symmetric(by_id.quasicrystal, 4), false, "quasicrystal is NOT 4-fold")
 	T.eq(is_n_fold_symmetric(by_id.quasicrystal, 6), false, "quasicrystal is NOT 6-fold")
 	local ring_r = {}
@@ -302,7 +352,7 @@ T.run("Laue diffractometer exact symmetries (4-fold cubic, Diamond absences, 6-f
 	assert_near(ring_r["phi^-1"] / ring_r["phi^-2"], phi, 1e-9, "quasicrystal r2/r1 == phi")
 	assert_near(ring_r["phi^0"] / ring_r["phi^-1"], phi, 1e-9, "quasicrystal r3/r2 == phi")
 
-	-- Diamond (Fd-3m) systematic absences explicitly contrast with NaCl & Copper (Fm-3m):
+	-- Diamond (Fd-3m) hk0 d-glide systematic absences explicitly contrast with NaCl & Copper (Fm-3m):
 	local function has_hkl(spots, target)
 		for _, sp in ipairs(spots) do
 			if sp.hkl_label == target then return true end
@@ -315,17 +365,25 @@ T.run("Laue diffractometer exact symmetries (4-fold cubic, Diamond absences, 6-f
 	T.eq(has_hkl(by_id.nacl, "(4,2,0)"), true, "NaCl has (4,2,0)")
 	T.eq(has_hkl(by_id.copper, "(4,2,0)"), true, "Copper has (4,2,0)")
 	T.eq(has_hkl(by_id.diamond, "(4,2,0)"), false, "Diamond extinguishes (4,2,0)")
-	T.eq(has_hkl(by_id.diamond, "(2,2,0)"), true, "Diamond keeps (2,2,0) (h+k+l=4)")
-	T.eq(has_hkl(by_id.diamond, "(1,1,1)"), true, "Diamond keeps (1,1,1) (all odd)")
-	T.ok(#by_id.diamond < #by_id.nacl, "Diamond has fewer spots than NaCl due to d-glide absences")
+	T.eq(has_hkl(by_id.nacl, "(6,0,0)"), true, "NaCl has (6,0,0)")
+	T.eq(has_hkl(by_id.diamond, "(6,0,0)"), false, "Diamond extinguishes (6,0,0)")
+	T.eq(has_hkl(by_id.diamond, "(2,2,0)"), true, "Diamond keeps (2,2,0) (h+k=4)")
+	T.eq(has_hkl(by_id.diamond, "(4,0,0)"), true, "Diamond keeps (4,0,0) (h+k=4)")
+	T.eq(has_hkl(by_id.diamond, "(6,2,0)"), true, "Diamond keeps (6,2,0) (h+k=8)")
+	T.eq(#by_id.nacl - #by_id.diamond, 16, "Diamond d-glide extinguishes 16 FCC hk0 spots")
 
-	-- Every Diamond reflection strictly obeys (all odd) OR (all even and (h+k+l)%4 == 0)
-	for _, sp in ipairs(by_id.diamond) do
-		local all_even = (sp.h % 2 == 0) and (sp.k % 2 == 0) and (sp.l % 2 == 0)
-		local all_odd = (sp.h % 2 ~= 0) and (sp.k % 2 ~= 0) and (sp.l % 2 ~= 0)
-		T.ok(all_odd or (all_even and (sp.h + sp.k + sp.l) % 4 == 0),
-			"Diamond reflection obeys Fd-3m rules: " .. sp.hkl_label)
-	end
+	-- Scientific copy accuracy checks (BUG-04):
+	local fs_q = I.diffractometer_formspec("quartz", false, 0)
+	T.ok(fs_q:find("Virtual Laue Diffractometer", 1, true) == nil, "viewer not mislabeled as polychromatic Laue")
+	T.ok(fs_q:find("Laue pattern to exact 6-fold", 1, true) == nil, "quartz does not claim 6-fold 3D Laue")
+	T.ok(fs_q:find("3m", 1, true) ~= nil and fs_q:find("6mm", 1, true) ~= nil, "quartz contrasts 3D [0001] Laue 3m vs hk.0 ZOLZ 6mm")
+	local fs_qc = I.diffractometer_formspec("quasicrystal", false, 0)
+	T.ok(I.LAUE_BY_ID.quasicrystal.laue_class:find("10-fold axis", 1, true) == nil, "m-3-5 not mislabeled as having 10-fold axis")
+	T.ok(fs_qc:find("-5", 1, true) ~= nil and fs_qc:find("5m", 1, true) ~= nil and fs_qc:find("SAED", 1, true) ~= nil,
+		"quasicrystal distinguishes -5 rotoinversion / 5m 3D Laue vs 10mm SAED ZOLZ")
+	local fs_dia = I.diffractometer_formspec("diamond", false, 0)
+	T.ok(fs_dia:find("d-glide", 1, true) ~= nil and fs_dia:find("Wyckoff 8a", 1, true) ~= nil,
+		"diamond distinguishes hk0 d-glide from 3D Wyckoff 8a basis extinction")
 
 	-- Bound UI: sample switch & Fire X-Ray Beam play chime and render box[...] spots
 	local env = make_mock_env()

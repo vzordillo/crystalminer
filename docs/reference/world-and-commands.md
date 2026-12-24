@@ -76,7 +76,7 @@ Walk outside through the Foyer or Gallery 1 side doors (or teleport via `/goto p
     <td><img src="../images/campus_cafe_maze.jpg" alt="West Bravais Park showing Café Lattice, the exact 180-degree 2-Fold Hedge Maze, Hexagonal Crystal Gazebo, and Symmetry Amphitheatre"></td>
   </tr>
   <tr>
-    <td>X-Ray Diffraction Observatory: virtual Laue diffractometer, 4-fold skylight, and Astronomer Astrid.</td>
+    <td>X-Ray Diffraction Observatory: reciprocal-space (ZOLZ) diffraction viewer, 4-fold skylight, and Astronomer Astrid.</td>
     <td>West Bravais Park: Café Lattice, 2-Fold Hedge Maze (180° symmetry), Crystal Gazebo, and Amphitheatre.</td>
   </tr>
   <tr>
@@ -245,7 +245,7 @@ Every offline interactive lab and UI system runs with zero HTTP calls and respec
 - **Adaptive Day/Night signage (`/signtheme [auto|day|night]`)**: Warm-ivory parchment plaques in daylight (`glow = 5`) transition automatically at night (`tod < 0.21` or `tod > 0.79`) to illuminated obsidian-navy placards (`glow = 9`) with champagne-ivory lettering and glowing cyan metadata lines.
 - **Interactive bookshelves & Reader's Passport**: Click any museum, campus, town, mine, or world bookshelf (or lectern) to read its featured volume and track `X / 14 books read` across sessions.
 - **Chalkboard Bragg's Law Lab**: Click any chalkboard in the Workshop, Library, Café, Observatory, Amphitheatre, Town, or symmetry worlds to tune lattice spacing `d`, angle `θ`, X-ray source (`Mo-Kα`, `Cu-Kα`, `Cr-Kα`), and order `n` for $2d \sin\theta = n\lambda$, snap to exact Bragg peaks, or browse the *Point Groups Quick Ref*.
-- **Virtual Laue Diffractometer**: Click the Observatory diffractometer to scan NaCl (`Fm-3m`, 4-fold), Copper (`Fm-3m`, 4-fold), Diamond (`Fd-3m`, systematic absences), Quartz (`P3_1 2 1` / `P3_2 2 1`, 6-fold via Friedel's Law), and a 10-fold golden-ratio Quasicrystal.
+- **Reciprocal-Space (ZOLZ) Diffractometer**: Click the Observatory diffractometer to inspect zero-layer (ZOLZ / precession / SAED) diffraction slices for NaCl (`Fm-3m`, `[001]` `hk0` 4-fold), Copper (`Fm-3m`, `[001]` `hk0` 4-fold), Diamond (`Fd-3m`, `[001]` `hk0` `d`-glide absences `h+k=4n`), α-Quartz (`P3_1 2 1` / `P3_2 2 1`, 6-fold `6mm` on the `hk.0` ZOLZ slice via Friedel's Law vs 3-fold `3m` in 3D `[0001]` Laue), and an icosahedral `m-3-5` Al–Mn Quasicrystal (10-fold `10mm` golden-ratio SAED ZOLZ along a `-5` axis).
 - **Café Lattice 14 Bravais Espresso Menu**: Click the counter to sample 6 blends spanning all 7 crystal systems and 14 Bravais lattices, granting a 60-second caffeine speed boost (`speed = 1.45, jump = 1.18`) that reconciles cleanly with sitting and disconnects.
 - **Unit Cell Shop & Mineral Specimen Vitrines**: Click any vitrine for curated mineral specimen cards (8 minerals) or click the Foyer shop counter to equip 4 free hotbar block palettes (*Classic Rainbow*, *Gemstone Vault*, *Earth & Mineral*, *Monochrome Blueprint*).
 - **2-Fold Hedge Maze Timer**: Click any of the 4 exact 180°-symmetric amber entrance beacons and race to the central emerald crystal to record your personal best time.

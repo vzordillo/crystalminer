@@ -241,6 +241,14 @@ T.run("zero Mystery Lab leaks and lowercase crystalminer across all 37 NPCs and 
 	T.ok(Support.offline_reply("barista", "5-fold croissants"):find("1-, 2-, 3-, 4-, and 6-fold", 1, true))
 	T.ok(Support.offline_reply("scout", "/step"):find("/byhand", 1, true))
 	T.ok(Support.offline_reply("support", "ollama"):find("Connect AI", 1, true))
+
+	-- BUG-04: Astronomer Astrid distinguishes ZOLZ hk.0 6-fold quartz slice from 3-fold 3D Laue.
+	local astrid = Roster.by_id("astronomer_astrid")
+	local astrid_all = table.concat(astrid.lines, "\n")
+	T.ok(astrid_all:find("ZOLZ", 1, true) ~= nil and astrid_all:find("3-fold", 1, true) ~= nil,
+		"Astrid explains ZOLZ slice vs 3-fold 3D Laue for quartz")
+	T.ok(astrid_all:find("quartz's 6-fold Friedel pattern", 1, true) == nil,
+		"Astrid does not conflate quartz 3D Laue with 6-fold")
 end)
 
 T.run("llamacpp and local_bridge presets work keyless with env overrides and default models", function()

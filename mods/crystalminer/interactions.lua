@@ -1,7 +1,7 @@
 -- Interactive gameplay systems for crystalminer's museum, campus, and symmetry worlds:
 --   1. Interactive Bookshelves (delegating to library_books.lua Reader's Passport & open_shelf)
 --   2. Chalkboard Bragg's Law Lab & Point Groups Quick Ref (crystalminer:bragg_lab)
---   3. X-Ray Observatory Virtual Laue Diffractometer (crystalminer:diffractometer)
+--   3. X-Ray Observatory Zero-Layer Reciprocal-Space (ZOLZ) Diffractometer (crystalminer:diffractometer)
 --   4. Cafe Lattice 14 Bravais Lattices Espresso Menu + 60s Caffeine Boost (crystalminer:cafe_menu)
 --   5. Unit Cell Shop & 8 Mineral Specimen Vitrines + 4 Hotbar Palettes (specimen_card, unit_cell_shop)
 --   6. 2-Fold Hedge Maze Timed Challenge + Personal Best & 180-deg Symmetry Explanation
@@ -442,7 +442,7 @@ function I.bragg_formspec(state)
 	return table.concat(fs)
 end
 
----------------------------------------------------------------------------- 3. Virtual Laue Diffractometer
+---------------------------------------------------------------------------- 3. Zero-Layer Reciprocal-Space (ZOLZ) Diffractometer
 
 I.LAUE_SAMPLES = {
 	{
@@ -451,11 +451,11 @@ I.LAUE_SAMPLES = {
 		formula = "NaCl",
 		space_group = "Fm-3m",
 		laue_class = "m-3m",
-		zone_axis = "[001]",
+		zone_axis = "[001] ZOLZ (hk0)",
 		symmetry_fold = 4,
 		color = "#6EE7F9",
-		absent_note = "FCC (Fm-3m): h,k,l must be all-even or all-odd. All-even peaks like (2,0,0) and (4,2,0) are strong (f_Na + f_Cl); all-odd peaks like (1,1,1) are dimmer (|f_Na - f_Cl|).",
-		friedel_note = "Centrosymmetric cubic crystal: 4-fold diffraction symmetry down [001] matches the cube's 4-fold axis.",
+		absent_note = "FCC [001] zero layer (hk0, l = 0): F-centring requires h, k, l all-even or all-odd, so l = 0 allows only even (h,k,0) spots (all-odd peaks like (1,1,1) lie off this plane, e.g. on [110] ZOLZ where F = 4|f_Na - f_Cl| is weak). Every (h,k,0) spot here — including (2,0,0), (4,2,0), and (6,0,0) — diffracts strongly with F = 4(f_Na + f_Cl).",
+		friedel_note = "Centrosymmetric cubic Laue class m-3m: exact 4-fold (4mm) symmetry on the [001] hk0 zero-layer reciprocal slice matches the cube's 4-fold axis.",
 	},
 	{
 		id = "copper",
@@ -463,11 +463,11 @@ I.LAUE_SAMPLES = {
 		formula = "Cu",
 		space_group = "Fm-3m",
 		laue_class = "m-3m",
-		zone_axis = "[001]",
+		zone_axis = "[001] ZOLZ (hk0)",
 		symmetry_fold = 4,
 		color = "#FDBA74",
-		absent_note = "Monatomic FCC (Fm-3m): every all-even and all-odd reflection — including (2,0,0), (2,2,0), (4,2,0), and (1,1,1) — diffracts strongly with F = 4 * f_Cu.",
-		friedel_note = "Exact 4-fold [001] symmetry; compare the bright (2,0,0) and (4,2,0) spots against Diamond's missing reflections!",
+		absent_note = "Monatomic FCC [001] zero layer (hk0, l = 0): every even (h,k,0) reflection — including (2,0,0), (2,2,0), (4,0,0), (4,2,0), and (6,0,0) — diffracts strongly with F = 4 * f_Cu. Compare these 36 spots directly against Diamond's 20!",
+		friedel_note = "Exact 4-fold (4mm) [001] ZOLZ symmetry; in real space Cu has a smaller unit cell (a = 3.615 A vs NaCl 5.640 A), so its reciprocal lattice spacing 1/a is wider in inverse angstroms.",
 	},
 	{
 		id = "diamond",
@@ -475,35 +475,35 @@ I.LAUE_SAMPLES = {
 		formula = "C",
 		space_group = "Fd-3m",
 		laue_class = "m-3m",
-		zone_axis = "[001]",
+		zone_axis = "[001] ZOLZ (hk0)",
 		symmetry_fold = 4,
 		color = "#C4B5FD",
-		absent_note = "Diamond glide absences (Fd-3m): all-odd reflections like (1,1,1) & (3,1,1) appear, while all-even peaks require h+k+l = 4n! Thus (2,0,0) and (4,2,0) are SYSTEMATICALLY ABSENT unlike NaCl & Cu!",
-		friedel_note = "Exact 4-fold [001] symmetry, with 12 FCC reflections extinguished by the two-carbon tetrahedral basis at (0,0,0) & (1/4,1/4,1/4).",
+		absent_note = "Fd-3m d-glide absences on [001] ZOLZ (hk0, l = 0): besides F-centring (h, k even), the diamond d-glide requires h + k = 4n! Thus 16 FCC hk0 spots — including (2,0,0), (4,2,0), and (6,0,0) — are SYSTEMATICALLY ABSENT, leaving (2,2,0), (4,0,0), (4,4,0), and (6,2,0).",
+		friedel_note = "Exact 4-fold (4mm) [001] ZOLZ symmetry. In 3D, Diamond's Wyckoff 8a two-carbon basis at (0,0,0) & (1/4,1/4,1/4) additionally extinguishes general all-even reflections with h+k+l != 4n (such as (2,2,2)), while all-odd peaks like (1,1,1) lie off l = 0 (e.g. on [110] ZOLZ).",
 	},
 	{
 		id = "quartz",
 		name = "Alpha-Quartz (SiO2)",
 		formula = "SiO2",
 		space_group = "P3_1 2 1 / P3_2 2 1",
-		laue_class = "-3m",
-		zone_axis = "[0001]",
+		laue_class = "-3m (3D [0001] Laue: 3m)",
+		zone_axis = "[0001] ZOLZ (hk.0)",
 		symmetry_fold = 6,
 		color = "#F472B6",
-		absent_note = "Trigonal hexagonal reciprocal grid (h k i 0, i = -(h+k)): sharp concentric 6-fold rings along [0001].",
-		friedel_note = "Friedel's Law in action! Quartz itself is chiral trigonal (point group 32, 3-fold only), but diffraction adds inversion (-1), elevating its [0001] Laue pattern to exact 6-fold symmetry (-3m)!",
+		absent_note = "Hexagonal zero-layer reciprocal slice (hk.0, i = -(h+k), l = 0) down [0001]: 36 sharp spots form concentric 6-fold (6mm) rings on this 2D precession / SAED section.",
+		friedel_note = "Friedel's Law on l = 0 vs 3D Laue: Quartz is chiral trigonal (point group 32). On the 2D hk.0 zero layer, Friedel inversion pairs (h,k,i,0) with (-h,-k,-i,0), yielding exact 6-fold (6mm) slice symmetry. By contrast, a true 3D polychromatic [0001] X-ray Laue photo samples l > 0 (Friedel sends l to -l, not +l) and has 3-fold (3m) symmetry — distinguishing trigonal -3m from hexagonal 6/mmm!",
 	},
 	{
 		id = "quasicrystal",
 		name = "Al-Mn Quasicrystal",
 		formula = "Al86Mn14",
 		space_group = "Icosahedral (non-periodic)",
-		laue_class = "m-3-5 (10-fold axis)",
-		zone_axis = "5-fold icosahedral axis",
+		laue_class = "m-3-5 (icosahedral; -5 axis)",
+		zone_axis = "5-fold axis SAED ZOLZ",
 		symmetry_fold = 10,
 		color = "#FDE047",
-		absent_note = "No periodic unit cell! Sharp discrete spots form concentric 10-fold rings whose radii scale by the exact golden ratio phi = (1 + sqrt(5))/2 = 1.6180...",
-		friedel_note = "Dan Shechtman (1982, Nobel 2011): 5-fold order + Friedel's Law inversion yields a forbidden 10-fold diffraction pattern!",
+		absent_note = "No periodic unit cell! In Dan Shechtman's 1982 TEM electron diffraction (SAED) zero-layer slice perpendicular to a 5-fold axis, sharp spots form 10-fold (10mm) rings whose radii scale by the golden ratio phi = (1 + sqrt(5))/2 = 1.6180...",
+		friedel_note = "Important distinction: icosahedral m-3-5 (order 120) has six -5 rotoinversion axes and ZERO proper 10-fold rotation axes! A 3D polychromatic Laue photo along a 5-fold axis has 5-fold (5m) symmetry; on this 2D SAED zero layer, Friedel's Law pairs +g and -g in the plane to produce the famous 10-fold (10mm) pattern (Nobel 2011).",
 	},
 }
 
@@ -514,59 +514,34 @@ end
 
 local function generate_cubic_spots(sample_id)
 	local spots = {}
-	local scale = 4.8
-	-- Zero-order Laue zone (l = 0, all-even h, k) and first-order layer (l = 1, all-odd h, k).
-	for h = -4, 4 do
-		for k = -4, 4 do
-			if not (h == 0 and k == 0) then
-				local he, ke = (h % 2 == 0), (k % 2 == 0)
-				if he and ke then
-					local l = 0
-					local r2 = h * h + k * k + l * l
-					if r2 <= 20 then
-						local allow = true
-						if sample_id == "diamond" and ((h + k + l) % 4 ~= 0) then
-							allow = false
-						end
-						if allow then
-							local base_i = math.max(0.35, 1.0 - 0.025 * r2)
-							if sample_id == "nacl" then
-								base_i = math.min(0.98, base_i + 0.06)
-							elseif sample_id == "diamond" then
-								base_i = math.min(0.92, base_i + 0.04)
-							end
-							local lbl = string.format("(%d,%d,%d)", h, k, l)
-							spots[#spots + 1] = {
-								u = h / scale,
-								v = k / scale,
-								intensity = base_i,
-								hkl_label = lbl,
-								hkl = lbl,
-								h = h, k = k, l = l,
-							}
-						end
+	local scale = 6.8
+	-- Strictly the [001] Zero-Order Laue Zone (hk0, l = 0) on orthonormal cubic reciprocal basis
+	-- a* = (1, 0), b* = (0, 1). F-centring on l = 0 allows only even h, k; Fd-3m d-glide adds h+k = 4n.
+	for h = -6, 6, 2 do
+		for k = -6, 6, 2 do
+			local l = 0
+			local r2 = h * h + k * k
+			if r2 > 0 and r2 <= 40 then
+				local allow = true
+				if sample_id == "diamond" and ((h + k) % 4 ~= 0) then
+					allow = false
+				end
+				if allow then
+					local base_i = math.max(0.35, 1.0 - 0.014 * r2)
+					if sample_id == "nacl" then
+						base_i = math.min(0.98, base_i + 0.04)
+					elseif sample_id == "diamond" then
+						base_i = math.min(0.94, base_i + 0.02)
 					end
-				elseif (not he) and (not ke) then
-					local l = 1
-					local r2 = h * h + k * k + l * l
-					if r2 <= 19 then
-						local base_i = math.max(0.35, 1.0 - 0.028 * r2)
-						if sample_id == "nacl" then
-							-- All-odd NaCl reflections depend on |f_Na - f_Cl| and are physically weaker.
-							base_i = math.max(0.22, base_i * 0.42)
-						elseif sample_id == "diamond" then
-							base_i = math.min(0.94, base_i)
-						end
-						local lbl = string.format("(%d,%d,%d)", h, k, l)
-						spots[#spots + 1] = {
-							u = h / scale,
-							v = k / scale,
-							intensity = base_i,
-							hkl_label = lbl,
-							hkl = lbl,
-							h = h, k = k, l = l,
-						}
-					end
+					local lbl = string.format("(%d,%d,%d)", h, k, l)
+					spots[#spots + 1] = {
+						u = h / scale,
+						v = k / scale,
+						intensity = base_i,
+						hkl_label = lbl,
+						hkl = lbl,
+						h = h, k = k, l = l,
+					}
 				end
 			end
 		end
@@ -575,8 +550,8 @@ local function generate_cubic_spots(sample_id)
 end
 
 local function generate_quartz_spots()
-	-- Reciprocal hexagonal lattice down [0001]: a* = (1, 0), b* = (1/2, sqrt(3)/2).
-	-- Norm squared in reciprocal space is h^2 + h*k + k^2. Exact 6-fold rotational symmetry (Friedel's Law).
+	-- Zero-layer [0001] reciprocal hexagonal slice (hk.0, l = 0): a* = (1, 0), b* = (1/2, sqrt(3)/2).
+	-- Norm squared in reciprocal space is h^2 + h*k + k^2. Exact 6-fold (6mm) on the l = 0 ZOLZ slice.
 	local spots = {}
 	local s3_half = math.sqrt(3) / 2
 	local scale = 3.3
@@ -653,8 +628,8 @@ function I.diffractometer_formspec(sample_id, beam_fired, scan_count)
 	local scans = math.max(0, math.floor(tonumber(scan_count) or 0))
 	local fs = {
 		UI.preamble(16.6, 11.2),
-		UI.header(16.6, "X-Ray Observatory — Virtual Laue Diffractometer",
-			"Select a specimen and fire X-rays to inspect its reciprocal-space symmetry.",
+		UI.header(16.6, "X-Ray Observatory — Reciprocal-Space (ZOLZ) Viewer",
+			"Inspect zero-layer (ZOLZ / precession / SAED) diffraction slices across 5 specimens.",
 			{ close_name = "close" }),
 		UI.style_accent("fire_beam"),
 	}

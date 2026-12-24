@@ -564,7 +564,7 @@ local RAW_LIST = {
 			"Look straight up! Our dome's skylight mimics a crisp 4-fold Laue diffraction pattern from an X-ray beam passing down a cubic crystal axis.",
 			"Visible light has wavelengths near 5,000 angstroms — thousands of times too broad to resolve atoms. X-rays sit right around 1 angstrom (like Cu-K-alpha at 1.54 A), matching interatomic spacings!",
 			"In 1912 Max von Laue captured the first crystal diffraction spots, and a year later the Braggs turned 2d sin(theta) = n lambda into a microscope for NaCl and diamond.",
-			"Fire our Observatory Diffractometer below to compare NaCl and copper, diamond's systematic absences, quartz's 6-fold Friedel pattern, and a 10-fold quasicrystal!",
+			"Fire our Observatory Diffractometer below to inspect zero-layer (ZOLZ) diffraction slices: 4-fold NaCl and copper, diamond's d-glide absences, quartz's 6-fold hk.0 slice (vs 3-fold 3D Laue!), and a 10-fold SAED quasicrystal!",
 		},
 	},
 	{
