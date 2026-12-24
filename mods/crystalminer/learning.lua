@@ -651,12 +651,36 @@ local CLASS_VIEW_BUTTONS = { all = "scope_all", full = "scope_full", intro = "sc
 
 local function class_formspec(rows, recs, view_scope)
 	view_scope = M.normalize_class_scope(view_scope, "all") or "all"
+	local read_progress = cm.peek_progress or cm.progress
+	local merged, seen = {}, {}
+	for _, r in ipairs(rows or {}) do
+		if r and r.name and not seen[r.name] then
+			seen[r.name] = true
+			merged[#merged + 1] = r
+		end
+	end
+	for who in pairs(recs or {}) do
+		if not seen[who] then
+			seen[who] = true
+			local p = read_progress(who)
+			local n = 0
+			for _ in pairs(p.answered or {}) do n = n + 1 end
+			merged[#merged + 1] = {
+				name = who,
+				tier = p.tier or 0,
+				answered = n,
+				left = L.remaining(content, p),
+				online = core.get_player_by_name(who) ~= nil,
+			}
+		end
+	end
+	table.sort(merged, function(a, b) return a.name < b.name end)
 	local pre_col = view_scope == "full" and "Pre (11)" or (view_scope == "intro" and "Pre (5)" or "Pre-test")
 	local post_col = view_scope == "full" and "Post (11)" or (view_scope == "intro" and "Post (5)" or "Post-test")
 	local fs = {
 		UI.preamble(15.2, 10.8),
 		UI.header(15.2, "Class Progress Dashboard",
-			#rows .. " player(s)  ·  Scope: " .. CLASS_VIEW_LABELS[view_scope], { close_name = "close" }),
+			#merged .. " player(s)  ·  Scope: " .. CLASS_VIEW_LABELS[view_scope], { close_name = "close" }),
 		UI.style_primary(CLASS_VIEW_BUTTONS[view_scope]),
 		"button[0.35,1.66;2.20,0.68;scope_all;All]",
 		"button[2.70,1.66;2.60,0.68;scope_full;Full (11)]",
@@ -668,12 +692,12 @@ local function class_formspec(rows, recs, view_scope)
 		"tablecolumns[text;text,align=center;text,align=center;text,align=center;text,align=center;text,align=center;text,align=center;text]",
 		"table[0.50,2.62;14.20,5.38;class;Name,Tier,Answered," .. pre_col .. "," .. post_col .. ",Predictions right,Discoveries,Online",
 	}
-	for _, r in ipairs(rows) do
+	for _, r in ipairs(merged) do
 		local rec = recs[r.name]
 		local pre, post = M.format_dashboard_cells(rec, ITEMS, view_scope)
 		local pred = M.format_prediction_cell(rec)
 		local disc = 0
-		for _ in pairs(cm.progress(r.name).discoveries or {}) do disc = disc + 1 end
+		for _ in pairs(read_progress(r.name).discoveries or {}) do disc = disc + 1 end
 		fs[#fs + 1] = "," .. core.formspec_escape(r.name) .. "," .. r.tier .. "," .. r.answered
 			.. "," .. core.formspec_escape(pre) .. "," .. core.formspec_escape(post)
 			.. "," .. pred .. "," .. (disc > 0 and disc or "") .. "," .. (r.online and "yes" or "")

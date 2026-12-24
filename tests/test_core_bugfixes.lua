@@ -644,4 +644,51 @@ T.run("BUG-01: Gallery 3 clue discoveries persist stable participant IDs and exp
 	})
 end)
 
+T.run("BUG-05: offline pretest-only learners appear in /class and /exportdata does not leak progress_cache", function()
+	with_server(function(env)
+		local cm = env.cm
+		local items = cm.content.assessment.items
+
+		-- 1. alice joins, completes only /pretest (no save_progress), then leaves.
+		env.connect("alice", { x = 0, y = 1, z = -44 })
+		cm.offer_test("alice", "pre", "full")
+		env.submit("alice", "crystalminer:test", { start = "Start" })
+		for _, it in ipairs(items) do
+			env.submit("alice", "crystalminer:test", { ["opt_" .. it.answer] = "x" })
+		end
+		env.disconnect("alice")
+
+		-- 2. Offline alice must appear in class_rows() and /class table matching the footer.
+		local rows = cm.class_rows()
+		local recs = cm.all_records()
+		local found_row = nil
+		for _, r in ipairs(rows) do
+			if r.name == "alice" then found_row = r end
+		end
+		T.ok(found_row ~= nil and found_row.online == false and found_row.tier == 0,
+			"offline pretest-only alice appears in cm.class_rows()")
+
+		local fs = cm.class_formspec(rows, recs, "all")
+		T.ok(fs:find(",alice,", 1, true) ~= nil, "alice appears in /class table")
+		T.ok(fs:find("Pre: 1 done", 1, true) ~= nil, "footer counts alice pre-test")
+
+		-- Even when class_formspec is called with empty rows, it unions recs cleanly.
+		local fs_union = cm.class_formspec({}, recs, "all")
+		T.ok(fs_union:find(",alice,", 1, true) ~= nil and fs_union:find("1 player(s)", 1, true) ~= nil,
+			"class_formspec unions assessment records into student table")
+
+		-- 3. Running /class and /exportdata while alice is offline must NOT leak into progress_cache.
+		env.connect("teacher1", { x = 0, y = 1, z = -44 }, true)
+		env.srv.commands.class.func("teacher1", "all")
+		local s = cm.export(env.world_dir, "b05")
+		T.ok(s ~= nil and s.n_pre == 1, "export includes alice pre-test")
+
+		-- Black-box proof that progress_cache["alice"] remained nil:
+		-- If /class or /exportdata leaked a cached tier-0 table for offline alice,
+		-- updating persisted storage to tier=2 would be shadowed by the stale cache.
+		env.srv.storage_data["progress:alice"] = 'return {["tier"]=2,["answered"]={},["challenge"]=1}'
+		T.eq(cm.progress("alice").tier, 2, "/class and /exportdata did not leak offline alice into progress_cache")
+	end)
+end)
+
 T.finish()

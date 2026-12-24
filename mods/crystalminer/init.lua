@@ -559,6 +559,11 @@ local function progress(name)
 	return progress_cache[name]
 end
 
+local function peek_progress(name)
+	if progress_cache[name] then return progress_cache[name] end
+	return load_progress(name)
+end
+
 local function save_progress(name)
 	storage:set_string("progress:" .. name, core.serialize(progress(name)))
 	local idx = ensure_player_index()
@@ -569,6 +574,7 @@ local function save_progress(name)
 end
 
 crystalminer.progress = progress
+crystalminer.peek_progress = peek_progress
 
 ---------------------------------------------------------------------------- building
 
@@ -1962,9 +1968,14 @@ local function class_rows()
 			online = core.get_player_by_name(who) ~= nil }
 	end
 	for who in pairs(ensure_player_index()) do
-		add(who, progress_cache[who] or load_progress(who))
+		add(who, peek_progress(who))
 	end
 	for who, p in pairs(progress_cache) do add(who, p) end
+	if cm.all_records then
+		for who in pairs(cm.all_records()) do
+			if not seen[who] then add(who, peek_progress(who)) end
+		end
+	end
 	table.sort(rows, function(a, b) return a.name < b.name end)
 	return rows
 end
