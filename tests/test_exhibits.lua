@@ -367,7 +367,7 @@ T.run("dynamic exhibits: private deps, offline default, CC BY 4.0, URL/pcall gua
 		for _, fn in ipairs(b_env.cm.on_build) do fn() end
 		T.eq(b_env.nodes["195,5,5"], "air", "exhibit_4 interior z=5 cleared by build_all")
 		T.eq(b_env.nodes["195,5,13"], "air", "exhibit_4 interior z=13 cleared by build_all (not truncated at z=10)")
-		T.eq(b_env.cm.exhibit_version, "10", "EXHIBIT_VERSION bumped to 10")
+		T.eq(b_env.cm.exhibit_version, "11", "EXHIBIT_VERSION bumped to 11")
 		local before_loads = #b_env.load_region_calls
 		b_env.cm.exhibit_build_side_portal(59, 58, "w", "exhibit_4", nil, 75)
 		local loaded_portal = false
@@ -380,6 +380,205 @@ T.run("dynamic exhibits: private deps, offline default, CC BY 4.0, URL/pcall gua
 			end
 		end
 		T.ok(loaded_portal, "build_side_portal called cm.load_region covering portal wall and plaque")
+	end)
+	rawset(_G, "core", saved_core)
+	rawset(_G, "crystalminer", saved_cm)
+	rawset(_G, "vector", saved_vec)
+	if not ok then error(err) end
+end)
+
+T.run("R2-01: exhibit podium plaques, back-wall panels, and portal plaques never duplicate across entry, restarts, or v9/v10->v11 upgrades", function()
+	local saved_core, saved_cm, saved_vec = rawget(_G, "core"), rawget(_G, "crystalminer"), rawget(_G, "vector")
+	local function serialize_val(v)
+		local tv = type(v)
+		if tv == "number" or tv == "boolean" then return tostring(v) end
+		if tv == "string" then return string.format("%q", v) end
+		if tv == "table" then
+			local parts = {}
+			for k, val in pairs(v) do
+				local ks = type(k) == "number" and ("[" .. k .. "]") or ("[" .. string.format("%q", tostring(k)) .. "]")
+				parts[#parts + 1] = ks .. "=" .. serialize_val(val)
+			end
+			return "{" .. table.concat(parts, ",") .. "}"
+		end
+		return "nil"
+	end
+	local ok, err = pcall(function()
+		local function boot(store, run_world_build)
+			local storage = {
+				get_string = function(_, k) return store[k] or "" end,
+				set_string = function(_, k, v) store[k] = v end,
+			}
+			local ready_cbs = {}
+			local signs = {}
+			local players = {}
+			local fake_core = {
+				EMERGE_CANCELLED = 3, EMERGE_ERRORED = 4,
+				get_modpath = function() return "mods/crystalminer" end,
+				get_us_time = function() return 100000000 end,
+				settings = { get_bool = function(_, _, def) return def end, get = function() return nil end },
+				serialize = function(v) return "return " .. serialize_val(v) end,
+				deserialize = function(s, safe)
+					if type(s) ~= "string" or s == "" then return nil end
+					if not safe then error("expected safe=true") end
+					local fn = loadstring(s)
+					if not fn then return nil end
+					setfenv(fn, {})
+					local ok_d, res = pcall(fn)
+					return ok_d and res or nil
+				end,
+				emerge_area = function(p1, p2, cb)
+					local bx0, bx1 = math.floor(math.min(p1.x, p2.x) / 16), math.floor(math.max(p1.x, p2.x) / 16)
+					local by0, by1 = math.floor(math.min(p1.y, p2.y) / 16), math.floor(math.max(p1.y, p2.y) / 16)
+					local bz0, bz1 = math.floor(math.min(p1.z, p2.z) / 16), math.floor(math.max(p1.z, p2.z) / 16)
+					for bz = bz0, bz1 do
+						for by = by0, by1 do
+							for bx = bx0, bx1 do cb({ x = bx, y = by, z = bz }, 0, 0) end
+						end
+					end
+				end,
+				get_connected_players = function()
+					local out = {}
+					for _, p in pairs(players) do out[#out + 1] = p end
+					return out
+				end,
+				get_player_by_name = function(n) return players[n] end,
+				get_objects_inside_radius = function() return {} end, -- simulates sleeping distant mapblocks
+				set_node = function() end,
+				get_node = function() return { name = "air" } end,
+				get_meta = function() return { set_string = function() end, set_int = function() end, get_int = function() return 0 end } end,
+				register_node = function() end,
+				register_chatcommand = function() end,
+				register_on_leaveplayer = function() end,
+				chat_send_player = function() end,
+				log = function() end,
+				registered_entities = {},
+			}
+			local fake_cm = {
+				extra_boxes = {}, on_build = {}, on_teleport = {}, sign_validators = {},
+				when_ready = function(f) ready_cbs[#ready_cbs + 1] = f end,
+				scenery = function() end,
+				load_region = function() end,
+				fill = function() end,
+				fill_fast = function() end,
+				SG = {
+					on_wall = function(pos, dir, fmt, text, dy, sopts)
+						local dmap = { n = { 0, 1 }, s = { 0, -1 }, e = { 1, 0 }, w = { -1, 0 } }
+						local d = dmap[dir] or { 0, 0 }
+						local p = { x = pos.x + d[1] * 0.52, y = pos.y + (dy or 0), z = pos.z + d[2] * 0.52 }
+						signs[#signs + 1] = { pos = p, format = fmt, text = text, opts = sopts }
+					end,
+				},
+				exhibit_notice = { begin = function() end, join = function() end, update = function() end, finish = function() end },
+			}
+			rawset(_G, "core", fake_core)
+			rawset(_G, "crystalminer", fake_cm)
+			rawset(_G, "vector", { round = function(v) return { x = math.floor(v.x + 0.5), y = math.floor(v.y + 0.5), z = math.floor(v.z + 0.5) } end })
+			assert(loadfile("mods/crystalminer/exhibits.lua"))({ storage = storage })
+			assert(loadfile("mods/crystalminer/exhibit_dynamic.lua"))({ storage = storage })
+			if run_world_build then
+				for _, fn in ipairs(fake_cm.on_build) do fn() end
+			end
+			for _, fn in ipairs(ready_cbs) do fn() end
+			local function survives(sign)
+				local self_obj = { object = { get_pos = function() return sign.pos end } }
+				for _, v in ipairs(fake_cm.sign_validators) do
+					if v(self_obj, { format = sign.format, text = sign.text, opts = sign.opts }) == false then
+						return false
+					end
+				end
+				return true
+			end
+			local function add_player(name, pos)
+				local p = {
+					_pos = { x = pos.x, y = pos.y, z = pos.z },
+					get_player_name = function() return name end,
+					is_player = function() return true end,
+					get_pos = function(self) return self._pos end,
+					set_pos = function(self, np) self._pos = np end,
+					set_look_horizontal = function() end,
+					set_look_vertical = function() end,
+				}
+				players[name] = p
+				return p
+			end
+			return { cm = fake_cm, signs = signs, survives = survives, add_player = add_player }
+		end
+
+		local function count_surviving(all_signs, survives)
+			local pod1, wall1, port1, pod2 = 0, 0, 0, 0
+			for _, s in ipairs(all_signs) do
+				if survives(s) then
+					local o = s.opts or {}
+					if o.exhibit_podium == 1 then pod1 = pod1 + 1 end
+					if o.exhibit_podium == 2 then pod2 = pod2 + 1 end
+					if o.exhibit_room == "exhibit_1" then wall1 = wall1 + 1 end
+					if o.exhibit_portal == 1 then port1 = port1 + 1 end
+				end
+			end
+			return pod1, wall1, port1, pod2
+		end
+
+		-- Boot 1: Fresh world build + first entry into exhibit_1 (room 1 sleeping when entered).
+		local store = {}
+		local persisted_signs = {}
+		local b1 = boot(store, true)
+		T.eq(b1.cm.exhibit_version, "11", "EXHIBIT_VERSION is 11")
+		T.eq(store["exhibit_plaque_version"], "11", "PLAQUE_GEN tied to EXHIBIT_VERSION")
+		local v1 = b1.add_player("visitor1", { x = -59, y = 1, z = 65 })
+		b1.cm.exhibit_enter("visitor1", "exhibit_1", v1)
+		for _, s in ipairs(b1.signs) do persisted_signs[#persisted_signs + 1] = s end
+		local pod1, wall1, port1, pod2 = count_surviving(persisted_signs, b1.survives)
+		T.eq(pod1, 1, "Boot 1: exactly 1 podium plaque in visited room 1")
+		T.eq(wall1, 1, "Boot 1: exactly 1 back-wall panel in visited room 1")
+		T.eq(port1, 1, "Boot 1: exactly 1 portal plaque for exhibit 1")
+		T.eq(pod2, 1, "Boot 1: exactly 1 podium plaque in unvisited room 2")
+
+		-- Boot 2 & Boot 3: Pure server restarts with unchanged EXHIBIT_VERSION must not duplicate signs or bump gen unsaved.
+		for boot_n = 2, 3 do
+			local bn = boot(store, false)
+			for _, s in ipairs(bn.signs) do persisted_signs[#persisted_signs + 1] = s end
+			pod1, wall1, port1, pod2 = count_surviving(persisted_signs, bn.survives)
+			T.eq(pod1, 1, "Boot " .. boot_n .. ": exactly 1 podium plaque in room 1")
+			T.eq(wall1, 1, "Boot " .. boot_n .. ": exactly 1 back-wall panel in room 1")
+			T.eq(port1, 1, "Boot " .. boot_n .. ": exactly 1 portal plaque for exhibit 1")
+			T.eq(pod2, 1, "Boot " .. boot_n .. ": exactly 1 podium plaque in unvisited room 2")
+			T.eq(#bn.signs, 0, "Boot " .. boot_n .. ": unchanged restart spawns zero redundant signs")
+		end
+
+		-- Boot 4: Upgrade from a buggy v10 world (duplicate untagged podium plaques, unversioned @g2 back-wall panels, v1 portal plaque).
+		local legacy_store = {
+			exhibit_version = "10",
+			exhibit_plaque_version = "1",
+			dynamic_exhibits = store["dynamic_exhibits"]:gsub('%["built_version"%]="11",?', ""):gsub(',%["built_version"%]="11"', ""),
+		}
+		local legacy_signs = {
+			{ pos = { x = -258, y = 1.65, z = -15.52 }, format = "plaque", text = "old pod1", opts = { exhibit_podium = 1 } },
+			{ pos = { x = -258, y = 1.65, z = -15.52 }, format = "plaque", text = "old pod1 dup", opts = { exhibit_podium = 1 } },
+			{ pos = { x = -263, y = 5, z = 13.48 }, format = "panel", text = "old wall1@g1", opts = { exhibit_room = "exhibit_1", exhibit_gen = 1 } },
+			{ pos = { x = -263, y = 5, z = 13.48 }, format = "panel", text = "old buggy wall1@g2", opts = { exhibit_room = "exhibit_1", exhibit_gen = 2 } },
+			{ pos = { x = -57.48, y = 3, z = 65 }, format = "plaque", text = "old port1", opts = { exhibit_portal = 1, exhibit_portal_gen = "1" } },
+			{ pos = { x = 252, y = 1.65, z = -15.52 }, format = "plaque", text = "old pod2", opts = { exhibit_podium = 2 } },
+		}
+		local b4 = boot(legacy_store, false)
+		for _, s in ipairs(b4.signs) do legacy_signs[#legacy_signs + 1] = s end
+		pod1, wall1, port1, pod2 = count_surviving(legacy_signs, b4.survives)
+		T.eq(pod1, 1, "Boot 4 (v10->v11): stale podium plaques pruned, exactly 1 survives")
+		T.eq(wall1, 1, "Boot 4 (v10->v11): stale unversioned @g1/@g2 panels pruned, exactly 1 survives")
+		T.eq(port1, 1, "Boot 4 (v10->v11): stale v1 portal plaque pruned, exactly 1 survives")
+		T.eq(pod2, 1, "Boot 4 (v10->v11): stale unvisited room 2 podium pruned, exactly 1 survives")
+		T.eq(legacy_store["exhibit_version"], "11", "Boot 4 persisted exhibit_version=11")
+		T.ok(legacy_store["dynamic_exhibits"]:find('"gen"]=2', 1, true) ~= nil, "Boot 4 persisted updated entry.gen via save_records()")
+
+		-- Boot 5: Pure restart immediately after v10->v11 upgrade stays cleanly at 1 each.
+		local b5 = boot(legacy_store, false)
+		for _, s in ipairs(b5.signs) do legacy_signs[#legacy_signs + 1] = s end
+		pod1, wall1, port1, pod2 = count_surviving(legacy_signs, b5.survives)
+		T.eq(pod1, 1, "Boot 5 (post-upgrade restart): pod1=1")
+		T.eq(wall1, 1, "Boot 5 (post-upgrade restart): wall1=1")
+		T.eq(port1, 1, "Boot 5 (post-upgrade restart): port1=1")
+		T.eq(pod2, 1, "Boot 5 (post-upgrade restart): pod2=1")
+		T.eq(#b5.signs, 0, "Boot 5 (post-upgrade restart): zero redundant signs spawned")
 	end)
 	rawset(_G, "core", saved_core)
 	rawset(_G, "crystalminer", saved_cm)

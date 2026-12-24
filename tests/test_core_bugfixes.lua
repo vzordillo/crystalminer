@@ -71,7 +71,7 @@ local function with_server(fn, opts)
 		ef:close()
 		local ev = ex_src:match('local EXHIBIT_VERSION = "([^"]+)"')
 		if ev then srv.storage_data["exhibit_version"] = ev end
-		srv.storage_data["exhibit_plaque_version"] = "1"
+		srv.storage_data["exhibit_plaque_version"] = ev or "1"
 	end
 
 	local name_to_cid = { air = 1, ignore = 2 }

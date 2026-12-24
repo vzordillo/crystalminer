@@ -2860,7 +2860,7 @@ local function run()
 				check("BUG-06: exhibit_live.M.dots aligns with atom node centers (min_y >= 2, zero buried in plinth)",
 					ex_min_y >= 2 and ex_plinth == 0, string.format("min_y=%.1f buried=%d", ex_min_y, ex_plinth))
 
-				-- BUG-23: build_all clears exhibit_4 at z=13 and EXHIBIT_VERSION is 10.
+				-- BUG-23 & R2-01: build_all clears exhibit_4 at z=13, EXHIBIT_VERSION is 11, and plaque/podium generations stay deduplicated.
 				cm.load_region(cm.exhibit_rooms[4])
 				core.set_node({ x = 195, y = 5, z = 13 }, { name = "crystalminer:red" })
 				local ran_exhibits_build = false
@@ -2872,10 +2872,11 @@ local function run()
 						break
 					end
 				end
-				check("BUG-23: exhibits build_all clears exhibit_4 z=13 and EXHIBIT_VERSION is 10",
-					ran_exhibits_build and cm.exhibit_version == "10"
+				check("BUG-23 & R2-01: exhibits build_all clears exhibit_4 z=13 and EXHIBIT_VERSION/exhibit_plaque_version are 11",
+					ran_exhibits_build and cm.exhibit_version == "11"
+					and storage:get_string("exhibit_plaque_version") == "11"
 					and core.get_node({ x = 195, y = 5, z = 13 }).name == "air",
-					tostring(ran_exhibits_build) .. " " .. core.get_node({ x = 195, y = 5, z = 13 }).name)
+					tostring(ran_exhibits_build) .. " " .. tostring(cm.exhibit_version) .. " " .. core.get_node({ x = 195, y = 5, z = 13 }).name)
 
 				-- BUG-01 & BUG-05: offline discovery-only player exports stably, offline pretest-only player appears in /class.
 				local bob_obj = core.get_player_by_name("bf_bob")

@@ -65,7 +65,7 @@ local function save_records()
 		saved[#saved + 1] = {
 			slot = entry.slot, state = entry.state, room = entry.room, record = entry.record,
 			fingerprint = entry.fingerprint, previous_fingerprint = entry.previous_fingerprint,
-			fallback_index = entry.fallback_index, gen = entry.gen,
+			fallback_index = entry.fallback_index, gen = entry.gen, built_version = entry.built_version,
 		}
 	end
 	storage:set_string("dynamic_exhibits", core.serialize(saved))
@@ -154,14 +154,22 @@ end
 
 local ready_vm_buf = {}
 
+local function expected_podium_gen(entry)
+	return (cm.exhibit_version or "") .. ":" .. tostring(entry.gen or 0)
+end
+
 local function build_ready(entry, record, offline)
 	local room = room_for_id("exhibit_" .. entry.slot)
 	local model = { x = room.min[1] + 9, y = 2, z = room.min[3] + 10 }
 	local fp = pipeline.footprint(record)
 	local maxp = room_max(room)
 	local plaque_x = model.x + math.floor((fp[1] - 1) / 2)
+	local ex_ver = cm.exhibit_version or ""
 	clear_contents(room)
-	cm.exhibit_build_shell(room)
+	-- Advance generation before placing shell/panel signs so synchronous on_activate validation accepts them.
+	entry.gen = (entry.gen or 0) + 1
+	entry.built_version = ex_ver
+	cm.exhibit_build_shell(room, expected_podium_gen(entry))
 	local decoration = {}
 	local cx0, cx1 = model.x - 2, model.x + fp[1] + 1
 	local cz0, cz1 = model.z - 2, model.z + fp[2] + 1
@@ -220,11 +228,10 @@ local function build_ready(entry, record, offline)
 		end
 		core.set_node({ x = plaque_x, y = 5, z = maxp[3] }, { name = "crystalminer:slate" })
 	end
-	-- The only sign is the plaque on the far wall; none stands in or beside the model. Each build
-	-- gets a new generation, and signs of an older one remove themselves when they wake up (see below).
-	entry.gen = (entry.gen or 0) + 1
+	-- The only sign on the far wall; none stands in or beside the model. Each build gets a new
+	-- generation and exhibit version, and signs of an older one remove themselves when they wake up.
 	cm.SG.on_wall({ x = plaque_x, y = 5, z = maxp[3] }, "s", "panel", plaque_text(record, offline), nil,
-		{ exhibit_room = room.id, exhibit_gen = entry.gen })
+		{ exhibit_room = room.id, exhibit_gen = entry.gen, exhibit_version = ex_ver })
 	return ready_data(entry, record)
 end
 
@@ -237,8 +244,12 @@ local function validate_room_sign(self, sdata)
 		local room = entry.room
 		if room and inside(room, pos) then
 			local opts = sdata.opts
-			if opts and opts.exhibit_podium == entry.slot then return true end
-			if not (opts and opts.exhibit_room == "exhibit_" .. entry.slot and opts.exhibit_gen == entry.gen) then
+			if opts and opts.exhibit_podium == entry.slot then
+				return opts.exhibit_podium_gen == expected_podium_gen(entry)
+			end
+			if not (opts and opts.exhibit_room == "exhibit_" .. entry.slot
+				and opts.exhibit_gen == entry.gen
+				and opts.exhibit_version == (cm.exhibit_version or "")) then
 				return false
 			end
 		end
@@ -670,9 +681,14 @@ local function install(entry)
 end
 for _, entry in ipairs(records) do install(entry) end
 cm.when_exhibits_ready(function()
+	local rebuilt = false
 	for _, entry in ipairs(records) do
-		if entry.record then entry.room_data = build_ready(entry, entry.record, is_baked_record(entry.record)) end
+		if entry.record and (cm.exhibit_rebuilt or entry.built_version ~= cm.exhibit_version or not entry.gen) then
+			entry.room_data = build_ready(entry, entry.record, is_baked_record(entry.record))
+			rebuilt = true
+		end
 	end
+	if rebuilt then save_records() end
 end)
 
 local old_live_at = cm.exhibit_live_at

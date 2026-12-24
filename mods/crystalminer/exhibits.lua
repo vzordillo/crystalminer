@@ -15,8 +15,9 @@ local structures = load_shared("exhibit_structures.lua")
 cm.exhibit_data = data
 cm.exhibit_elements = elements
 
-local EXHIBIT_VERSION = "10"
+local EXHIBIT_VERSION = "11"
 cm.exhibit_version = EXHIBIT_VERSION
+cm.exhibit_rebuilt = false
 local exhibit_ready, callbacks = false, {}
 
 local function mark_ready()
@@ -88,11 +89,11 @@ local function clear_box(box)
 	end
 end
 
--- The plaque over each hall portal carries a generation tag. Signs from earlier versions of these portals
--- (the first baked rooms said "East room: AcSe3 and Mg") sleep in unloaded blocks, where no code can
--- find them when a new plaque is placed, and would show through behind it. Any sign at a plaque spot
--- without the current tag removes itself when it wakes up (see sign validator below).
-local PLAQUE_GEN = "1"
+-- The plaque over each hall portal carries a generation tag tied to EXHIBIT_VERSION. Signs from
+-- earlier versions sleep in unloaded blocks, where no code can find them when a new plaque is placed,
+-- and would show through behind it. Any sign at a plaque spot without the current tag removes itself
+-- when it wakes up (see sign validator below).
+local PLAQUE_GEN = EXHIBIT_VERSION
 local function plaque_pos(room)
 	return { x = room.wall_x + (room.face == "e" and 0.52 or -0.52), y = 3, z = room.portal.z }
 end
@@ -134,7 +135,7 @@ end
 
 local shell_vm_buf = {}
 
-local function build_shell(room)
+local function build_shell(room, podium_gen)
 	local maxp = room_max(room)
 	local x0, x1, z0, z1 = room.min[1], maxp[1], room.min[3], maxp[3]
 	local px, pz = math.floor((x0 + x1) / 2), z0 + 1
@@ -236,7 +237,7 @@ local function build_shell(room)
 		end
 		cm.SG.on_wall(pod_pos, "s", "plaque",
 			"# Crystal Exhibit\nAtoms: Jmol colours\nWhite dots: bonds\nOrange frame: unit cell\nBack wall: full details",
-			nil, { exhibit_podium = room.number or 0 })
+			nil, { exhibit_podium = room.number or 0, exhibit_podium_gen = podium_gen or (EXHIBIT_VERSION .. ":0") })
 	end
 	local meta = core.get_meta({ x = px, y = 1, z = pz })
 	meta:set_string("target", "portal_hall")
@@ -294,6 +295,7 @@ local function emerge_all(done)
 end
 
 local function build_all()
+	cm.exhibit_rebuilt = true
 	for _, box in ipairs(LEGACY_BOXES) do clear_box(box) end
 	for _, room in ipairs(ROOMS) do build_shell(room); build_side_portal(room) end
 	storage:set_string("exhibit_plaque_version", PLAQUE_GEN)
