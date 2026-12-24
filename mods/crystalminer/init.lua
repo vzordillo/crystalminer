@@ -1926,6 +1926,9 @@ local function clear_region(live)
 	load_region(r)
 	fill_fast(r.min[1], r.min[1] + r.size[1] - 1, r.min[2], r.min[2] + r.size[2] - 1, r.min[3], r.min[3] + r.size[3] - 1, "air")
 	block_owners[live.area.id] = nil
+	if cm.reset_region_modes then
+		cm.reset_region_modes(live, live.area.name .. " was cleared, so by-hand mode has ended.")
+	end
 	storage:set_string("showcase:" .. live.area.id, "")
 end
 
@@ -2142,6 +2145,9 @@ local function apply_symmetry(name, live, symbol, reason)
 		return
 	end
 	set_symmetry(live, e.symbol, e.generators)
+	if cm.reset_region_modes then
+		cm.reset_region_modes(live, "The Free Lab symmetry changed to " .. e.symbol .. ", so by-hand mode has ended.")
+	end
 	for _, pl in ipairs(core.get_connected_players()) do
 		if current_area[pl:get_player_name()] == live.area.id then update_stereogram(pl, live) end
 	end
@@ -2260,6 +2266,9 @@ cmd("clearlab", {
 		load_region(r)
 		fill_fast(r.min[1], r.min[1] + r.size[1] - 1, r.min[2], r.min[2] + r.size[2] - 1, r.min[3], r.min[3] + r.size[3] - 1, "air")
 		block_owners[live.area.id] = nil
+		if cm.reset_region_modes then
+			cm.reset_region_modes(live, "The Free Lab was cleared, so by-hand mode has ended.")
+		end
 		return true, "The Free Lab is empty."
 	end,
 })

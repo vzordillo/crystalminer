@@ -728,4 +728,55 @@ T.run("BUG-07: teleport(name, 'tryit_pad') fires cm.on_area (guide, visited, /st
 	end)
 end)
 
+T.run("BUG-08: /clearlab, /showcase clear, and /symmetry clear /byhand and cancel in-flight /step jobs", function()
+	with_server(function(env)
+		local cm = env.cm
+		local fl = cm.live_by_id("free_lab")
+		local lab_pos = { x = fl.region.min[1] + 5, y = fl.region.min[2], z = fl.region.min[3] + 5 }
+		local p = env.connect("labber", lab_pos)
+		local teacher = env.connect("teach", { x = 0, y = 1, z = -44 }, true)
+		cm.progress("labber").tier = 4
+		cm.apply_symmetry("labber", fl, "4mm")
+
+		-- 1. /clearlab ends active /byhand in free_lab.
+		env.srv.commands.byhand.func("labber", "")
+		local sp = { x = fl.region.min[1] + 1, y = fl.region.min[2] + 1, z = fl.region.min[3] + 1 }
+		env.place(p, sp, "crystalminer:red")
+		T.ok(cm.byhand["labber"] and cm.byhand["labber"].seed ~= nil, "byhand seeded before /clearlab")
+		env.srv.commands.clearlab.func("labber", "")
+		T.eq(cm.byhand["labber"], nil, "/clearlab ended stale /byhand session")
+
+		-- 2. /symmetry ends active /byhand in free_lab.
+		env.srv.commands.byhand.func("labber", "")
+		env.place(p, sp, "crystalminer:red")
+		T.ok(cm.byhand["labber"] and cm.byhand["labber"].seed ~= nil, "byhand seeded before /symmetry")
+		cm.apply_symmetry("labber", fl, "2")
+		T.eq(cm.byhand["labber"], nil, "/symmetry ended stale /byhand session")
+
+		-- 3. /showcase clear ends active /byhand in a showcase region (twin_mirrors).
+		local tm = cm.live_by_id("twin_mirrors")
+		local tsp = { x = tm.region.min[1] + 2, y = tm.region.min[2] + 1, z = tm.region.min[3] + 3 }
+		p:set_pos(tsp)
+		env.srv.commands.byhand.func("labber", "")
+		env.place(p, tsp, "crystalminer:green")
+		T.ok(cm.byhand["labber"] and cm.byhand["labber"].seed ~= nil, "byhand seeded before /showcase clear")
+		env.srv.commands.showcase.func("teach", "clear")
+		T.eq(cm.byhand["labber"], nil, "/showcase clear ended stale /byhand session")
+
+		-- 4. /symmetry cancels in-flight /step jobs so old m-3m copies are NOT stamped into a lab switched to 2.
+		p:set_pos(lab_pos)
+		cm.apply_symmetry("labber", fl, "m-3m")
+		env.srv.commands.clearlab.func("labber", "")
+		env.srv.commands.step.func("labber", "on")
+		local p0 = { x = fl.region.min[1] + 1, y = fl.region.min[2] + 2, z = fl.region.min[3] + 4 }
+		env.place(p, p0, "crystalminer:blue")
+		cm.apply_symmetry("labber", fl, "2")
+		env.flush_after()
+		env.srv.commands.step.func("labber", "off")
+		local _, _, coords = cm.analyse(fl)
+		T.eq(coords and #coords or 0, 1, "/symmetry cancelled in-flight m-3m /step job (only seed remains, not 48 blocks)")
+		T.ok(teacher ~= nil)
+	end)
+end)
+
 T.finish()

@@ -312,6 +312,42 @@ core.register_chatcommand("byhand", {
 	end,
 })
 
+--- Cancels in-flight /step jobs (without stamping remaining copies) and ends seeded /byhand
+--- sessions in `live` when a region is cleared or its symmetry changes.
+local function reset_region_modes(live, reason)
+	if not live then return end
+	local step_names = {}
+	for pname in pairs(step_jobs) do step_names[#step_names + 1] = pname end
+	for _, pname in ipairs(step_names) do
+		local jobs = step_jobs[pname]
+		if jobs then
+			local remaining, cleared_latest = {}, false
+			for _, job in ipairs(jobs) do
+				if not job.done and job.live == live then
+					job.done = true
+					if step_seq[pname] == job.seq then cleared_latest = true end
+				elseif not job.done then
+					remaining[#remaining + 1] = job
+				end
+			end
+			step_jobs[pname] = #remaining > 0 and remaining or nil
+			if cleared_latest then
+				step_seq[pname] = (step_seq[pname] or 0) + 1
+				hud(pname, nil)
+			end
+		end
+	end
+	local owners = {}
+	for owner, st in pairs(byhand) do
+		if st.seed and st.live == live then owners[#owners + 1] = owner end
+	end
+	local msg = reason or (live.area.name .. " changed, so by-hand mode has ended.")
+	for _, owner in ipairs(owners) do
+		finish(owner, msg, "#A0A0A0")
+	end
+end
+cm.reset_region_modes = reset_region_modes
+
 core.register_on_leaveplayer(function(player)
 	local name = player:get_player_name()
 	flush_step_jobs(name)

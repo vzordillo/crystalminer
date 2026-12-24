@@ -183,4 +183,46 @@ T.run("[P4-13] /step relocates trapped players, versions HUD timers, and complet
 	end)
 end)
 
+T.run("BUG-08: reset_region_modes ends /byhand and cancels pending /step jobs only for the target region", function()
+	with_env(function(env)
+		env.make_player("alice", { x = 1, y = 1, z = 1 })
+		env.make_player("bob", { x = 101, y = 1, z = 1 })
+		env.make_player("carol", { x = 1, y = 1, z = 1 })
+		env.make_player("unseeded", { x = 1, y = 1, z = 1 })
+
+		-- Alice has seeded /byhand in Region A; Bob has seeded /byhand in Region B; unseeded is waiting for seed.
+		env.cmds.byhand.func("alice", "")
+		env.cmds.byhand.func("bob", "")
+		env.cmds.byhand.func("unseeded", "")
+		local seed_a = { x = 1, y = 1, z = 1 }
+		local seed_b = { x = 101, y = 1, z = 1 }
+		env.core.set_node(seed_a, { name = "crystalminer:red" })
+		env.core.set_node(seed_b, { name = "crystalminer:red" })
+		env.cm.on_place[1]("alice", seed_a, { name = "crystalminer:red" })
+		env.cm.on_place[1]("bob", seed_b, { name = "crystalminer:red" })
+
+		-- Carol has an in-flight /step job in Region A (seed at (1,2,1), pending copy at (5,2,1)).
+		env.cmds.step.func("carol", "on")
+		local step_seed = { x = 1, y = 2, z = 1 }
+		env.core.set_node(step_seed, { name = "crystalminer:blue" })
+		env.cm.on_place[2]("carol", step_seed, { name = "crystalminer:blue" })
+		T.ok(env.hud_texts.carol ~= nil, "carol /step HUD active")
+
+		-- Reset Region A: must end Alice's /byhand and cancel Carol's /step WITHOUT stamping (5,2,1),
+		-- while leaving Bob's Region B /byhand and unseeded's pending /byhand untouched.
+		T.ok(type(env.cm.reset_region_modes) == "function", "cm.reset_region_modes exported")
+		env.cm.reset_region_modes(env.live_a, "Region A changed.")
+		T.eq(env.cm.byhand.alice, nil, "alice /byhand in Region A ended")
+		T.eq(env.hud_texts.alice, nil, "alice HUD cleared")
+		T.ok(env.cm.byhand.bob ~= nil and env.cm.byhand.bob.seed ~= nil, "bob /byhand in Region B preserved")
+		T.ok(env.cm.byhand.unseeded ~= nil and env.cm.byhand.unseeded.seed == nil, "unseeded /byhand preserved")
+		T.eq(env.hud_texts.carol, nil, "carol /step HUD cleared")
+
+		-- Firing all queued timers and running /step off must NOT stamp the cancelled copy at (5,2,1).
+		for _, job in ipairs(env.afters) do job.fn() end
+		env.cmds.step.func("carol", "off")
+		T.eq(env.core.get_node({ x = 5, y = 2, z = 1 }).name, "air", "cancelled /step job did not stamp copy")
+	end)
+end)
+
 T.finish()
