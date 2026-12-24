@@ -1887,7 +1887,7 @@ local function build_observatory(W)
 	end
 	local diff_meta = {
 		interact = "diffractometer",
-		infotext = "X-Ray Diffractometer (click to run Laue scan)",
+		infotext = "X-Ray Diffractometer (click to open ZOLZ diffraction viewer)",
 	}
 	W.set(cx, 2, cz, "marble")
 	W.set(cx, 3, cz, "crystal_block_amber")

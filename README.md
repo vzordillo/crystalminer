@@ -82,7 +82,7 @@ No external mods, texture packs, internet access, or API keys are required. See 
   </tr>
   <tr>
     <td><strong>Unified Navigation (<code>/map</code>)</strong>: 3-tab interactive World Map (Town, Mine, 5×5 Continent), <code>[Track]</code> waypoints, circular minimap, and compass HUD.</td>
-    <td><strong>Interactive Labs</strong>: Chalkboard Bragg's Law Lab ($2d \sin\theta = n\lambda$), Virtual Laue Diffractometer, Synchrotron, Mine Identifier, and 14-Book Library.</td>
+    <td><strong>Interactive Labs</strong>: Chalkboard Bragg's Law Lab ($2d \sin\theta = n\lambda$), Reciprocal-Space (ZOLZ) Diffractometer, Synchrotron, Mine Identifier, and 14-Book Library.</td>
   </tr>
 </table>
 

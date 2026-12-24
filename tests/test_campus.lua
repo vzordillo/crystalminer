@@ -501,6 +501,20 @@ T.run("interactive campus metadata covers library shelves, chalkboards, diffract
 	-- Observatory central Diffractometer.
 	T.eq(meta_at(94, 3, 42).interact, "diffractometer", "diffractometer crystal block")
 	T.eq(meta_at(94, 4, 42).interact, "diffractometer", "diffractometer crystal cluster")
+	-- R2-19: All 3 Observatory diffractometer nodes & README.md use ZOLZ labels (no stale "Laue scan" or "Virtual Laue").
+	for _, dp in ipairs({ { 94, 3, 42 }, { 94, 4, 42 }, { 90, 3, 42 } }) do
+		local dm = meta_at(dp[1], dp[2], dp[3])
+		T.eq(dm and dm.interact, "diffractometer", "diffractometer interact at " .. vkey(dp[1], dp[2], dp[3]))
+		T.eq(dm and dm.infotext, "X-Ray Diffractometer (click to open ZOLZ diffraction viewer)",
+			"diffractometer ZOLZ tooltip at " .. vkey(dp[1], dp[2], dp[3]))
+		T.ok(dm and dm.infotext:find("Laue scan", 1, true) == nil, "no stale 'Laue scan' tooltip")
+	end
+	local readme_f = assert(io.open("README.md", "rb"))
+	local readme = readme_f:read("*a"); readme_f:close()
+	T.ok(readme:find("Virtual Laue Diffractometer", 1, true) == nil,
+		"README.md does not use stale 'Virtual Laue Diffractometer' label")
+	T.ok(readme:find("Reciprocal-Space (ZOLZ) Diffractometer", 1, true) ~= nil,
+		"README.md uses accurate 'Reciprocal-Space (ZOLZ) Diffractometer' label")
 	-- Café Lattice espresso counter.
 	for z = -23, -17 do
 		T.eq(meta_at(-91, 1, z).interact, "cafe_menu", "cafe counter at z=" .. z)
