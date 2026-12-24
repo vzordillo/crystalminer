@@ -1341,5 +1341,34 @@ await runAsync("[BUG-16] pending storeTimer flushes on world switch/reload and p
   eq(chatEl.hidden, true, "chat remained closed");
 });
 
+await runAsync("[BUG-30] pressing Escape inside ui.predict auto-focused input dismisses the modal cleanly", async () => {
+  cmWeb.go("foyer");
+  memLocalStorage.clear();
+  cmWeb.lessons.progress.tier = 4;
+  cmWeb.lessons.progress.guided.mirror_plaza = true;
+  delete cmWeb.lessons.progress.predicted.mirror_plaza;
+  cmWeb.lessons.save();
+
+  cmWeb.go("mirror_plaza");
+  const canvas = getDomEl("view");
+  const panel = getDomEl("panel");
+
+  cmWeb.player.place([10, 1, 5], Math.PI);
+  cmWeb.player.pitch = Math.atan2(0.5 - cmWeb.player.eye()[1], 2);
+  globalThis.document.pointerLockElement = canvas;
+  canvas.dispatchEvent({ type: "mousedown", button: 2, bubbles: false });
+
+  eq(panel.hidden, false, "predict modal opened");
+  await new Promise((r) => origSetTimeout(r, 60));
+  const input = panel.findAll((n) => n.tag === "input")[0];
+  eq(globalThis.document.activeElement, input, "predict input auto-focused after 50 ms");
+
+  // Dispatch Escape directly on the focused <input>: must dismiss the modal and run onDismiss placement.
+  input.dispatchEvent({ type: "keydown", key: "Escape", code: "Escape" });
+  eq(panel.hidden, true, "Escape on focused predict input closes modal");
+  eq(cmWeb.voxels.get(10, 1, 3), "red", "dismissing predict modal places pending block");
+  eq(cmWeb.voxels.get(14, 1, 3), "red", "dismissing predict modal places symmetric copy");
+});
+
 console.log(passed + " passed, " + failed + " failed" + (skipped ? ", " + skipped + " skipped" : ""));
 if (failed > 0) process.exit(1);

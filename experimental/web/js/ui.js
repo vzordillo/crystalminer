@@ -152,10 +152,14 @@ export class UI {
   predict(onAnswer, onDismiss) {
     const input = el("input", { type: "number", min: "1", max: "999", value: "", placeholder: "How many?" });
     const go = () => { const n = parseInt(input.value, 10); if (n > 0) { this.onDismiss = null; onAnswer(n); } };
-    input.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); e.stopPropagation(); });
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") go();
+      else if (e.key === "Escape") { if (e.preventDefault) e.preventDefault(); this.close(true); }
+    });
     this.open("Predict first", el("div", {}, el("p", {}, "You are about to place your first block in this world. Counting yours, how many blocks will there be once the symmetry has made its copies?"),
       input), { buttons: [el("button", { onclick: go }, "That many")], onDismiss });
-    setTimeout(() => input.focus(), 50);
+    setTimeout(() => { if (!this.panel.hidden) input.focus(); }, 50);
   }
 
   // The Free Lab: choose its symmetry, check a build's symmetry, clear the lab, and view challenges.
