@@ -1070,10 +1070,10 @@ T.run("R2-04: /cleardata closes active crystalminer:test formspec and defensive 
 
 		local ok_map = env.srv.commands.map.func("alice", "")
 		T.eq(ok_map, true, "/map works immediately after /cleardata")
-		env.core.close_formspec("alice", "crystalminer:map")
+		env.core.close_formspec("alice", "")
 		local ok_books = env.srv.commands.books.func("alice", "")
 		T.eq(ok_books, true, "/books works immediately after /cleardata")
-		env.core.close_formspec("alice", "crystalminer:books")
+		env.core.close_formspec("alice", "")
 
 		-- 2. Full-class /cleardata confirm closes active crystalminer:test for all online students.
 		T.eq(env.srv.commands.pretest.func("bob", ""), true, "bob started /pretest")

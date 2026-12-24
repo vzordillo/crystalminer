@@ -2954,12 +2954,13 @@ local function run()
 				local r204_open_before = cm.window_open("bf_miner") == "crystalminer:test"
 				local r204_closes_before = bf_ctx.closes
 				local r204_clr = core.registered_chatcommands.cleardata.func("bf_teacher", "bf_miner confirm")
+				local r204_closed_by_clr = bf_ctx.closes > r204_closes_before and cm.window_open("bf_miner") == nil
 				local r204_map_ok = core.registered_chatcommands.map.func("bf_miner", "")
-				core.close_formspec("bf_miner", "crystalminer:map")
+				core.close_formspec("bf_miner", "")
 				check("R2-04: /cleardata closes active crystalminer:test and clears window_open",
 					r204_open_before and r204_clr == true
-					and bf_ctx.closes > r204_closes_before
-					and cm.window_open("bf_miner") == nil and r204_map_ok == true)
+					and r204_closed_by_clr and r204_map_ok == true
+					and cm.window_open("bf_miner") == nil)
 
 				-- R2-05: /showcase clears pre-existing region blocks and resets /byhand before stamping.
 				local r205_r = mp_l.region
