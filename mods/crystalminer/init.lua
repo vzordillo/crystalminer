@@ -584,8 +584,14 @@ local function is_teacher(name)
 end
 cm.is_teacher = is_teacher
 
-local function unlocked(name, live)
-	return progress(name).tier >= live.area.tier or hook("unlock_override", name, live) == true
+local function unlocked(name, target)
+	if type(target) ~= "table" then return false end
+	local live = target.area and target
+		or (target.id and crystalminer.live_by_id(target.id))
+		or { area = target }
+	local a = live.area
+	if not a or a.tier == nil then return false end
+	return progress(name).tier >= a.tier or hook("unlock_override", name, live) == true
 end
 
 -- Single allowlist: non-teachers may edit ONLY inside an unlocked symmetry region or PAD_BUILD.
@@ -1027,7 +1033,7 @@ function cm.add_label(t) LABELS[#LABELS + 1] = t end
 local function label_text(name, t)
 	if not t.region then return t.text end
 	local a = t.region.area
-	local locked = progress(name).tier < a.tier
+	local locked = not unlocked(name, t.region)
 	return a.name .. " (" .. t.region.symbol .. "), tier " .. a.tier .. (locked and ", locked" or "")
 end
 
@@ -1111,18 +1117,19 @@ local function explain(name, live, with_title)
 	local player = core.get_player_by_name(name)
 	local p = progress(name)
 	local a = live.area
+	local is_unlocked = unlocked(name, live)
 	if with_title and player then
-		show_title(player, a.name, "Symmetry " .. live.symbol .. (p.tier < a.tier and ("  (locked: tier " .. a.tier .. ")") or ""))
+		show_title(player, a.name, "Symmetry " .. live.symbol .. (not is_unlocked and ("  (locked: tier " .. a.tier .. ")") or ""))
 	end
 	say(name, "-- " .. a.name .. " (" .. live.symbol .. ") --", "#FFD700")
-	if p.tier < a.tier then
+	if not is_unlocked then
 		say(name, "You can look around, but building here unlocks at tier " .. a.tier
 			.. ". Finish the quizzes of tier " .. p.tier .. " first (/quiz).", "#A0A0A0")
 		return
 	end
 	-- The steps are in the guide window (first visit, or /explain) and on the boards by the plaza.
 	if a.tier == 0 or not crystalminer.GUIDES[a.id] then
-		for _, l in ipairs(L.explanation(a, p.tier)) do say(name, l) end
+		for _, l in ipairs(L.explanation(a, math.max(p.tier, a.tier))) do say(name, l) end
 	else
 		say(name, (crystalminer.GUIDES[a.id].steps[1] or "") .. "  " .. core.colorize("#A0A0A0", "(/explain shows all the steps)"))
 	end

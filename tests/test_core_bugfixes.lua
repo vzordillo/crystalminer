@@ -779,4 +779,58 @@ T.run("BUG-08: /clearlab, /showcase clear, and /symmetry clear /byhand and cance
 	end)
 end)
 
+T.run("BUG-09: cm.unlocked and explain() respect /tour unlock_override for Tier-0 visitors", function()
+	with_server(function(env)
+		local cm = env.cm
+		local tv = env.connect("tourvis", { x = 0, y = 1, z = -44 })
+		cm.progress("tourvis").tier = 0
+		env.srv.commands.tour.func("tourvis", "")
+		env.srv.commands.tour.func("tourvis", "next") -- stop 2: tryit_pad
+
+		local stops = {
+			{ id = "mirror_plaza", name = "Mirror Plaza" },
+			{ id = "kaleidoscope", name = "Kaleidoscope" },
+			{ id = "impossible_room", name = "Impossible Room" },
+		}
+		for _, stop in ipairs(stops) do
+			env.srv.chats["tourvis"] = {}
+			for k in pairs(tv._huds) do tv._huds[k] = nil end
+			env.srv.commands.tour.func("tourvis", "next")
+			local live = cm.live_by_id(stop.id)
+			T.eq(cm.unlocked("tourvis", live), true, stop.id .. " unlocked(name, live) during /tour")
+			local title_text = ""
+			for _, h in pairs(tv._huds) do
+				if h.text and h.text:find(stop.name, 1, true) then title_text = h.text end
+			end
+			T.ok(title_text ~= "" and title_text:find("locked", 1, true) == nil,
+				stop.id .. " arrival title omits locked: " .. title_text)
+			local chat = table.concat(env.srv.chats["tourvis"] or {}, " || ")
+			T.ok(chat:find("unlocks at tier", 1, true) == nil,
+				stop.id .. " arrival chat omits locked message: " .. chat)
+			T.ok(chat:find("/explain", 1, true) ~= nil or chat:find(stop.name, 1, true) ~= nil,
+				stop.id .. " arrival chat explains the region")
+			T.eq(cm.unlocked("tourvis", live.area), true, stop.id .. " unlocked(name, area) during /tour")
+		end
+
+		-- Stop 5 (impossible_room) must NOT unlock mirror_plaza.
+		local mp = cm.live_by_id("mirror_plaza")
+		T.eq(cm.unlocked("tourvis", mp), false, "other tour stop remains locked")
+		T.eq(cm.unlocked("tourvis", mp.area), false, "other tour stop area remains locked")
+		T.eq(cm.unlocked("tourvis", nil), false, "nil target returns false safely")
+
+		-- Regular Tier-0 visitor NOT on /tour still sees locked title and chat.
+		local plain = env.connect("plain_t0", { x = 0, y = 1, z = -44 })
+		cm.progress("plain_t0").tier = 0
+		env.srv.chats["plain_t0"] = {}
+		cm.explain("plain_t0", mp, true)
+		local ptitle = ""
+		for _, h in pairs(plain._huds) do
+			if h.text and h.text:find("Mirror Plaza", 1, true) then ptitle = h.text end
+		end
+		local pchat = table.concat(env.srv.chats["plain_t0"] or {}, " || ")
+		T.ok(ptitle:find("locked: tier 1", 1, true) ~= nil, "non-tour Tier-0 title still says locked")
+		T.ok(pchat:find("unlocks at tier 1", 1, true) ~= nil, "non-tour Tier-0 chat still says locked")
+	end)
+end)
+
 T.finish()
