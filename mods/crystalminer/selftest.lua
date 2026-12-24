@@ -2740,6 +2740,183 @@ local function run()
 				and reloaded_rec.id == orig_pid
 				and cm.A.complete(reloaded_rec, "pre_intro", intro_items) == true
 				and cm.A.score(reloaded_rec, "pre_intro", intro_items) == 5)
+
+			-- Core bugfix regressions (BUG-01, BUG-02, BUG-05, BUG-06, BUG-07, BUG-08, BUG-09, BUG-22, BUG-23, BUG-24, BUG-27).
+			ensure_auth("bf_teacher", { interact = true, shout = true, teacher = true })
+			ensure_auth("bf_qstud", { interact = true, shout = true })
+			with_players({
+				bf_miner = make_mock_player("bf_miner", { x = 16, y = -18, z = -28 }),
+				bf_pad = make_mock_player("bf_pad", { x = 0, y = 1, z = -44 }),
+				bf_tour = make_mock_player("bf_tour", { x = 0, y = 1, z = -44 }),
+				bf_qstud = make_mock_player("bf_qstud", { x = 0, y = 1, z = -12 }),
+				bf_victim = make_mock_player("bf_victim", { x = cm.PAD_RESULT.x + 2, y = cm.PAD_RESULT.y, z = cm.PAD_RESULT.z + 2 }),
+				bf_lab = make_mock_player("bf_lab", { x = lab.region.min[1] + 5, y = lab.region.min[2], z = lab.region.min[3] + 5 }),
+				bf_bob = make_mock_player("bf_bob", { x = 22, y = 1, z = 0 }),
+				bf_alice = make_mock_player("bf_alice", { x = 0, y = 1, z = -44 }),
+				bf_exv = make_mock_player("bf_exv", { x = 0, y = 1, z = 70 }),
+				bf_cd = make_mock_player("bf_cd", { x = 0, y = 1, z = -44 }),
+			}, function(bf_ctx)
+				-- BUG-02: underground Pyrite chamber excluded from near_gate and region_near.
+				local m_obj = core.get_player_by_name("bf_miner")
+				cm.progress("bf_miner").tier = 1
+				cm.save_progress("bf_miner")
+				for _, fn in ipairs(core.registered_globalsteps) do pcall(fn, 0.6) end
+				local bpos = m_obj:get_pos()
+				cm.show_quiz("bf_miner")
+				local apos = m_obj:get_pos()
+				local mp_l = live("mirror_plaza")
+				check("BUG-02: underground Pyrite chamber avoids symmetry_gate HUD/teleport and underground region_near is nil",
+					cm.current_area["bf_miner"] == "" and apos.x == bpos.x and apos.y == bpos.y and apos.z == bpos.z
+					and cm.region_near({ x = mp_l.region.min[1] + 5, y = -18, z = mp_l.region.min[3] + 5 }) == nil,
+					tostring(cm.current_area["bf_miner"]) .. " y=" .. tostring(apos.y))
+
+				-- BUG-07: teleport to tryit_pad fires cm.on_area.
+				core.registered_chatcommands.tour.func("bf_pad", "")
+				cm.teleport("bf_pad", "tryit_pad")
+				check("BUG-07: teleport(name, 'tryit_pad') fires cm.on_area (visited, guided, tour exit)",
+					(cm.progress("bf_pad").visited or {}).tryit_pad == true
+					and (cm.progress("bf_pad").guided or {}).tryit_pad == true
+					and cm.tour_state["bf_pad"] == nil)
+
+				-- BUG-09: /tour Stop 3 (mirror_plaza) unlocked for Tier-0 visitor in cm.unlocked and explain().
+				cm.progress("bf_tour").tier = 0
+				core.registered_chatcommands.tour.func("bf_tour", "")
+				core.registered_chatcommands.tour.func("bf_tour", "next")
+				bf_ctx.chats["bf_tour"] = {}
+				core.registered_chatcommands.tour.func("bf_tour", "next")
+				local t_obj = core.get_player_by_name("bf_tour")
+				local t_title = ""
+				for _, h in pairs(t_obj.state.huds) do
+					if h.text and h.text:find("Mirror Plaza", 1, true) then t_title = h.text end
+				end
+				local t_chat = table.concat(bf_ctx.chats["bf_tour"] or {}, " ")
+				check("BUG-09: Tier-0 /tour Stop 3 unlocked via cm.unlocked (live & area) with no locked text",
+					cm.unlocked("bf_tour", mp_l) == true and cm.unlocked("bf_tour", mp_l.area) == true
+					and t_title:find("locked", 1, true) == nil and t_chat:find("unlocks at tier", 1, true) == nil,
+					t_title)
+				core.registered_chatcommands.tour.func("bf_tour", "end")
+
+				-- BUG-22: /settier clears pending_question and closes crystalminer:quiz.
+				cm.progress("bf_qstud").tier = 0
+				cm.save_progress("bf_qstud")
+				cm.show_quiz("bf_qstud")
+				local q_before = cm.pending_question["bf_qstud"] ~= nil
+				local q_form_before = cm.window_open("bf_qstud")
+				local closes_before = bf_ctx.closes
+				core.registered_chatcommands.settier.func("bf_teacher", "1 bf_qstud")
+				local closed_quiz = bf_ctx.closes > closes_before
+					and (bf_ctx.forms["bf_qstud"] == nil or bf_ctx.forms["bf_qstud"].fs == "")
+					and cm.window_open("bf_qstud") == nil
+				check("BUG-22: /settier clears pending_question and closes crystalminer:quiz",
+					q_before and q_form_before == "crystalminer:quiz"
+					and cm.pending_question["bf_qstud"] == nil and closed_quiz,
+					string.format("before=%s/%s pending=%s closes=%d/%d win=%s",
+						tostring(q_before), tostring(q_form_before), tostring(cm.pending_question["bf_qstud"]),
+						closes_before, bf_ctx.closes, tostring(cm.window_open("bf_qstud"))))
+
+				-- BUG-24: apply_lever lifts trapped player out of PAD_RESULT.
+				local pb, pr = cm.PAD_BUILD, cm.PAD_RESULT
+				for dx = 0, 4 do for dy = 0, 4 do for dz = 0, 4 do
+					core.set_node({ x = pb.x + dx, y = pb.y + dy, z = pb.z + dz }, { name = "air" })
+				end end end
+				core.set_node({ x = pb.x + 2, y = pb.y, z = pb.z + 2 }, { name = "crystalminer:red" })
+				core.set_node({ x = pb.x + 2, y = pb.y + 1, z = pb.z + 2 }, { name = "crystalminer:red" })
+				cm.apply_lever(cm.LEVERS[1])
+				local vp = core.get_player_by_name("bf_victim"):get_pos()
+				check("BUG-24: apply_lever calls free_trapped_players to lift player clear of PAD_RESULT",
+					vp.y >= pr.y + 2 and core.get_node(vp).name == "air"
+					and core.get_node({ x = vp.x, y = vp.y + 1, z = vp.z }).name == "air", "y=" .. tostring(vp.y))
+
+				-- BUG-08: /clearlab and /symmetry reset /byhand and cancel in-flight /step jobs.
+				local lab_obj = core.get_player_by_name("bf_lab")
+				cm.progress("bf_lab").tier = 4
+				cm.apply_symmetry("bf_lab", lab, "4mm")
+				core.registered_chatcommands.byhand.func("bf_lab", "")
+				local lsp = { x = lab.region.min[1] + 1, y = lab.region.min[2] + 1, z = lab.region.min[3] + 1 }
+				place_as(lab_obj, lsp, "crystalminer:red")
+				core.registered_chatcommands.clearlab.func("bf_lab", "")
+				local bh_cleared = cm.byhand["bf_lab"] == nil
+				cm.apply_symmetry("bf_lab", lab, "m-3m")
+				core.registered_chatcommands.clearlab.func("bf_lab", "")
+				core.registered_chatcommands.step.func("bf_lab", "on")
+				local lp0 = { x = lab.region.min[1] + 1, y = lab.region.min[2] + 2, z = lab.region.min[3] + 4 }
+				place_as(lab_obj, lp0, "crystalminer:blue")
+				cm.apply_symmetry("bf_lab", lab, "2")
+				core.registered_chatcommands.step.func("bf_lab", "off")
+				local _, _, lcoords = cm.analyse(lab)
+				check("BUG-08: /clearlab clears /byhand and /symmetry cancels in-flight /step jobs",
+					bh_cleared and (lcoords and #lcoords or 0) == 1, tostring(lcoords and #lcoords or 0))
+				core.registered_chatcommands.clearlab.func("bf_lab", "")
+				cm.apply_symmetry("bf_lab", lab, "1")
+
+				-- BUG-06: live exhibit dots align with integer atom centers (min_dot_y >= 2.0, zero dots <= 1.5).
+				cm.exhibit_enter("bf_exv", "exhibit_1", core.get_player_by_name("bf_exv"))
+				local er1 = cm.exhibit_dynamic_records[1]
+				local ex_min_y, ex_plinth = 999, 0
+				for _, d in ipairs(er1.room_data.live.dots) do
+					if d.pos.y < ex_min_y then ex_min_y = d.pos.y end
+					if d.pos.y <= 1.5 then ex_plinth = ex_plinth + 1 end
+				end
+				check("BUG-06: exhibit_live.M.dots aligns with atom node centers (min_y >= 2, zero buried in plinth)",
+					ex_min_y >= 2 and ex_plinth == 0, string.format("min_y=%.1f buried=%d", ex_min_y, ex_plinth))
+
+				-- BUG-23: build_all clears exhibit_4 at z=13 and EXHIBIT_VERSION is 10.
+				cm.load_region(cm.exhibit_rooms[4])
+				core.set_node({ x = 195, y = 5, z = 13 }, { name = "crystalminer:red" })
+				local ran_exhibits_build = false
+				for _, fn in ipairs(cm.on_build) do
+					local info = debug and debug.getinfo and debug.getinfo(fn, "S")
+					if info and type(info.source) == "string" and info.source:find("exhibits.lua", 1, true) then
+						fn()
+						ran_exhibits_build = true
+						break
+					end
+				end
+				check("BUG-23: exhibits build_all clears exhibit_4 z=13 and EXHIBIT_VERSION is 10",
+					ran_exhibits_build and cm.exhibit_version == "10"
+					and core.get_node({ x = 195, y = 5, z = 13 }).name == "air",
+					tostring(ran_exhibits_build) .. " " .. core.get_node({ x = 195, y = 5, z = 13 }).name)
+
+				-- BUG-01 & BUG-05: offline discovery-only player exports stably, offline pretest-only player appears in /class.
+				local bob_obj = core.get_player_by_name("bf_bob")
+				cm.answer_clue("bf_bob", "copper", 2)
+				cm.answer_clue("bf_bob", "iron", 1)
+				local bob_pid = cm.record("bf_bob").id
+				for _, cb in ipairs(core.registered_on_leaveplayers) do pcall(cb, bob_obj) end
+
+				local alice_obj = core.get_player_by_name("bf_alice")
+				local all_items = content.assessment.items
+				cm.offer_test("bf_alice", "pre", "full")
+				submit_form(alice_obj, "crystalminer:test", { start = "Start" })
+				for _, it in ipairs(all_items) do
+					submit_form(alice_obj, "crystalminer:test", { ["opt_" .. it.answer] = "x" })
+				end
+				for _, cb in ipairs(core.registered_on_leaveplayers) do pcall(cb, alice_obj) end
+
+				local bf_rows = cm.class_rows()
+				local bf_recs = cm.all_records()
+				local bf_fs = cm.class_formspec(bf_rows, bf_recs, "all")
+				local _, bf_fnames = cm.export(core.get_worldpath(), "bf_selftest")
+				local bf_df = io.open(core.get_worldpath() .. "/" .. bf_fnames.discoveries, "r")
+				local bf_dcsv = bf_df and bf_df:read("*a") or ""
+				if bf_df then bf_df:close() end
+				check("BUG-01: offline discovery-only player exports discoveries with stable participant ID",
+					bf_dcsv:find(bob_pid .. ",copper\n", 1, true) ~= nil
+					and bf_dcsv:find(bob_pid .. ",iron\n", 1, true) ~= nil
+					and bf_dcsv:find("bf_bob", 1, true) == nil
+					and cm.record("bf_bob").id == bob_pid)
+				check("BUG-05: offline pretest-only learner appears in /class student table",
+					bf_fs:find(",bf_alice,", 1, true) ~= nil)
+
+				-- BUG-27: on_leaveplayer preserves unexpired AI tutor cooldown across reconnect.
+				local cd_obj = core.get_player_by_name("bf_cd")
+				local cd_ok1 = cm.tutor.T.try_start(cm.tutor.limits, "bf_cd", cm.tutor.now())
+				cm.tutor.T.finish(cm.tutor.limits, "bf_cd")
+				for _, cb in ipairs(core.registered_on_leaveplayers) do pcall(cb, cd_obj) end
+				local cd_ok2 = cm.tutor.T.try_start(cm.tutor.limits, "bf_cd", cm.tutor.now())
+				check("BUG-27: on_leaveplayer preserves unexpired AI tutor cooldown across reconnect",
+					cd_ok1 == true and cd_ok2 == false)
+			end)
 		end)
 	end
 
