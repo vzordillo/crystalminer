@@ -929,9 +929,20 @@ end
 
 table.insert(cm.on_place, function(name, pos, node)
 	local live = cm.region_at(pos)
-	if not live or not wants_prediction(name, live) then return false end
+	if not live then return false end
+	local pd = pending[name]
+	if pd then
+		if pos.x == pd.pos.x and pos.y == pd.pos.y and pos.z == pd.pos.z then
+			core.set_node(pos, pd.node)
+		else
+			core.set_node(pos, { name = "air" })
+		end
+		core.show_formspec(name, "crystalminer:predict_count", predict_formspec(pd.options))
+		return true
+	end
+	if not wants_prediction(name, live) then return false end
 	local n, ops, cells = counts(live, pos)
-	pending[name] = { pos = pos, node = node, live = live, n = n, ops = ops, cells = cells,
+	pending[name] = { pos = { x = pos.x, y = pos.y, z = pos.z }, node = node, live = live, n = n, ops = ops, cells = cells,
 		options = A.count_options(n, ops * cells) }
 	core.show_formspec(name, "crystalminer:predict_count", predict_formspec(pending[name].options))
 	return true

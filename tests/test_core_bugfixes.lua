@@ -997,4 +997,58 @@ T.run("R2-02: /exportdata does not resurrect /cleardata-deleted records for stud
 	})
 end)
 
+T.run("R2-03: double placement before crystalminer:predict_count reverts second block and keeps symmetry intact", function()
+	with_server(function(env)
+		local cm = env.cm
+		local sc = cm.live_by_id("square_court")
+		local r = sc.region
+		local alice = env.connect("alice", { x = r.min[1] + 2, y = r.min[2], z = r.min[3] + 2 })
+		cm.progress("alice").tier = 2
+		cm.save_progress("alice")
+
+		local function count_node(nodename)
+			local n = 0
+			for x = r.min[1], r.min[1] + r.size[1] - 1 do
+				for y = r.min[2], r.min[2] + r.size[2] - 1 do
+					for z = r.min[3], r.min[3] + r.size[3] - 1 do
+						if env.core.get_node({ x = x, y = y, z = z }).name == nodename then n = n + 1 end
+					end
+				end
+			end
+			return n
+		end
+
+		local sp1 = { x = r.min[1] + 2, y = r.min[2], z = r.min[3] + 4 }
+		local sp2 = { x = r.min[1] + 3, y = r.min[2], z = r.min[3] + 6 }
+		env.place(alice, sp1, "crystalminer:red")
+		T.ok(env.srv.forms["alice"] and env.srv.forms["alice"].name == "crystalminer:predict_count",
+			"first placement opened crystalminer:predict_count")
+
+		-- Second placement arrives before client receives/submits predict_count.
+		env.srv.forms["alice"] = nil
+		env.place(alice, sp2, "crystalminer:blue")
+		T.eq(env.core.get_node(sp2).name, "air", "extra placement reverted to air while prediction pending")
+		T.eq(env.core.get_node(sp1).name, "crystalminer:red", "original seed preserved")
+		T.ok(env.srv.forms["alice"] and env.srv.forms["alice"].name == "crystalminer:predict_count",
+			"predict_count re-shown on extra placement")
+
+		env.submit("alice", "crystalminer:predict_count", { n_8 = "8" })
+		T.eq(count_node("crystalminer:red"), 8, "original seed copied to all 8 symmetry images")
+		T.eq(count_node("crystalminer:blue"), 0, "no stranded asymmetric blue block")
+		local _, det = cm.analyse(sc)
+		T.eq(det and det.symbol, "4/mmm", "single-layer 4mm orbit has full 4/mmm point symmetry (no asymmetric drop to 1/m)")
+
+		-- Disconnect case after double-click leaves zero orphan blocks.
+		local mp = cm.live_by_id("mirror_plaza")
+		local mr = mp.region
+		local mp1 = { x = mr.min[1] + 2, y = mr.min[2], z = mr.min[3] + 4 }
+		local mp2 = { x = mr.min[1] + 3, y = mr.min[2], z = mr.min[3] + 5 }
+		env.place(alice, mp1, "crystalminer:green")
+		env.place(alice, mp2, "crystalminer:yellow")
+		env.disconnect("alice")
+		T.eq(env.core.get_node(mp1).name, "air", "disconnect removes original pending seed")
+		T.eq(env.core.get_node(mp2).name, "air", "reverted second block remains air on disconnect")
+	end, { settings_bool = { ["crystalminer.pretest"] = false } })
+end)
+
 T.finish()

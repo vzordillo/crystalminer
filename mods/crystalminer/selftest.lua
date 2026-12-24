@@ -2928,6 +2928,24 @@ local function run()
 				local cd_ok2 = cm.tutor.T.try_start(cm.tutor.limits, "bf_cd", cm.tutor.now())
 				check("BUG-27: on_leaveplayer preserves unexpired AI tutor cooldown across reconnect",
 					cd_ok1 == true and cd_ok2 == false)
+
+				-- R2-03: double placement before crystalminer:predict_count reverts extra block and keeps symmetry.
+				local sc_l = live("square_court")
+				local sc_r = sc_l.region
+				clear_region_box(sc_r)
+				cm.progress("bf_miner").tier = 2
+				cm.progress("bf_miner").predicted = {}
+				local r203_p1 = { x = sc_r.min[1] + 2, y = sc_r.min[2], z = sc_r.min[3] + 4 }
+				local r203_p2 = { x = sc_r.min[1] + 3, y = sc_r.min[2], z = sc_r.min[3] + 6 }
+				place_as(m_obj, r203_p1, "crystalminer:red")
+				place_as(m_obj, r203_p2, "crystalminer:blue")
+				local r203_reverted = core.get_node(r203_p2).name == "air"
+				submit_form(m_obj, "crystalminer:predict_count", { n_8 = "8" })
+				local _, r203_det = cm.analyse(sc_l)
+				check("R2-03: extra placement during pending predict_count reverts to air and preserves symmetry",
+					r203_reverted and count_in(sc_r, "crystalminer:red") == 8
+					and count_in(sc_r, "crystalminer:blue") == 0 and r203_det and r203_det.symbol == "4/mmm")
+				clear_region_box(sc_r)
 			end)
 		end)
 	end
