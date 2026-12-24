@@ -1272,12 +1272,12 @@ local function run()
 
 					-- Step 5: Quiz completion (Symmetry Gate Q1-Q5 -> Tier 1 unlock).
 					cm.teleport("offline_pilot", "symmetry_gate")
-					cm.current_area["offline_pilot"] = content.gate.id
+					local gate_area_sync = cm.current_area["offline_pilot"] == content.gate.id
 					core.registered_chatcommands.quiz.func("offline_pilot", "")
 					for _, q in ipairs(L.questions(content.gate, 0)) do
 						submit_form(pilot_obj, "crystalminer:quiz", { ["opt_" .. q.answer] = "x" })
 					end
-					local step5_ok = cm.progress("offline_pilot").tier == 1
+					local step5_ok = gate_area_sync and cm.progress("offline_pilot").tier == 1
 
 					-- Step 6 & Step 7: Building & Predictions (Try-it Pad lever prediction + Mirror Plaza,
 					-- Fourfold Tower, and floating Inversion Core multiplicity predictions, placements & removals).
@@ -2991,6 +2991,14 @@ local function run()
 				local r208_left_tp = cm.tour_state["bf_tour"] == nil
 				check("R2-08: guided tour Stop 6 stays active inside Gallery 3 and ends on walk/teleport out",
 					r208_inside and r208_left_walk and r208_left_tp)
+
+				-- R2-10: teleport(name, "symmetry_gate") synchronously sets current_area and fires on_area.
+				cm.teleport("bf_pad", "foyer")
+				cm.progress("bf_pad").guided = {}
+				cm.teleport("bf_pad", "symmetry_gate")
+				check("R2-10: teleport(name, 'symmetry_gate') synchronously updates current_area and fires on_area",
+					cm.current_area["bf_pad"] == content.gate.id
+					and (cm.progress("bf_pad").guided or {}).symmetry_gate == true)
 			end)
 		end)
 	end

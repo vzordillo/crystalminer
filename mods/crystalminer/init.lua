@@ -1792,6 +1792,9 @@ teleport = function(name, id)
 		player:set_pos({ x = 0, y = GROUND_Y + 1, z = content.gate.at[3] + 13 })
 		player:set_look_horizontal(math.pi)
 		player:set_look_vertical(0.15)
+		current_area[name] = content.gate.id
+		show_title(player, "Symmetry Gate", "Type /quiz to test yourself")
+		hook("on_area", name, content.gate.id)
 		return true
 	end
 	if id == PAD.id then

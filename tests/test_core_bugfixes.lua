@@ -1196,4 +1196,40 @@ T.run("R2-08: guided tour Stop 6 (crystal_museum) stays active inside Gallery 3 
 	end, { settings_bool = { ["crystalminer.pretest"] = false } })
 end)
 
+T.run("R2-10: teleport(name, 'symmetry_gate') synchronously updates current_area and fires cm.on_area", function()
+	with_server(function(env)
+		local cm = env.cm
+		-- 1. Direct teleport to symmetry_gate sets current_area immediately and triggers guide_window on_area.
+		env.connect("g1_fast", { x = 0, y = 1, z = -44 })
+		cm.progress("g1_fast").tier = 1
+		T.eq(cm.teleport("g1_fast", "symmetry_gate"), true, "teleport to symmetry_gate succeeded")
+		T.eq(cm.current_area["g1_fast"], "symmetry_gate", "current_area updated synchronously without waiting for globalstep")
+		T.eq((cm.progress("g1_fast").guided or {}).symmetry_gate, true, "on_area marked symmetry_gate guided synchronously")
+		-- Immediate /quiz (<0.5s) opens a Gate review quiz using the freshly updated current_area.
+		T.eq(cm.show_quiz("g1_fast"), true, "immediate /quiz opens Gate review quiz")
+
+		-- 2. Manual teleport to symmetry_gate while on /tour Stop 2 ends /tour synchronously.
+		env.connect("g1_tour", { x = 0, y = 1, z = -44 })
+		env.srv.commands.tour.func("g1_tour", "")
+		T.eq(cm.current_area["g1_tour"], "symmetry_gate", "/tour stop 1 updated current_area synchronously")
+		env.srv.commands.tour.func("g1_tour", "next") -- stop 2: tryit_pad
+		T.ok(cm.tour_state["g1_tour"] ~= nil and cm.tour_state["g1_tour"].i == 2, "at tour stop 2")
+		cm.teleport("g1_tour", "symmetry_gate")
+		T.eq(cm.tour_state["g1_tour"], nil, "manual teleport to symmetry_gate ended stop 2 tour synchronously")
+
+		-- 3. Warping from mirror_plaza to symmetry_gate flushes pending /step copies synchronously.
+		local mp = cm.live_by_id("mirror_plaza").region
+		local st = env.connect("g1_step", { x = mp.min[1] + 4, y = mp.min[2], z = mp.min[3] + 4 })
+		cm.progress("g1_step").tier = 1
+		env.srv.commands.predict.func("g1_step", "off")
+		env.srv.commands.step.func("g1_step", "on")
+		local seed = { x = mp.min[1] + 2, y = mp.min[2], z = mp.min[3] + 4 }
+		local img = { x = mp.min[1] + 22, y = mp.min[2], z = mp.min[3] + 4 }
+		env.place(st, seed, "crystalminer:red")
+		T.eq(env.core.get_node(img).name, "air", "/step holds copy before teleport")
+		cm.teleport("g1_step", "symmetry_gate")
+		T.eq(env.core.get_node(img).name, "crystalminer:red", "teleport to symmetry_gate flushed pending /step copy")
+	end, { settings_bool = { ["crystalminer.pretest"] = false } })
+end)
+
 T.finish()
