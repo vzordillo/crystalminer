@@ -65,6 +65,9 @@ local function make_mock_env()
 		after_queue = {},
 		recv_cbs = {},
 		leave_cbs = {},
+		shutdown_cbs = {},
+		ready_cbs = {},
+		load_area_calls = {},
 		globalsteps = {},
 		active_window = {},
 		players = {},
@@ -159,9 +162,13 @@ local function make_mock_env()
 		after = function(delay, fn)
 			env.after_queue[#env.after_queue + 1] = { at = env.now + delay, fn = fn, done = false }
 		end,
+		load_area = function(p1, p2)
+			env.load_area_calls[#env.load_area_calls + 1] = { min = p1, max = p2 }
+		end,
 		register_chatcommand = function() end,
 		register_on_player_receive_fields = function(fn) env.recv_cbs[#env.recv_cbs + 1] = fn end,
 		register_on_leaveplayer = function(fn) env.leave_cbs[#env.leave_cbs + 1] = fn end,
+		register_on_shutdown = function(fn) env.shutdown_cbs[#env.shutdown_cbs + 1] = fn end,
 		register_globalstep = function(fn) env.globalsteps[#env.globalsteps + 1] = fn end,
 	}
 
@@ -170,6 +177,7 @@ local function make_mock_env()
 		on_clear = {},
 		teleports = {},
 		tiers = {},
+		when_ready = function(fn) env.ready_cbs[#env.ready_cbs + 1] = fn end,
 		window_open = function(n) return env.active_window[n] end,
 		say = function(n, msg) env.says[#env.says + 1] = { name = n, msg = msg } end,
 		sound = function(snd, n) env.sounds[#env.sounds + 1] = { sound = snd, name = n } end,
@@ -597,6 +605,42 @@ T.run("Amphitheatre 6 live 3D stage demos: exact symmetry, zero stage collisions
 		if k ~= "-96,2,60" and n.name ~= "air" then leftover = leftover + 1 end
 	end
 	T.eq(leftover, 0, "stage cleared cleanly back to air")
+
+	-- BUG-12: register_on_shutdown cleans mid-demo blocks + calls load_area; when_ready sweeps stale orphaned demo nodes
+	-- while strictly preserving permanent stage console crystal (-93, 4, 60) crystalminer:crystal_cyan.
+	T.ok(#env.shutdown_cbs >= 1, "register_on_shutdown registered for stage demo cleanup")
+	T.ok(#env.ready_cbs >= 1, "when_ready startup sweep registered for stale stage demo nodes")
+	env.load_area_calls = {}
+	env.core.set_node({ x = -93, y = 4, z = 60 }, { name = "crystalminer:crystal_cyan" })
+	env.dispatch_fields(alice.obj, I.FORMS.stage, { demo_screw_41 = "x" })
+	env.fire_after_up_to(env.now + 4.0) -- mid-demo before auto-clear
+	T.ok(#env.load_area_calls >= 1, "run_stage_demo loads stage area before placing")
+	local mid_demo = 0
+	for k, n in pairs(env.nodes) do
+		if k ~= "-96,2,60" and k ~= "-93,4,60" and n.name ~= "air" then mid_demo = mid_demo + 1 end
+	end
+	T.eq(mid_demo, 10, "screw_41 placed 10 blocks mid-demo")
+	local loads_before_sd = #env.load_area_calls
+	for _, cb in ipairs(env.shutdown_cbs) do cb() end
+	T.ok(#env.load_area_calls > loads_before_sd, "shutdown cleanup calls load_area before clearing")
+	local stranded = 0
+	for k, n in pairs(env.nodes) do
+		if k ~= "-96,2,60" and k ~= "-93,4,60" and n.name ~= "air" then stranded = stranded + 1 end
+	end
+	T.eq(stranded, 0, "shutdown leaves 0 stranded demo nodes")
+	T.eq(env.core.get_node({ x = -93, y = 4, z = 60 }).name, "crystalminer:crystal_cyan", "permanent console crystal preserved on shutdown")
+
+	-- Simulate a hard crash leaving untracked demo blocks on the stage across server restart.
+	env.core.set_node({ x = -96, y = 6, z = 59 }, { name = "crystalminer:white" })
+	env.core.set_node({ x = -95, y = 7, z = 59 }, { name = "crystalminer:red" })
+	env.core.set_node({ x = -97, y = 5, z = 58 }, { name = "crystalminer:glass" })
+	local loads_before_ready = #env.load_area_calls
+	for _, cb in ipairs(env.ready_cbs) do cb() end
+	T.ok(#env.load_area_calls > loads_before_ready, "startup sweep calls load_area")
+	T.eq(env.core.get_node({ x = -96, y = 6, z = 59 }).name, "air", "startup sweep cleared orphaned white block")
+	T.eq(env.core.get_node({ x = -95, y = 7, z = 59 }).name, "air", "startup sweep cleared orphaned red block")
+	T.eq(env.core.get_node({ x = -97, y = 5, z = 58 }).name, "air", "startup sweep cleared orphaned glass block")
+	T.eq(env.core.get_node({ x = -93, y = 4, z = 60 }).name, "crystalminer:crystal_cyan", "startup sweep preserved console crystal")
 end)
 
 ---------------------------------------------------------------------------- 7. Mystery Notebook & Strict Anti-Leak

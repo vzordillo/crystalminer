@@ -1172,6 +1172,19 @@ end
 -- Every placed demo voxel stays strictly inside x in -99..-92, y in 4..8, z in 57..61!
 I.STAGE_ORIGIN = { x = -96, y = 6, z = 59 }
 
+I.STAGE_DEMO_BOUNDS = { x0 = -99, x1 = -92, y0 = 4, y1 = 8, z0 = 57, z1 = 61 }
+
+I.STAGE_DEMO_NODES = {
+	["crystalminer:red"] = true,
+	["crystalminer:orange"] = true,
+	["crystalminer:yellow"] = true,
+	["crystalminer:lime"] = true,
+	["crystalminer:cyan"] = true,
+	["crystalminer:magenta"] = true,
+	["crystalminer:glass"] = true,
+	["crystalminer:white"] = true,
+}
+
 I.STAGE_DEMOS = {
 	{
 		id = "translation",
@@ -2584,12 +2597,42 @@ function I.bind(engine_core, cm_table, mod_storage)
 	end
 	cm_table.open_unit_cell_shop = open_unit_cell_shop
 
+	local function stage_bounds()
+		local gy = tonumber(cm_table.GROUND_Y) or 0
+		local b = I.STAGE_DEMO_BOUNDS
+		return { x = b.x0, y = gy + b.y0, z = b.z0 }, { x = b.x1, y = gy + b.y1, z = b.z1 }
+	end
+
+	local function load_stage_area()
+		if engine_core.load_area then
+			local pmin, pmax = stage_bounds()
+			engine_core.load_area(pmin, pmax)
+		end
+	end
+
 	local function clear_stage_demo()
 		stage_state.seq = stage_state.seq + 1
 		stage_state.active_id = nil
+		load_stage_area()
 		if engine_core.set_node then
 			for _, p in ipairs(stage_state.blocks) do
 				engine_core.set_node({ x = p.x, y = p.y, z = p.z }, { name = "air" })
+			end
+			-- Also sweep any stale demo-coloured nodes stranded inside the stage air volume
+			-- (e.g., after an abrupt crash/kill), strictly leaving non-demo nodes untouched.
+			if engine_core.get_node then
+				local pmin, pmax = stage_bounds()
+				for x = pmin.x, pmax.x do
+					for y = pmin.y, pmax.y do
+						for z = pmin.z, pmax.z do
+							local pos = { x = x, y = y, z = z }
+							local cur = engine_core.get_node(pos)
+							if cur and I.STAGE_DEMO_NODES[cur.name] then
+								engine_core.set_node(pos, { name = "air" })
+							end
+						end
+					end
+				end
 			end
 		end
 		stage_state.blocks = {}
@@ -2606,6 +2649,7 @@ function I.bind(engine_core, cm_table, mod_storage)
 		local placed_keys = {}
 		local function place_step(step)
 			if stage_state.seq ~= seq then return end
+			load_stage_area()
 			if engine_core.set_node then
 				for _, b in ipairs(step.blocks) do
 					local pos = { x = b.x, y = b.y, z = b.z }
@@ -3289,6 +3333,14 @@ function I.bind(engine_core, cm_table, mod_storage)
 				mem_notebook[name] = nil
 			end
 		end)
+	end
+
+	if engine_core.register_on_shutdown then
+		engine_core.register_on_shutdown(clear_stage_demo)
+	end
+
+	if type(cm_table.when_ready) == "function" then
+		cm_table.when_ready(clear_stage_demo)
 	end
 
 	if type(cm_table.on_clear) == "table" then
