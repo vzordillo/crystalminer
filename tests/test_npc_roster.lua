@@ -256,6 +256,12 @@ T.run("zero Mystery Lab leaks and lowercase crystalminer across all 37 NPCs and 
 		"Iris describes Hales (1999) as dividing a flat plane into equal areas")
 	T.ok(iris_all:find("divide space into equal cells", 1, true) == nil,
 		"Iris does not describe 2D Honeycomb Theorem as dividing 3D space")
+	-- R2-06: Botanist Iris contrasts planispiral 3D-achiral Nautilus (mirror plane m) against chiral helicospiral snails & alpha-quartz.
+	T.ok(iris_all:find("nautilus shells and chiral quartz share handedness", 1, true) == nil,
+		"Iris does not claim Nautilus shells are 3D-chiral")
+	T.ok(iris_all:lower():find("planispiral", 1, true) ~= nil and iris_all:find("3D-achiral", 1, true) ~= nil
+		and iris_all:lower():find("helicospiral", 1, true) ~= nil,
+		"Iris contrasts planispiral 3D-achiral Nautilus against helicospiral snail shells and quartz")
 
 	-- BUG-35: Docent Dr. Steno and Quiet Reader Owen date Haüy's calcite drop around 1781 (1784 Essai).
 	local steno_all = table.concat(Roster.by_id("docent_steno").lines, "\n")

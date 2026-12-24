@@ -2050,12 +2050,12 @@ I.GLASSHOUSE_TOPICS = {
 	{
 		id = "nautilus_quartz_spirals",
 		title = "Nautilus & Quartz Spirals",
-		symmetry = "Chiral logarithmic spirals & P3_1 2 1 / P3_2 2 1 helices",
+		symmetry = "Planispiral mirror m (Nautilus, 3D-achiral) vs chiral helicospiral snails & P3_1 2 1 / P3_2 2 1 quartz",
 		angle_deg = 120.0,
-		category = "Chirality & handedness in nature",
+		category = "Planispiral symmetry vs 3D chirality",
 		color = "#34D399",
-		summary = "From coiled snail and nautilus shells to left- and right-handed alpha-quartz crystals, nature constantly chooses handedness (chirality) — mirror images that no rotation can superimpose.",
-		detail = "A chambered nautilus grows self-similarly along a logarithmic spiral without changing shape, while quartz links SiO4 tetrahedra along either a right-handed P3_1 2 1 or left-handed P3_2 2 1 screw axis (120-degree turns plus 1/3 unit-cell shifts). Life itself is homochiral: proteins use L-amino acids and DNA twists into a right-handed screw helix!",
+		summary = "A spiral is not automatically 3D-chiral! Chambered Nautilus shells coil flat in one plane with a bilateral mirror plane m (3D-achiral — turning the shell over in 3D matches its mirror image), whereas helicospiral snail shells and alpha-quartz crystals lack any improper symmetry (mirrors, inversion, or rotoinversion) and are genuinely 3D-chiral.",
+		detail = "A chambered Nautilus grows self-similarly along a planispiral logarithmic spiral (point group m), so a 180-degree flip in 3D superimposes its mirror twin. Helicospiral snail shells coil out of that plane, while alpha-quartz links SiO4 tetrahedra along a right-handed P3_1 2 1 or left-handed P3_2 2 1 screw axis (opposite 120-degree turns paired with 1/3 unit-cell shifts along c). Biochemistry is strongly homochiral too: ribosomal proteins use chiral L-amino acids (plus achiral glycine), and canonical B-DNA twists into a right-handed helix!",
 		connection = "Test chirality on the Workshop Try-it Pad (lever M), climb the 4_1 helix in Spiral Tower, and inspect Amethyst Quartz in the Underground Crystal Mine.",
 	},
 }

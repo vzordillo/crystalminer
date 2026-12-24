@@ -1091,7 +1091,59 @@ T.run("Botanical Glasshouse Conservatory Guide: 5 biological/mineral symmetry ph
 		"viral capsids attributed chiral 532 (60 ops) due to L-amino acids")
 	T.ok(rad.summary:find("viral capsids build hollow silica or protein shells with 120-operation", 1, true) == nil,
 		"viral capsids not attributed achiral 120-op m-3-5")
-	T.ok(I.GLASSHOUSE_BY_ID.nautilus_quartz_spirals.symmetry:find("P3_1 2 1", 1, true) ~= nil, "nautilus/quartz chirality")
+	-- R2-06: Independently verify a planispiral logarithmic shell (pitch = 0, mirror plane m) is 3D-achiral
+	-- (R_y(180) o M_x superimposes it with Hausdorff distance 0), whereas a helicospiral shell (pitch > 0) is 3D-chiral.
+	do
+		local function make_shell(pitch)
+			local pts = {}
+			for k = 1, 24 do
+				local th = k * 0.4
+				local r = math.exp(0.18 * th)
+				local zc, w = pitch * r, 0.2 * r
+				for _, dz in ipairs({ -w, 0.0, w }) do
+					pts[#pts + 1] = { r * math.cos(th), r * math.sin(th), zc + dz }
+				end
+			end
+			return pts
+		end
+		local function hausdorff_ry180_mx(pts)
+			local worst = 0
+			for _, p in ipairs(pts) do
+				-- M_x(x,y,z) = (-x,y,z), then R_y(180)(x',y',z') = (-x',y',-z') => composite (x, y, -z)
+				local tx, ty, tz = p[1], p[2], -p[3]
+				local best = math.huge
+				for _, q in ipairs(pts) do
+					local dx, dy, dz = tx - q[1], ty - q[2], tz - q[3]
+					local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+					if d < best then best = d end
+				end
+				if best > worst then worst = best end
+			end
+			return worst
+		end
+		assert_near(hausdorff_ry180_mx(make_shell(0.0)), 0.0, 1e-12, "planispiral shell is 3D-achiral (Hausdorff == 0)")
+		T.ok(hausdorff_ry180_mx(make_shell(0.5)) > 1.0, "helicospiral shell is 3D-chiral (Hausdorff > 0)")
+	end
+	local naut = I.GLASSHOUSE_BY_ID.nautilus_quartz_spirals
+	T.ok(naut ~= nil, "nautilus_quartz_spirals topic ID preserved")
+	T.ok(naut.symmetry:find("P3_1 2 1", 1, true) ~= nil and naut.symmetry:find("P3_2 2 1", 1, true) ~= nil,
+		"nautilus/quartz card names quartz P3_1 2 1 / P3_2 2 1")
+	T.ok(naut.symmetry:lower():find("planispiral", 1, true) ~= nil and naut.symmetry:find("3D-achiral", 1, true) ~= nil,
+		"nautilus/quartz symmetry identifies Nautilus as planispiral and 3D-achiral")
+	T.ok(naut.summary:lower():find("snail and nautilus shells", 1, true) == nil,
+		"nautilus/quartz summary does not lump Nautilus with chiral snail shells")
+	T.ok(naut.summary:find("3D-achiral", 1, true) ~= nil and naut.summary:lower():find("helicospiral", 1, true) ~= nil,
+		"nautilus/quartz summary contrasts 3D-achiral Nautilus against chiral helicospiral snails")
+	T.ok(naut.detail:lower():find("planispiral", 1, true) ~= nil and naut.detail:lower():find("helicospiral", 1, true) ~= nil,
+		"nautilus/quartz detail contrasts planispiral Nautilus with helicospiral snail shells")
+	T.ok(naut.detail:lower():find("achiral glycine", 1, true) ~= nil,
+		"nautilus/quartz detail qualifies achiral glycine alongside L-amino acids")
+	local wcmd_f = assert(io.open("docs/reference/world-and-commands.md", "rb"))
+	local wcmd = wcmd_f:read("*a"); wcmd_f:close()
+	T.ok(wcmd:find("Nautilus/Quartz chirality", 1, true) == nil,
+		"world-and-commands.md does not label Nautilus as chiral")
+	T.ok(wcmd:find("planispiral", 1, true) ~= nil and wcmd:find("3D-achiral", 1, true) ~= nil,
+		"world-and-commands.md accurately describes planispiral Nautilus as 3D-achiral")
 
 	local env = make_mock_env()
 	local alice = env.add_player("alice")

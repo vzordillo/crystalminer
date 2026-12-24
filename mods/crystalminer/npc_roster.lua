@@ -835,7 +835,7 @@ local RAW_LIST = {
 			"Step into the Botanical Glasshouse, where living geometry meets crystal law! Sunflowers pack seeds at the golden angle 137.508 degrees (360 / phi^2), spinning Fibonacci spirals without a periodic grid.",
 			"Honeybees are unbeatable geometers: Thomas Hales proved in 1999 that 6-fold p6m hexagonal combs divide a flat plane into equal areas with the minimum total wax perimeter — zero gaps at 120-degree corners!",
 			"Snowflakes grow from tetrahedral hydrogen bonds in hexagonal ice Ih (6/mmm, P6_3/mmc), while marine radiolarians build 5-fold icosahedral shells (m-3-5) because finite skeletons never have to tile space!",
-			"Even nautilus shells and chiral quartz share handedness: no rotation can turn a right-handed spiral into its mirror twin. Open my Conservatory Guide below to explore all five phenomena!",
+			"Don't let flat spirals fool you: a chambered Nautilus shell is planispiral with a bilateral mirror plane m (3D-achiral — flip it over to match its mirror twin!), whereas helicospiral snail shells and alpha-quartz (P3_1 2 1 / P3_2 2 1) are genuinely 3D-chiral. Open my Conservatory Guide below to explore all five phenomena!",
 		},
 	},
 	{
