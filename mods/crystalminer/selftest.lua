@@ -75,6 +75,15 @@ local function museum_shell_gaps()
 	return gaps
 end
 
+--- Runs this mod's own globalsteps once. Builtin's must not be called from here: on Minetest 5.4-5.6,
+--- core.after removes a job only after its function returns, so stepping it would start run() again.
+local function step_mod_globalsteps(dtime)
+	local origins = core.callback_origins
+	for _, fn in ipairs(core.registered_globalsteps) do
+		if origins[fn] and origins[fn].mod == "crystalminer" then pcall(fn, dtime) end
+	end
+end
+
 local function run()
 	-- The initial build: how the engine answered each emerge request, and whether the museum's
 	-- shell came out whole.
@@ -2760,7 +2769,7 @@ local function run()
 				local m_obj = core.get_player_by_name("bf_miner")
 				cm.progress("bf_miner").tier = 1
 				cm.save_progress("bf_miner")
-				for _, fn in ipairs(core.registered_globalsteps) do pcall(fn, 0.6) end
+				step_mod_globalsteps(0.6)
 				local bpos = m_obj:get_pos()
 				cm.show_quiz("bf_miner")
 				local apos = m_obj:get_pos()
@@ -2981,10 +2990,10 @@ local function run()
 				-- R2-08: guided tour Stop 6 (crystal_museum) stays active inside Gallery 3 and ends when leaving it.
 				core.registered_chatcommands.tour.func("bf_tour", "")
 				for _ = 1, 5 do core.registered_chatcommands.tour.func("bf_tour", "next") end
-				for _, fn in ipairs(core.registered_globalsteps) do pcall(fn, 0.6) end
+				step_mod_globalsteps(0.6)
 				local r208_inside = cm.tour_state["bf_tour"] ~= nil and cm.tour_state["bf_tour"].i == 6
 				t_obj:set_pos({ x = 0, y = 1, z = 70 }) -- walk into Portal Hall
-				for _, fn in ipairs(core.registered_globalsteps) do pcall(fn, 0.6) end
+				step_mod_globalsteps(0.6)
 				local r208_left_walk = cm.tour_state["bf_tour"] == nil
 				core.registered_chatcommands.tour.func("bf_tour", "")
 				for _ = 1, 5 do core.registered_chatcommands.tour.func("bf_tour", "next") end
