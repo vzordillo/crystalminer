@@ -1660,7 +1660,13 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		local choice = k:match("^opt_(%d+)$")
 		if choice then
 			choice = tonumber(choice)
-			local q = L.question(content, state.id)
+			local q, qtier = L.question(content, state.id)
+			local p = progress(name)
+			if not q or (state.review and qtier > p.tier) or (not state.review and (qtier ~= p.tier or p.answered[state.id])) then
+				pending_question[name] = nil
+				core.close_formspec(name, "crystalminer:quiz")
+				return true
+			end
 			local correct
 			if state.review then
 				correct = review_answer(name, state.id, choice)
@@ -1892,6 +1898,10 @@ cmd("settier", {
 			p.tier = t
 		end
 		save_progress(who)
+		if pending_question[who] then
+			pending_question[who] = nil
+			if online then core.close_formspec(who, "crystalminer:quiz") end
+		end
 		refresh_board(who)
 		refresh_labels(who)
 		if t > old_tier then

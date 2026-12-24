@@ -833,4 +833,44 @@ T.run("BUG-09: cm.unlocked and explain() respect /tour unlock_override for Tier-
 	end)
 end)
 
+T.run("BUG-22: /settier closes active quiz modal and stale quiz clicks do not grade correct answers wrong", function()
+	with_server(function(env)
+		local cm = env.cm
+		env.connect("teacher1", { x = 0, y = 1, z = -44 }, true)
+		env.connect("qstud", { x = 0, y = 1, z = -12 })
+		cm.progress("qstud").tier = 0
+		cm.save_progress("qstud")
+		cm.show_quiz("qstud")
+		local st0 = cm.pending_question["qstud"]
+		T.ok(st0 ~= nil and env.srv.forms["qstud"] and env.srv.forms["qstud"].name == "crystalminer:quiz",
+			"quiz opened before /settier")
+		local qobj = cm.L.question(cm.content, st0.id)
+
+		env.srv.sounds = {}
+		local ok_st = env.srv.commands.settier.func("teacher1", "1 qstud")
+		T.eq(ok_st, true, "/settier succeeded")
+		T.eq(cm.pending_question["qstud"], nil, "/settier cleared pending_question")
+		T.eq(env.srv.forms["qstud"], nil, "/settier closed crystalminer:quiz formspec")
+
+		-- Even if an in-flight click on the correct option arrives right after /settier,
+		-- it must not play crystalminer_wrong or re-open an unsolvable quiz.
+		env.submit("qstud", "crystalminer:quiz", { ["opt_" .. qobj.answer] = "x" })
+		T.eq(cm.pending_question["qstud"], nil, "no unsolvable quiz re-opened")
+		T.eq(env.srv.forms["qstud"], nil, "quiz stays closed")
+		T.eq(#env.srv.sounds, 0, "no wrong-answer sound played")
+
+		-- Defensive guard: if tier changed directly while quiz is open, submitting closes cleanly.
+		env.connect("qstud2", { x = 0, y = 1, z = -12 })
+		cm.progress("qstud2").tier = 0
+		cm.show_quiz("qstud2")
+		local q2 = cm.L.question(cm.content, cm.pending_question["qstud2"].id)
+		cm.progress("qstud2").tier = 1
+		env.srv.sounds = {}
+		env.submit("qstud2", "crystalminer:quiz", { ["opt_" .. q2.answer] = "x" })
+		T.eq(cm.pending_question["qstud2"], nil, "stale quiz cleared on submit")
+		T.eq(env.srv.forms["qstud2"], nil, "stale quiz closed on submit")
+		T.eq(#env.srv.sounds, 0, "no wrong sound for stale quiz")
+	end)
+end)
+
 T.finish()
