@@ -10,7 +10,7 @@ local PURE_MODULES = {
 	exhibit_elements = true, exhibit_live = true, exhibit_structures = true,
 	gallery2_layout = true, gate = true, guides = true, hologram_logic = true,
 	interactions = true, lessons = true, library_books = true, mapgen_terrain = true,
-	npc_roster = true, pixel_font = true, sculptures = true, sign_metrics = true,
+	navigation = true, npc_roster = true, pixel_font = true, sculptures = true, sign_metrics = true,
 	stereo = true, structures = true, symmetry = true, town_layout = true,
 	tutor = true, world_builds = true,
 }
@@ -1042,7 +1042,7 @@ end
 local function welcome(name)
 	say(name, "crystalminer", "#40C0FF")
 	for _, l in ipairs(content.intro) do say(name, l) end
-	say(name, "Lost? /explain tells you what to do where you are. /guide lists every command.", "#A0A0A0")
+	say(name, "Lost? Type /map for the visual world map, /track <place> for a 3D beacon, /home (/spawn) for the foyer, or press V for the minimap. /explain & /guide help anytime.", "#A0A0A0")
 end
 
 -- Element kinds, their legend entries and the colours that mark them.
@@ -1208,33 +1208,6 @@ local function zone_at(pos)
 end
 cm.zone_at = zone_at
 
-local zone_hud = {}
-local function update_zone_hud(player, zone)
-	local name = player:get_player_name()
-	local text = zone and zone.name or nil
-	local cur = zone_hud[name]
-	if not text then
-		if cur then
-			player:hud_remove(cur.id)
-			zone_hud[name] = nil
-		end
-		return
-	end
-	if cur then
-		if cur.text ~= text then
-			player:hud_change(cur.id, "text", text)
-			cur.text = text
-		end
-		return
-	end
-	local id = player:hud_add({
-		hud_elem_type = "text", type = "text",
-		position = { x = 1, y = 0 }, alignment = { x = -1, y = 1 }, offset = { x = -16, y = 16 },
-		number = 0xE8F2FF, z_index = 25, text = text,
-	})
-	zone_hud[name] = { id = id, text = text }
-end
-
 local function area_id_at(pos)
 	local live = region_near(pos)
 	if live then return live.area.id, live end
@@ -1263,7 +1236,6 @@ core.register_globalstep(function(dtime)
 					explain_pad(name, true)
 				end
 			end
-			update_zone_hud(player, (not live and id == "") and zone_at(pos) or nil)
 			update_labels(player)
 			-- Sends packets only when what the player should see changed.
 			sync_markers(name, region_near(pos) or (crystalminer.exhibit_live_at and crystalminer.exhibit_live_at(pos)))
@@ -1287,13 +1259,14 @@ local function board_formspec(name)
 		local done, total = area_status(p, a)
 		if total > 0 then rows[#rows + 1] = { a = a, done = done, total = total } end
 	end
-	local h = 1.6 + 0.6 * math.max(#rows, 1) + 5.4
+	local h = 2.4 + 0.6 * math.max(#rows, 1) + 5.4
 	local fs = { "formspec_version[4]size[12," .. h .. "]",
 		"label[0.4,0.5;" .. core.formspec_escape("Tier " .. p.tier .. ": " .. (content.tiers[p.tier] or "")
 			.. "   (" .. L.remaining(content, p) .. " question(s) left)") .. "]" }
 	local y = 1.1
 	if #rows == 0 then
 		fs[#fs + 1] = "label[0.4," .. (y + 0.25) .. ";No questions at this tier. Try /challenge in the Free Lab.]"
+		y = y + 0.6
 	end
 	for _, r in ipairs(rows) do
 		local status = r.done == r.total and core.colorize("#60FF60", "done") or core.colorize("#FFFF60", r.done .. " of " .. r.total)
@@ -1302,9 +1275,13 @@ local function board_formspec(name)
 		fs[#fs + 1] = "button[9.4," .. y .. ";2.2,0.5;go_" .. r.a.id .. ";Go there]"
 		y = y + 0.6
 	end
-	fs[#fs + 1] = "label[0.4," .. (y + 0.4) .. ";Blocks are free: you never run out.]"
-	fs[#fs + 1] = "button[8.4," .. (y + 0.1) .. ";3.2,0.6;ask_tutor;Ask Prism, the tutor]"
-	fs[#fs + 1] = "list[current_player;main;0.4," .. (y + 0.8) .. ";8,4;]"
+	fs[#fs + 1] = "style[open_map;bgcolor=#0F766E;textcolor=#FFFFFF]"
+	fs[#fs + 1] = "style[go_foyer;bgcolor=#2B4C7E;textcolor=#FFFFFF]"
+	fs[#fs + 1] = "button[0.4," .. (y + 0.1) .. ";3.6,0.65;open_map;World Map (/map)]"
+	fs[#fs + 1] = "button[4.2," .. (y + 0.1) .. ";3.8,0.65;go_foyer;Return to Museum]"
+	fs[#fs + 1] = "button[8.2," .. (y + 0.1) .. ";3.4,0.65;ask_tutor;Ask Prism, the tutor]"
+	fs[#fs + 1] = "label[0.4," .. (y + 1.0) .. ";Blocks are free: you never run out.  (Press V for minimap)]"
+	fs[#fs + 1] = "list[current_player;main;0.4," .. (y + 1.35) .. ";8,4;]"
 	return table.concat(fs)
 end
 
@@ -1334,7 +1311,7 @@ core.register_on_joinplayer(function(player)
 	core.set_player_privs(name, privs)
 	-- Nothing in this world should hurt: no health bar, no fall damage.
 	player:set_armor_groups({ immortal = 1 })
-	player:hud_set_flags({ healthbar = false, breathbar = false })
+	player:hud_set_flags({ healthbar = false, breathbar = false, minimap = true, minimap_radar = true })
 	local inv = player:get_inventory()
 	inv:set_size("main", 32)
 	for _, item in ipairs(buildable) do
@@ -1364,7 +1341,7 @@ core.register_on_leaveplayer(function(player)
 	local name = player:get_player_name()
 	-- The player still exists during on_leaveplayer, so the server forgets these spawners too.
 	sync_markers(name, nil)
-	shown_labels[name], current_area[name], element_filter[name], zone_hud[name] = nil, nil, nil, nil
+	shown_labels[name], current_area[name], element_filter[name] = nil, nil, nil
 	stereo_hud[name], stereo_off[name] = nil, nil
 	pending_lever[name], building_hud[name] = nil, nil
 end)
@@ -1540,6 +1517,10 @@ local function teleport(name, id) end -- defined below; used by the board button
 core.register_on_player_receive_fields(function(player, formname, fields)
 	local name = player:get_player_name()
 	if formname == "" then
+		if fields.open_map then
+			if cm.open_map then cm.open_map(name) end
+			return true
+		end
 		if fields.ask_tutor then
 			cm.open_tutor(name)
 			return true
@@ -1627,7 +1608,12 @@ cmd("guide", {
 	description = "List what you can do",
 	func = function(name)
 		local rows = {
-			{ "I", "open your progress board (with buttons to go to each region)" },
+			{ "I", "open your progress board (with World Map, Return to Museum, and region buttons)" },
+			{ "/map", "open the interactive visual World Map (Town & Campus, Underground Mine, 23 Worlds)" },
+			{ "V / /minimap [on|wide|radar|off]", "cycle or switch the live corner minimap / underground radar" },
+			{ "/track <place|off>", "set or clear a glowing 3D waypoint beacon toward any landmark" },
+			{ "/compass [on|off]", "show or hide the top-center compass & location bar" },
+			{ "/home, /spawn", "go straight back to the Museum Foyer" },
 			{ "/tour", "a ten-minute guided tour" },
 			{ "/hint on|off", "show or hide the 'Next:' line above the hotbar" },
 			{ "/step, /byhand", "see each copy appear with its name, or place the copies yourself" },
@@ -2233,6 +2219,7 @@ load_mod("tour.lua")
 load_mod("furniture.lua")
 load_mod("tutor_window.lua") -- after furniture.lua: Prism sits on its information desk
 load_mod("support.lua")      -- receives private_deps; http and tutor_cfg stay private [P1-1]
+module_cache.navigation = load_mod("navigation.lua") -- after town.lua, guide_window.lua & support.lua
 load_mod("billboard.lua")
 load_mod("npc.lua")          -- after campus.lua & furniture.lua
 

@@ -89,8 +89,9 @@ No additional mods, texture packs, internet connection, or API keys are required
 | **Right-click** | Place selected block (when pointing at empty air inside a region or Try-it Pad, places 3 nodes ahead of eye position); interact with signs or NPCs |
 | **Left-click** (punch) | Dig/remove blocks in buildable regions; trigger portals, Try-it Pad levers, clue crystals, and NPC dialogue |
 | **1 – 8** / mouse wheel | Select coloured building block (blocks are infinite; **Q** item-dropping is disabled to keep floors clear) |
-| **I** | Open progress board (tier status, remaining quizzes, teleport buttons, and full 16-colour block inventory) |
-| **T** or **/** | Open chat to enter commands (e.g. `/quiz`, `/step`, `/tour`, `/guide`) |
+| **I** | Open progress board (tier status, remaining quizzes, **World Map**, **Return to Museum**, teleport buttons, and full 16-colour block inventory) |
+| **V** | Cycle the live corner minimap (`crystalminer Map (2D)`, `Wide Map (360m)`, `Underground Mine Radar`, `Off`) |
+| **T** or **/** | Open chat to enter commands (e.g. `/map`, `/track`, `/home`, `/quiz`, `/step`, `/tour`, `/guide`) |
 
 ## Museum and curriculum
 
@@ -220,7 +221,11 @@ Answering every `/quiz` question at a learner's current tier unlocks building in
 | `/explain` | Re-open the illustrated guide window for your current location |
 | `/quiz` | Answer tier questions for the current world (or review questions once completed) |
 | `/progress` | Show your current tier and how many questions remain to unlock the next tier |
-| `/regions`, `/goto <place>`, `/spawn` | List all regions, teleport to a region ID, campus landmark (`park`, `cafe`, `library`, `observatory`, `amphitheatre`, `promenade`, `help_desk`), or Symmetry Town & Mine landmark (`market`, `clocktower`, `synchrotron`, `glasshouse`, `mine`, `geodes`, `belltower`, `artisans`), or return to the museum foyer |
+| `/regions`, `/goto <place>`, `/spawn`, `/home` | List all regions, teleport to a region ID, campus landmark (`park`, `cafe`, `library`, `observatory`, `amphitheatre`, `promenade`, `help_desk`), or Symmetry Town & Mine landmark (`market`, `clocktower`, `synchrotron`, `glasshouse`, `mine`, `geodes`, `belltower`, `artisans`), or return to the museum foyer (`/home` is an alias for `/spawn`) |
+| `/map [town\|mine\|continent]` | Open the interactive 3-tab visual World Map (Symmetry Town & Campus, Underground Crystal Mine & 4 Geodes, 5×5 Symmetry Continent) with live `"YOU"` marker, clickable `[Track]` / `[Go]` buttons, and `Back to Museum Foyer` |
+| `/minimap [on\|wide\|radar\|off]` | Configure the live corner minimap (enabled automatically on join; auto-switches to Underground Mine Radar below `y = -5`; press **V** anytime to cycle) |
+| `/track <place\|off>` | Place or clear a glowing gold 3D waypoint beacon pointing toward any museum, campus, town, mine, geode, or symmetry-world landmark (auto-clears upon arrival) |
+| `/compass [on\|off]` | Show or hide the top-center Navigation & Compass bar (facing direction, current zone, coordinates, and active waypoint or nearest landmark) |
 | `/books [book_id]` | Browse or read the 14 crystallography books with Reader's Passport progress (also accessible by clicking any reading lectern or bookshelf) |
 | `/support [controls\|faq\|ai\|ask]` | Open Concierge Aura's 4-tab Help Desk (controls & clickable campus warps, offline FAQ, AI backend setup guide, and offline/online help chat) |
 | `/signtheme [auto\|day\|night]` | Inspect or switch the adaptive day/night signage theme (auto switches by Luanti time of day) |

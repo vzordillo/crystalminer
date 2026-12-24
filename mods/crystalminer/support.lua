@@ -126,6 +126,12 @@ SP.OFFLINE_RULES = {
 				.. "your progress board, see which worlds have open questions, and teleport straight there.",
 		},
 		{
+			keys = { "map", "minimap", "compass", "lost", "waypoint", "track", "home", "radar" },
+			reply = "Never get lost! Type /map for the 3-tab interactive World Map (Town & Campus, Underground Mine, "
+				.. "and 23 Symmetry Worlds), press V or type /minimap [on|wide|radar|off] for the live corner minimap, "
+				.. "use /track <place> for a glowing 3D waypoint beacon, or type /home (/spawn) to return to the Foyer.",
+		},
+		{
 			keys = { "campus", "town", "park", "cafe", "library", "observatory", "amphitheatre", "promenade", "maze",
 				"market", "synchrotron", "glasshouse", "mine", "geode", "belltower", "goto", "warp", "teleport" },
 			reply = "Use the Controls & Landmarks tab above or type /goto park, /goto cafe, /goto library, "
@@ -443,17 +449,22 @@ function cm.support_formspec(name)
 		local controls = "<global size=15 color=#E2E8F0>"
 			.. "<style size=18 color=#5EEAD4><b>Essential Controls</b></style>\n"
 			.. "• <b>W A S D</b> walk · <b>Mouse</b> look · <b>Space</b> jump\n"
-			.. "• <b>K</b> fly · <b>J</b> fast move · <b>I</b> progress board\n"
+			.. "• <b>K</b> fly · <b>J</b> fast move · <b>V</b> minimap · <b>I</b> progress board\n"
 			.. "• <b>T</b> or <b>/</b> type a command · <b>1–8</b> select free blocks\n"
 			.. "• <b>Left-click (punch)</b> portals, levers, gold clue crystals, NPCs\n"
-			.. "• <b>Right-click</b> desks, lecterns, NPCs, or empty air inside a floating region to place a block 3 steps ahead\n\n"
-			.. "<style size=18 color=#5EEAD4><b>Helpful Commands</b></style>\n"
+			.. "• <b>Right-click</b> desks, lecterns, NPCs, or empty air in a floating cube\n\n"
+			.. "<style size=18 color=#5EEAD4><b>Navigation &amp; Helpful Commands</b></style>\n"
+			.. "• <b>/map</b> visual World Map · <b>/track &lt;place&gt;</b> 3D beacon · <b>/home</b> foyer\n"
+			.. "• <b>/minimap [on|wide|radar|off]</b> · <b>/compass [on|off]</b>\n"
 			.. "• <b>/support</b> this desk · <b>/ask</b> Prism AI tutor · <b>/books</b> 14 books\n"
 			.. "• <b>/quiz</b> unlock tiers · <b>/explain</b> place guide · <b>/tour</b> guided tour\n"
 			.. "• <b>/step</b> &amp; <b>/byhand</b> active modes · <b>/whatsymmetry</b> analyse build\n"
-			.. "• <b>/symmetry &lt;group&gt;</b>, <b>/challenge</b>, <b>/clearlab</b> (Free Lab)\n"
-			.. "• <b>/elements</b>, <b>/stereogram</b>, <b>/hunt</b>, <b>/regions</b>, <b>/spawn</b>"
-		fs[#fs + 1] = "hypertext[0.6,2.65;8.6,8.0;ctrl;" .. controls .. "]"
+			.. "• <b>/symmetry &lt;group&gt;</b>, <b>/challenge</b>, <b>/clearlab</b> (Free Lab)"
+		fs[#fs + 1] = "hypertext[0.6,2.65;8.6,6.85;ctrl;" .. controls .. "]"
+		fs[#fs + 1] = "style[open_map;bgcolor=#0F766E;textcolor=#FFFFFF]"
+		fs[#fs + 1] = "style[btn_home;bgcolor=#2B4C7E;textcolor=#FFFFFF]"
+		fs[#fs + 1] = "button[0.6,9.72;4.2,0.82;open_map;World Map (/map)]"
+		fs[#fs + 1] = "button[5.0,9.72;4.2,0.82;btn_home;Return to Museum]"
 		fs[#fs + 1] = "hypertext[9.5,2.52;7.9,0.5;mh;<global size=16 color=#93C5FD><b>Museum Waypoints (/goto)</b>]"
 		for i, wp in ipairs(SP.MUSEUM_WAYPOINTS) do
 			local col = (i - 1) % 2
@@ -706,6 +717,22 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 				show_support(name)
 				return true
 			end
+		end
+		if fields.open_map then
+			if cm.open_map then
+				cm.open_map(name)
+			else
+				core.close_formspec(name, SP.SUPPORT_FORM)
+			end
+			return true
+		end
+		if fields.btn_home then
+			core.close_formspec(name, SP.SUPPORT_FORM)
+			if cm.teleport then
+				local ok, msg = cm.teleport(name, "foyer")
+				if not ok and msg then core.chat_send_player(name, core.colorize("#FFFF60", msg)) end
+			end
+			return true
 		end
 		for k in pairs(fields) do
 			local dest = k:match("^warp_(.+)$")

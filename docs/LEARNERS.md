@@ -14,7 +14,8 @@ No prior chemistry or crystallography background is required. Every unfamiliar t
 | **K** | Turn **fly mode** on or off (essential for 3D floating-cube worlds and viewing tall crystal models) |
 | **J** | Turn **fast movement** on or off |
 | **1 – 8** or scroll wheel | Pick a coloured block from your hotbar |
-| **I** | Open your **progress board**: shows your current tier, which quizzes remain, **Go there** teleport buttons, and all 16 block colours |
+| **I** | Open your **progress board**: shows your current tier, which quizzes remain, **World Map (`/map`)**, **Return to Museum**, **Go there** teleport buttons, and all 16 block colours |
+| **V** | Cycle the live corner **minimap** (`2D Surface`, `Wide 360m`, `Underground Mine Radar`, `Off`) — enabled automatically when you join |
 | **Right-click on a block** | Place your selected block against that face (inside unlocked build areas) |
 | **Right-click into empty air** | Place a block **3 steps in front of your eyes** when standing or flying inside a floating cube region or the Try-it Pad's `YOUR SHAPE` box |
 | **Left-click (punch)** | Remove a block (along with all its symmetric copies), travel through a portal, flip a Try-it Pad lever, open a gold clue crystal, or talk to a museum NPC |
@@ -92,7 +93,11 @@ The **first block** you place in each symmetry world pauses before creating copi
 | `/whatsymmetry` | Analyzes every block currently inside the build region and reports the exact 3D point group and operation counts of your finite shape. *(Note: in repeating unit-cell halls and 1-block-flat tile gardens, `/whatsymmetry` measures the finite 3D block cluster rather than infinite lattice translations, and reminds you of this in chat.)* |
 | `/tour` (`/tour next`, `/tour back`, `/tour end`) | **10-minute guided tour**: Visits 6 highlights (`Symmetry Gate` → `Try-it Pad` → `Mirror Plaza` → `Kaleidoscope` → `Impossible Room` → `Crystal Museum`) with a short explanation panel at each stop. During `/tour`, you can build inside your current tour stop even if its tier is above yours; walking or teleporting to another world ends the tour automatically. |
 | `/books [book_id]` | Browse or read all 14 crystallography field guides and stories with Reader's Passport tracking (also on reading lecterns and bookshelves across the museum, campus, and worlds). Never interrupts an active quiz, prediction, clue, or assessment window. |
-| `/support [controls\|faq\|ai\|ask]` | Open **Concierge Aura's** 4-tab Help Desk (controls, clickable museum/campus/town `/goto` warps, offline FAQ, AI setup info, and offline/online help chat). |
+| `/support [controls\|faq\|ai\|ask]` | Open **Concierge Aura's** 4-tab Help Desk (controls, **World Map**, clickable museum/campus/town `/goto` warps, offline FAQ, AI setup info, and offline/online help chat). |
+| `/map [town\|mine\|continent]` | Open the interactive 3-tab visual **World Map** (Town & Campus, Underground Crystal Mine, and 5×5 Symmetry Continent) with a live **YOU** pin, `[Track]` 3D waypoints, `[Go]` fast travel, and **Back to Museum Foyer**. |
+| `/track <place\|off>` | Set a glowing gold 3D waypoint beacon pointing to any landmark (e.g. `/track museum`, `/track market`, `/track amethyst_cathedral`, `/track mirror_plaza`); clears automatically when you arrive. |
+| `/minimap [on\|wide\|radar\|off]`, `/compass [on\|off]` | Switch corner minimap modes (or press **V**; switches automatically to Underground Radar in the Crystal Mine unless turned off) or toggle the top-center Navigation & Compass bar. |
+| `/home`, `/spawn` | Return immediately to the Museum Foyer from anywhere in the world. |
 | `/signtheme [auto\|day\|night]` | Inspect or switch adaptive day/night museum and campus signage (`auto` follows Luanti's time of day). |
 | `/pretest [intro\|full]`, `/posttest [intro\|full]` | Short "before and after" concept checks (`intro` has 5 questions for a 45-minute first session; `full` has 11 questions for the complete game). Every item includes *"I don't know yet"* so you never have to guess blindly. |
 

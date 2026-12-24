@@ -1045,8 +1045,13 @@ local function run()
 				set_pos = function(_, np) st_p.pos = { x = np.x, y = np.y, z = np.z } end,
 				get_properties = function() return { eye_height = 1.625, hp_max = 20, breath_max = 10 } end,
 				get_look_dir = function() return st_p.look_dir end,
+				get_look_horizontal = function() return st_p.look_h or 0 end,
 				set_look_horizontal = function(_, h) st_p.look_h = h end,
 				set_look_vertical = function(_, v) st_p.look_v = v end,
+				set_minimap_modes = function(_, modes, selected)
+					st_p.minimap_modes = modes
+					st_p.minimap_selected = selected
+				end,
 				set_physics_override = function(_, ov)
 					for k, v in pairs(ov or {}) do st_p.physics[k] = v end
 				end,
@@ -2539,6 +2544,118 @@ local function run()
 				string.format("ws=%d/23 gaps=%s lamp=%s prot=%s http=%d bad=%s",
 					ws_ok, table.concat(road_gaps, ","), ave_lamp, tostring(prot_ok),
 					http_spy and http_spy.count() or 0, table.concat(bad_ws, ",")))
+		end)
+
+		-- Live Navigation, Native Minimap, Top-Center Compass HUD, 3D Waypoint Tracker & 3-Tab /map checks.
+		with_players({ navigator = make_mock_player("navigator", { x = 0, y = 1, z = -44 }) }, function(ctx)
+			local nav_p = core.get_player_by_name("navigator")
+			ensure_auth("navigator", { interact = true, shout = true })
+			for _, cb in ipairs(core.registered_on_joinplayers) do cb(nav_p) end
+
+			-- 1. Join enables minimap & minimap_radar flags, configures 4 modes (0-indexed surface 2D), and shows top-center compass HUD.
+			local fl = nav_p:hud_get_flags()
+			local compass_cnt, top_right_zone_cnt = 0, 0
+			for _, h in pairs(nav_p.state.huds) do
+				if h.type == "text" and h.position and h.position.x == 0.5 and h.position.y == 0 then
+					compass_cnt = compass_cnt + 1
+				elseif h.type == "text" and h.position and h.position.x == 1 and h.position.y == 0 then
+					top_right_zone_cnt = top_right_zone_cnt + 1
+				end
+			end
+			check("navigation join: minimap & radar flags enabled, 4 modes configured (index 0 surface), top-center compass HUD active, zero top-right overlap",
+				fl.minimap == true and fl.minimap_radar == true
+				and type(nav_p.state.minimap_modes) == "table" and #nav_p.state.minimap_modes == 4
+				and nav_p.state.minimap_selected == 0
+				and compass_cnt == 2 and top_right_zone_cnt == 0,
+				string.format("minimap=%s radar=%s modes=%d sel=%s compass=%d top_right=%d",
+					tostring(fl.minimap), tostring(fl.minimap_radar),
+					type(nav_p.state.minimap_modes) == "table" and #nav_p.state.minimap_modes or 0,
+					tostring(nav_p.state.minimap_selected), compass_cnt, top_right_zone_cnt))
+
+			-- 2. /map opens crystalminer:world_map across all 3 tabs with zero 4/m leaks and respects all 5 protected dialogs.
+			local map_cmd = core.registered_chatcommands.map
+			local ok_map = map_cmd and map_cmd.func("navigator", "")
+			local tab1_ok = ctx.forms["navigator"] and ctx.forms["navigator"].name == "crystalminer:world_map"
+				and ctx.forms["navigator"].fs:find("Symmetry Town", 1, true) ~= nil
+			submit_form(nav_p, "crystalminer:world_map", { tab_2 = "1" })
+			local tab2_fs = ctx.forms["navigator"] and ctx.forms["navigator"].fs or ""
+			local tab2_ok = tab2_fs:find("Amethyst Cathedral", 1, true) ~= nil and tab2_fs:find("Elevator to Surface", 1, true) ~= nil
+			submit_form(nav_p, "crystalminer:world_map", { tab_3 = "1" })
+			local tab3_fs = ctx.forms["navigator"] and ctx.forms["navigator"].fs or ""
+			local tab3_ok = tab3_fs:find("Mystery Lab (?)", 1, true) ~= nil
+				and tab3_fs:lower():find("4" .. "/m", 1, true) == nil
+			submit_form(nav_p, "crystalminer:world_map", { quit = "true" })
+			cm.note_window_closed("navigator", "crystalminer:world_map")
+			local map_guard = true
+			for _, pform in ipairs({ "crystalminer:quiz", "crystalminer:test", "crystalminer:predict",
+				"crystalminer:predict_count", "crystalminer:clue" }) do
+				cm.note_window("navigator", pform, "protected")
+				local before_shows = ctx.shows
+				map_cmd.func("navigator", "")
+				if ctx.shows ~= before_shows then map_guard = false end
+				cm.note_window_closed("navigator", pform)
+			end
+			check("navigation /map: opens all 3 tabs cleanly (Town, Mine, 23-World Continent), zero 4/m leaks, respects all 5 protected dialogs",
+				ok_map == true and tab1_ok and tab2_ok and tab3_ok and map_guard,
+				string.format("t1=%s t2=%s t3=%s guard=%s", tostring(tab1_ok), tostring(tab2_ok), tostring(tab3_ok), tostring(map_guard)))
+
+			-- 3. /track market adds live 3D waypoint HUD and arriving at market auto-clears it.
+			local track_cmd = core.registered_chatcommands.track
+			local ok_trk = track_cmd and track_cmd.func("navigator", "market")
+			local wp_found = false
+			for _, h in pairs(nav_p.state.huds) do
+				if h.type == "waypoint" and h.precision == 1 and h.number == 0xFFD87A
+					and tostring(h.name):find("Symmetry Market Square", 1, true) ~= nil then
+					wp_found = true
+				end
+			end
+			nav_p:set_pos({ x = 0, y = cm.GROUND_Y + 1, z = -153 })
+			cm.nav_step_player(nav_p)
+			local wp_cleared = true
+			for _, h in pairs(nav_p.state.huds) do
+				if h.type == "waypoint" then wp_cleared = false end
+			end
+			local nav_chat = table.concat(ctx.chats["navigator"] or {}, "\n")
+			check("navigation /track: adds live 3D waypoint HUD for market and auto-clears upon arrival",
+				ok_trk == true and wp_found and wp_cleared and nav_chat:find("Arrived at Symmetry Market Square!", 1, true) ~= nil,
+				string.format("ok=%s found=%s cleared=%s", tostring(ok_trk), tostring(wp_found), tostring(wp_cleared)))
+
+			-- 4. /minimap (radar/wide/off/on + underground auto-radar), /compass (off/on), /home, and I board + /support map buttons.
+			local mm_cmd = core.registered_chatcommands.minimap
+			local cmp_cmd = core.registered_chatcommands.compass
+			local home_cmd = core.registered_chatcommands.home
+			local ok_mm_r = mm_cmd.func("navigator", "radar") and nav_p.state.minimap_selected == 2
+			local ok_mm_w = mm_cmd.func("navigator", "wide") and nav_p.state.minimap_selected == 1
+			local ok_mm_o = mm_cmd.func("navigator", "off") and nav_p.state.minimap_selected == 3
+			local ok_mm_on = mm_cmd.func("navigator", "on") and nav_p.state.minimap_selected == 0
+			-- Auto-radar when descending underground, auto-surface on return
+			nav_p:set_pos({ x = 146, y = cm.GROUND_Y - 18, z = -76 })
+			cm.nav_step_player(nav_p)
+			local auto_radar_ok = nav_p.state.minimap_selected == 2
+			local ok_home = home_cmd and home_cmd.func("navigator", "")
+			local hp = nav_p:get_pos()
+			cm.nav_step_player(nav_p)
+			local home_ok = ok_home == true and hp.x == cm.SPAWN.x and hp.z == cm.SPAWN.z and nav_p.state.minimap_selected == 0
+			cmp_cmd.func("navigator", "off")
+			local off_cnt = 0
+			for _, h in pairs(nav_p.state.huds) do
+				if h.position and h.position.x == 0.5 and h.position.y == 0 then off_cnt = off_cnt + 1 end
+			end
+			cmp_cmd.func("navigator", "on")
+			local on_cnt = 0
+			for _, h in pairs(nav_p.state.huds) do
+				if h.position and h.position.x == 0.5 and h.position.y == 0 then on_cnt = on_cnt + 1 end
+			end
+			local board_fs = cm.board_formspec("navigator")
+			local sup_fs = cm.support_formspec("navigator")
+			local ui_btns_ok = board_fs:find("open_map", 1, true) ~= nil and board_fs:find("Return to Museum", 1, true) ~= nil
+				and sup_fs:find("open_map", 1, true) ~= nil and sup_fs:find("Return to Museum", 1, true) ~= nil
+			check("navigation commands & UI: /minimap modes + underground auto-radar, /compass toggle, /home, and I-board & /support map buttons",
+				ok_mm_r and ok_mm_w and ok_mm_o and ok_mm_on and auto_radar_ok and home_ok and off_cnt == 0 and on_cnt == 2 and ui_btns_ok,
+				string.format("mm=%s/%s/%s/%s auto=%s home=%s cmp=%d->%d ui=%s",
+					tostring(ok_mm_r), tostring(ok_mm_w), tostring(ok_mm_o), tostring(ok_mm_on),
+					tostring(auto_radar_ok), tostring(home_ok), off_cnt, on_cnt, tostring(ui_btns_ok)))
+			for _, cb in ipairs(core.registered_on_leaveplayers) do pcall(cb, nav_p) end
 		end)
 
 		-- World buildability across all 23 symmetry worlds (incl. place_in_air across all 13 floating worlds)
