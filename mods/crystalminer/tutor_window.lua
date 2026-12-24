@@ -5,6 +5,7 @@ local http = type(deps) == "table" and deps.http or nil
 local tutor_cfg = type(deps) == "table" and deps.tutor_cfg or nil
 
 local cm = crystalminer
+local UI = cm.load("ui_theme")
 local TC = cm.content.tutor
 local tutor = cm.tutor   -- { T, on, provider, service, model, limits, now } (http and tutor_cfg stay private)
 local T = tutor.T
@@ -62,9 +63,9 @@ end
 
 -- Text in a bubble is 15 px. In a 1280 x 800 window a formspec unit is about 54 px, which fits 7.5 characters of it and a line is 0.33 units; the margins here leave room for a larger GUI scale, so a bubble is rather a little too tall than cut off.
 local CHARS_PER_UNIT, LINE, PAD = 6.4, 0.37, 0.18
-local VIEW_X, VIEW_Y, VIEW_W, VIEW_H = 5.3, 0.4, 12.2, 7.7
+local VIEW_X, VIEW_Y, VIEW_W, VIEW_H = 5.30, 1.75, 12.15, 6.35
 local BUBBLE_W, ICON = 9.4, 0.75
-local COLOURS = { user = "#1F3A5A", assistant = "#2B2346", error = "#4A2228", note = "#2B2346" }
+local COLOURS = { user = UI.CARD_USER, assistant = UI.CARD_DARK, error = UI.CARD_ERR, note = UI.CARD_DARK }
 
 --- Width (units) and number of lines of text in a bubble at most BUBBLE_W wide.
 local function measure(text)
@@ -89,13 +90,13 @@ local function bubble(i, role, text, y, italic)
 	local x = role == "user" and (VIEW_W - 0.1 - ICON - 0.15 - w) or (0.1 + ICON + 0.15)
 	local icon_x = role == "user" and (VIEW_W - 0.1 - ICON) or 0.1
 	local icon = role == "user" and "crystalminer_tutor_user.png" or "crystalminer_tutor_icon.png"
-	local body = "<global size=15 color=#F0F0F0 valign=top>"
+	local body = "<global size=15 color=" .. UI.TEXT .. " valign=top>"
 	if header then
-		local who = role == "error" and "<style color=#FF9C9C><b>" .. esc(TC.name) .. "</b></style>"
-			or "<style color=#D080FF><b>" .. esc(TC.name) .. "</b></style>"
+		local who = role == "error" and "<style color=" .. UI.ERR_TEXT .. "><b>" .. esc(TC.name) .. "</b></style>"
+			or "<style color=" .. UI.ACCENT.prism .. "><b>" .. esc(TC.name) .. "</b></style>"
 		body = body .. who .. "\n"
 	end
-	body = body .. (italic and "<i><style color=#B8B0D0>" .. esc(text) .. "</style></i>" or rich(text))
+	body = body .. (italic and "<i><style color=" .. UI.SUB .. ">" .. esc(text) .. "</style></i>" or rich(text))
 	-- The text area reaches a little below its bubble: it is transparent, and a hypertext element that is even slightly too short for its text shows a scrollbar of its own.
 	local out = {
 		"image[" .. icon_x .. "," .. y .. ";" .. ICON .. "," .. ICON .. ";" .. icon .. "]",
@@ -128,7 +129,15 @@ function cm.tutor_formspec(name)
 	end
 	for _, m in ipairs(c.msgs) do items[#items + 1] = m end
 	if c.waiting then items[#items + 1] = { role = "note", text = TC.thinking, italic = true } end
-	if c.notice then items[#items + 1] = { role = "error", text = c.notice } end
+	-- Deduplicate offline sleep notices so clicking quick questions offline never stacks identical error cards.
+	if c.notice then
+		local dup_offline = (not tutor.on) and (c.notice == TC.off)
+		local last_item = items[#items]
+		local dup_last = last_item and last_item.role == "error" and last_item.text == c.notice
+		if not dup_offline and not dup_last then
+			items[#items + 1] = { role = "error", text = c.notice }
+		end
+	end
 	local view, y = {}, 0.15
 	for i, m in ipairs(items) do
 		local els
@@ -139,46 +148,50 @@ function cm.tutor_formspec(name)
 	local max = math.max(0, math.ceil((y - VIEW_H) * 10))
 	c.suggested = suggestions(name)
 
-	local info = "<global size=14 color=#D8D8E8>"
-		.. "<center><style size=26 color=#D080FF><b>" .. esc(TC.name) .. "</b></style>\n"
-		.. "<style color=#A89CC8>" .. esc(TC.role) .. "</style></center>\n"
+	local svc = service()
+	local badge = tutor.on
+		and ("<style color=" .. UI.OK_TEXT .. "><b>Online</b></style>  ·  " .. esc(svc or TC.role))
+		or ("<style color=" .. UI.WARN_TEXT .. "><b>Offline mode</b></style>  ·  Zero HTTP requests  ·  Type /support to connect optional AI")
+	local info = "<global size=14 color=" .. UI.TEXT .. ">"
+		.. "<center><style size=19 color=" .. UI.ACCENT.prism .. "><b>" .. esc(TC.name) .. "</b></style>\n"
+		.. "<style color=" .. UI.SUB .. ">" .. esc(TC.role) .. "</style></center>\n"
 		.. esc(TC.about) .. "\n\n"
-		.. "<style color=#9FD8FF><b>Your tier:</b></style> " .. p.tier .. "\n"
-		.. "<style color=#9FD8FF><b>You are in:</b></style> " .. esc(place or "the open world")
-	local note = "<global size=12 color=#8A8FA3>" .. esc(TC.disclaimer)
-		.. (service() and (" Powered by " .. esc(service()) .. ".") or "")
+		.. "<style color=" .. UI.INFO_TEXT .. "><b>Your tier:</b></style> " .. p.tier .. "\n"
+		.. "<style color=" .. UI.INFO_TEXT .. "><b>You are in:</b></style> " .. esc(place or "the open world")
+	local note = "<global size=12 color=" .. UI.MUTED .. ">" .. esc(TC.disclaimer)
+		.. (svc and (" Powered by " .. esc(svc) .. ".") or "")
 	local fs = {
-		"formspec_version[4]size[18.3,11]",
-		"bgcolor[#141A26F5;both;#00000050]",
-		"style_type[button;bgcolor=#4A3A7A;textcolor=#F4F0FF]",
-		"style[send;bgcolor=#7A52D0;textcolor=#FFFFFF]",
-		"style[close;bgcolor=#3A3F52]",
-		-- Prism
-		"box[0.3,0.3;4.6,10.4;#1E2433FF]",
-		"image[0.85,0.45;3.5,3.5;crystalminer_tutor_avatar.png]",
-		"hypertext[0.5,4.0;4.2,4.9;about;" .. info .. "]",
-		"button[0.55,9.0;4.1,0.75;new;New chat]",
-		"button_exit[0.55,9.9;4.1,0.75;close;Close]",
-		-- The conversation
-		"box[5.2,0.3;12.8,7.9;#0D1220FF]",
+		UI.preamble(18.3, 11.0),
+		UI.header(18.3, TC.name .. " · Crystal Tutor", badge, {
+			title_color = UI.ACCENT.prism, sub_raw = true, close_name = "close",
+		}),
+		UI.style_primary("send"),
+		-- Left Prism sidebar
+		"box[0.35,1.65;4.65,9.00;" .. UI.PANEL .. "]",
+		"image[0.95,1.80;3.45,3.45;crystalminer_tutor_avatar.png]",
+		"hypertext[0.55,5.35;4.25,4.25;about;" .. info .. "]",
+		"button[0.60,9.72;4.15,0.75;new;New chat]",
+		-- Right conversation well
+		"box[5.20,1.65;12.75,6.55;" .. UI.WELL .. "]",
 		"scroll_container[" .. VIEW_X .. "," .. VIEW_Y .. ";" .. VIEW_W .. "," .. VIEW_H .. ";chat_scroll;vertical;0.1]",
 		table.concat(view),
 		"scroll_container_end[]",
 		"scrollbaroptions[min=0;max=" .. max .. ";smallstep=6;largestep=" .. math.floor(VIEW_H * 10)
 			.. ";thumbsize=" .. math.floor(VIEW_H * 10) .. "]",
-		"scrollbar[17.6,0.4;0.3,7.7;vertical;chat_scroll;" .. max .. "]",
+		"scrollbar[17.55,1.75;0.30,6.35;vertical;chat_scroll;" .. max .. "]",
 	}
-	-- Suggested questions, then the question box (on a box of its own: a field without a border draws no background), then where the answers come from.
+	-- Suggested questions, then the question box (preserving field[5.35,9.25;9.9,0.85;msg;;]), then disclaimer.
 	for i, s in ipairs(c.suggested) do
-		fs[#fs + 1] = "button[" .. (5.2 + (i - 1) * 4.3) .. ",8.35;4.2,0.7;q" .. i .. ";" .. core.formspec_escape(s) .. "]"
+		fs[#fs + 1] = string.format("button[%.2f,8.35;4.20,0.72;q%d;%s]",
+			5.20 + (i - 1) * 4.28, i, core.formspec_escape(s))
 	end
-	fs[#fs + 1] = "box[5.2,9.25;10.1,0.85;#0D1220FF]"
-	fs[#fs + 1] = "style[msg;border=false;textcolor=#F4F0FF]"
+	fs[#fs + 1] = "box[5.20,9.25;10.10,0.85;" .. UI.WELL .. "]"
+	fs[#fs + 1] = "style[msg;border=false;textcolor=" .. UI.TEXT .. "]"
 	fs[#fs + 1] = "field[5.35,9.25;9.9,0.85;msg;;]"
 	fs[#fs + 1] = "field_close_on_enter[msg;false]"
 	fs[#fs + 1] = "set_focus[msg;true]"
-	fs[#fs + 1] = "button[15.45,9.25;2.55,0.85;send;Send]"
-	fs[#fs + 1] = "hypertext[5.2,10.2;12.8,0.75;note;" .. note .. "]"
+	fs[#fs + 1] = "button[15.45,9.25;2.50,0.85;send;Send]"
+	fs[#fs + 1] = "hypertext[5.20,10.20;12.75,0.65;note;" .. note .. "]"
 	return table.concat(fs)
 end
 
@@ -255,7 +268,7 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	if formname ~= FORM then return false end
 	local name = player:get_player_name()
 	local c = chat(name)
-	if fields.new then
+	if fields.new or fields.clear then
 		if not c.waiting then c.msgs, c.notice = {}, nil end
 		show(name)
 		return true

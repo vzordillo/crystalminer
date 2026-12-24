@@ -1,17 +1,44 @@
--- Navigation, Native Live Minimap, Top-Center Compass Bar, 3D Waypoint Tracker,
+-- Navigation, Native Live Minimap, Below-Minimap Compass HUD, 3D Waypoint Tracker,
 -- and Interactive 3-Tab Visual World Map (/map) for crystalminer.
 --
 -- Pure-Lua cartography, compass math, landmark catalog, and formspec builders work
 -- offline with zero `core` calls and zero global writes (GSET = 0). When loaded inside
--- Luanti (or bound via N.bind), configures the native minimap & radar, top-center
--- compass HUD, 3D in-world waypoint beacon with auto-arrival, /map, /track, /minimap,
--- /compass, and /home while strictly respecting all 5 protected assessment/quiz/
--- prediction/clue dialogs and keeping Mystery Lab completely spoiler-free.
+-- Luanti (or bound via N.bind), configures the native minimap & radar, right-aligned
+-- below-minimap compass HUD (zero overlap with top-left chat), 3D in-world waypoint
+-- beacon with auto-arrival, /map, /track, /minimap, /compass, and /home while strictly
+-- respecting all 5 protected assessment/quiz/prediction/clue dialogs and keeping
+-- Mystery Lab completely spoiler-free.
+
+local UI
+do
+	local cm_g = rawget(_G, "crystalminer")
+	local core_g = rawget(_G, "core")
+	if type(cm_g) == "table" and type(cm_g.load) == "function" then
+		UI = cm_g.load("ui_theme")
+	elseif type(core_g) == "table" and type(core_g.get_modpath) == "function" then
+		local mp = core_g.get_modpath("crystalminer")
+		if mp then UI = assert(loadfile(mp .. "/ui_theme.lua"))() end
+	end
+	if not UI then UI = require("ui_theme") end
+end
 
 local N = {}
 
 N.MAP_FORM = "crystalminer:world_map"
 N.ARRIVAL_RADIUS = 8
+
+-- Right-aligned compass HUD positioned directly below the ~210px circular minimap
+-- (shifting up cleanly when /minimap off) so it never overlaps Luanti's top-left chat overlay.
+N.COMPASS_POS       = { x = 1, y = 0 }
+N.COMPASS_ALIGN     = { x = -1, y = 1 }
+N.COMPASS_OFFSET_X  = -16
+N.COMPASS_Y_MINIMAP = { 228, 248 }
+N.COMPASS_Y_COMPACT = { 16, 36 }
+
+function N.compass_offsets(minimap_mode)
+	local ys = (minimap_mode == "off") and N.COMPASS_Y_COMPACT or N.COMPASS_Y_MINIMAP
+	return { x = N.COMPASS_OFFSET_X, y = ys[1] }, { x = N.COMPASS_OFFSET_X, y = ys[2] }
+end
 
 -- Active assessment, quiz, prediction, and Gallery 3 clue dialogs that must never be overwritten.
 N.PROTECTED_FORMS = {
@@ -407,7 +434,7 @@ end
 
 ---------------------------------------------------------------------------- visual /map schematic formspec
 
-local MAP_X, MAP_Y, MAP_W, MAP_H = 0.72, 2.78, 9.86, 8.08
+local MAP_X, MAP_Y, MAP_W, MAP_H = 0.72, 2.98, 9.86, 7.88
 
 local function add_map_rect(fs, bounds, x0, z0, x1, z1, color)
 	local lx, by = N.map_coords(x0, z0, bounds, MAP_X, MAP_Y, MAP_W, MAP_H)
@@ -502,7 +529,7 @@ local TOWN_MAP_PINS = {
 	{ id = "museum",       w = 2.40, h = 0.44, bg = "#1F6E5C" },
 	{ id = "park",         w = 2.10, h = 0.40, bg = "#246B55" },
 	{ id = "market",       w = 2.10, h = 0.42, bg = "#8A6228" },
-	{ id = "cafe",         w = 1.95, h = 0.40, bg = "#945B26" },
+	{ id = "cafe",         w = 1.95, h = 0.40, bg = "#945B26", pin_x = -82,  pin_z = -16 },
 	{ id = "amphitheatre", w = 1.65, h = 0.40, bg = "#3E5B94", pin_x = -96,  pin_z = 58 },
 	{ id = "library",      w = 1.65, h = 0.40, bg = "#825828" },
 	{ id = "observatory",  w = 2.25, h = 0.40, bg = "#2D778F" },
@@ -612,56 +639,52 @@ function N.map_formspec(state)
 	local track_txt = tracked_lm
 		and ("  |  <style color=#FFD87A><b>★ Waypoint:</b> " .. ht_escape(tracked_lm.label)
 			.. " (" .. ht_escape(N.bearing_label(pos, tracked_lm.pos)) .. ")</style>")
-		or "  |  <style color=#94A3B8>Click Track on any landmark for a 3D gold beacon</style>"
+		or "  |  <style color=" .. UI.MUTED .. ">Click Track on any landmark for a 3D gold beacon</style>"
+
+	local sub_ht = string.format("Facing <b>%s</b> · %s (%d, %d, %d)   |   <b>Your Tier:</b> %d",
+		dir, ht_escape(zone_str), math.floor(pos.x + 0.5), math.floor(pos.y + 0.5), math.floor(pos.z + 0.5), tier)
+		.. track_txt
 
 	local fs = {
-		"formspec_version[4]size[18.2,11.8]",
-		"bgcolor[#0B111FF5;both;#00000050]",
-		"style_type[button;bgcolor=#23314A;textcolor=#F1F5F9]",
-		"style[close;bgcolor=#334155]",
-		"style[clear_wp;bgcolor=#7C2D12;textcolor=#FEF2F2]",
-		"style[top_foyer,go_foyer;bgcolor=#0F766E;textcolor=#FFFFFF]",
-		"style[go_mine;bgcolor=#9A5B13;textcolor=#FFFBEB]",
-		"style[card_track;bgcolor=#8A5A16;textcolor=#FFFBEB]",
-		-- Header bar
-		"box[0.3,0.3;17.6,0.92;#172136FF]",
-		"hypertext[0.5,0.38;" .. (tracked_lm and "11.7" or "14.9") .. ",0.80;hdr;<global size=13 color=#CBD5E1>"
-			.. "<style size=19 color=#5EEAD4><b>crystalminer World Map & Navigator</b></style>"
-			.. string.format("   |   Facing <b>%s</b> · %s (%d, %d, %d)\n",
-				dir, ht_escape(zone_str), math.floor(pos.x + 0.5), math.floor(pos.y + 0.5), math.floor(pos.z + 0.5))
-			.. "<b>Your Tier:</b> " .. tier .. track_txt .. "]",
+		UI.preamble(18.2, 11.8),
+		UI.header(18.2, "crystalminer World Map & Navigator", sub_ht, {
+			title_color = UI.TITLE, sub_raw = true, close_name = "close",
+			reserve_right = tracked_lm and 3.35 or 0,
+		}),
+		UI.style_danger("clear_wp"),
+		UI.style_primary("top_foyer,go_foyer"),
+		UI.style_accent("go_mine,card_track"),
 	}
 	if tracked_lm then
-		fs[#fs + 1] = "button[12.35,0.44;3.15,0.64;clear_wp;Clear Waypoint]"
+		fs[#fs + 1] = "button[12.40,0.55;3.20,0.75;clear_wp;Clear Waypoint]"
 	end
-	fs[#fs + 1] = "button_exit[15.7,0.44;2.0,0.64;close;Close]"
 
 	-- 3 Map Tab buttons + top Back to Museum Foyer
 	local tabs = {
-		{ 1, 0.30, 4.40, "1. Town & Campus" },
-		{ 2, 4.85, 4.40, "2. Underground Mine" },
-		{ 3, 9.40, 5.00, "3. Symmetry Continent (23)" },
+		{ 1, 0.35, 4.40, "1. Town & Campus" },
+		{ 2, 4.90, 4.40, "2. Underground Mine" },
+		{ 3, 9.45, 4.95, "3. Symmetry Continent (23)" },
 	}
 	for _, t in ipairs(tabs) do
 		if t[1] == tab then
-			fs[#fs + 1] = "style[tab_" .. t[1] .. ";bgcolor=#0F766E;textcolor=#FFFFFF]"
+			fs[#fs + 1] = UI.style_primary("tab_" .. t[1])
 		end
-		fs[#fs + 1] = string.format("button[%.2f,1.36;%.2f,0.66;tab_%d;%s]",
+		fs[#fs + 1] = string.format("button[%.2f,1.65;%.2f,0.66;tab_%d;%s]",
 			t[2], t[3], t[1], N.formspec_escape(t[4]))
 	end
-	fs[#fs + 1] = "button[14.55,1.36;3.35,0.66;top_foyer;Back to Museum]"
+	fs[#fs + 1] = "button[14.55,1.65;3.30,0.66;top_foyer;Back to Museum]"
 
 	-- Left Visual Schematic Map Canvas
-	fs[#fs + 1] = "box[0.3,2.16;10.7,9.34;#0B1322FF]"
-	fs[#fs + 1] = "hypertext[0.48,2.24;10.34,0.34;map_hdr;<global size=13 color=#94A3B8>"
-		.. "<style color=#E2E8F0><b>" .. ht_escape(bounds.title) .. "</b></style>"
+	fs[#fs + 1] = "box[0.35,2.45;10.65,9.00;" .. UI.PANEL .. "]"
+	fs[#fs + 1] = "hypertext[0.52,2.53;10.30,0.34;map_hdr;<global size=13 color=" .. UI.MUTED .. ">"
+		.. "<style color=" .. UI.TEXT .. "><b>" .. ht_escape(bounds.title) .. "</b></style>"
 		.. "   ·   <style color=#FEF08A><b>YOU</b></style> = live position"
 		.. "   ·   <style color=#FFD87A><b>★</b></style> = tracked 3D waypoint]"
-	fs[#fs + 1] = string.format("box[%.2f,%.2f;%.2f,%.2f;#0E192BFF]", MAP_X, MAP_Y, MAP_W, MAP_H)
-	fs[#fs + 1] = "label[5.54,2.63;N]"
-	fs[#fs + 1] = "label[5.54,11.15;S]"
-	fs[#fs + 1] = "label[0.44,6.82;W]"
-	fs[#fs + 1] = "label[10.70,6.82;E]"
+	fs[#fs + 1] = string.format("box[%.2f,%.2f;%.2f,%.2f;%s]", MAP_X, MAP_Y, MAP_W, MAP_H, UI.WELL)
+	fs[#fs + 1] = "label[5.54,2.83;N]"
+	fs[#fs + 1] = "label[5.54,11.12;S]"
+	fs[#fs + 1] = "label[0.44,6.92;W]"
+	fs[#fs + 1] = "label[10.70,6.92;E]"
 
 	if tab == 1 then
 		for _, r in ipairs(TOWN_ZONES_DRAW) do
@@ -671,8 +694,8 @@ function N.map_formspec(state)
 			local lm = N.LANDMARK_BY_ID[pin.id]
 			if lm then
 				local is_sel = (sel_lm and sel_lm.id == lm.id)
-				local bg = is_sel and "#B57D1E" or pin.bg
-				add_map_pin_btn(fs, bounds, lm, pin.pin_x or lm.pos.x, pin.pin_z or lm.pos.z, pin.w, pin.h, bg, "#F8FAFC", lm.short)
+				local bg = is_sel and UI.BTN_ACCENT or pin.bg
+				add_map_pin_btn(fs, bounds, lm, pin.pin_x or lm.pos.x, pin.pin_z or lm.pos.z, pin.w, pin.h, bg, UI.BTN_TEXT, lm.short)
 			end
 		end
 	elseif tab == 2 then
@@ -684,8 +707,8 @@ function N.map_formspec(state)
 			if lm then
 				local p = lm.center or lm.pos
 				local is_sel = (sel_lm and sel_lm.id == lm.id)
-				local bg = is_sel and "#B57D1E" or pin.bg
-				add_map_pin_btn(fs, bounds, lm, p.x, p.z, pin.w, pin.h, bg, "#F8FAFC", lm.short)
+				local bg = is_sel and UI.BTN_ACCENT or pin.bg
+				add_map_pin_btn(fs, bounds, lm, p.x, p.z, pin.w, pin.h, bg, UI.BTN_TEXT, lm.short)
 			end
 		end
 	else
@@ -695,41 +718,41 @@ function N.map_formspec(state)
 	add_player_and_waypoint_pins(fs, bounds, pos, tab, tracked_lm)
 
 	-- Right Panel: Quick Jump & Track
-	fs[#fs + 1] = "box[11.2,2.16;6.7,9.34;#111A2CFF]"
+	fs[#fs + 1] = "box[11.20,2.45;6.65,9.00;" .. UI.PANEL .. "]"
 	if tab == 2 then
-		fs[#fs + 1] = "button[11.35,2.30;3.56,0.64;go_mine;Elevator to Surface]"
-		fs[#fs + 1] = "button[15.03,2.30;2.72,0.64;go_foyer;Back to Museum]"
+		fs[#fs + 1] = "button[11.35,2.58;3.55,0.64;go_mine;Elevator to Surface]"
+		fs[#fs + 1] = "button[15.02,2.58;2.70,0.64;go_foyer;Back to Museum]"
 	else
-		fs[#fs + 1] = "button[11.35,2.30;6.40,0.64;go_foyer;Back to Museum Foyer (/home)]"
+		fs[#fs + 1] = "button[11.35,2.58;6.37,0.64;go_foyer;Back to Museum Foyer (/home)]"
 	end
 
 	-- Selected landmark summary + notice card
-	fs[#fs + 1] = "box[11.35,3.04;6.40,1.42;#18253DFF]"
+	fs[#fs + 1] = "box[11.35,3.32;6.37,1.42;" .. UI.CARD_DARK .. "]"
 	local sel_locked = (sel_lm.category == "world" and (sel_lm.tier or 0) > tier)
 	local sel_extra = sel_lm.symbol
 		and ("  [" .. ht_escape(sel_lm.symbol) .. ", Tier " .. tostring(sel_lm.tier or 0)
 			.. (sel_locked and ", Locked" or "") .. "]")
 		or ""
-	local sel_info = "<global size=13 color=#E2E8F0>"
-		.. "<style size=14 color=#5EEAD4><b>" .. ht_escape(sel_lm.label) .. "</b></style>" .. sel_extra .. "\n"
+	local sel_info = "<global size=13 color=" .. UI.TEXT .. ">"
+		.. "<style size=14 color=" .. UI.ACCENT.teal .. "><b>" .. ht_escape(sel_lm.label) .. "</b></style>" .. sel_extra .. "\n"
 		.. string.format("Coords: (%d, %d, %d)  ·  %s",
 			sel_lm.pos.x, sel_lm.pos.y, sel_lm.pos.z, ht_escape(N.bearing_label(pos, sel_lm.pos)))
 	if type(st.notice) == "string" and st.notice ~= "" then
-		sel_info = sel_info .. "\n<style size=12 color=#FDE68A>" .. ht_escape(st.notice) .. "</style>"
+		sel_info = sel_info .. "\n<style size=12 color=" .. UI.WARN_TEXT .. ">" .. ht_escape(st.notice) .. "</style>"
 	end
-	fs[#fs + 1] = "hypertext[11.50,3.12;6.10,0.78;sel_card;" .. sel_info .. "]"
-	fs[#fs + 1] = "button[11.50,3.92;3.15,0.46;card_track;★ Track Waypoint]"
+	fs[#fs + 1] = "hypertext[11.50,3.40;6.08,0.76;sel_card;" .. sel_info .. "]"
+	fs[#fs + 1] = "button[11.50,4.20;3.12,0.46;card_track;★ Track Waypoint]"
 	if sel_locked then
-		fs[#fs + 1] = "style[card_go;bgcolor=#273042;textcolor=#94A3B8]"
-		fs[#fs + 1] = "button[14.80,3.92;2.80,0.46;card_go;Locked (T" .. tostring(sel_lm.tier) .. ")]"
+		fs[#fs + 1] = UI.style_disabled("card_go")
+		fs[#fs + 1] = "button[14.76,4.20;2.80,0.46;card_go;Locked (T" .. tostring(sel_lm.tier) .. ")]"
 	else
-		fs[#fs + 1] = "style[card_go;bgcolor=#1D5E4A;textcolor=#ECFFF6]"
-		fs[#fs + 1] = "button[14.80,3.92;2.80,0.46;card_go;Go There Now]"
+		fs[#fs + 1] = UI.style_primary("card_go")
+		fs[#fs + 1] = "button[14.76,4.20;2.80,0.46;card_go;Go There Now]"
 	end
 
 	-- Scrollable Quick Jump & Track list for all landmarks on this tab
-	fs[#fs + 1] = "label[11.38,4.64;Quick Jump & Track (" .. #tab_list .. " places):]"
-	local view_h = 6.48
+	fs[#fs + 1] = "label[11.38,4.92;Quick Jump & Track (" .. #tab_list .. " places):]"
+	local view_h = 6.18
 	local row_h = 0.78
 	local rows_fs = {}
 	for i, lm in ipairs(tab_list) do
@@ -737,7 +760,7 @@ function N.map_formspec(state)
 		local is_trk = (tracked_lm and tracked_lm.id == lm.id)
 		local is_sel = (sel_lm and sel_lm.id == lm.id)
 		local is_locked = (lm.category == "world" and (lm.tier or 0) > tier)
-		local rbg = is_trk and "#4A3A18FF" or (is_sel and "#253859FF" or "#162136FF")
+		local rbg = is_trk and UI.CARD_WARN or (is_sel and UI.CARD_USER or UI.CARD_DARK)
 		rows_fs[#rows_fs + 1] = string.format("box[0,%.2f;6.04,0.70;%s]", ry, rbg)
 		local subtitle
 		if lm.category == "world" then
@@ -746,35 +769,35 @@ function N.map_formspec(state)
 		else
 			subtitle = N.bearing_label(pos, lm.pos)
 		end
-		local title_col = is_trk and "#FFD87A" or (is_locked and "#94A3B8" or "#F1F5F9")
+		local title_col = is_trk and "#FFD87A" or (is_locked and UI.MUTED or UI.TEXT)
 		rows_fs[#rows_fs + 1] = string.format(
-			"hypertext[0.10,%.2f;3.44,0.62;rl_%d;<global size=12 color=#94A3B8><style size=13 color=%s><b>%s</b></style>\n%s]",
-			ry + 0.05, i, title_col, ht_escape(lm.label), ht_escape(subtitle))
+			"hypertext[0.10,%.2f;3.44,0.62;rl_%d;<global size=12 color=%s><style size=13 color=%s><b>%s</b></style>\n%s]",
+			ry + 0.05, i, UI.MUTED, title_col, ht_escape(lm.label), ht_escape(subtitle))
 		if is_trk then
-			rows_fs[#rows_fs + 1] = "style[track_" .. lm.id .. ";bgcolor=#9E6A14;textcolor=#FFFCE0]"
+			rows_fs[#rows_fs + 1] = UI.style_accent("track_" .. lm.id)
 		else
-			rows_fs[#rows_fs + 1] = "style[track_" .. lm.id .. ";bgcolor=#334155;textcolor=#F8FAFC]"
+			rows_fs[#rows_fs + 1] = UI.style_secondary("track_" .. lm.id)
 		end
 		rows_fs[#rows_fs + 1] = string.format("button[3.60,%.2f;1.28,0.52;track_%s;%s]",
 			ry + 0.09, lm.id, is_trk and "★ On" or "Track")
 		if is_locked then
-			rows_fs[#rows_fs + 1] = "style[go_" .. lm.id .. ";bgcolor=#1E2636;textcolor=#7C8AA3]"
+			rows_fs[#rows_fs + 1] = UI.style_disabled("go_" .. lm.id)
 			rows_fs[#rows_fs + 1] = string.format("button[4.94,%.2f;1.00,0.52;go_%s;T%d]",
 				ry + 0.09, lm.id, lm.tier or 0)
 		else
-			rows_fs[#rows_fs + 1] = "style[go_" .. lm.id .. ";bgcolor=#0F766E;textcolor=#FFFFFF]"
+			rows_fs[#rows_fs + 1] = UI.style_primary("go_" .. lm.id)
 			rows_fs[#rows_fs + 1] = string.format("button[4.94,%.2f;1.00,0.52;go_%s;Go]",
 				ry + 0.09, lm.id)
 		end
 	end
 	local content_h = #tab_list * row_h
 	local scroll_max = math.max(0, math.ceil((content_h - view_h) * 10))
-	fs[#fs + 1] = string.format("scroll_container[11.32,4.84;6.12,%.2f;nav_scroll;vertical;0.1]", view_h)
+	fs[#fs + 1] = string.format("scroll_container[11.32,5.12;6.12,%.2f;nav_scroll;vertical;0.1]", view_h)
 	fs[#fs + 1] = table.concat(rows_fs)
 	fs[#fs + 1] = "scroll_container_end[]"
 	fs[#fs + 1] = string.format("scrollbaroptions[min=0;max=%d;smallstep=6;largestep=%d;thumbsize=%d]",
 		scroll_max, math.floor(view_h * 10), math.max(10, math.floor(view_h * 10)))
-	fs[#fs + 1] = string.format("scrollbar[17.50,4.84;0.28,%.2f;vertical;nav_scroll;0]", view_h)
+	fs[#fs + 1] = string.format("scrollbar[17.50,5.12;0.28,%.2f;vertical;nav_scroll;0]", view_h)
 
 	return table.concat(fs)
 end
@@ -851,6 +874,7 @@ function N.bind(engine_core, cm_table)
 				line1 = nil,
 				line2 = nil,
 				color2 = nil,
+				offset_y1 = nil,
 				map_tab = nil,
 				map_sel = nil,
 				map_notice = nil,
@@ -890,6 +914,75 @@ function N.bind(engine_core, cm_table)
 		return "Crystal World Wilds"
 	end
 
+	local function remove_compass_hud(player, st)
+		if not st then return end
+		if player and player.hud_remove then
+			if st.hud1 then player:hud_remove(st.hud1) end
+			if st.hud2 then player:hud_remove(st.hud2) end
+		end
+		st.hud1, st.hud2, st.line1, st.line2, st.color2, st.offset_y1 = nil, nil, nil, nil, nil, nil
+	end
+
+	local function update_compass_hud(player)
+		local name = player_name_of(player)
+		if not name then return end
+		local st = get_state(name)
+		if not st.compass_on then
+			remove_compass_hud(player, st)
+			return
+		end
+		if not player.hud_add or not player.hud_change then return end
+		local pos = player:get_pos()
+		if not pos then return end
+		local zone = place_label(pos)
+		local line1, line2, color2 = N.format_compass_hud(pos, get_yaw(player), zone, st.tracked)
+		local off1, off2 = N.compass_offsets(st.minimap_mode)
+		if not st.hud1 then
+			st.hud1 = player:hud_add({
+				hud_elem_type = "text", type = "text",
+				position = { x = N.COMPASS_POS.x, y = N.COMPASS_POS.y },
+				alignment = { x = N.COMPASS_ALIGN.x, y = N.COMPASS_ALIGN.y },
+				offset = off1, number = COLOR_LINE1, z_index = 30,
+				text = line1,
+			})
+			st.line1 = line1
+			st.offset_y1 = off1.y
+		else
+			if st.line1 ~= line1 then
+				player:hud_change(st.hud1, "text", line1)
+				st.line1 = line1
+			end
+			if st.offset_y1 ~= off1.y then
+				player:hud_change(st.hud1, "offset", off1)
+			end
+		end
+		if not st.hud2 then
+			st.hud2 = player:hud_add({
+				hud_elem_type = "text", type = "text",
+				position = { x = N.COMPASS_POS.x, y = N.COMPASS_POS.y },
+				alignment = { x = N.COMPASS_ALIGN.x, y = N.COMPASS_ALIGN.y },
+				offset = off2, number = color2, z_index = 30,
+				text = line2,
+			})
+			st.line2 = line2
+			st.color2 = color2
+			st.offset_y1 = off1.y
+		else
+			if st.line2 ~= line2 then
+				player:hud_change(st.hud2, "text", line2)
+				st.line2 = line2
+			end
+			if st.color2 ~= color2 then
+				player:hud_change(st.hud2, "number", color2)
+				st.color2 = color2
+			end
+			if st.offset_y1 ~= off1.y then
+				player:hud_change(st.hud2, "offset", off2)
+			end
+		end
+		st.offset_y1 = off1.y
+	end
+
 	local function apply_minimap(player, mode_name)
 		local name = player_name_of(player)
 		if not name then return false, "Player not found." end
@@ -908,63 +1001,9 @@ function N.bind(engine_core, cm_table)
 		if player.set_minimap_modes then
 			player:set_minimap_modes(N.MINIMAP_MODES, idx)
 		end
+		update_compass_hud(player)
 		local chosen = N.MINIMAP_MODES[idx + 1]
 		return true, "Minimap: " .. (chosen and chosen.label or st.minimap_mode) .. " (press V anytime to cycle)."
-	end
-
-	local function remove_compass_hud(player, st)
-		if not st then return end
-		if player and player.hud_remove then
-			if st.hud1 then player:hud_remove(st.hud1) end
-			if st.hud2 then player:hud_remove(st.hud2) end
-		end
-		st.hud1, st.hud2, st.line1, st.line2, st.color2 = nil, nil, nil, nil, nil
-	end
-
-	local function update_compass_hud(player)
-		local name = player_name_of(player)
-		if not name then return end
-		local st = get_state(name)
-		if not st.compass_on then
-			remove_compass_hud(player, st)
-			return
-		end
-		if not player.hud_add or not player.hud_change then return end
-		local pos = player:get_pos()
-		if not pos then return end
-		local zone = place_label(pos)
-		local line1, line2, color2 = N.format_compass_hud(pos, get_yaw(player), zone, st.tracked)
-		if not st.hud1 then
-			st.hud1 = player:hud_add({
-				hud_elem_type = "text", type = "text",
-				position = { x = 0.5, y = 0 }, alignment = { x = 0, y = 1 },
-				offset = { x = 0, y = 10 }, number = COLOR_LINE1, z_index = 30,
-				text = line1,
-			})
-			st.line1 = line1
-		elseif st.line1 ~= line1 then
-			player:hud_change(st.hud1, "text", line1)
-			st.line1 = line1
-		end
-		if not st.hud2 then
-			st.hud2 = player:hud_add({
-				hud_elem_type = "text", type = "text",
-				position = { x = 0.5, y = 0 }, alignment = { x = 0, y = 1 },
-				offset = { x = 0, y = 30 }, number = color2, z_index = 30,
-				text = line2,
-			})
-			st.line2 = line2
-			st.color2 = color2
-		else
-			if st.line2 ~= line2 then
-				player:hud_change(st.hud2, "text", line2)
-				st.line2 = line2
-			end
-			if st.color2 ~= color2 then
-				player:hud_change(st.hud2, "number", color2)
-				st.color2 = color2
-			end
-		end
 	end
 
 	local function clear_waypoint(player_or_name, silent)
@@ -1338,7 +1377,7 @@ function N.bind(engine_core, cm_table)
 
 		engine_core.register_chatcommand("compass", {
 			params = "[on|off]",
-			description = "Show or hide the top-center Navigation & Compass HUD bar",
+			description = "Show or hide the below-minimap Navigation & Compass HUD bar",
 			func = function(name, param)
 				local pl = engine_core.get_player_by_name and engine_core.get_player_by_name(name)
 				local st = get_state(name)

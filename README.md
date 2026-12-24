@@ -314,7 +314,7 @@ Answering every `/quiz` question at a learner's current tier unlocks building in
 | `/map [town\|mine\|continent]` | Open the interactive 3-tab visual World Map (Symmetry Town & Campus, Underground Crystal Mine & 4 Geodes, 5×5 Symmetry Continent) with live `"YOU"` marker, clickable `[Track]` / `[Go]` buttons, and `Back to Museum Foyer` |
 | `/minimap [on\|wide\|radar\|off]` | Configure the live corner minimap (enabled automatically on join; auto-switches to Underground Mine Radar below `y = -5`; press **V** anytime to cycle) |
 | `/track <place\|off>` | Place or clear a glowing gold 3D waypoint beacon pointing toward any museum, campus, town, mine, geode, or symmetry-world landmark (auto-clears upon arrival) |
-| `/compass [on\|off]` | Show or hide the top-center Navigation & Compass bar (facing direction, current zone, coordinates, and active waypoint or nearest landmark) |
+| `/compass [on\|off]` | Show or hide the right-aligned below-minimap Navigation & Compass bar (facing direction, current zone, coordinates, and active waypoint or nearest landmark) |
 | `/books [book_id]` | Browse or read the 14 crystallography books with Reader's Passport progress (also accessible by clicking any reading lectern or bookshelf) |
 | `/support [controls\|faq\|ai\|ask]` | Open Concierge Aura's 4-tab Help Desk (controls & clickable campus warps, offline FAQ, AI backend setup guide, and offline/online help chat) |
 | `/signtheme [auto\|day\|night]` | Inspect or switch the adaptive day/night signage theme (auto switches by Luanti time of day) |
@@ -453,7 +453,7 @@ All 37 NPCs display role-coloured floating nametags, turn toward interacting pla
 
 ### Requirements
 
-- **LuaJIT** (`luajit` or `lua5.1`) for the 29 pure-Lua unit test suites and performance benchmark (`tests/bench_performance.lua`).
+- **LuaJIT** (`luajit` or `lua5.1`) for the 30 pure-Lua unit test suites and performance benchmark (`tests/bench_performance.lua`).
 - **Python 3** (stdlib only) for `tests/test_ai_bridge.py` and `tools/analyze_assessments.py`.
 - **Luanti server** (`luanti --server`, `luantiserver`, or `minetestserver`, version 5.4+) for the headless in-server integration self-test (`mods/crystalminer/selftest.lua`).
 - **Optional (asset regeneration only)**: Python 3 with pinned dependencies in [`tools/requirements.txt`](tools/requirements.txt) (`Pillow==12.2.0`, `numpy==2.4.4`, `soundfile==0.13.1`, or `ffmpeg` with `libvorbis`) and DejaVu Sans fonts (`tools/font_util.py`). All generated textures, glyph metrics, sounds, meshes, and baked exhibits are committed to the repository, so normal installation and testing require no asset build step.
@@ -494,7 +494,8 @@ tests/run_all.sh --with-web [path-to-luanti-binary]
 | `tests/test_hologram.lua` | Gallery 2 3-tier LOD hologram point budgets, visibility gating, mapblock emergence retries, and plaque text |
 | `tests/test_signs.lua` | DejaVu glyph metrics, adaptive day/night sign textures & glow, `/signtheme`, lectern geometry, scenery hooks, UTF-8 safety, and single-pass `on_activate` deserialization |
 | `tests/test_interactions.lua` | All 13 offline interactive gameplay systems: Bragg's Law math, Laue diffractometer symmetries, Café Lattice caffeine/sit reconciliation, 8 mineral cards & 4 palettes, Hedge Maze timer, 6 Amphitheatre stage demos, Mystery Lab notebook anti-leak, Synchrotron CODATA 2018 console, Mine Mineral Identifier & Field Challenge, Botanical Glasshouse guide, 5×5 Continent Atlas & Mine Elevator, 5-dialog guards, and formspec UI hygiene (zero `bgcolor[...;true]`, zero clipped/overlapping buttons) |
-| `tests/test_navigation.lua` | 8-point compass yaw math, cardinal/vertical bearings, 51-landmark catalog alignment, North-up map projection, 3-tab `/map` formspec & UI hygiene, native minimap & underground auto-radar, 3D waypoint beacon & auto-arrival chime, `/home`, 5-dialog non-interference, zero Mystery Lab leaks, and `GSET = 0` bytecode audit |
+| `tests/test_navigation.lua` | 8-point compass yaw math, cardinal/vertical bearings, 51-landmark catalog alignment, North-up map projection, 3-tab `/map` formspec & UI hygiene, native minimap & underground auto-radar, right-aligned below-minimap compass HUD, 3D waypoint beacon & auto-arrival chime, `/home`, 5-dialog non-interference, zero Mystery Lab leaks, and `GSET = 0` bytecode audit |
+| `tests/test_ui_theme.lua` | Unified Slate, Teal & Warm Gold `ui_theme.lua` design system verification across every modal and HUD in the game: canonical `#0F172A` backgrounds, zero unstyled default-grey dialogs, zero `bgcolor[...;true]`, consistent top-right `Close` placement on every full modal, zero clipped/overlapping/out-of-bounds buttons, Prism offline notice deduplication, below-minimap compass HUD placement, zero `4/m` leaks, and `GSET = 0` bytecode audit |
 | `tests/test_terrain.lua` | Procedural `mapgen_terrain.lua` O(1) flat-zone clearance mask, all 5 crystallographic biomes & horizon peaks, subterranean cave exclusion under Town/Mine/Roads, 36-link road continuity, chunk-seam voxel exactness, 80³ benchmark, 19 new nodes & 20 PNGs |
 | `tests/test_town.lua` | All 7 pairwise-disjoint Symmetry Town & Underground Crystal Mine boxes, 3D walkable BFS from surface headframe down spiral shaft to all 4 Giant Geode Caverns, NPC/waypoint clearances, 3D sign backing/corridors, lecterns, and zero Mystery Lab spoilers |
 | `tests/test_guides.lua` | Consistency between guide orbit counts, board text, and symmetry engine multiplicities |
@@ -531,9 +532,10 @@ docs/
   images/                         Screenshots used in documentation
 paper/
   paper.md, paper.bib             JOSE manuscript draft and verified BibTeX references
-mods/crystalminer/                Primary Luanti game mod (54 Lua modules)
+mods/crystalminer/                Primary Luanti game mod (55 Lua modules)
   init.lua                        Kernel, procedural mapgen_terrain wiring, zone HUD, single allowlist protection, mapblock emergence, quizzes, commands
-  navigation.lua                  Native minimap & underground radar, top-center compass HUD, 3D waypoint beacons, 3-tab interactive /map, /track, /minimap, /compass, /home
+  ui_theme.lua                    Pure-Lua unified Slate, Teal & Warm Gold UI design system (canonical colours, preambles, top-right Close headers, and button/table/list styles)
+  navigation.lua                  Native minimap & underground radar, right-aligned below-minimap compass HUD, 3D waypoint beacons, 3-tab interactive /map, /track, /minimap, /compass, /home
   mapgen_terrain.lua              Pure-Lua procedural 5-biome Crystal World terrain, subterranean geode caverns, and 23-World Continent road/bridge/junction network
   scenery_nodes.lua               42 web-compatible architectural, geological, conifer, crystal ore, synchrotron, waystone, mosaic, vitrine, furniture, and crystal nodes
   interactions.lua                13 offline interactive systems (Bragg lab, diffractometer, café, shop/vitrines, maze timer, stage demos, sitting, Mystery Lab notebook, synchrotron lab, geode identifier, glasshouse guide, 5x5 Continent Atlas & Mine Elevator)
@@ -575,7 +577,7 @@ mods/crystalminer/                Primary Luanti game mod (54 Lua modules)
   models/crystalminer_atom.obj    Rounded superellipsoid atom mesh (generated by tools/make_atoms.py)
   textures/                       Deterministically generated block, scenery, NPC skin, glyph, figure, stereogram, and atom PNGs
 menu/                             Luanti main-menu icon and header banner
-tests/                            29 LuaJIT unit test suites, Python ai_bridge tests, headless server test runner, and run_all.sh
+tests/                            30 LuaJIT unit test suites, Python ai_bridge tests, headless server test runner, and run_all.sh
 tools/                            Deterministic offline Python/Lua asset generators (incl. make_npc_art.py), loopback ai_bridge.py, web exporters, and analyze_assessments.py
 experimental/web/                 Experimental Three.js + PHP browser companion (outside primary JOSE scope)
 ```

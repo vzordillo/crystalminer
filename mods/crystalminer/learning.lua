@@ -368,6 +368,16 @@ if not in_game then return M end
 ---------------------------------------------------------------------------- in the game
 
 local cm = crystalminer
+local UI
+do
+	local ok_u, loaded_u = pcall(function() return cm.load and cm.load("ui_theme") end)
+	if ok_u and type(loaded_u) == "table" then
+		UI = loaded_u
+	else
+		local mp = core.get_modpath and core.get_modpath("crystalminer")
+		UI = mp and assert(loadfile(mp .. "/ui_theme.lua"))() or require("ui_theme")
+	end
+end
 local S, L, content = cm.S, cm.L, cm.content
 local storage = (type(deps) == "table" and deps.storage) or cm.storage
 cm.A = A
@@ -521,37 +531,69 @@ end
 local function intro_formspec(kind, scope, count)
 	local lines = intro_lines(kind, scope, count)
 	local later_cmd = M.command_label(kind, scope)
-	return "formspec_version[4]size[14,6.4]textarea[0.4,0.4;13.2,4.4;;;"
-		.. core.formspec_escape(table.concat(lines, "\n\n")) .. "]"
-		.. "button[0.4,5.2;6.4,0.8;start;Start]button[7.2,5.2;6.4,0.8;later;"
-		.. core.formspec_escape("Not now (" .. later_cmd .. " later)") .. "]"
+	local title = kind == "pre"
+		and (scope == "intro" and "Before You Start (Intro Assessment)" or "Before You Start (Pre-Test)")
+		or (scope == "intro" and "After the Introductory Lesson (Post-Test)" or "Now That You Have Played (Post-Test)")
+	local sub = count .. " questions  ·  Pseudonymous (exported without your name)"
+	return table.concat({
+		UI.preamble(14.6, 7.4),
+		UI.header(14.6, title, sub, { close_name = "close" }),
+		"box[0.35,1.68;13.90,4.20;" .. UI.WELL .. "]",
+		"hypertext[0.65,1.92;13.30,3.74;intro_body;<global size=15 color=" .. UI.TEXT .. ">"
+			.. UI.ht_esc(table.concat(lines, "\n\n")) .. "]",
+		UI.style_primary("start"),
+		"button[0.35,6.12;6.80,0.84;start;Start]",
+		"button[7.45,6.12;6.80,0.84;later;" .. core.formspec_escape("Not now (" .. later_cmd .. " later)") .. "]",
+	})
 end
+cm.intro_formspec = intro_formspec
 
 local function test_formspec(kind, scope, it, k, total)
 	local prefix = kind == "pre"
 		and (scope == "intro" and "Before you start (intro)" or "Before you start")
 		or (scope == "intro" and "After the introductory lesson" or "Now that you have played")
-	local fs = { "formspec_version[4]size[16,", 4.1 + 0.95 * #it.options, "]",
-		"label[0.4,0.5;", core.formspec_escape(prefix .. ": question " .. k .. " of " .. total), "]",
-		"textarea[0.4,0.9;15.2,2.4;;;", core.formspec_escape(it.q), "]" }
-	local y = 3.4
+	local w = 16.4
+	local n = #it.options
+	local opt_y0 = 4.44
+	local h = opt_y0 + 0.94 * n + 0.24
+	local fill_w = math.max(0.20, 15.70 * (k / math.max(1, total)))
+	local fs = {
+		UI.preamble(w, h),
+		UI.header(w, prefix, "Question " .. k .. " of " .. total, { close_name = "close" }),
+		"box[0.35,1.64;15.70,0.16;" .. UI.PANEL .. "]",
+		string.format("box[0.35,1.64;%.2f,0.16;%s]", fill_w, UI.BTN_PRIMARY),
+		"box[0.35,1.94;15.70,2.30;" .. UI.WELL .. "]",
+		"hypertext[0.65,2.12;15.10,1.94;test_q;<global size=16 color=" .. UI.TEXT .. ">" .. UI.ht_esc(it.q) .. "]",
+	}
+	local y = opt_y0
 	for i, opt in ipairs(it.options) do
-		fs[#fs + 1] = "button[0.4," .. y .. ";15.2,0.8;opt_" .. (i - 1) .. ";" .. core.formspec_escape(opt) .. "]"
-		y = y + 0.95
+		fs[#fs + 1] = string.format("button[0.35,%.2f;15.70,0.80;opt_%d;%s]",
+			y, i - 1, core.formspec_escape(opt))
+		y = y + 0.94
 	end
 	return table.concat(fs)
 end
+cm.test_formspec = test_formspec
 
 local function predict_formspec(options)
-	local fs = { "formspec_version[4]size[11,3.6]position[0.5,0.97]anchor[0.5,1]bgcolor[#1E2433E6;false]",
-		"textarea[0.4,0.35;10.2,1.4;;;", core.formspec_escape("This place copies every block you build. Guess before "
-			.. "you look: how many blocks will there be in all, counting the one you just placed?"), "]" }
-	local w = 10.2 / #options
+	local w = 11.6
+	local body = "This place copies every block you build. Guess before you look: "
+		.. "how many blocks will there be in all, counting the one you just placed?"
+	local fs = {
+		UI.preamble(w, 4.15, { compact = true }),
+		UI.compact_header(w, "Predict Before You See", "Count total copies including your seed"),
+		"box[0.35,1.24;10.90,1.40;" .. UI.WELL .. "]",
+		"hypertext[0.55,1.38;10.50,1.14;pred_q;<global size=15 color=" .. UI.TEXT .. ">" .. UI.ht_esc(body) .. "]",
+	}
+	local gap = 0.18
+	local bw = (10.90 - gap * (#options - 1)) / math.max(1, #options)
 	for i, n in ipairs(options) do
-		fs[#fs + 1] = "button[" .. (0.4 + (i - 1) * w) .. ",2;" .. (w - 0.15) .. ",0.9;n_" .. n .. ";" .. n .. "]"
+		local bx = 0.35 + (i - 1) * (bw + gap)
+		fs[#fs + 1] = string.format("button[%.2f,2.86;%.2f,0.92;n_%d;%d]", bx, bw, n, n)
 	end
 	return table.concat(fs)
 end
+cm.predict_count_formspec = predict_formspec
 
 local function summary_line(label, s)
 	local parts = {
@@ -584,14 +626,19 @@ local function class_formspec(rows, recs, view_scope)
 	local pre_col = view_scope == "full" and "Pre (11)" or (view_scope == "intro" and "Pre (5)" or "Pre-test")
 	local post_col = view_scope == "full" and "Post (11)" or (view_scope == "intro" and "Post (5)" or "Post-test")
 	local fs = {
-		"formspec_version[4]size[14.6,10.5]",
-		"label[0.4,0.55;" .. core.formspec_escape("Class progress (" .. #rows .. " players) — " .. CLASS_VIEW_LABELS[view_scope]) .. "]",
-		"style[" .. CLASS_VIEW_BUTTONS[view_scope] .. ";bgcolor=#3B6EA5]",
-		"button[8.25,0.2;1.65,0.7;scope_all;All]",
-		"button[10.05,0.2;2.00,0.7;scope_full;Full (11)]",
-		"button[12.20,0.2;2.00,0.7;scope_intro;Intro (5)]",
+		UI.preamble(15.2, 10.8),
+		UI.header(15.2, "Class Progress Dashboard",
+			#rows .. " player(s)  ·  Scope: " .. CLASS_VIEW_LABELS[view_scope], { close_name = "close" }),
+		UI.style_primary(CLASS_VIEW_BUTTONS[view_scope]),
+		"button[0.35,1.66;2.20,0.68;scope_all;All]",
+		"button[2.70,1.66;2.60,0.68;scope_full;Full (11)]",
+		"button[5.45,1.66;2.60,0.68;scope_intro;Intro (5)]",
+		"hypertext[8.25,1.82;6.60,0.44;cls_leg;<global halign=right size=13 color=" .. UI.MUTED
+			.. ">Teacher view  ·  /exportdata [tag]  ·  /cleardata]",
+		"box[0.35,2.50;14.50,5.62;" .. UI.WELL .. "]",
+		UI.table_options(),
 		"tablecolumns[text;text,align=center;text,align=center;text,align=center;text,align=center;text,align=center;text,align=center;text]",
-		"table[0.4,1.1;13.8,6.8;class;Name,Tier,Answered," .. pre_col .. "," .. post_col .. ",Predictions right,Discoveries,Online",
+		"table[0.50,2.62;14.20,5.38;class;Name,Tier,Answered," .. pre_col .. "," .. post_col .. ",Predictions right,Discoveries,Online",
 	}
 	for _, r in ipairs(rows) do
 		local rec = recs[r.name]
@@ -618,7 +665,9 @@ local function class_formspec(rows, recs, view_scope)
 		lines[#lines + 1] = summary_line("Intro (" .. s_intro.items .. " items): ", s_intro)
 		lines[#lines + 1] = "Cells with 'i' are 5-item intro scores ('|' shows both). /exportdata [tag] saves CSVs without names; /cleardata removes stored records."
 	end
-	fs[#fs + 1] = "textarea[0.4,8.1;13.8,2.1;;;" .. core.formspec_escape(table.concat(lines, "\n")) .. "]"
+	fs[#fs + 1] = "box[0.35,8.28;14.50,2.16;" .. UI.PANEL .. "]"
+	fs[#fs + 1] = "hypertext[0.60,8.44;14.00,1.84;cls_sum;<global size=13 color=" .. UI.TEXT .. ">"
+		.. UI.ht_esc(table.concat(lines, "\n")) .. "]"
 	return table.concat(fs)
 end
 cm.class_formspec = class_formspec

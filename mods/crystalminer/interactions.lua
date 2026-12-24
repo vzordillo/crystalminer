@@ -20,6 +20,19 @@
 local deps = ...
 local initial_storage = type(deps) == "table" and deps.storage or nil
 
+local UI
+do
+	local cm_g = rawget(_G, "crystalminer")
+	local core_g = rawget(_G, "core")
+	if type(cm_g) == "table" and type(cm_g.load) == "function" then
+		UI = cm_g.load("ui_theme")
+	elseif type(core_g) == "table" and type(core_g.get_modpath) == "function" then
+		local mp = core_g.get_modpath("crystalminer")
+		if mp then UI = assert(loadfile(mp .. "/ui_theme.lua"))() end
+	end
+	if not UI then UI = require("ui_theme") end
+end
+
 local I = {}
 
 I.FORMS = {
@@ -315,39 +328,34 @@ function I.bragg_formspec(state)
 	local ev = I.bragg_eval(st.d, st.theta, src.lambda, st.n)
 	local is_lab = st.tab ~= "ref"
 	local fs = {
-		"formspec_version[4]size[16.2,11.2]",
-		"bgcolor[#151A26F5;both;#00000060]",
-		"style_type[button;bgcolor=#28324A;textcolor=#F2F4FA]",
-		"style[close;bgcolor=#3D4356]",
-		is_lab and "style[tab_lab;bgcolor=#2D5B72;textcolor=#FFF6CC]" or "style[tab_ref;bgcolor=#2D5B72;textcolor=#FFF6CC]",
-		"box[0.35,0.35;15.5,1.15;#1E2638FF]",
-		"hypertext[0.55,0.44;7.8,0.95;hdr;<global size=14 color=#C8D4EA>"
-			.. "<style size=20 color=#FFD866><b>Chalkboard: Bragg's Law Lab</b></style>\n"
-			.. "X-ray interference workbench  |  <b>2 d sin(theta) = n * lambda</b>]",
-		"button[8.50,0.52;2.95,0.75;tab_lab;Bragg's Law Lab]",
-		"button[11.60,0.52;4.10,0.75;tab_ref;Point Groups Quick Ref]",
+		UI.preamble(16.2, 11.2),
+		UI.header(16.2, "Chalkboard: Bragg's Law Lab",
+			"X-ray interference workbench  |  <b>2 d sin(theta) = n * lambda</b>",
+			{ sub_raw = true, close_name = "close" }),
+		is_lab and UI.style_primary("tab_lab") or UI.style_primary("tab_ref"),
+		"button[0.35,1.65;4.20,0.68;tab_lab;Bragg's Law Lab]",
+		"button[4.75,1.65;4.60,0.68;tab_ref;Point Groups Quick Ref]",
 	}
 
 	if is_lab then
-		local banner_col = ev.match and "#184634FF" or (ev.possible and "#3B2B1AFF" or "#471F26FF")
+		local banner_col = ev.match and UI.CARD_OK or (ev.possible and UI.CARD_WARN or UI.CARD_ERR)
 		local status_txt = ev.match
-			and "<style size=17 color=#7CE8B0><b>CONSTRUCTIVE INTERFERENCE — BRAGG PEAK!</b></style>"
+			and "<style size=17 color=" .. UI.OK_TEXT .. "><b>CONSTRUCTIVE INTERFERENCE — BRAGG PEAK!</b></style>"
 			or (ev.possible
-				and "<style size=17 color=#FFD078><b>DESTRUCTIVE INTERFERENCE (Off-Peak)</b></style>"
-				or "<style size=17 color=#FF8B8B><b>NO DIFFRACTION POSSIBLE (n * lambda &gt; 2d)</b></style>")
+				and "<style size=17 color=" .. UI.WARN_TEXT .. "><b>DESTRUCTIVE INTERFERENCE (Off-Peak)</b></style>"
+				or "<style size=17 color=" .. UI.ERR_TEXT .. "><b>NO DIFFRACTION POSSIBLE (n * lambda &gt; 2d)</b></style>")
 		local exact_str = ev.possible and string.format("%.2f deg", ev.theta_exact) or "none (sin(theta) > 1)"
 
 		-- Left: Visual atomic-plane spacing + path-difference bar diagram.
-		fs[#fs + 1] = "box[0.35,1.7;7.5,7.3;#0F1522FF]"
-		fs[#fs + 1] = "label[0.6,2.0;" .. I.formspec_escape("Crystal Plane Spacing Diagram (d = " .. string.format("%.2f A", st.d) .. ")") .. "]"
-		-- Draw 4 parallel atomic planes spaced proportionally to d (1.5..5.0 A).
+		fs[#fs + 1] = "box[0.35,2.48;7.50,7.28;" .. UI.WELL .. "]"
+		fs[#fs + 1] = "label[0.60,2.78;" .. I.formspec_escape("Crystal Plane Spacing Diagram (d = " .. string.format("%.2f A", st.d) .. ")") .. "]"
 		local spacing = 0.55 + ((st.d - 1.5) / 3.5) * 0.72
 		for row = 0, 3 do
-			local py = 2.65 + row * spacing
-			if py <= 6.2 then
-				fs[#fs + 1] = string.format("box[0.7,%.2f;6.8,0.06;#396E8AFF]", py)
+			local py = 3.40 + row * spacing
+			if py <= 6.95 then
+				fs[#fs + 1] = string.format("box[0.70,%.2f;6.80,0.06;#396E8AFF]", py)
 				for col = 0, 6 do
-					fs[#fs + 1] = string.format("box[%.2f,%.2f;0.24,0.24;#7DD3FCFF]", 0.9 + col * 1.0, py - 0.09)
+					fs[#fs + 1] = string.format("box[%.2f,%.2f;0.24,0.24;#7DD3FCFF]", 0.90 + col * 1.0, py - 0.09)
 				end
 			end
 		end
@@ -356,64 +364,64 @@ function I.bragg_formspec(state)
 		local lhs_w = clamp((ev.lhs / max_bar) * 6.5, 0.15, 6.5)
 		local rhs_w = clamp((ev.rhs / max_bar) * 6.5, 0.15, 6.5)
 		local lhs_col = ev.match and "#5EEAD4FF" or "#60A5FAFF"
-		fs[#fs + 1] = "label[0.65,6.65;" .. I.formspec_escape(string.format("Path diff  2d sin(theta) = %.3f A", ev.lhs)) .. "]"
-		fs[#fs + 1] = "box[0.65,6.92;6.5,0.34;#1D273AFF]"
-		fs[#fs + 1] = string.format("box[0.65,6.92;%.2f,0.34;%s]", lhs_w, lhs_col)
-		fs[#fs + 1] = "label[0.65,7.55;" .. I.formspec_escape(string.format("Target     n * lambda    = %.3f A", ev.rhs)) .. "]"
-		fs[#fs + 1] = "box[0.65,7.82;6.5,0.34;#1D273AFF]"
-		fs[#fs + 1] = string.format("box[0.65,7.82;%.2f,0.34;#FBBF24FF]", rhs_w)
-		fs[#fs + 1] = "label[0.65,8.55;" .. I.formspec_escape("Exact Bragg angle: " .. exact_str .. "   |   Tolerance: +/- 0.12 A") .. "]"
+		fs[#fs + 1] = "label[0.65,7.40;" .. I.formspec_escape(string.format("Path diff  2d sin(theta) = %.3f A", ev.lhs)) .. "]"
+		fs[#fs + 1] = "box[0.65,7.68;6.50,0.34;" .. UI.CARD_DARK .. "]"
+		fs[#fs + 1] = string.format("box[0.65,7.68;%.2f,0.34;%s]", lhs_w, lhs_col)
+		fs[#fs + 1] = "label[0.65,8.30;" .. I.formspec_escape(string.format("Target     n * lambda    = %.3f A", ev.rhs)) .. "]"
+		fs[#fs + 1] = "box[0.65,8.58;6.50,0.34;" .. UI.CARD_DARK .. "]"
+		fs[#fs + 1] = string.format("box[0.65,8.58;%.2f,0.34;#FBBF24FF]", rhs_w)
+		fs[#fs + 1] = "label[0.65,9.32;" .. I.formspec_escape("Exact Bragg angle: " .. exact_str .. "   |   Tolerance: +/- 0.12 A") .. "]"
 
 		-- Right: Interactive parameter controls.
-		fs[#fs + 1] = "box[8.1,1.7;7.75,7.3;#192132FF]"
-		fs[#fs + 1] = "box[8.25,1.9;7.45,1.25;" .. banner_col .. "]"
-		fs[#fs + 1] = "hypertext[8.45,2.02;7.05,1.05;status;<global size=13 color=#E6EDF8>"
+		fs[#fs + 1] = "box[8.10,2.48;7.75,7.28;" .. UI.PANEL .. "]"
+		fs[#fs + 1] = "box[8.25,2.66;7.45,1.25;" .. banner_col .. "]"
+		fs[#fs + 1] = "hypertext[8.45,2.78;7.05,1.05;status;<global size=13 color=" .. UI.TEXT .. ">"
 			.. status_txt .. "\n" .. ht_escape(st.notice) .. "]"
 
 		-- d spacing steppers
-		fs[#fs + 1] = "label[8.25,3.55;" .. I.formspec_escape(string.format("Interplanar spacing d:  %.2f A  (1.50 .. 5.00 A)", st.d)) .. "]"
-		fs[#fs + 1] = "button[8.25,3.82;1.8,0.68;d_dec;- 0.25 A]"
-		fs[#fs + 1] = "button[10.25,3.82;1.8,0.68;d_inc;+ 0.25 A]"
+		fs[#fs + 1] = "label[8.25,4.28;" .. I.formspec_escape(string.format("Interplanar spacing d:  %.2f A  (1.50 .. 5.00 A)", st.d)) .. "]"
+		fs[#fs + 1] = "button[8.25,4.55;1.80,0.68;d_dec;- 0.25 A]"
+		fs[#fs + 1] = "button[10.25,4.55;1.80,0.68;d_inc;+ 0.25 A]"
 
 		-- theta steppers
-		fs[#fs + 1] = "label[8.25,4.85;" .. I.formspec_escape(string.format("Grazing angle theta:  %.1f deg  (10 .. 80 deg)", st.theta)) .. "]"
-		fs[#fs + 1] = "button[8.25,5.12;1.6,0.68;th_dec5;-5 deg]"
-		fs[#fs + 1] = "button[10.0,5.12;1.5,0.68;th_dec1;-1 deg]"
-		fs[#fs + 1] = "button[11.65,5.12;1.5,0.68;th_inc1;+1 deg]"
-		fs[#fs + 1] = "button[13.3,5.12;1.6,0.68;th_inc5;+5 deg]"
+		fs[#fs + 1] = "label[8.25,5.58;" .. I.formspec_escape(string.format("Grazing angle theta:  %.1f deg  (10 .. 80 deg)", st.theta)) .. "]"
+		fs[#fs + 1] = "button[8.25,5.85;1.60,0.68;th_dec5;-5 deg]"
+		fs[#fs + 1] = "button[10.00,5.85;1.50,0.68;th_dec1;-1 deg]"
+		fs[#fs + 1] = "button[11.65,5.85;1.50,0.68;th_inc1;+1 deg]"
+		fs[#fs + 1] = "button[13.30,5.85;1.60,0.68;th_inc5;+5 deg]"
 
 		-- X-ray source selector
-		fs[#fs + 1] = "label[8.25,6.15;" .. I.formspec_escape("X-ray tube wavelength lambda (" .. src.label .. "):") .. "]"
+		fs[#fs + 1] = "label[8.25,6.88;" .. I.formspec_escape("X-ray tube wavelength lambda (" .. src.label .. "):") .. "]"
 		for idx, item in ipairs(I.XRAY_SOURCES) do
 			local bx = 8.25 + (idx - 1) * 2.51
 			if item.id == st.source then
-				fs[#fs + 1] = "style[src_" .. item.id .. ";bgcolor=#2C5B6E;textcolor=#FFF6CC]"
+				fs[#fs + 1] = UI.style_primary("src_" .. item.id)
 			end
 			local btn_lbl = string.format("%s %.2f Å", item.short, item.lambda)
-			fs[#fs + 1] = string.format("button[%.2f,6.42;2.43,0.68;src_%s;%s]", bx, item.id, I.formspec_escape(btn_lbl))
+			fs[#fs + 1] = string.format("button[%.2f,7.15;2.43,0.68;src_%s;%s]", bx, item.id, I.formspec_escape(btn_lbl))
 		end
 
 		-- Diffraction order n
-		fs[#fs + 1] = "label[8.25,7.42;" .. I.formspec_escape("Diffraction order n (1..3):") .. "]"
+		fs[#fs + 1] = "label[8.25,8.16;" .. I.formspec_escape("Diffraction order n (1..3):") .. "]"
 		for ord = 1, 3 do
 			local bx = 8.25 + (ord - 1) * 1.33
 			if ord == st.n then
-				fs[#fs + 1] = "style[n_" .. ord .. ";bgcolor=#2C5B6E;textcolor=#FFF6CC]"
+				fs[#fs + 1] = UI.style_primary("n_" .. ord)
 			end
-			fs[#fs + 1] = string.format("button[%.2f,7.68;1.25,0.68;n_%d;n = %d]", bx, ord, ord)
+			fs[#fs + 1] = string.format("button[%.2f,8.42;1.25,0.68;n_%d;n = %d]", bx, ord, ord)
 		end
 
 		-- Snap learning button
-		fs[#fs + 1] = "style[snap;bgcolor=#275B43;textcolor=#E8FFF4]"
-		fs[#fs + 1] = "button[12.26,7.68;3.44,0.68;snap;Snap to Bragg peak]"
+		fs[#fs + 1] = UI.style_accent("snap")
+		fs[#fs + 1] = "button[12.26,8.42;3.44,0.68;snap;Snap to Bragg peak]"
 
-		fs[#fs + 1] = "box[0.35,9.18;15.5,0.74;#182032FF]"
-		fs[#fs + 1] = "hypertext[0.55,9.34;15.1,0.46;tip;<global size=13 color=#CBD8EC><b>Physics tip:</b> " .. ht_escape(src.note) .. "]"
+		fs[#fs + 1] = "box[0.35,9.94;15.50,0.88;" .. UI.PANEL .. "]"
+		fs[#fs + 1] = "hypertext[0.55,10.14;15.10,0.52;tip;<global size=13 color=" .. UI.SUB .. "><b>Physics tip:</b> " .. ht_escape(src.note) .. "]"
 	else
 		-- Tab 2: Point Groups Quick Ref (7 systems, 14 Bravais lattices, 32 point groups; ZERO Mystery Lab spoilers).
 		local lines = {
-			"<global size=14 color=#E8EEF8>",
-			"<style size=18 color=#9FD8FF><b>The 7 Crystal Systems, 14 Bravais Lattices &amp; 32 Point Groups</b></style>\n",
+			"<global size=14 color=" .. UI.TEXT .. ">",
+			"<style size=18 color=" .. UI.INFO_TEXT .. "><b>The 7 Crystal Systems, 14 Bravais Lattices &amp; 32 Point Groups</b></style>\n",
 			"In 3D periodic crystals, only 1-, 2-, 3-, 4-, and 6-fold rotations fit a repeating lattice (25 of the 32 point groups fit crystalminer's cubic block grid).\n\n",
 		}
 		for _, row in ipairs(I.POINT_GROUP_SYSTEMS) do
@@ -422,16 +430,15 @@ function I.bragg_formspec(state)
 				ht_escape(row.system), row.bravais, ht_escape(row.centring),
 				row.point_groups, ht_escape(row.cell), ht_escape(row.examples))
 		end
-		lines[#lines + 1] = "\n<style size=16 color=#FFD866><b>Hermann-Mauguin Symbol Key</b></style>\n"
+		lines[#lines + 1] = "\n<style size=16 color=" .. UI.TITLE .. "><b>Hermann-Mauguin Symbol Key</b></style>\n"
 		lines[#lines + 1] = "<b>1, 2, 3, 4, 6</b>: n-fold rotation (turn by 360/n deg)   |   <b>m</b>: mirror plane   |   <b>-1</b>: inversion centre\n"
 		lines[#lines + 1] = "<b>-3, -4, -6</b>: rotoinversion (rotate then invert)   |   <b>/</b>: mirror perpendicular to axis (as in 2/m or 6/mmm)\n"
 		lines[#lines + 1] = "<b>Total counts:</b> 7 crystal systems  |  14 Bravais lattices  |  32 point groups  |  230 space groups."
 
-		fs[#fs + 1] = "box[0.35,1.7;15.5,8.2;#101622FF]"
-		fs[#fs + 1] = "hypertext[0.65,1.9;14.9,7.8;ref_body;" .. table.concat(lines) .. "]"
+		fs[#fs + 1] = "box[0.35,2.48;15.50,8.34;" .. UI.WELL .. "]"
+		fs[#fs + 1] = "hypertext[0.65,2.70;14.90,7.90;ref_body;" .. table.concat(lines) .. "]"
 	end
 
-	fs[#fs + 1] = "button_exit[12.75,10.12;3.1,0.78;close;Close]"
 	return table.concat(fs)
 end
 
@@ -645,28 +652,22 @@ function I.diffractometer_formspec(sample_id, beam_fired, scan_count)
 	local spots = I.laue_spots(id)
 	local scans = math.max(0, math.floor(tonumber(scan_count) or 0))
 	local fs = {
-		"formspec_version[4]size[16.6,11.2]",
-		"bgcolor[#111622F5;both;#00000060]",
-		"style_type[button;bgcolor=#253048;textcolor=#F2F4FA]",
-		"style[close;bgcolor=#3D4356]",
-		"style[fire_beam;bgcolor=#1F5C52;textcolor=#E8FFF9]",
-		"box[0.35,0.35;15.9,1.1;#1B2335FF]",
-		"hypertext[0.55,0.43;15.5,0.95;hdr;<global size=14 color=#C8D4EA>"
-			.. "<style size=20 color=#FFD866><b>X-Ray Observatory — Virtual Laue Diffractometer</b></style>\n"
-			.. "Select a crystal specimen and fire virtual X-rays to observe its reciprocal-space symmetry.]",
+		UI.preamble(16.6, 11.2),
+		UI.header(16.6, "X-Ray Observatory — Virtual Laue Diffractometer",
+			"Select a crystal specimen and fire virtual X-rays to observe its reciprocal-space symmetry.",
+			{ close_name = "close" }),
+		UI.style_accent("fire_beam"),
 	}
 
-	-- Left: Dark detector plate (7.2 x 7.2 box centered at x=4.05, y=5.3).
-	local px, py, psize = 0.45, 1.7, 7.2
+	-- Left: Detector panel & pitch-dark detector plate (7.4 x 7.4).
+	fs[#fs + 1] = "box[0.35,1.68;7.55,9.14;" .. UI.PANEL .. "]"
+	local px, py, psize = 0.50, 1.84, 7.25
 	local cx, cy = px + psize / 2, py + psize / 2
 	local radius = 3.15
-	fs[#fs + 1] = string.format("box[%.2f,%.2f;%.2f,%.2f;#060911FF]", px, py, psize, psize)
-	-- Faint crosshair & detector rim guides.
-	fs[#fs + 1] = string.format("box[%.2f,%.2f;%.2f,0.03;#1D283EFF]", px + 0.25, cy, psize - 0.5)
-	fs[#fs + 1] = string.format("box[%.2f,%.2f;0.03,%.2f;#1D283EFF]", cx, py + 0.25, psize - 0.5)
-	-- Central beamstop dot.
+	fs[#fs + 1] = string.format("box[%.2f,%.2f;%.2f,%.2f;%s]", px, py, psize, psize, UI.WELL)
+	fs[#fs + 1] = string.format("box[%.2f,%.2f;%.2f,0.03;#1D283EFF]", px + 0.25, cy, psize - 0.50)
+	fs[#fs + 1] = string.format("box[%.2f,%.2f;0.03,%.2f;#1D283EFF]", cx, py + 0.25, psize - 0.50)
 	fs[#fs + 1] = string.format("box[%.2f,%.2f;0.24,0.24;#334155FF]", cx - 0.12, cy - 0.12)
-	-- Glowing diffraction spots mapped from (u, v) in [-1, 1].
 	for _, sp in ipairs(spots) do
 		local sz = 0.12 + sp.intensity * 0.16
 		local sx = cx + sp.u * radius - sz / 2
@@ -675,42 +676,43 @@ function I.diffractometer_formspec(sample_id, beam_fired, scan_count)
 		local col = string.format("%s%02X", sample.color, alpha)
 		fs[#fs + 1] = string.format("box[%.2f,%.2f;%.2f,%.2f;%s]", sx, sy, sz, sz, col)
 	end
-	fs[#fs + 1] = string.format("label[0.5,9.12;%s]", I.formspec_escape(
-		string.format("Detector plate: %d reflections  |  Observed rotational symmetry: %d-fold  |  Beam scans: %d",
-			#spots, sample.symmetry_fold, scans)))
+	fs[#fs + 1] = "box[0.50,9.28;7.25,1.36;" .. UI.CARD_DARK .. "]"
+	fs[#fs + 1] = "hypertext[0.70,9.46;6.85,1.04;plate_stat;<global size=13 color=" .. UI.SUB .. ">"
+		.. string.format("<b>Detector plate:</b> %d reflections\n<b>Observed symmetry:</b> %d-fold   |   <b>Beam scans:</b> %d",
+			#spots, sample.symmetry_fold, scans) .. "]"
 
 	-- Right: Sample picker & scientific analysis panel.
-	fs[#fs + 1] = "box[7.95,1.7;8.3,7.6;#182032FF]"
-	fs[#fs + 1] = "label[8.2,1.95;Select Crystal Sample:]"
+	fs[#fs + 1] = "box[8.10,1.68;8.15,9.14;" .. UI.PANEL .. "]"
+	fs[#fs + 1] = "label[8.30,1.94;Select Crystal Sample:]"
 	for idx, item in ipairs(I.LAUE_SAMPLES) do
 		local col_idx = (idx - 1) % 2
 		local row_idx = math.floor((idx - 1) / 2)
-		local bx = 8.2 + col_idx * 3.95
-		local by = 2.28 + row_idx * 0.82
+		local bx = 8.30 + col_idx * 3.92
+		local by = 2.26 + row_idx * 0.82
 		if item.id == id then
-			fs[#fs + 1] = "style[sample_" .. item.id .. ";bgcolor=#325478;textcolor=#FFF6CC]"
+			fs[#fs + 1] = UI.style_primary("sample_" .. item.id)
 		end
-		fs[#fs + 1] = string.format("button[%.2f,%.2f;3.8,0.7;sample_%s;%s]",
+		fs[#fs + 1] = string.format("button[%.2f,%.2f;3.78,0.70;sample_%s;%s]",
 			bx, by, item.id, I.formspec_escape(item.name))
 	end
-	fs[#fs + 1] = "button[12.15,3.92;3.8,0.7;fire_beam;Fire X-Ray Beam]"
+	fs[#fs + 1] = "button[12.22,3.90;3.78,0.70;fire_beam;Fire X-Ray Beam]"
 
 	local beam_banner = beam_fired
-		and "<style color=#7CE8B0><b>Beam pulse recorded! Diffraction plate refreshed.</b></style>\n\n"
+		and "<style color=" .. UI.OK_TEXT .. "><b>Beam pulse recorded! Diffraction plate refreshed.</b></style>\n\n"
 		or ""
-	local info = "<global size=13 color=#E6EDF8>"
+	local info = "<global size=13 color=" .. UI.TEXT .. ">"
 		.. beam_banner
-		.. "<style size=17 color=#FFD866><b>" .. ht_escape(sample.name) .. "</b></style>   (" .. ht_escape(sample.formula) .. ")\n"
+		.. "<style size=17 color=" .. UI.TITLE .. "><b>" .. ht_escape(sample.name) .. "</b></style>   (" .. ht_escape(sample.formula) .. ")\n"
 		.. "<b>Space group:</b> " .. ht_escape(sample.space_group)
 		.. "   |   <b>Laue class:</b> " .. ht_escape(sample.laue_class) .. "\n"
 		.. "<b>Beam axis:</b> " .. ht_escape(sample.zone_axis)
 		.. "   |   <b>Plate symmetry:</b> " .. sample.symmetry_fold .. "-fold   |   <b>Spots:</b> " .. #spots .. "\n\n"
-		.. "<style color=#9FD8FF><b>Systematic Absences &amp; Pattern Structure</b></style>\n"
+		.. "<style color=" .. UI.INFO_TEXT .. "><b>Systematic Absences &amp; Pattern Structure</b></style>\n"
 		.. ht_escape(sample.absent_note) .. "\n\n"
-		.. "<style color=#9FD8FF><b>Friedel's Law &amp; Symmetry Note</b></style>\n"
+		.. "<style color=" .. UI.INFO_TEXT .. "><b>Friedel's Law &amp; Symmetry Note</b></style>\n"
 		.. ht_escape(sample.friedel_note)
-	fs[#fs + 1] = "hypertext[8.2,4.82;7.8,4.35;diff_info;" .. info .. "]"
-	fs[#fs + 1] = "button_exit[13.0,9.95;3.25,0.8;close;Close]"
+	fs[#fs + 1] = "box[8.30,4.80;7.72,5.84;" .. UI.WELL .. "]"
+	fs[#fs + 1] = "hypertext[8.52,5.00;7.28,5.44;diff_info;" .. info .. "]"
 	return table.concat(fs)
 end
 
@@ -782,48 +784,44 @@ end
 function I.cafe_formspec(ordered_id, boost_active)
 	local sel = (type(ordered_id) == "string" and I.CAFE_BY_ID[ordered_id]) or nil
 	local fs = {
-		"formspec_version[4]size[16.0,10.6]",
-		"bgcolor[#1A1614F5;both;#00000060]",
-		"style_type[button;bgcolor=#3A2C24;textcolor=#FAF0E6]",
-		"style[close;bgcolor=#463E3A]",
-		"box[0.35,0.35;15.3,1.2;#2A201BFF]",
-		"hypertext[0.55,0.44;14.9,1.0;hdr;<global size=14 color=#E6D5C3>"
-			.. "<style size=21 color=#FBBF24><b>Café Lattice — 14 Bravais Lattices Espresso Menu</b></style>\n"
-			.. "6 scientifically exact blends spanning all 7 crystal systems &amp; 14 Bravais lattices. Ordering grants a 60s speed + jump boost!]",
+		UI.preamble(16.0, 10.6),
+		UI.header(16.0, "Café Lattice — 14 Bravais Lattices Espresso Menu",
+			"6 scientifically exact blends spanning all 7 crystal systems &amp; 14 Bravais lattices. Ordering grants a 60s speed + jump boost!",
+			{ title_color = UI.ACCENT.cafe, sub_raw = true, close_name = "close" }),
+		"box[0.35,1.68;15.30,4.82;" .. UI.PANEL .. "]",
 	}
 	for idx, drink in ipairs(I.CAFE_DRINKS) do
 		local col = (idx - 1) % 2
 		local row = math.floor((idx - 1) / 2)
-		local bx = 0.4 + col * 7.75
-		local by = 1.8 + row * 1.45
+		local bx = 0.55 + col * 7.55
+		local by = 1.88 + row * 1.48
 		if sel and sel.id == drink.id then
-			fs[#fs + 1] = "style[order_" .. drink.id .. ";bgcolor=#5A3D22;textcolor=#FFF5D6]"
+			fs[#fs + 1] = UI.style_accent("order_" .. drink.id)
 		end
 		local title = string.format("%s\n%s · %d Bravais", drink.name, drink.system, drink.bravais_count)
-		fs[#fs + 1] = string.format("button[%.2f,%.2f;7.45,1.22;order_%s;%s]",
+		fs[#fs + 1] = string.format("button[%.2f,%.2f;7.35,1.26;order_%s;%s]",
 			bx, by, drink.id, I.formspec_escape(title))
 	end
 
-	fs[#fs + 1] = "box[0.4,6.35;15.2,2.9;#120F0EFF]"
+	fs[#fs + 1] = "box[0.35,6.70;15.30,3.52;" .. UI.WELL .. "]"
 	local detail
 	if sel then
 		local boost_line = boost_active
-			and "<style color=#7CE8B0><b>Caffeine boost active for 60s! (+45% walk speed, +18% jump height)</b></style>\n"
+			and "<style color=" .. UI.OK_TEXT .. "><b>Caffeine boost active for 60s! (+45% walk speed, +18% jump height)</b></style>\n"
 			or ""
-		detail = "<global size=14 color=#F2E7DC>"
+		detail = "<global size=14 color=" .. UI.TEXT .. ">"
 			.. boost_line
-			.. "<style size=18 color=#FBBF24><b>Now Serving: " .. ht_escape(sel.name) .. "</b></style>\n"
+			.. "<style size=18 color=" .. UI.ACCENT.cafe .. "><b>Now Serving: " .. ht_escape(sel.name) .. "</b></style>\n"
 			.. "<b>Crystal system:</b> " .. ht_escape(sel.system)
 			.. "   |   <b>Bravais lattices:</b> " .. sel.bravais_count .. " (" .. ht_escape(sel.centring) .. ")\n"
 			.. "<b>Unit cell parameters:</b> " .. ht_escape(sel.params) .. "\n"
 			.. "<i>" .. ht_escape(sel.note) .. "</i>"
 	else
-		detail = "<global size=14 color=#D8C8B8>"
+		detail = "<global size=14 color=" .. UI.SUB .. ">"
 			.. "Click any blend above to brew your cup, inspect its Bravais lattice parameters, and enjoy a 60-second caffeine boost around campus!\n\n"
 			.. "<i>House rule (crystallographic restriction): Cafe Lattice serves 1-, 2-, 3-, 4-, and 6-fold pastries only. Five-fold croissants violate periodic lattice law.</i>"
 	end
-	fs[#fs + 1] = "hypertext[0.65,6.55;14.7,2.55;cafe_info;" .. detail .. "]"
-	fs[#fs + 1] = "button_exit[12.3,9.55;3.3,0.75;close;Close]"
+	fs[#fs + 1] = "hypertext[0.65,6.92;14.70,3.10;cafe_info;" .. detail .. "]"
 	return table.concat(fs)
 end
 
@@ -1041,90 +1039,89 @@ end
 
 function I.specimen_formspec(specimen_id)
 	local sp = I.resolve_specimen(specimen_id)
+	local sub = "Formula: <b>" .. ht_escape(sp.formula) .. "</b>   |   System: <b>" .. ht_escape(sp.system)
+		.. "</b>   |   Point Group: <b>" .. ht_escape(sp.point_group) .. "</b>"
 	local fs = {
-		"formspec_version[4]size[15.6,10.0]",
-		"bgcolor[#151A26F5;both;#00000060]",
-		"style_type[button;bgcolor=#28324A;textcolor=#F2F4FA]",
-		"style[close;bgcolor=#3D4356]",
-		"style[open_shop;bgcolor=#2C5548;textcolor=#E8FFF4]",
-		"box[0.35,0.35;14.9,1.2;#1E2638FF]",
-		"box[0.55,0.52;0.7,0.85;" .. sp.color .. "FF]",
-		"hypertext[1.45,0.44;13.6,1.0;hdr;<global size=14 color=#C8D4EA>"
-			.. "<style size=21 color=#FFD866><b>Mineral Specimen Card: " .. ht_escape(sp.name) .. "</b></style>\n"
-			.. "Formula: <b>" .. ht_escape(sp.formula) .. "</b>   |   System: <b>" .. ht_escape(sp.system)
-			.. "</b>   |   Point Group: <b>" .. ht_escape(sp.point_group) .. "</b>]",
-		"box[0.35,1.8;14.9,4.5;#101521FF]",
-		"hypertext[0.65,2.05;14.3,4.0;spec_body;<global size=15 color=#EDF2FA>"
+		UI.preamble(15.6, 10.0),
+		UI.header(15.6, "Mineral Specimen Card: " .. sp.name, sub, {
+			left_pad = 0.85, sub_raw = true, close_name = "close",
+		}),
+		"box[0.55,0.52;0.65,0.80;" .. sp.color .. "FF]",
+		UI.style_accent("open_shop"),
+		"box[0.35,1.68;14.90,4.55;" .. UI.WELL .. "]",
+		"hypertext[0.65,1.90;14.30,4.12;spec_body;<global size=15 color=" .. UI.TEXT .. ">"
 			.. "<b>Chemical Formula:</b>  " .. ht_escape(sp.formula) .. "\n"
 			.. "<b>Crystal System:</b>  " .. ht_escape(sp.system) .. "\n"
-			.. "<b>Point Group (Crystal Class):</b>  <style color=#FFD866><b>" .. ht_escape(sp.point_group) .. "</b></style>"
+			.. "<b>Point Group (Crystal Class):</b>  <style color=" .. UI.TITLE .. "><b>" .. ht_escape(sp.point_group) .. "</b></style>"
 			.. "   (Space Group: <b>" .. ht_escape(sp.space_group) .. "</b>)\n"
 			.. "<b>Cleavage / Fracture:</b>  " .. ht_escape(sp.cleavage) .. "\n"
 			.. "<b>Mohs Hardness:</b>  " .. ht_escape(sp.mohs) .. "\n\n"
-			.. "<style color=#9FD8FF><b>Curator's Field Note</b></style>\n" .. ht_escape(sp.note) .. "]",
-		"label[0.45,6.6;Browse all 8 Museum Mineral Specimens:]",
+			.. "<style color=" .. UI.INFO_TEXT .. "><b>Curator's Field Note</b></style>\n" .. ht_escape(sp.note) .. "]",
+		"box[0.35,6.40;14.90,2.36;" .. UI.PANEL .. "]",
+		"label[0.55,6.65;Browse all 8 Museum Mineral Specimens:]",
 	}
 	for idx, item in ipairs(I.SPECIMENS) do
 		local col = (idx - 1) % 4
 		local row = math.floor((idx - 1) / 4)
-		local bx = 0.35 + col * 3.76
-		local by = 6.95 + row * 0.92
+		local bx = 0.50 + col * 3.68
+		local by = 6.92 + row * 0.88
 		if item.id == sp.id then
-			fs[#fs + 1] = "style[spec_" .. item.id .. ";bgcolor=#34527A;textcolor=#FFF6CC]"
+			fs[#fs + 1] = UI.style_primary("spec_" .. item.id)
 		end
-		fs[#fs + 1] = string.format("button[%.2f,%.2f;3.62,0.78;spec_%s;%s]",
+		fs[#fs + 1] = string.format("button[%.2f,%.2f;3.54,0.76;spec_%s;%s]",
 			bx, by, item.id, I.formspec_escape(item.short .. " (" .. item.point_group .. ")"))
 		fs[#fs + 1] = string.format("tooltip[spec_%s;%s]",
 			item.id, I.formspec_escape(item.name .. " — " .. item.formula))
 	end
-	fs[#fs + 1] = "button[0.35,8.95;4.4,0.75;open_shop;Visit The Unit Cell Shop]"
-	fs[#fs + 1] = "button_exit[12.0,8.95;3.25,0.75;close;Close]"
+	fs[#fs + 1] = "button[0.35,8.95;4.50,0.75;open_shop;Visit The Unit Cell Shop]"
 	return table.concat(fs)
 end
 
 function I.unit_cell_shop_formspec(active_palette_id, notice)
 	local fs = {
-		"formspec_version[4]size[16.0,10.6]",
-		"bgcolor[#151A26F5;both;#00000060]",
-		"style_type[button;bgcolor=#28324A;textcolor=#F2F4FA]",
-		"style[close;bgcolor=#3D4356]",
-		"box[0.35,0.35;15.3,1.25;#1E2638FF]",
-		"hypertext[0.55,0.44;14.9,1.08;hdr;<global size=14 color=#C8D4EA>"
-			.. "<style size=21 color=#FFD866><b>The Unit Cell Shop</b></style>\n"
-			.. "Free Mineral Building Palette Kits for your hotbar (slots 1-8) + Museum Specimen Cards. Order 1 unit cell; a mole brings 6.02 x 10^23!]",
+		UI.preamble(16.0, 10.6),
+		UI.header(16.0, "The Unit Cell Shop",
+			"Free Mineral Building Palette Kits for hotbar slots 1–8 + Museum Specimen Cards. Order 1 unit cell; a mole brings 6.02 x 10^23!",
+			{ close_name = "close" }),
 	}
-	if type(notice) == "string" and notice ~= "" then
-		fs[#fs + 1] = "box[0.4,1.75;15.2,0.72;#1C4636FF]"
-		fs[#fs + 1] = "label[0.65,2.1;" .. I.formspec_escape(notice) .. "]"
+	local has_notice = (type(notice) == "string" and notice ~= "")
+	if has_notice then
+		fs[#fs + 1] = "box[0.35,1.68;15.30,0.68;" .. UI.CARD_OK .. "]"
+		fs[#fs + 1] = "hypertext[0.60,1.86;14.80,0.40;shop_not;<global size=14 color=" .. UI.OK_TEXT .. "><b>" .. ht_escape(notice) .. "</b>]"
 	end
-	fs[#fs + 1] = "label[0.45,2.72;Choose a Free Hotbar Building Palette Kit (all 17 free blocks remain in your inventory):]"
+	local pal_top = has_notice and 2.52 or 1.68
+	fs[#fs + 1] = string.format("box[0.35,%.2f;15.30,3.56;%s]", pal_top, UI.PANEL)
+	fs[#fs + 1] = string.format("label[0.55,%.2f;Choose a Free Hotbar Building Palette Kit (all 17 free blocks remain in your inventory):]", pal_top + 0.24)
 	for idx, pal in ipairs(I.PALETTES) do
 		local col = (idx - 1) % 2
 		local row = math.floor((idx - 1) / 2)
-		local bx = 0.4 + col * 7.75
-		local by = 3.05 + row * 1.48
+		local bx = 0.55 + col * 7.55
+		local by = pal_top + 0.56 + row * 1.44
 		if pal.id == active_palette_id then
-			fs[#fs + 1] = "style[pal_" .. pal.id .. ";bgcolor=#255848;textcolor=#E8FFF4]"
+			fs[#fs + 1] = UI.style_primary("pal_" .. pal.id)
 		end
 		local label = pal.name .. "\n" .. pal.tag
-		fs[#fs + 1] = string.format("button[%.2f,%.2f;7.45,1.24;pal_%s;%s]",
+		fs[#fs + 1] = string.format("button[%.2f,%.2f;7.35,1.24;pal_%s;%s]",
 			bx, by, pal.id, I.formspec_escape(label))
 		fs[#fs + 1] = string.format("tooltip[pal_%s;%s]",
 			pal.id, I.formspec_escape("Hotbar slots 1-8: " .. table.concat(pal.blocks, ", ")))
 	end
-	fs[#fs + 1] = "label[0.45,6.22;Inspect Curated Mineral Specimen Cards (Vitrines):]"
+	local spec_top = pal_top + 3.74
+	fs[#fs + 1] = string.format("box[0.35,%.2f;15.30,2.56;%s]", spec_top, UI.PANEL)
+	fs[#fs + 1] = string.format("label[0.55,%.2f;Inspect Curated Mineral Specimen Cards (Vitrines):]", spec_top + 0.24)
 	for idx, item in ipairs(I.SPECIMENS) do
 		local col = (idx - 1) % 4
 		local row = math.floor((idx - 1) / 4)
-		local bx = 0.4 + col * 3.82
-		local by = 6.55 + row * 0.96
-		fs[#fs + 1] = string.format("button[%.2f,%.2f;3.64,0.8;spec_%s;%s]",
+		local bx = 0.52 + col * 3.76
+		local by = spec_top + 0.54 + row * 0.94
+		fs[#fs + 1] = string.format("button[%.2f,%.2f;3.62,0.80;spec_%s;%s]",
 			bx, by, item.id, I.formspec_escape(item.shop_label))
 		fs[#fs + 1] = string.format("tooltip[spec_%s;%s]",
 			item.id, I.formspec_escape(item.name .. " (" .. item.formula .. ", " .. item.point_group .. ")"))
 	end
-	fs[#fs + 1] = "label[0.45,9.85;All building blocks in crystalminer are free and unlimited.]"
-	fs[#fs + 1] = "button_exit[12.3,9.5;3.3,0.78;close;Close]"
+	fs[#fs + 1] = "box[0.35,9.68;15.30,0.56;" .. UI.WELL .. "]"
+	fs[#fs + 1] = "hypertext[0.55,9.82;14.90,0.34;shop_foot;<global size=13 color=" .. UI.MUTED
+		.. ">All building blocks in crystalminer are free and unlimited.]"
 	return table.concat(fs)
 end
 
@@ -1143,30 +1140,25 @@ function I.maze_finish_formspec(elapsed, best, is_new_best)
 	local t = math.max(0.01, tonumber(elapsed) or 0.01)
 	local b = tonumber(best) or t
 	local badge = is_new_best
-		and "<style size=17 color=#7CE8B0><b>NEW PERSONAL BEST!</b></style>\n\n"
+		and "<style size=17 color=" .. UI.OK_TEXT .. "><b>NEW PERSONAL BEST!</b></style>\n\n"
 		or ""
-	local body = "<global size=15 color=#EBF2FA>"
+	local body = "<global size=15 color=" .. UI.TEXT .. ">"
 		.. badge
 		.. string.format("<b>Run Time:</b>  %.2f seconds\n", t)
 		.. string.format("<b>Personal Best:</b>  %.2f seconds\n\n", b)
-		.. "<style size=17 color=#9FD8FF><b>The 180-Degree Rotational Symmetry Shortcut</b></style>\n"
+		.. "<style size=17 color=" .. UI.INFO_TEXT .. "><b>The 180-Degree Rotational Symmetry Shortcut</b></style>\n"
 		.. "This 35x35 Hedge Maze has exact <b>2-fold rotational symmetry (point group 2)</b> around the central emerald crystal: "
 		.. "every hedge wall at (dx, dz) has an identical twin at (-dx, -dz).\n\n"
 		.. "That means the shortest path from the <b>North gate</b> is the exact 180-degree rotated mirror-image of the shortest path from the <b>South gate</b> "
 		.. "(and <b>East</b> is the exact 180-degree twin of <b>West</b>). Once you map one route, turn your turns by 180 degrees to speed-run the opposite gate!"
 	return table.concat({
-		"formspec_version[4]size[14.2,8.8]",
-		"bgcolor[#121D1BF5;both;#00000060]",
-		"style_type[button;bgcolor=#23453C;textcolor=#EEFFF8]",
-		"style[close;bgcolor=#3A4644]",
-		"box[0.35,0.35;13.5,1.15;#1B332DFF]",
-		"hypertext[0.55,0.44;13.1,0.95;hdr;<global size=14 color=#C8E8DD>"
-			.. "<style size=21 color=#FFD866><b>Two-Fold Hedge Maze — Run Complete!</b></style>\n"
-			.. "Symmetry 2 (180-degree rotation around the emerald centre)]",
-		"box[0.35,1.72;13.5,5.7;#0D1514FF]",
-		"hypertext[0.65,1.95;12.9,5.25;maze_body;" .. body .. "]",
-		"button[0.4,7.7;4.4,0.78;restart_maze;Start Another Timed Run]",
-		"button_exit[10.6,7.7;3.25,0.78;close;Close]",
+		UI.preamble(14.2, 8.8),
+		UI.header(14.2, "Two-Fold Hedge Maze — Run Complete!",
+			"Symmetry 2 (180-degree rotation around the emerald centre)", { close_name = "close" }),
+		UI.style_primary("restart_maze"),
+		"box[0.35,1.68;13.50,5.74;" .. UI.WELL .. "]",
+		"hypertext[0.65,1.92;12.90,5.28;maze_body;" .. body .. "]",
+		"button[0.35,7.68;4.60,0.78;restart_maze;Start Another Timed Run]",
 	})
 end
 
@@ -1321,36 +1313,33 @@ end
 
 function I.stage_demo_formspec(active_id, status_msg)
 	local fs = {
-		"formspec_version[4]size[15.4,9.8]",
-		"bgcolor[#151A26F5;both;#00000060]",
-		"style_type[button;bgcolor=#28324A;textcolor=#F2F4FA]",
-		"style[close;bgcolor=#3D4356]",
-		"style[clear_stage;bgcolor=#553438;textcolor=#FFE6E6]",
-		"box[0.35,0.35;14.7,1.2;#1E2638FF]",
-		"hypertext[0.55,0.44;14.3,1.0;hdr;<global size=14 color=#C8D4EA>"
-			.. "<style size=21 color=#FFD866><b>Symmetry Amphitheatre — Live 3D Stage Demos</b></style>\n"
-			.. "Launch a stepped 3D symmetry sculpture floating cleanly above the Amphitheatre stage! Blocks auto-clear back to air afterward.]",
+		UI.preamble(15.4, 9.8),
+		UI.header(15.4, "Symmetry Amphitheatre — Live 3D Stage Demos",
+			"Launch a stepped 3D symmetry sculpture floating cleanly above the stage! Blocks auto-clear afterward.",
+			{ close_name = "close" }),
+		UI.style_danger("clear_stage"),
 	}
 	if type(status_msg) == "string" and status_msg ~= "" then
-		fs[#fs + 1] = "box[0.4,1.72;14.6,0.7;#1C4636FF]"
-		fs[#fs + 1] = "label[0.65,2.06;" .. I.formspec_escape(status_msg) .. "]"
+		fs[#fs + 1] = "box[0.35,1.68;14.70,0.68;" .. UI.CARD_OK .. "]"
+		fs[#fs + 1] = "hypertext[0.60,1.86;14.20,0.40;st_not;<global size=14 color=" .. UI.OK_TEXT .. "><b>" .. ht_escape(status_msg) .. "</b>]"
 	end
+	fs[#fs + 1] = "box[0.35,2.52;14.70,5.90;" .. UI.PANEL .. "]"
 	for idx, dm in ipairs(I.STAGE_DEMOS) do
 		local col = (idx - 1) % 2
 		local row = math.floor((idx - 1) / 2)
-		local bx = 0.4 + col * 7.45
-		local by = 2.68 + row * 1.85
+		local bx = 0.55 + col * 7.25
+		local by = 2.70 + row * 1.88
 		if dm.id == active_id then
-			fs[#fs + 1] = "style[demo_" .. dm.id .. ";bgcolor=#2C5A72;textcolor=#FFF6CC]"
+			fs[#fs + 1] = UI.style_primary("demo_" .. dm.id)
 		end
-		fs[#fs + 1] = string.format("button[%.2f,%.2f;7.15,0.85;demo_%s;Run: %s]",
+		fs[#fs + 1] = string.format("button[%.2f,%.2f;7.05,0.84;demo_%s;Run: %s]",
 			bx, by, dm.id, I.formspec_escape(dm.name))
-		fs[#fs + 1] = string.format("hypertext[%.2f,%.2f;7.15,0.82;desc_%s;<global size=12 color=#B8C6DC>%s]",
-			bx + 0.08, by + 0.9, dm.id, ht_escape(dm.summary))
+		fs[#fs + 1] = string.format("hypertext[%.2f,%.2f;7.05,0.82;desc_%s;<global size=12 color=%s>%s]",
+			bx + 0.08, by + 0.90, dm.id, UI.SUB, ht_escape(dm.summary))
 	end
-	fs[#fs + 1] = "button[0.4,8.65;3.8,0.78;clear_stage;Clear Stage Now]"
-	fs[#fs + 1] = "label[4.45,9.02;Look toward the stage above Prof. Symmetry to watch each step!]"
-	fs[#fs + 1] = "button_exit[11.8,8.65;3.25,0.78;close;Close]"
+	fs[#fs + 1] = "button[0.35,8.66;3.80,0.78;clear_stage;Clear Stage Now]"
+	fs[#fs + 1] = "hypertext[4.40,8.90;10.60,0.45;st_foot;<global size=13 color=" .. UI.MUTED
+		.. ">Look toward the stage above Prof. Symmetry to watch each step!]"
 	return table.concat(fs)
 end
 
@@ -1436,51 +1425,46 @@ end
 function I.mystery_notebook_formspec(note)
 	local cur = I.parse_notebook(note)
 	local state_text = { ["?"] = "Untested (?)", ["yes"] = "Observed (YES)", ["no"] = "Ruled Out (NO)" }
-	local state_style = {
-		["?"] = "bgcolor=#2B354D;textcolor=#DDE6F5",
-		["yes"] = "bgcolor=#205642;textcolor=#E6FFF4",
-		["no"] = "bgcolor=#592B32;textcolor=#FFE6E9",
-	}
 	local fs = {
-		"formspec_version[4]size[14.8,10.2]",
-		"bgcolor[#141824F5;both;#00000060]",
-		"style_type[button;bgcolor=#28324A;textcolor=#F2F4FA]",
-		"style[close;bgcolor=#3D4356]",
-		"style[nb_reset;bgcolor=#4C353B;textcolor=#FFE8EB]",
-		"box[0.35,0.35;14.1,1.25;#1E2538FF]",
-		"hypertext[0.55,0.44;13.7,1.08;hdr;<global size=14 color=#C8D4EA>"
-			.. "<style size=21 color=#FFD866><b>Mystery Lab — Detective's Elimination Notebook</b></style>\n"
-			.. "Log your own experimental clues as you test the hidden region! Click each check to cycle: Untested (?) -> YES -> NO.]",
+		UI.preamble(14.8, 10.2),
+		UI.header(14.8, "Mystery Lab — Detective's Elimination Notebook",
+			"Log your own experimental clues as you test the hidden region! Click each check to cycle: ? -> YES -> NO.",
+			{ close_name = "close" }),
+		UI.style_danger("nb_reset"),
+		"box[0.35,1.68;14.10,3.52;" .. UI.PANEL .. "]",
 	}
 	for idx, item in ipairs(I.NOTEBOOK_CHECKS) do
 		local col = (idx - 1) % 2
 		local row = math.floor((idx - 1) / 2)
-		local bx = 0.45 + col * 7.05
-		local by = 1.9 + row * 1.12
+		local bx = 0.55 + col * 6.95
+		local by = 1.86 + row * 1.08
 		local st = cur[item.key] or "?"
-		fs[#fs + 1] = "style[chk_" .. item.key .. ";" .. (state_style[st] or state_style["?"]) .. "]"
+		if st == "yes" then
+			fs[#fs + 1] = UI.style_primary("chk_" .. item.key)
+		elseif st == "no" then
+			fs[#fs + 1] = UI.style_danger("chk_" .. item.key)
+		end
 		local lbl = item.label .. "   [" .. (state_text[st] or "Untested (?)") .. "]"
 		fs[#fs + 1] = string.format("button[%.2f,%.2f;6.75,0.92;chk_%s;%s]",
 			bx, by, item.key, I.formspec_escape(lbl))
 	end
 
 	-- Block count observed stepper
-	fs[#fs + 1] = "box[0.45,5.42;13.85,1.25;#1B2335FF]"
-	fs[#fs + 1] = "label[0.7,6.02;" .. I.formspec_escape("Block count observed from 1 off-axis seed:   " .. cur.cnt) .. "]"
-	fs[#fs + 1] = "button[8.2,5.68;1.5,0.72;cnt_dec;- 1]"
-	fs[#fs + 1] = "button[9.9,5.68;1.5,0.72;cnt_inc;+ 1]"
-	fs[#fs + 1] = "button[11.6,5.68;1.8,0.72;cnt_inc4;+ 4]"
+	fs[#fs + 1] = "box[0.35,5.38;14.10,1.24;" .. UI.PANEL .. "]"
+	fs[#fs + 1] = "label[0.65,5.98;" .. I.formspec_escape("Block count observed from 1 off-axis seed:   " .. cur.cnt) .. "]"
+	fs[#fs + 1] = "button[8.20,5.64;1.50,0.72;cnt_dec;- 1]"
+	fs[#fs + 1] = "button[9.90,5.64;1.50,0.72;cnt_inc;+ 1]"
+	fs[#fs + 1] = "button[11.60,5.64;1.80,0.72;cnt_inc4;+ 4]"
 
 	-- Spoiler-free investigative procedure card
-	fs[#fs + 1] = "box[0.45,6.9;13.85,1.95;#0F1420FF]"
-	fs[#fs + 1] = "hypertext[0.7,7.08;13.35,1.6;tips;<global size=13 color=#CFD9EB>"
-		.. "<style color=#9FD8FF><b>Field Investigation Method (Zero Spoilers)</b></style>\n"
+	fs[#fs + 1] = "box[0.35,6.82;14.10,2.04;" .. UI.WELL .. "]"
+	fs[#fs + 1] = "hypertext[0.65,7.02;13.50,1.66;tips;<global size=13 color=" .. UI.SUB .. ">"
+		.. "<style color=" .. UI.INFO_TEXT .. "><b>Field Investigation Method (Zero Spoilers)</b></style>\n"
 		.. "1. Place a single coloured block strictly off-axis (away from planes and axes) and count the total copies.\n"
 		.. "2. Build a small lopsided L-shape to check whether copies stay the same handedness (proper rotations) or flip handedness (improper mirrors, inversions, or rotoinversions).\n"
 		.. "3. When ready to verify your deduction, run <b>/whatsymmetry</b> on your cluster or answer <b>/quiz</b>!]"
 
-	fs[#fs + 1] = "button[0.45,9.12;3.4,0.76;nb_reset;Reset Notebook]"
-	fs[#fs + 1] = "button_exit[11.0,9.12;3.3,0.76;close;Close]"
+	fs[#fs + 1] = "button[0.35,9.08;3.40,0.76;nb_reset;Reset Notebook]"
 	return table.concat(fs)
 end
 
@@ -1627,78 +1611,74 @@ function I.synchrotron_formspec(state)
 	local resolvable = (two_th ~= nil) and (plane.d >= d_min - 1e-9)
 
 	local fs = {
-		"formspec_version[4]size[16.6,11.2]",
-		"bgcolor[#0E1422F5;both;#00000060]",
-		"style_type[button;bgcolor=#23304A;textcolor=#F0F5FF]",
-		"style[close;bgcolor=#3D4356]",
-		"box[0.35,0.35;15.9,1.15;#182238FF]",
-		"hypertext[0.55,0.44;15.5,0.98;hdr;<global size=14 color=#C8D8F0>"
-			.. "<style size=20 color=#5EEAD4><b>Synchrotron X-Ray Beamline Console</b></style>\n"
-			.. "Tune relativistic storage-ring photon energy E (keV)  |  <b>lambda = 12.3984198 / E  (Angstroms, CODATA 2018)</b>]",
+		UI.preamble(16.6, 11.2),
+		UI.header(16.6, "Synchrotron X-Ray Beamline Console",
+			"Tune relativistic storage-ring photon energy E (keV)  |  <b>lambda = 12.3984198 / E  (Angstroms, CODATA 2018)</b>",
+			{ title_color = UI.ACCENT.teal, sub_raw = true, close_name = "close" }),
 	}
 
 	-- Energy selector row
 	fs[#fs + 1] = "label[0.45,1.76;Select Synchrotron Photon Energy E (keV):]"
 	for i, e_val in ipairs(I.SYNCHROTRON_ENERGIES) do
-		local bx = 0.4 + (i - 1) * 2.26
+		local bx = 0.35 + (i - 1) * 2.28
 		if i == idx then
-			fs[#fs + 1] = "style[e_" .. i .. ";bgcolor=#0F766E;textcolor=#FFF8D6]"
+			fs[#fs + 1] = UI.style_primary("e_" .. i)
 		end
 		local lbl = (e_val % 1 == 0) and string.format("%d keV", e_val) or string.format("%.1f keV", e_val)
-		fs[#fs + 1] = string.format("button[%.2f,2.05;2.12,0.72;e_%d;%s]", bx, i, I.formspec_escape(lbl))
+		fs[#fs + 1] = string.format("button[%.2f,2.04;2.14,0.72;e_%d;%s]", bx, i, I.formspec_escape(lbl))
 	end
 
 	-- Plane selector row
 	fs[#fs + 1] = "label[0.45,3.00;Select Target Crystal Plane (hkl):]"
 	for i, pl in ipairs(I.SYNCHROTRON_PLANES) do
-		local bx = 0.4 + (i - 1) * 3.18
+		local bx = 0.35 + (i - 1) * 3.20
 		if pl.id == plane.id then
-			fs[#fs + 1] = "style[pl_" .. pl.id .. ";bgcolor=#2C5282;textcolor=#FFF8D6]"
+			fs[#fs + 1] = UI.style_accent("pl_" .. pl.id)
 		end
-		fs[#fs + 1] = string.format("button[%.2f,3.26;3.02,0.88;pl_%s;%s]",
+		fs[#fs + 1] = string.format("button[%.2f,3.26;3.04,0.88;pl_%s;%s]",
 			bx, pl.id, I.formspec_escape(pl.short .. "\nd = " .. string.format("%.2f Å", pl.d)))
 	end
 
 	-- Left panel: Wavelength comparison bars + scattering angle readout
-	fs[#fs + 1] = "box[0.4,4.34;7.7,5.50;#0A101CFF]"
-	fs[#fs + 1] = "label[0.65,4.60;Wavelength Comparison vs Laboratory X-Ray Tubes (max 2.2 A):]"
-	local function bar_w(val, max_v) return clamp((val / max_v) * 6.8, 0.12, 6.8) end
-	fs[#fs + 1] = "label[0.65,5.00;" .. I.formspec_escape(string.format("Synchrotron (%.1f keV):  lambda = %.4f A", kev, lam)) .. "]"
-	fs[#fs + 1] = "box[0.65,5.24;6.8,0.34;#1B263BFF]"
-	fs[#fs + 1] = string.format("box[0.65,5.24;%.2f,0.34;#2DD4BFFF]", bar_w(lam, 2.2))
+	fs[#fs + 1] = "box[0.35,4.34;7.80,6.46;" .. UI.WELL .. "]"
+	fs[#fs + 1] = "label[0.62,4.64;Wavelength Comparison vs Laboratory X-Ray Tubes (max 2.2 A):]"
+	local function bar_w(val, max_v) return clamp((val / max_v) * 6.90, 0.12, 6.90) end
+	fs[#fs + 1] = "label[0.62,5.08;" .. I.formspec_escape(string.format("Synchrotron (%.1f keV):  lambda = %.4f A", kev, lam)) .. "]"
+	fs[#fs + 1] = "box[0.62,5.34;6.90,0.34;" .. UI.CARD_DARK .. "]"
+	fs[#fs + 1] = string.format("box[0.62,5.34;%.2f,0.34;#2DD4BFFF]", bar_w(lam, 2.2))
 
-	fs[#fs + 1] = "label[0.65,5.78;" .. I.formspec_escape("Lab Cu-K-alpha (8.05 keV):  lambda = 1.5406 A") .. "]"
-	fs[#fs + 1] = "box[0.65,6.02;6.8,0.34;#1B263BFF]"
-	fs[#fs + 1] = string.format("box[0.65,6.02;%.2f,0.34;#F59E0BFF]", bar_w(1.5406, 2.2))
+	fs[#fs + 1] = "label[0.62,5.92;" .. I.formspec_escape("Lab Cu-K-alpha (8.05 keV):  lambda = 1.5406 A") .. "]"
+	fs[#fs + 1] = "box[0.62,6.18;6.90,0.34;" .. UI.CARD_DARK .. "]"
+	fs[#fs + 1] = string.format("box[0.62,6.18;%.2f,0.34;#F59E0BFF]", bar_w(1.5406, 2.2))
 
-	fs[#fs + 1] = "label[0.65,6.56;" .. I.formspec_escape("Lab Mo-K-alpha (17.45 keV): lambda = 0.7107 A") .. "]"
-	fs[#fs + 1] = "box[0.65,6.80;6.8,0.34;#1B263BFF]"
-	fs[#fs + 1] = string.format("box[0.65,6.80;%.2f,0.34;#60A5FAFF]", bar_w(0.7107, 2.2))
+	fs[#fs + 1] = "label[0.62,6.76;" .. I.formspec_escape("Lab Mo-K-alpha (17.45 keV): lambda = 0.7107 A") .. "]"
+	fs[#fs + 1] = "box[0.62,7.02;6.90,0.34;" .. UI.CARD_DARK .. "]"
+	fs[#fs + 1] = string.format("box[0.62,7.02;%.2f,0.34;#60A5FAFF]", bar_w(0.7107, 2.2))
 
 	-- Detector half-angle selector
-	fs[#fs + 1] = "label[0.65,7.48;" .. I.formspec_escape(string.format("Detector Half-Angle theta_max = %d deg  (2*theta_max = %d deg):", th_max, 2 * th_max)) .. "]"
+	fs[#fs + 1] = "label[0.62,7.78;" .. I.formspec_escape(string.format("Detector Half-Angle theta_max = %d deg  (2*theta_max = %d deg):", th_max, 2 * th_max)) .. "]"
 	for i, th in ipairs({ 45, 60, 90 }) do
-		local bx = 0.65 + (i - 1) * 2.35
+		local bx = 0.62 + (i - 1) * 2.38
 		if th == th_max then
-			fs[#fs + 1] = "style[thmax_" .. th .. ";bgcolor=#0F766E;textcolor=#FFF8D6]"
+			fs[#fs + 1] = UI.style_primary("thmax_" .. th)
 		end
-		fs[#fs + 1] = string.format("button[%.2f,7.78;2.20,0.68;thmax_%d;Max %d deg]", bx, th, th)
+		fs[#fs + 1] = string.format("button[%.2f,8.08;2.22,0.70;thmax_%d;Max %d deg]", bx, th, th)
 	end
-	fs[#fs + 1] = "label[0.65,8.82;" .. I.formspec_escape(string.format("Resolvable d_min = lambda/(2 sin theta_max) = %.4f A", d_min)) .. "]"
-	fs[#fs + 1] = "label[0.65,9.3;" .. I.formspec_escape(string.format("Theoretical backscattering limit (lambda/2) = %.4f A", d_limit)) .. "]"
+	fs[#fs + 1] = "label[0.62,9.24;" .. I.formspec_escape(string.format("Resolvable d_min = lambda/(2 sin theta_max) = %.4f A", d_min)) .. "]"
+	fs[#fs + 1] = "label[0.62,9.80;" .. I.formspec_escape(string.format("Theoretical backscattering limit (lambda/2) = %.4f A", d_limit)) .. "]"
 
 	-- Right panel: Exact Bragg angle 2*theta & beamline physics readout
-	fs[#fs + 1] = "box[8.35,4.34;7.85,5.50;#131C2EFF]"
-	local banner_col = resolvable and "#164A3BFF" or "#4B232BFF"
+	fs[#fs + 1] = "box[8.35,4.34;7.90,6.46;" .. UI.PANEL .. "]"
+	local banner_col = resolvable and UI.CARD_OK or (two_th and UI.CARD_WARN or UI.CARD_ERR)
 	local status_str = resolvable
-		and string.format("<style size=17 color=#7CE8B0><b>PEAK DETECTED AT 2*theta = %.2f deg</b></style>", two_th)
+		and string.format("<style size=17 color=%s><b>PEAK DETECTED AT 2*theta = %.2f deg</b></style>", UI.OK_TEXT, two_th)
 		or (two_th
-			and string.format("<style size=16 color=#FCD34D><b>OUTSIDE DETECTOR CONE (2*theta = %.2f deg &gt; %d deg)</b></style>", two_th, 2 * th_max)
-			or "<style size=16 color=#FF8B8B><b>NO REFLECTION POSSIBLE (lambda &gt; 2d)</b></style>")
-	fs[#fs + 1] = "box[8.55,4.48;7.45,0.88;" .. banner_col .. "]"
-	fs[#fs + 1] = "hypertext[8.72,4.64;7.1,0.62;sync_stat;<global size=14 color=#F0F6FF>" .. status_str .. "]"
+			and string.format("<style size=16 color=%s><b>OUTSIDE DETECTOR CONE (2*theta = %.2f deg &gt; %d deg)</b></style>", UI.WARN_TEXT, two_th, 2 * th_max)
+			or "<style size=16 color=" .. UI.ERR_TEXT .. "><b>NO REFLECTION POSSIBLE (lambda &gt; 2d)</b></style>")
+	fs[#fs + 1] = "box[8.55,4.52;7.50,0.88;" .. banner_col .. "]"
+	fs[#fs + 1] = "hypertext[8.72,4.68;7.15,0.62;sync_stat;<global size=14 color=" .. UI.TEXT .. ">" .. status_str .. "]"
 
-	local detail = "<global size=14 color=#E6EFFC>"
+	local detail = "<global size=14 color=" .. UI.TEXT .. ">"
 		.. "<b>Target Plane:</b> " .. ht_escape(plane.label) .. "   (" .. ht_escape(plane.crystal) .. ")\n"
 		.. string.format("<b>Interplanar spacing d:</b> %.4f A\n", plane.d)
 		.. string.format("<b>Synchrotron (%.1f keV, %.4f A):</b>  2*theta = %s\n",
@@ -1707,11 +1687,11 @@ function I.synchrotron_formspec(state)
 			cu_2th and string.format("%.2f deg", cu_2th) or "unreachable")
 		.. string.format("<b>With lab Mo-K-alpha (0.7107 A):</b>  2*theta = %s\n\n",
 			mo_2th and string.format("%.2f deg", mo_2th) or "unreachable")
-		.. "<style color=#9FD8FF><b>Beamline Physics Note</b></style>\n"
+		.. "<style color=" .. UI.INFO_TEXT .. "><b>Beamline Physics Note</b></style>\n"
 		.. ht_escape(plane.note) .. "\n\n"
 		.. "<i>Raising E shortens lambda, compressing diffraction cones (smaller 2*theta) and shrinking d_min so fine atomic details fit onto the detector!</i>"
-	fs[#fs + 1] = "hypertext[8.6,5.55;7.35,4.1;sync_info;" .. detail .. "]"
-	fs[#fs + 1] = "button_exit[12.95,10.1;3.25,0.78;close;Close]"
+	fs[#fs + 1] = "box[8.55,5.58;7.50,5.02;" .. UI.WELL .. "]"
+	fs[#fs + 1] = "hypertext[8.75,5.76;7.10,4.66;sync_info;" .. detail .. "]"
 	return table.concat(fs)
 end
 
@@ -1939,45 +1919,41 @@ function I.geode_lab_formspec(state)
 	local st = state or I.default_geode_state(1)
 	local is_challenge = st.tab == "challenge"
 	local fs = {
-		"formspec_version[4]size[16.6,11.2]",
-		"bgcolor[#13121DF5;both;#00000060]",
-		"style_type[button;bgcolor=#2B2844;textcolor=#F4F2FF]",
-		"style[close;bgcolor=#3D4054]",
-		is_challenge and "style[tab_challenge;bgcolor=#5B3A8C;textcolor=#FFF8D6]"
-			or "style[tab_catalog;bgcolor=#5B3A8C;textcolor=#FFF8D6]",
-		"box[0.35,0.35;15.9,1.15;#201D35FF]",
-		"hypertext[0.55,0.44;8.8,0.98;hdr;<global size=14 color=#D2CEE8>"
-			.. "<style size=20 color=#C084FC><b>Crystal Mine — Mineral Identifier</b></style>\n"
-			.. "8 geode &amp; ore species: formulas, space groups, Mohs &amp; field testing]",
-		"button[9.50,0.52;2.95,0.75;tab_catalog;8 Mineral Cards]",
-		"button[12.60,0.52;3.50,0.75;tab_challenge;Field ID Challenge]",
+		UI.preamble(16.6, 11.2),
+		UI.header(16.6, "Crystal Mine — Mineral Identifier",
+			"8 geode &amp; ore species: formulas, space groups, Mohs hardness &amp; field testing",
+			{ sub_raw = true, close_name = "close" }),
+		is_challenge and UI.style_primary("tab_challenge") or UI.style_primary("tab_catalog"),
+		"button[0.35,1.65;3.80,0.68;tab_catalog;8 Mineral Cards]",
+		"button[4.35,1.65;4.20,0.68;tab_challenge;Field ID Challenge]",
 	}
 
 	if not is_challenge then
 		local sp = I.GEODE_BY_ID[st.selected] or I.GEODE_SPECIES[1]
-		fs[#fs + 1] = "box[0.4,1.72;15.8,4.95;#0E0D18FF]"
-		fs[#fs + 1] = "box[0.62,1.95;0.55,4.45;" .. sp.color .. "FF]"
-		local card = "<global size=15 color=#F0EEFA>"
+		fs[#fs + 1] = "box[0.35,2.50;15.90,5.00;" .. UI.WELL .. "]"
+		fs[#fs + 1] = "box[0.58,2.72;0.52,4.55;" .. sp.color .. "FF]"
+		local card = "<global size=15 color=" .. UI.TEXT .. ">"
 			.. "<style size=20 color=" .. sp.color .. "><b>" .. ht_escape(sp.name) .. "</b></style>   (" .. ht_escape(sp.formula) .. ")\n"
 			.. "<b>Crystal System:</b> " .. ht_escape(sp.system)
-			.. "   |   <b>Space Group:</b> <style color=#FFD866><b>" .. ht_escape(sp.space_group) .. "</b></style>"
+			.. "   |   <b>Space Group:</b> <style color=" .. UI.TITLE .. "><b>" .. ht_escape(sp.space_group) .. "</b></style>"
 			.. "   (Point Group: <b>" .. ht_escape(sp.point_group) .. "</b>)\n"
 			.. "<b>Mohs Hardness:</b> " .. ht_escape(sp.mohs)
 			.. "   |   <b>Luster:</b> " .. ht_escape(sp.luster) .. "\n"
 			.. "<b>Cleavage / Fracture:</b> " .. ht_escape(sp.cleavage) .. "\n"
 			.. "<b>Crystal Habit:</b> " .. ht_escape(sp.habit) .. "\n\n"
-			.. "<style color=#9FD8FF><b>Mine Assay Note</b></style>\n" .. ht_escape(sp.note)
-		fs[#fs + 1] = "hypertext[1.4,1.92;14.55,4.55;geo_card;" .. card .. "]"
-		fs[#fs + 1] = "label[0.45,6.92;Inspect any of the 8 Underground Mine Crystal Species:]"
+			.. "<style color=" .. UI.INFO_TEXT .. "><b>Mine Assay Note</b></style>\n" .. ht_escape(sp.note)
+		fs[#fs + 1] = "hypertext[1.35,2.70;14.65,4.62;geo_card;" .. card .. "]"
+		fs[#fs + 1] = "box[0.35,7.68;15.90,3.12;" .. UI.PANEL .. "]"
+		fs[#fs + 1] = "label[0.55,7.94;Inspect any of the 8 Underground Mine Crystal Species:]"
 		for idx, item in ipairs(I.GEODE_SPECIES) do
 			local col = (idx - 1) % 4
 			local row = math.floor((idx - 1) / 4)
-			local bx = 0.4 + col * 3.98
-			local by = 7.25 + row * 1.15
+			local bx = 0.52 + col * 3.92
+			local by = 8.28 + row * 1.16
 			if item.id == sp.id then
-				fs[#fs + 1] = "style[geo_" .. item.id .. ";bgcolor=#4C3478;textcolor=#FFF8D6]"
+				fs[#fs + 1] = UI.style_primary("geo_" .. item.id)
 			end
-			fs[#fs + 1] = string.format("button[%.2f,%.2f;3.82,0.95;geo_%s;%s]",
+			fs[#fs + 1] = string.format("button[%.2f,%.2f;3.78,0.98;geo_%s;%s]",
 				bx, by, item.id, I.formspec_escape(item.name .. "\nMohs " .. item.mohs))
 		end
 	else
@@ -1985,23 +1961,20 @@ function I.geode_lab_formspec(state)
 		local score = math.max(0, math.floor(tonumber(st.score) or 0))
 		local notice = tostring(st.notice or "")
 		local target = I.GEODE_SPECIES[tidx] or I.GEODE_SPECIES[1]
-		local banner_col = st.solved and "#184A38FF" or "#292244FF"
-		fs[#fs + 1] = "box[0.4,1.72;15.8,0.85;" .. banner_col .. "]"
-		fs[#fs + 1] = "hypertext[0.65,1.88;12.2,0.6;ch_stat;<global size=14 color=#F4F2FF><b>Unknown Geode #"
+		local banner_col = st.solved and UI.CARD_OK or UI.PANEL
+		fs[#fs + 1] = "box[0.35,2.50;15.90,0.88;" .. banner_col .. "]"
+		fs[#fs + 1] = "hypertext[0.60,2.66;12.20,0.60;ch_stat;<global size=14 color=" .. UI.TEXT .. "><b>Unknown Geode #"
 			.. tidx .. "</b>  |  Identified: <b>" .. score .. "</b>  —  " .. ht_escape(notice) .. "]"
-		fs[#fs + 1] = "style[next_specimen;bgcolor=#2C5548;textcolor=#E8FFF4]"
-		fs[#fs + 1] = "button[13.0,1.82;3.0,0.65;next_specimen;Next Specimen >]"
+		fs[#fs + 1] = UI.style_accent("next_specimen")
+		fs[#fs + 1] = "button[13.05,2.60;3.02,0.68;next_specimen;Next Specimen >]"
 
 		-- 3 interactive step buttons
-		local s1_col = st.step_hardness and "bgcolor=#1F5A45;textcolor=#E8FFF4" or "bgcolor=#33415C;textcolor=#F0F5FF"
-		local s2_col = st.step_cleavage and "bgcolor=#1F5A45;textcolor=#E8FFF4" or "bgcolor=#33415C;textcolor=#F0F5FF"
-		local s3_col = st.step_habit and "bgcolor=#1F5A45;textcolor=#E8FFF4" or "bgcolor=#33415C;textcolor=#F0F5FF"
-		fs[#fs + 1] = "style[test_hardness;" .. s1_col .. "]"
-		fs[#fs + 1] = "style[test_cleavage;" .. s2_col .. "]"
-		fs[#fs + 1] = "style[test_habit;" .. s3_col .. "]"
-		fs[#fs + 1] = "button[0.4,2.78;5.1,0.78;test_hardness;1. Test Mohs Hardness]"
-		fs[#fs + 1] = "button[5.75,2.78;5.1,0.78;test_cleavage;2. Inspect Cleavage & Luster]"
-		fs[#fs + 1] = "button[11.1,2.78;5.1,0.78;test_habit;3. Check Habit & Symmetry]"
+		if st.step_hardness then fs[#fs + 1] = UI.style_primary("test_hardness") end
+		if st.step_cleavage then fs[#fs + 1] = UI.style_primary("test_cleavage") end
+		if st.step_habit then fs[#fs + 1] = UI.style_primary("test_habit") end
+		fs[#fs + 1] = "button[0.35,3.56;5.15,0.78;test_hardness;1. Test Mohs Hardness]"
+		fs[#fs + 1] = "button[5.72,3.56;5.15,0.78;test_cleavage;2. Inspect Cleavage & Luster]"
+		fs[#fs + 1] = "button[11.10,3.56;5.15,0.78;test_habit;3. Check Habit & Symmetry]"
 
 		-- Revealed field assay log
 		local c1 = st.step_hardness and ht_escape(target.mohs_clue) or "<i>Untested — click Step 1 to run a Mohs scratch test.</i>"
@@ -2010,27 +1983,27 @@ function I.geode_lab_formspec(state)
 		local c3 = st.step_habit and (ht_escape(target.habit) .. "  |  <b>System:</b> " .. ht_escape(target.system)
 			.. " (" .. ht_escape(target.space_group) .. ")")
 			or "<i>Untested — click Step 3 to measure crystal habit and symmetry.</i>"
-		fs[#fs + 1] = "box[0.4,3.75;15.8,2.95;#0D0C17FF]"
-		fs[#fs + 1] = "hypertext[0.65,3.95;15.3,2.58;clues;<global size=14 color=#E8E4F8>"
+		fs[#fs + 1] = "box[0.35,4.52;15.90,2.98;" .. UI.WELL .. "]"
+		fs[#fs + 1] = "hypertext[0.65,4.72;15.30,2.60;clues;<global size=14 color=" .. UI.TEXT .. ">"
 			.. "<b>Step 1 — Hardness:</b> " .. c1 .. "\n\n"
 			.. "<b>Step 2 — Cleavage &amp; Luster:</b> " .. c2 .. "\n\n"
 			.. "<b>Step 3 — Crystal Habit:</b> " .. c3 .. "]"
 
-		fs[#fs + 1] = "label[0.45,6.92;Identify this unknown geode specimen:]"
+		fs[#fs + 1] = "box[0.35,7.68;15.90,3.12;" .. UI.PANEL .. "]"
+		fs[#fs + 1] = "label[0.55,7.94;Identify this unknown geode specimen:]"
 		for idx, item in ipairs(I.GEODE_SPECIES) do
 			local col = (idx - 1) % 4
 			local row = math.floor((idx - 1) / 4)
-			local bx = 0.4 + col * 3.98
-			local by = 7.25 + row * 1.15
+			local bx = 0.52 + col * 3.92
+			local by = 8.28 + row * 1.16
 			if st.solved and item.id == target.id then
-				fs[#fs + 1] = "style[guess_" .. item.id .. ";bgcolor=#1E6049;textcolor=#E8FFF4]"
+				fs[#fs + 1] = UI.style_primary("guess_" .. item.id)
 			end
-			fs[#fs + 1] = string.format("button[%.2f,%.2f;3.82,0.95;guess_%s;%s]",
+			fs[#fs + 1] = string.format("button[%.2f,%.2f;3.78,0.98;guess_%s;%s]",
 				bx, by, item.id, I.formspec_escape(item.name))
 		end
 	end
 
-	fs[#fs + 1] = "button_exit[12.95,10.08;3.25,0.78;close;Close]"
 	return table.concat(fs)
 end
 
@@ -2103,43 +2076,39 @@ function I.glasshouse_formspec(topic_id)
 	local id = (type(topic_id) == "string" and I.GLASSHOUSE_BY_ID[topic_id]) and topic_id or I.GLASSHOUSE_TOPICS[1].id
 	local tp = I.GLASSHOUSE_BY_ID[id]
 	local fs = {
-		"formspec_version[4]size[16.2,10.8]",
-		"bgcolor[#0F1D18F5;both;#00000060]",
-		"style_type[button;bgcolor=#1E3A30;textcolor=#ECFFF6]",
-		"style[close;bgcolor=#334640]",
-		"box[0.35,0.35;15.5,1.15;#172E26FF]",
-		"hypertext[0.55,0.44;15.1,0.98;hdr;<global size=14 color=#C8EAE0>"
-			.. "<style size=20 color=#6EE7B7><b>Botanical &amp; Natural Symmetry Conservatory Guide</b></style>\n"
-			.. "Explore 5 real biological &amp; mineral symmetry phenomena — from golden-angle sunflowers to icosahedral radiolarians]",
+		UI.preamble(16.2, 10.8),
+		UI.header(16.2, "Botanical & Natural Symmetry Conservatory Guide",
+			"Explore 5 real biological &amp; mineral symmetry phenomena — from golden-angle sunflowers to icosahedral radiolarians",
+			{ sub_raw = true, close_name = "close" }),
+		-- Left sidebar: 5 topic buttons
+		"box[0.35,1.68;5.35,8.76;" .. UI.PANEL .. "]",
+		"label[0.55,1.94;Natural Phenomena (5):]",
 	}
 
-	-- Left sidebar: 5 topic buttons
-	fs[#fs + 1] = "label[0.45,1.72;Natural Phenomena (5):]"
 	for idx, item in ipairs(I.GLASSHOUSE_TOPICS) do
-		local by = 2.02 + (idx - 1) * 1.48
+		local by = 2.26 + (idx - 1) * 1.56
 		if item.id == id then
-			fs[#fs + 1] = "style[gh_" .. item.id .. ";bgcolor=#15604B;textcolor=#FFF8D6]"
+			fs[#fs + 1] = UI.style_primary("gh_" .. item.id)
 		end
-		fs[#fs + 1] = string.format("button[0.4,%.2f;5.10,1.26;gh_%s;%s]",
+		fs[#fs + 1] = string.format("button[0.52,%.2f;5.00,1.34;gh_%s;%s]",
 			by, item.id, I.formspec_escape(idx .. ". " .. item.title))
 	end
 
 	-- Right detail conservatory card
-	fs[#fs + 1] = "box[5.75,1.72;10.10,7.75;#0A1411FF]"
-	fs[#fs + 1] = "box[5.95,1.95;9.70,0.14;" .. tp.color .. "FF]"
-	local body = "<global size=15 color=#E8F6F0>"
+	fs[#fs + 1] = "box[5.90,1.68;9.95,8.76;" .. UI.WELL .. "]"
+	fs[#fs + 1] = "box[6.12,1.92;9.50,0.12;" .. tp.color .. "FF]"
+	local body = "<global size=15 color=" .. UI.TEXT .. ">"
 		.. "<style size=21 color=" .. tp.color .. "><b>" .. ht_escape(tp.title) .. "</b></style>\n"
-		.. "<b>Symmetry Classification:</b> <style color=#FDE68A><b>" .. ht_escape(tp.symmetry) .. "</b></style>\n"
+		.. "<b>Symmetry Classification:</b> <style color=" .. UI.TITLE .. "><b>" .. ht_escape(tp.symmetry) .. "</b></style>\n"
 		.. "<b>Characteristic Angle:</b> " .. string.format("%.3f deg", tp.angle_deg)
 		.. "   |   <b>Regime:</b> " .. ht_escape(tp.category) .. "\n\n"
-		.. "<style color=#6EE7B7><b>How It Works</b></style>\n"
+		.. "<style color=" .. UI.OK_TEXT .. "><b>How It Works</b></style>\n"
 		.. ht_escape(tp.summary) .. "\n\n"
-		.. "<style color=#93C5FD><b>Crystallographic Comparison</b></style>\n"
+		.. "<style color=" .. UI.INFO_TEXT .. "><b>Crystallographic Comparison</b></style>\n"
 		.. ht_escape(tp.detail) .. "\n\n"
-		.. "<style color=#FCD34D><b>Where to Explore in crystalminer</b></style>\n"
+		.. "<style color=" .. UI.WARN_TEXT .. "><b>Where to Explore in crystalminer</b></style>\n"
 		.. ht_escape(tp.connection)
-	fs[#fs + 1] = "hypertext[6.00,2.22;9.60,7.05;gh_body;" .. body .. "]"
-	fs[#fs + 1] = "button_exit[12.6,9.72;3.25,0.78;close;Close]"
+	fs[#fs + 1] = "hypertext[6.15,2.20;9.45,8.00;gh_body;" .. body .. "]"
 	return table.concat(fs)
 end
 
@@ -2310,24 +2279,21 @@ function I.continent_atlas_formspec(player_pos, player_tier, notice)
 		if w.tier <= tier then unlocked_cnt = unlocked_cnt + 1 end
 	end
 	local tier_bg = {
-		[1] = "#1E4D5C",
-		[2] = "#2B4C7E",
-		[3] = "#4E3474",
-		[4] = "#215C46",
+		[1] = "#1E4D5CFF",
+		[2] = "#2B4C7EFF",
+		[3] = "#4E3474FF",
+		[4] = "#165246FF",
 	}
 
+	local sub_ht = string.format("<b>Your Tier:</b> %d (%d/23 worlds unlocked)   |   <b>Here:</b> %s (%d, %d, %d)   |   <b>Nearest:</b> %s (%.0f m)",
+		tier, unlocked_cnt, ht_escape(loc.label), math.floor(p.x or 0), math.floor(p.y or 1), math.floor(p.z or 0),
+		ht_escape(loc.nearest_world.name), loc.nearest_dist)
+
 	local fs = {
-		"formspec_version[4]size[17.4,11.6]",
-		"bgcolor[#0E1420F5;both;#00000060]",
-		"style_type[button;bgcolor=#232E45;textcolor=#F0F5FF]",
-		"style[close;bgcolor=#3D4356]",
-		"box[0.35,0.35;16.7,1.25;#172136FF]",
-		"hypertext[0.55,0.44;16.3,1.08;hdr;<global size=14 color=#C8D8F0>"
-			.. "<style size=20 color=#FFD866><b>5x5 Symmetry Continent Atlas</b></style>"
-			.. string.format("   |   <b>Your Tier:</b> %d   (%d / 23 worlds unlocked for building)\n", tier, unlocked_cnt)
-			.. string.format("<b>Current Position:</b> %s  (X=%d, Y=%d, Z=%d)   |   <b>Nearest World:</b> %s (%.0f m)",
-				ht_escape(loc.label), math.floor(p.x or 0), math.floor(p.y or 1), math.floor(p.z or 0),
-				ht_escape(loc.nearest_world.name), loc.nearest_dist) .. "]",
+		UI.preamble(17.4, 11.6),
+		UI.header(17.4, "5x5 Symmetry Continent Atlas", sub_ht, {
+			sub_raw = true, close_name = "close",
+		}),
 	}
 
 	-- Connected Crystal Avenue neighbors strip
@@ -2342,15 +2308,15 @@ function I.continent_atlas_formspec(player_pos, player_tier, notice)
 		and ("<b>Crystal Avenue Connections:</b> " .. table.concat(nb_parts, "   |   "))
 		or "<b>Crystal Avenues:</b> Travel to any unlocked Symmetry World below (160 m spacing along N/S/E/W roads) or warp across Symmetry Town!"
 	if type(notice) == "string" and notice ~= "" then
-		nb_line = "<style color=#FDE68A><b>" .. ht_escape(notice) .. "</b></style>\n" .. nb_line
+		nb_line = "<style color=" .. UI.WARN_TEXT .. "><b>" .. ht_escape(notice) .. "</b></style>\n" .. nb_line
 	end
-	fs[#fs + 1] = "box[0.35,1.72;16.7,0.92;#10192BFF]"
-	fs[#fs + 1] = "hypertext[0.55,1.82;16.3,0.75;atlas_nb;<global size=13 color=#D8E4F8>" .. nb_line .. "]"
+	fs[#fs + 1] = "box[0.35,1.68;16.70,0.92;" .. UI.WELL .. "]"
+	fs[#fs + 1] = "hypertext[0.55,1.78;16.30,0.75;atlas_nb;<global size=13 color=" .. UI.TEXT .. ">" .. nb_line .. "]"
 
 	-- 5x5 grid: Row 5 (North, Z=1040) at top -> Row 1 (South, Z=400) at bottom
-	fs[#fs + 1] = "label[0.42,2.82;North (Z=1040) at top · Click any UNLOCKED world for instant travel (distance shown in blocks):]"
+	fs[#fs + 1] = "label[0.42,2.80;North (Z=1040) at top · Click any UNLOCKED world for instant travel (distance shown in blocks):]"
 	for row = 5, 1, -1 do
-		local by = 3.06 + (5 - row) * 1.24
+		local by = 3.04 + (5 - row) * 1.24
 		for col = 1, 5 do
 			local bx = 0.35 + (col - 1) * 3.38
 			local w = I.CONTINENT_GRID[col .. "," .. row]
@@ -2358,34 +2324,37 @@ function I.continent_atlas_formspec(player_pos, player_tier, notice)
 				local is_open = (w.tier <= tier)
 				local is_here = (loc.current_world and loc.current_world.id == w.id)
 				local d = math.floor(I.continent_distance(p, w) + 0.5)
-				local bg = is_here and "#8A5A16" or (is_open and (tier_bg[w.tier] or "#244862") or "#1C2230")
-				local fg = is_here and "#FFFBE0" or (is_open and "#F2F8FF" or "#8290A8")
-				fs[#fs + 1] = "style[atlas_" .. w.id .. ";bgcolor=" .. bg .. ";textcolor=" .. fg .. "]"
+				if is_here then
+					fs[#fs + 1] = UI.style_accent("atlas_" .. w.id)
+				elseif is_open then
+					fs[#fs + 1] = "style[atlas_" .. w.id .. ";bgcolor=" .. (tier_bg[w.tier] or UI.BTN) .. ";textcolor=" .. UI.BTN_TEXT .. "]"
+				else
+					fs[#fs + 1] = UI.style_disabled("atlas_" .. w.id)
+				end
 				local badge = is_here and "HERE" or (is_open and ("T" .. w.tier) or ("T" .. w.tier .. " Lock"))
 				local lbl = string.format("%s [%s]\n%s · %dm", w.short, w.symbol, badge, d)
-				fs[#fs + 1] = string.format("button[%.2f,%.2f;3.24,1.1;atlas_%s;%s]",
+				fs[#fs + 1] = string.format("button[%.2f,%.2f;3.24,1.10;atlas_%s;%s]",
 					bx, by, w.id, I.formspec_escape(lbl))
 			else
-				fs[#fs + 1] = string.format("box[%.2f,%.2f;3.24,1.1;#121B28FF]", bx, by)
+				fs[#fs + 1] = string.format("box[%.2f,%.2f;3.24,1.10;%s]", bx, by, UI.PANEL)
 				local wild_txt = (col == 4)
-					and "<global size=11 color=#8FA4C2><b>Crystal Highlands</b>\nAmethyst peaks &amp; wild geode caves"
-					or "<global size=11 color=#8FA4C2><b>Compass: N=Row5</b>\n4 Junctions: (480/800, 480/800)"
+					and "<global size=11 color=" .. UI.MUTED .. "><b>Crystal Highlands</b>\nAmethyst peaks &amp; wild geode caves"
+					or "<global size=11 color=" .. UI.MUTED .. "><b>Compass: N=Row5</b>\n4 Junctions: (480/800, 480/800)"
 				fs[#fs + 1] = string.format("hypertext[%.2f,%.2f;3.05,0.95;wild_%d_%d;%s]",
-					bx + 0.1, by + 0.1, col, row, wild_txt)
+					bx + 0.10, by + 0.10, col, row, wild_txt)
 			end
 		end
 	end
 
-	-- Bottom Town Hub one-click quick travel strip
+	-- Bottom Town Hub one-click quick travel strip (5 evenly-spaced primary buttons)
 	fs[#fs + 1] = "label[0.42,9.38;Symmetry Town & Museum Hub Quick Travel:]"
 	for i, hub in ipairs(I.ATLAS_HUB_DESTS) do
-		local bx = 0.35 + (i - 1) * 2.75
+		local bx = 0.35 + (i - 1) * 3.38
 		local d = math.floor(I.continent_distance(p, hub) + 0.5)
-		fs[#fs + 1] = "style[hub_" .. hub.id .. ";bgcolor=#1E4A4A;textcolor=#E8FFF8]"
-		fs[#fs + 1] = string.format("button[%.2f,9.65;2.62,0.90;hub_%s;%s]",
+		fs[#fs + 1] = UI.style_primary("hub_" .. hub.id)
+		fs[#fs + 1] = string.format("button[%.2f,9.65;3.24,0.90;hub_%s;%s]",
 			bx, hub.id, I.formspec_escape(hub.short .. "\n(" .. d .. "m)"))
 	end
-	fs[#fs + 1] = "button_exit[14.25,9.65;2.8,0.90;close;Close]"
 	fs[#fs + 1] = "label[0.42,10.85;Tier Badges: T1 Single Ops | T2 Combining | T3 3D & Cubic | T4 Lattices, Screws, Glides & Tiles (unlock via /quiz)]"
 	return table.concat(fs)
 end

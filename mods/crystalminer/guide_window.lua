@@ -2,6 +2,7 @@
 -- a player arrives somewhere (the Gate, the Try-it Pad, each world), and again with /explain.
 
 local cm = crystalminer
+local UI = cm.load("ui_theme")
 local GD = cm.GUIDES
 local L = cm.L
 local modpath = core.get_modpath(core.get_current_modname())
@@ -32,30 +33,35 @@ end
 function cm.guide_formspec(id, extra, locked)
 	local g = GD[id]
 	local pic = picture(id)
-	-- Sized for a 1280x800 screen at default GUI scaling: the formspec then gets about 53 pixels per
-	-- unit, so the text column is about 540 pixels wide and the title, the summary and every step
-	-- fit without scrolling. "What you will see" and "The word for it" follow below.
-	local text_x = pic and 6.3 or 0.5
-	local text_w = pic and 10.2 or 16
-	local parts = { "<global size=16 color=#F0F0F0>",
-		"<style size=22 color=#FFD866><b>" .. esc(g.title) .. "</b></style>\n\n",
-		locked and ("<style color=#FFB070>" .. esc(locked) .. "</style>\n\n") or "",
-		esc(g.what), "\n\n", "<style color=#9FD8FF><b>What to do</b></style>\n" }
+	local parts = { "<global size=16 color=" .. UI.TEXT .. ">",
+		locked and ("<style color=" .. UI.WARN_TEXT .. "><b>" .. esc(locked) .. "</b></style>\n\n") or "",
+		esc(g.what), "\n\n", "<style color=" .. UI.INFO_TEXT .. "><b>What to do</b></style>\n" }
 	for i, s in ipairs(g.steps) do parts[#parts + 1] = "<b>" .. i .. ".</b> " .. esc(s) .. "\n" end
-	parts[#parts + 1] = "\n<style color=#9FD8FF><b>What you will see</b></style>\n" .. esc(g.see) .. "\n\n"
+	parts[#parts + 1] = "\n<style color=" .. UI.INFO_TEXT .. "><b>What you will see</b></style>\n" .. esc(g.see) .. "\n\n"
 	if g.example then
-		parts[#parts + 1] = "<style color=#9FD8FF><b>In the real world</b></style>\n" .. esc(g.example) .. "\n\n"
+		parts[#parts + 1] = "<style color=" .. UI.INFO_TEXT .. "><b>In the real world</b></style>\n" .. esc(g.example) .. "\n\n"
 	end
-	parts[#parts + 1] = "<style color=#9FD8FF><b>The word for it</b></style>\n" .. esc(g.word) .. "\n"
+	parts[#parts + 1] = "<style color=" .. UI.INFO_TEXT .. "><b>The word for it</b></style>\n" .. esc(g.word) .. "\n"
 	if extra and #extra > 0 then
-		parts[#parts + 1] = "\n<style color=#9FD8FF><b>More, for your tier</b></style>\n"
+		parts[#parts + 1] = "\n<style color=" .. UI.INFO_TEXT .. "><b>More, for your tier</b></style>\n"
 		for _, l in ipairs(extra) do parts[#parts + 1] = esc(l) .. "\n" end
 	end
-	local fs = { "formspec_version[4]size[17,10.4]bgcolor[#141A26F0;both;#00000060]",
-		"hypertext[" .. text_x .. ",0.4;" .. text_w .. ",8.6;guide;" .. table.concat(parts) .. "]",
-		"button_exit[" .. (17 - 5.4) .. ",9.3;5,0.8;ok;OK, let's go]",
-		"label[0.5,9.7;" .. core.formspec_escape("Type /explain to see this again.") .. "]" }
-	if pic then table.insert(fs, 2, "image[0.4,0.6;5.6,5.6;" .. pic .. "]") end
+	local fs = {
+		UI.preamble(17.0, 10.4),
+		UI.header(17.0, g.title, "Field Guide  ·  Type /explain anytime to view these steps again", { close_name = "close" }),
+		UI.style_primary("ok"),
+	}
+	if pic then
+		fs[#fs + 1] = "box[0.35,1.68;5.90,7.40;" .. UI.PANEL .. "]"
+		fs[#fs + 1] = "image[0.50,2.50;5.60,5.60;" .. pic .. "]"
+		fs[#fs + 1] = "box[6.45,1.68;10.20,7.40;" .. UI.WELL .. "]"
+		fs[#fs + 1] = "hypertext[6.70,1.90;9.70,6.96;guide;" .. table.concat(parts) .. "]"
+	else
+		fs[#fs + 1] = "box[0.35,1.68;16.30,7.40;" .. UI.WELL .. "]"
+		fs[#fs + 1] = "hypertext[0.65,1.90;15.70,6.96;guide;" .. table.concat(parts) .. "]"
+	end
+	fs[#fs + 1] = "hypertext[0.45,9.50;10.80,0.48;gfoot;<global size=13 color=" .. UI.MUTED .. ">Type <b>/explain</b> to see this again.]"
+	fs[#fs + 1] = "button_exit[11.65,9.28;5.00,0.78;ok;OK, let's go]"
 	return table.concat(fs)
 end
 

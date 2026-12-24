@@ -2552,25 +2552,29 @@ local function run()
 			ensure_auth("navigator", { interact = true, shout = true })
 			for _, cb in ipairs(core.registered_on_joinplayers) do cb(nav_p) end
 
-			-- 1. Join enables minimap & minimap_radar flags, configures 4 modes (0-indexed surface 2D), and shows top-center compass HUD.
+			-- 1. Join enables minimap & minimap_radar flags, configures 4 modes (0-indexed surface 2D),
+			--    and shows right-aligned below-minimap compass HUD (zero top-left/top-center chat overlap).
 			local fl = nav_p:hud_get_flags()
-			local compass_cnt, top_right_zone_cnt = 0, 0
+			local compass_cnt, top_center_cnt, below_minimap_ok = 0, 0, true
 			for _, h in pairs(nav_p.state.huds) do
-				if h.type == "text" and h.position and h.position.x == 0.5 and h.position.y == 0 then
+				if h.type == "text" and h.position and h.position.x == 1 and h.position.y == 0 then
 					compass_cnt = compass_cnt + 1
-				elseif h.type == "text" and h.position and h.position.x == 1 and h.position.y == 0 then
-					top_right_zone_cnt = top_right_zone_cnt + 1
+					if not (h.alignment and h.alignment.x == -1 and h.offset and h.offset.y >= 220) then
+						below_minimap_ok = false
+					end
+				elseif h.type == "text" and h.position and h.position.x == 0.5 and h.position.y == 0 then
+					top_center_cnt = top_center_cnt + 1
 				end
 			end
-			check("navigation join: minimap & radar flags enabled, 4 modes configured (index 0 surface), top-center compass HUD active, zero top-right overlap",
+			check("navigation join: minimap & radar flags enabled, 4 modes configured (index 0 surface), right-aligned below-minimap compass HUD active, zero top-center chat overlap",
 				fl.minimap == true and fl.minimap_radar == true
 				and type(nav_p.state.minimap_modes) == "table" and #nav_p.state.minimap_modes == 4
 				and nav_p.state.minimap_selected == 0
-				and compass_cnt == 2 and top_right_zone_cnt == 0,
-				string.format("minimap=%s radar=%s modes=%d sel=%s compass=%d top_right=%d",
+				and compass_cnt == 2 and below_minimap_ok and top_center_cnt == 0,
+				string.format("minimap=%s radar=%s modes=%d sel=%s compass=%d below=%s top_center=%d",
 					tostring(fl.minimap), tostring(fl.minimap_radar),
 					type(nav_p.state.minimap_modes) == "table" and #nav_p.state.minimap_modes or 0,
-					tostring(nav_p.state.minimap_selected), compass_cnt, top_right_zone_cnt))
+					tostring(nav_p.state.minimap_selected), compass_cnt, tostring(below_minimap_ok), top_center_cnt))
 
 			-- 2. /map opens crystalminer:world_map across all 3 tabs with zero 4/m leaks and respects all 5 protected dialogs.
 			local map_cmd = core.registered_chatcommands.map
@@ -2627,6 +2631,12 @@ local function run()
 			local ok_mm_r = mm_cmd.func("navigator", "radar") and nav_p.state.minimap_selected == 2
 			local ok_mm_w = mm_cmd.func("navigator", "wide") and nav_p.state.minimap_selected == 1
 			local ok_mm_o = mm_cmd.func("navigator", "off") and nav_p.state.minimap_selected == 3
+			local compact_y_ok = true
+			for _, h in pairs(nav_p.state.huds) do
+				if h.type == "text" and h.position and h.position.x == 1 and h.position.y == 0 then
+					if not (h.offset and h.offset.y <= 36) then compact_y_ok = false end
+				end
+			end
 			local ok_mm_on = mm_cmd.func("navigator", "on") and nav_p.state.minimap_selected == 0
 			-- Auto-radar when descending underground, auto-surface on return
 			nav_p:set_pos({ x = 146, y = cm.GROUND_Y - 18, z = -76 })
@@ -2639,22 +2649,22 @@ local function run()
 			cmp_cmd.func("navigator", "off")
 			local off_cnt = 0
 			for _, h in pairs(nav_p.state.huds) do
-				if h.position and h.position.x == 0.5 and h.position.y == 0 then off_cnt = off_cnt + 1 end
+				if h.type == "text" and h.position and h.position.x == 1 and h.position.y == 0 then off_cnt = off_cnt + 1 end
 			end
 			cmp_cmd.func("navigator", "on")
 			local on_cnt = 0
 			for _, h in pairs(nav_p.state.huds) do
-				if h.position and h.position.x == 0.5 and h.position.y == 0 then on_cnt = on_cnt + 1 end
+				if h.type == "text" and h.position and h.position.x == 1 and h.position.y == 0 then on_cnt = on_cnt + 1 end
 			end
 			local board_fs = cm.board_formspec("navigator")
 			local sup_fs = cm.support_formspec("navigator")
 			local ui_btns_ok = board_fs:find("open_map", 1, true) ~= nil and board_fs:find("Return to Museum", 1, true) ~= nil
 				and sup_fs:find("open_map", 1, true) ~= nil and sup_fs:find("Return to Museum", 1, true) ~= nil
-			check("navigation commands & UI: /minimap modes + underground auto-radar, /compass toggle, /home, and I-board & /support map buttons",
-				ok_mm_r and ok_mm_w and ok_mm_o and ok_mm_on and auto_radar_ok and home_ok and off_cnt == 0 and on_cnt == 2 and ui_btns_ok,
-				string.format("mm=%s/%s/%s/%s auto=%s home=%s cmp=%d->%d ui=%s",
+			check("navigation commands & UI: /minimap modes + compact compass shift + underground auto-radar, /compass toggle, /home, and I-board & /support map buttons",
+				ok_mm_r and ok_mm_w and ok_mm_o and compact_y_ok and ok_mm_on and auto_radar_ok and home_ok and off_cnt == 0 and on_cnt == 2 and ui_btns_ok,
+				string.format("mm=%s/%s/%s/%s compact=%s auto=%s home=%s cmp=%d->%d ui=%s",
 					tostring(ok_mm_r), tostring(ok_mm_w), tostring(ok_mm_o), tostring(ok_mm_on),
-					tostring(auto_radar_ok), tostring(home_ok), off_cnt, on_cnt, tostring(ui_btns_ok)))
+					tostring(compact_y_ok), tostring(auto_radar_ok), tostring(home_ok), off_cnt, on_cnt, tostring(ui_btns_ok)))
 			for _, cb in ipairs(core.registered_on_leaveplayers) do pcall(cb, nav_p) end
 		end)
 

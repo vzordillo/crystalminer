@@ -5,6 +5,7 @@
 -- Structures come from structures.lua (one block per atom, scale 2); content.lua holds the text.
 
 local cm = crystalminer
+local UI = cm.load("ui_theme")
 local content, S = cm.content, cm.S
 local M = dofile(core.get_modpath("crystalminer") .. "/structures.lua")
 local say = cm.say
@@ -52,21 +53,34 @@ local pending_clue = {}
 
 local function clue_formspec(ex, feedback)
 	local c = ex.clue
-	local fs = { "formspec_version[4]size[11,", 3.2 + (feedback and 1 or 0) + 0.95 * #c.options, "]",
-		"position[0.5,0.97]anchor[0.5,1]bgcolor[#1E2433E6;false]",
-		"label[0.4,0.5;", core.formspec_escape("Clue crystal: " .. ex.name), "]",
-		"textarea[0.4,0.9;10.2,1.2;;;", core.formspec_escape(c.q), "]" }
-	local y = 2.2
+	local w = 12.0
+	local q_y, q_h = 1.24, 1.32
+	local cy = q_y + q_h + 0.16
+	local fb_h = feedback and 0.98 or 0
+	if feedback then cy = cy + fb_h + 0.16 end
+	local h = cy + 0.92 * #c.options + 0.24
+	local fs = {
+		UI.preamble(w, h, { compact = true }),
+		UI.compact_header(w, "Clue Crystal · " .. ex.name, "Gallery 3 Atomic Model"),
+		string.format("box[0.35,%.2f;11.30,%.2f;%s]", q_y, q_h, UI.WELL),
+		string.format("hypertext[0.55,%.2f;10.90,%.2f;clue_q;<global size=15 color=%s>%s]",
+			q_y + 0.12, q_h - 0.18, UI.TEXT, UI.ht_esc(c.q)),
+	}
+	local y = q_y + q_h + 0.16
 	if feedback then
-		fs[#fs + 1] = "textarea[0.4," .. y .. ";10.2,0.9;;;" .. core.formspec_escape(feedback) .. "]"
-		y = y + 1
+		fs[#fs + 1] = string.format("box[0.35,%.2f;11.30,%.2f;%s]", y, fb_h, UI.CARD_ERR)
+		fs[#fs + 1] = string.format("hypertext[0.55,%.2f;10.90,%.2f;clue_fb;<global size=14 color=%s>%s]",
+			y + 0.12, fb_h - 0.18, UI.ERR_TEXT, UI.ht_esc(feedback))
+		y = y + fb_h + 0.16
 	end
 	for i, opt in ipairs(c.options) do
-		fs[#fs + 1] = "button[0.4," .. y .. ";10.2,0.8;c_" .. (i - 1) .. ";" .. core.formspec_escape(opt) .. "]"
-		y = y + 0.95
+		fs[#fs + 1] = string.format("button[0.35,%.2f;11.30,0.80;c_%d;%s]",
+			y, i - 1, core.formspec_escape(opt))
+		y = y + 0.92
 	end
 	return table.concat(fs)
 end
+cm.clue_formspec = clue_formspec
 
 local function exhibit_by_id(id)
 	for _, e in ipairs(EXHIBITS) do if e.ex.id == id then return e.ex end end

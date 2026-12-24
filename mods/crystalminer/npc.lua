@@ -5,6 +5,15 @@
 
 local cm = crystalminer
 local modpath = core.get_modpath("crystalminer")
+local UI
+do
+	local ok_u, loaded_u = pcall(function() return cm.load and cm.load("ui_theme") end)
+	if ok_u and type(loaded_u) == "table" then
+		UI = loaded_u
+	else
+		UI = assert(loadfile(modpath .. "/ui_theme.lua"))()
+	end
+end
 local R
 do
 	local ok, loaded = pcall(function()
@@ -227,7 +236,7 @@ function cm.npc_dialog_formspec(spec, line_idx)
 	local idx = math.max(1, math.min(total, tonumber(line_idx) or 1))
 	local text = lines[idx] or lines[1]
 	local title = spec.kind == "visitor" and "Museum Visitor" or (spec.name or "Guide")
-	local accent = spec.nametag_color or R.NAMETAG_COLORS[spec.kind] or "#F4EFE2"
+	local accent = spec.nametag_color or R.NAMETAG_COLORS[spec.kind] or UI.TITLE
 	local sub = spec.role_label or ""
 	if sub == title then sub = "" end
 	if spec.location and spec.location ~= "" then
@@ -236,37 +245,33 @@ function cm.npc_dialog_formspec(spec, line_idx)
 	local portrait = spec.portrait or R.portrait(spec.skin or "npc_visitor")
 	local is_square = (spec.skin == "npc_visitor" or spec.skin == "npc_desk")
 	local img_elem = is_square
-		and ("image[0.45,2.4;2.0,2.0;" .. core.formspec_escape(portrait) .. "]")
-		or ("image[0.65,1.8;1.6,3.2;" .. core.formspec_escape(portrait) .. "]")
+		and ("image[0.52,2.53;2.00,2.00;" .. core.formspec_escape(portrait) .. "]")
+		or ("image[0.72,1.93;1.60,3.20;" .. core.formspec_escape(portrait) .. "]")
 
 	local fs = {
-		"formspec_version[4]size[14.2,7.1]",
-		"bgcolor[#111827F5;both;#00000060]",
-		"style_type[button;bgcolor=#273449;textcolor=#F1F5F9]",
-		"style[npc_next;bgcolor=#2563EB;textcolor=#FFFFFF]",
-		"style[npc_action;bgcolor=#0F766E;textcolor=#FFFFFF]",
-		"style[npc_close;bgcolor=#334155;textcolor=#F1F5F9]",
-		"box[0.3,0.3;13.6,1.15;#1E293BFF]",
-		"hypertext[0.55,0.42;10.9,0.95;npc_hdr;<global size=15 color=#F8FAFC>"
-			.. "<style size=21 color=" .. accent .. "><b>" .. esc_ht(title) .. "</b></style>\n"
-			.. "<style size=13 color=#CBD5E1>" .. esc_ht(sub) .. "</style>]",
-		"hypertext[11.55,0.58;2.1,0.65;npc_pg;<global halign=right size=14 color=#94A3B8>"
+		UI.preamble(14.2, 7.1),
+		UI.header(14.2, title, sub, {
+			title_color = accent, close_name = "npc_close", reserve_right = 2.25, hdr_id = "npc_hdr",
+		}),
+		"hypertext[9.55,0.68;2.05,0.55;npc_pg;<global halign=right size=14 color=" .. UI.MUTED .. ">"
 			.. esc_ht("Tip " .. idx .. " / " .. total) .. "]",
-		"box[0.3,1.65;2.3,3.65;#182234FF]",
+		"box[0.35,1.68;2.35,3.70;" .. UI.PANEL .. "]",
 		img_elem,
-		"box[2.8,1.65;11.1,3.65;#0D1424FF]",
-		"hypertext[3.1,1.95;10.5,3.1;npc_speech;<global size=17 color=#F8FAFC>" .. esc_ht(text) .. "]",
+		"box[2.88,1.68;10.97,3.70;" .. UI.WELL .. "]",
+		"hypertext[3.18,1.95;10.37,3.15;npc_speech;<global size=17 color=" .. UI.TEXT .. ">" .. esc_ht(text) .. "]",
 	}
 
 	if spec.action and spec.action.label then
-		fs[#fs + 1] = "button[0.3,5.65;6.5,0.9;npc_action;" .. core.formspec_escape(spec.action.label) .. "]"
-		fs[#fs + 1] = "button[7.05,5.65;3.8,0.9;npc_next;"
+		fs[#fs + 1] = UI.style_primary("npc_action")
+		fs[#fs + 1] = "button[0.35,5.65;8.60,0.90;npc_action;" .. core.formspec_escape(spec.action.label) .. "]"
+		fs[#fs + 1] = "button[9.15,5.65;4.70,0.90;npc_next;"
 			.. core.formspec_escape("Next (" .. idx .. "/" .. total .. ") >") .. "]"
-		fs[#fs + 1] = "button_exit[11.1,5.65;2.8,0.9;npc_close;Close]"
 	else
-		fs[#fs + 1] = "button[0.3,5.65;7.2,0.9;npc_next;"
+		fs[#fs + 1] = UI.style_primary("npc_next")
+		fs[#fs + 1] = "hypertext[0.45,5.92;8.40,0.55;npc_hint;<global size=13 color=" .. UI.MUTED
+			.. ">Click Next for another remark, or Close above to return to the world.]"
+		fs[#fs + 1] = "button[9.15,5.65;4.70,0.90;npc_next;"
 			.. core.formspec_escape("Next (" .. idx .. "/" .. total .. ") >") .. "]"
-		fs[#fs + 1] = "button_exit[7.8,5.65;6.1,0.9;npc_close;Close]"
 	end
 
 	return table.concat(fs)

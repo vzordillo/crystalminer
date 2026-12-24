@@ -12,7 +12,7 @@ local PURE_MODULES = {
 	interactions = true, lessons = true, library_books = true, mapgen_terrain = true,
 	navigation = true, npc_roster = true, pixel_font = true, sculptures = true, sign_metrics = true,
 	stereo = true, structures = true, symmetry = true, town_layout = true,
-	tutor = true, world_builds = true,
+	tutor = true, ui_theme = true, world_builds = true,
 }
 local module_cache = {}
 local function load_pure(name, ...)
@@ -35,6 +35,7 @@ local D = load_pure("decor")
 local WB = load_pure("world_builds")
 local guides = load_pure("guides")
 local sculptures = load_pure("sculptures")
+local UI = load_pure("ui_theme")
 local Tutor = load_pure("tutor", S, content, guides, sculptures)
 
 -- Must be requested at load time; only granted if the server lists crystalminer in secure.http_mods.
@@ -458,6 +459,24 @@ crystalminer.LEVER_Z = LEVER_Z
 
 local pending_lever = {}
 
+local function predict_lever_formspec(lever)
+	local body = "Lever " .. lever.letter .. " " .. lever.does
+		.. ". The copy will appear in the box on the right, marked COPY.\n\n"
+		.. "Guess first: if you could pick the copy up and turn it any way you like, "
+		.. "could you make it look exactly like your shape?"
+	return table.concat({
+		UI.preamble(12.4, 5.35, { compact = true }),
+		UI.compact_header(12.4, "Try-it Pad · Lever " .. lever.letter .. " Prediction", lever.text),
+		"box[0.35,1.35;11.70,2.05;" .. UI.WELL .. "]",
+		"hypertext[0.55,1.50;11.30,1.78;prompt;<global size=15 color=" .. UI.TEXT .. ">" .. UI.ht_esc(body) .. "]",
+		UI.style_primary("yes"),
+		"button[0.35,3.60;5.70,0.84;yes;Yes, I could turn it to match]",
+		"button[6.35,3.60;5.70,0.84;no;No, it could never match]",
+		"hypertext[0.45,4.62;11.50,0.50;foot;<global size=13 color=" .. UI.MUTED .. ">Then look at the COPY box to check.]",
+	})
+end
+crystalminer.predict_lever_formspec = predict_lever_formspec
+
 local function show_prediction(name, lever)
 	-- Ask only once there is something to apply the lever to; snapshot the build so concurrent
 	-- classmates editing PAD_BUILD cannot skew this student's prediction check.
@@ -468,13 +487,7 @@ local function show_prediction(name, lever)
 		return
 	end
 	pending_lever[name] = { lever = lever, keys = keys, list = list }
-	core.show_formspec(name, "crystalminer:predict", "formspec_version[4]size[12,5]position[0.5,0.97]anchor[0.5,1]"
-		.. "bgcolor[#1E2433E6;false]"
-		.. "textarea[0.4,0.4;11.2,2.4;;;" .. core.formspec_escape("Lever " .. lever.letter .. " " .. lever.does
-			.. ". The copy will appear in the box on the right, marked COPY.\n\nGuess first: if you could pick the copy up "
-			.. "and turn it any way you like, could you make it look exactly like your shape?") .. "]"
-		.. "button[0.4,3;5.5,0.9;yes;Yes, I could turn it to match]button[6.1,3;5.5,0.9;no;No, it could never match]"
-		.. "label[0.4,4.4;" .. core.formspec_escape("Then look at the COPY box to check.") .. "]")
+	core.show_formspec(name, "crystalminer:predict", predict_lever_formspec(lever))
 end
 
 for _, lever in ipairs(LEVERS) do
@@ -1259,29 +1272,53 @@ local function board_formspec(name)
 		local done, total = area_status(p, a)
 		if total > 0 then rows[#rows + 1] = { a = a, done = done, total = total } end
 	end
-	local h = 2.4 + 0.6 * math.max(#rows, 1) + 5.4
-	local fs = { "formspec_version[4]size[12," .. h .. "]",
-		"label[0.4,0.5;" .. core.formspec_escape("Tier " .. p.tier .. ": " .. (content.tiers[p.tier] or "")
-			.. "   (" .. L.remaining(content, p) .. " question(s) left)") .. "]" }
-	local y = 1.1
+	local row_count = math.max(#rows, 1)
+	local panel_y = 1.68
+	local row_h = 0.66
+	local panel_h = 0.24 + row_count * row_h
+	local act_y = panel_y + panel_h + 0.20
+	local inv_y = act_y + 0.90
+	local inv_h = 5.55
+	local h = inv_y + inv_h + 0.35
+	local w = 12.6
+
+	local sub = (content.tiers[p.tier] or "") .. "  ·  " .. L.remaining(content, p) .. " question(s) left"
+	local fs = {
+		UI.preamble(w, h),
+		UI.header(w, "Progress Board · Tier " .. p.tier, sub, { close_name = "close" }),
+		"box[0.35," .. string.format("%.2f", panel_y) .. ";11.90," .. string.format("%.2f", panel_h) .. ";" .. UI.PANEL .. "]",
+	}
+	local y = panel_y + 0.12
 	if #rows == 0 then
-		fs[#fs + 1] = "label[0.4," .. (y + 0.25) .. ";No questions at this tier. Try /challenge in the Free Lab.]"
-		y = y + 0.6
+		fs[#fs + 1] = "box[0.50," .. string.format("%.2f", y) .. ";11.60,0.56;" .. UI.CARD_DARK .. "]"
+		fs[#fs + 1] = "hypertext[0.70," .. string.format("%.2f", y + 0.14)
+			.. ";11.20,0.36;empty_row;<global size=14 color=" .. UI.SUB
+			.. ">No questions at this tier. Try <b>/challenge</b> in the Free Lab.]"
+	else
+		for i, r in ipairs(rows) do
+			local done_all = (r.done == r.total)
+			local row_bg = done_all and UI.CARD_OK or UI.CARD_DARK
+			local st_col = done_all and UI.OK_TEXT or UI.WARN_TEXT
+			local st_txt = done_all and "done" or (r.done .. " of " .. r.total)
+			fs[#fs + 1] = string.format("box[0.50,%.2f;11.60,0.56;%s]", y, row_bg)
+			fs[#fs + 1] = string.format("hypertext[0.70,%.2f;5.40,0.40;rn_%d;<global size=14 color=%s><b>%s</b>]",
+				y + 0.12, i, UI.TEXT, UI.ht_esc(r.a.name))
+			fs[#fs + 1] = string.format("hypertext[6.20,%.2f;3.25,0.40;rs_%d;<global size=14 color=%s><b>%s</b>]",
+				y + 0.12, i, st_col, UI.ht_esc(st_txt))
+			fs[#fs + 1] = string.format("button[9.65,%.2f;2.30,0.48;go_%s;Go there]", y + 0.04, r.a.id)
+			y = y + row_h
+		end
 	end
-	for _, r in ipairs(rows) do
-		local status = r.done == r.total and core.colorize("#60FF60", "done") or core.colorize("#FFFF60", r.done .. " of " .. r.total)
-		fs[#fs + 1] = "label[0.4," .. (y + 0.25) .. ";" .. core.formspec_escape(r.a.name) .. "]"
-		fs[#fs + 1] = "label[6,"  .. (y + 0.25) .. ";" .. status .. "]"
-		fs[#fs + 1] = "button[9.4," .. y .. ";2.2,0.5;go_" .. r.a.id .. ";Go there]"
-		y = y + 0.6
-	end
-	fs[#fs + 1] = "style[open_map;bgcolor=#0F766E;textcolor=#FFFFFF]"
-	fs[#fs + 1] = "style[go_foyer;bgcolor=#2B4C7E;textcolor=#FFFFFF]"
-	fs[#fs + 1] = "button[0.4," .. (y + 0.1) .. ";3.6,0.65;open_map;World Map (/map)]"
-	fs[#fs + 1] = "button[4.2," .. (y + 0.1) .. ";3.6,0.65;go_foyer;Return to Museum]"
-	fs[#fs + 1] = "button[8.0," .. (y + 0.1) .. ";3.6,0.65;ask_tutor;Ask Prism (/ask)]"
-	fs[#fs + 1] = "label[0.4," .. (y + 1.0) .. ";Blocks are free: you never run out.  (Press V for minimap)]"
-	fs[#fs + 1] = "list[current_player;main;0.4," .. (y + 1.35) .. ";8,4;]"
+	fs[#fs + 1] = UI.style_primary("open_map")
+	fs[#fs + 1] = UI.style_accent("go_foyer")
+	fs[#fs + 1] = string.format("button[0.35,%.2f;3.80,0.72;open_map;World Map (/map)]", act_y)
+	fs[#fs + 1] = string.format("button[4.35,%.2f;3.90,0.72;go_foyer;Return to Museum]", act_y)
+	fs[#fs + 1] = string.format("button[8.45,%.2f;3.80,0.72;ask_tutor;Ask Prism (/ask)]", act_y)
+	fs[#fs + 1] = string.format("box[0.35,%.2f;11.90,%.2f;%s]", inv_y, inv_h, UI.WELL)
+	fs[#fs + 1] = UI.list_colors()
+	fs[#fs + 1] = string.format("hypertext[0.55,%.2f;11.50,0.40;inv_hdr;<global size=13 color=%s>Blocks are free: you never run out.  (Press <b>V</b> for minimap)]",
+		inv_y + 0.16, UI.SUB)
+	fs[#fs + 1] = string.format("list[current_player;main;1.42,%.2f;8,4;]", inv_y + 0.62)
 	return table.concat(fs)
 end
 
@@ -1356,29 +1393,44 @@ crystalminer.pending_question = pending_question   -- read by the self-test
 local function quiz_formspec(q, state)
 	local n = #q.options
 	local fb = state and state.feedback
-	-- A review question (state.review) has a line at the top saying it does not change the tier.
-	local top = (state and state.review) and 0.6 or 0
-	local h = 2.3 + top + (fb and 1.1 or 0) + 0.95 * n
-	-- Anchored to the bottom of the screen without dimming it, so the scene stays visible.
-	local fs = { "formspec_version[4]size[12,", h, "]position[0.5,0.97]anchor[0.5,1]bgcolor[#1E2433E6;false]" }
-	if top > 0 then
-		fs[#fs + 1] = "label[0.4,0.45;" .. core.formspec_escape(core.colorize("#40C0FF", content.quiz_review.label)) .. "]"
-	end
-	fs[#fs + 1] = "textarea[0.4," .. (0.35 + top) .. ";11.2,1.5;;;" .. core.formspec_escape(q.q) .. "]"
-	local y = 1.95 + top
+	local is_review = (state and state.review) == true
+	local w = 12.4
+	local hdr_h = is_review and 0.96 or 0.78
+	local q_y = 0.30 + hdr_h + 0.14
+	local q_h = 1.48
+	local y = q_y + q_h + 0.18
+	local fb_h = fb and 1.04 or 0
+	if fb then y = y + fb_h + 0.16 end
+	local h = y + 0.92 * n + 0.24
+
+	local sub = is_review and ("<style color=" .. UI.ACCENT.scout .. ">" .. UI.ht_esc(content.quiz_review.label) .. "</style>") or nil
+	local fs = {
+		UI.preamble(w, h, { compact = true }),
+		UI.compact_header(w, is_review and "Symmetry Quiz (Review)" or "Symmetry Quiz", sub, {
+			h = hdr_h, sub_raw = true,
+		}),
+		string.format("box[0.35,%.2f;11.70,%.2f;%s]", q_y, q_h, UI.WELL),
+		string.format("hypertext[0.55,%.2f;11.30,%.2f;qtext;<global size=15 color=%s>%s]",
+			q_y + 0.12, q_h - 0.20, UI.TEXT, UI.ht_esc(q.q)),
+	}
+	local cy = q_y + q_h + 0.18
 	if fb then
-		fs[#fs + 1] = "textarea[0.4," .. y .. ";11.2,1;;;" .. core.formspec_escape(fb) .. "]"
-		y = y + 1.1
+		fs[#fs + 1] = string.format("box[0.35,%.2f;11.70,%.2f;%s]", cy, fb_h, UI.CARD_ERR)
+		fs[#fs + 1] = string.format("hypertext[0.55,%.2f;11.30,%.2f;qfb;<global size=14 color=%s>%s]",
+			cy + 0.12, fb_h - 0.18, UI.ERR_TEXT, UI.ht_esc(fb))
+		cy = cy + fb_h + 0.16
 	end
 	for i, opt in ipairs(q.options) do
-		local text = core.formspec_escape(string.char(64 + i) .. ") " .. opt)
+		local raw_txt = string.char(64 + i) .. ") " .. opt
 		if state and state.wrong[i - 1] then
-			fs[#fs + 1] = "box[0.4," .. y .. ";11.2,0.8;#40404080]"
-			fs[#fs + 1] = "label[0.7," .. (y + 0.4) .. ";" .. core.colorize("#909090", text .. "   (not this one)") .. "]"
+			fs[#fs + 1] = string.format("box[0.35,%.2f;11.70,0.78;%s]", cy, UI.BTN_DISABLED)
+			fs[#fs + 1] = string.format("hypertext[0.60,%.2f;11.20,0.52;w_%d;<global size=14 color=%s>%s   (not this one)]",
+				cy + 0.18, i, UI.BTN_DISABLED_TEXT, UI.ht_esc(raw_txt))
 		else
-			fs[#fs + 1] = "button[0.4," .. y .. ";11.2,0.8;opt_" .. (i - 1) .. ";" .. text .. "]"
+			fs[#fs + 1] = string.format("button[0.35,%.2f;11.70,0.78;opt_%d;%s]",
+				cy, i - 1, core.formspec_escape(raw_txt))
 		end
-		y = y + 0.95
+		cy = cy + 0.92
 	end
 	return table.concat(fs)
 end
@@ -1612,7 +1664,7 @@ cmd("guide", {
 			{ "/map", "open the interactive visual World Map (Town & Campus, Underground Mine, 23 Worlds)" },
 			{ "V / /minimap [on|wide|radar|off]", "cycle or switch the live corner minimap / underground radar" },
 			{ "/track <place|off>", "set or clear a glowing 3D waypoint beacon toward any landmark" },
-			{ "/compass [on|off]", "show or hide the top-center compass & location bar" },
+			{ "/compass [on|off]", "show or hide the below-minimap compass & location bar" },
 			{ "/home, /spawn", "go straight back to the Museum Foyer" },
 			{ "/tour", "a ten-minute guided tour" },
 			{ "/hint on|off", "show or hide the 'Next:' line above the hotbar" },
@@ -1898,9 +1950,14 @@ cmd("class", {
 	privs = { teacher = true },
 	func = function(name)
 		local rows = class_rows()
-		local fs = { "formspec_version[4]size[12,9]label[0.4,0.5;Class progress (" .. #rows .. " players)]",
+		local fs = {
+			UI.preamble(12.6, 9.4),
+			UI.header(12.6, "Class Progress", #rows .. " player(s)", { close_name = "close" }),
+			"box[0.35,1.68;11.90,7.36;" .. UI.WELL .. "]",
+			UI.table_options(),
 			"tablecolumns[text;text,align=center;text,align=center;text,align=center;text]",
-			"table[0.4,1;11.2,7.6;class;Name,Tier,Answered,Left in tier,Online" }
+			"table[0.50,1.82;11.60,7.08;class;Name,Tier,Answered,Left in tier,Online",
+		}
 		for _, r in ipairs(rows) do
 			fs[#fs + 1] = "," .. core.formspec_escape(r.name) .. "," .. r.tier .. "," .. r.answered .. "," .. r.left .. "," .. (r.online and "yes" or "")
 		end

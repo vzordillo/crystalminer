@@ -11,6 +11,19 @@ local deps = ...
 local http = type(deps) == "table" and deps.http or nil
 local tutor_cfg = type(deps) == "table" and deps.tutor_cfg or nil
 
+local UI
+do
+	local cm_g = rawget(_G, "crystalminer")
+	local core_g = rawget(_G, "core")
+	if type(cm_g) == "table" and type(cm_g.load) == "function" then
+		UI = cm_g.load("ui_theme")
+	elseif type(core_g) == "table" and type(core_g.get_modpath) == "function" then
+		local mp = core_g.get_modpath("crystalminer")
+		if mp then UI = assert(loadfile(mp .. "/ui_theme.lua"))() end
+	end
+	if not UI then UI = require("ui_theme") end
+end
+
 local SP = {}
 
 SP.SUPPORT_FORM = "crystalminer:support"
@@ -56,7 +69,7 @@ SP.PERSONA_META = {
 	support = {
 		name = "Concierge Aura",
 		title = "Museum Help Desk & AI Setup Guide",
-		accent = "#5EEAD4",
+		accent = UI.ACCENT.support,
 		suggestions = {
 			"How do I unlock tiers?",
 			"Where is the campus?",
@@ -68,7 +81,7 @@ SP.PERSONA_META = {
 	librarian = {
 		name = "Archivist Clara",
 		title = "Royal Crystallographic Library (East Campus)",
-		accent = "#FBBF24",
+		accent = UI.ACCENT.library,
 		action = { label = "Open 14-Book Library", fn = "open_book", arg = "" },
 		suggestions = {
 			"Tell me about Shelf 231",
@@ -81,7 +94,7 @@ SP.PERSONA_META = {
 	barista = {
 		name = "Barista Matteo",
 		title = "Cafe Lattice (West Bravais Park)",
-		accent = "#FB923C",
+		accent = UI.ACCENT.cafe,
 		action = { label = "Open 14 Bravais Espresso Menu", fn = "open_cafe_menu" },
 		suggestions = {
 			"Why no 5-fold pastries?",
@@ -94,7 +107,7 @@ SP.PERSONA_META = {
 	scout = {
 		name = "Scout Nova",
 		title = "Portal Hall Expedition Guide",
-		accent = "#60A5FA",
+		accent = UI.ACCENT.scout,
 		action = { label = "Open Bragg's Law Lab", fn = "open_bragg_lab" },
 		suggestions = {
 			"Which world should I try?",
@@ -424,79 +437,77 @@ function cm.support_formspec(name)
 	local st = get_support(name)
 	local tab = math.max(1, math.min(4, st.tab or 1))
 	local online, badge = ai_status_text()
+	local badge_ht = "<style color=" .. (online and UI.OK_TEXT or UI.WARN_TEXT) .. ">" .. esc(badge) .. "</style>"
 	local fs = {
-		"formspec_version[4]size[18,11.2]",
-		"bgcolor[#111827F5;both;#00000050]",
-		"style_type[button;bgcolor=#273449;textcolor=#F1F5F9]",
-		"style[close;bgcolor=#334155]",
-		"box[0.3,0.3;17.4,1.05;#1E293BFF]",
-		"hypertext[0.55,0.42;13.5,0.85;hdr;<global size=15 color=#F8FAFC>"
-			.. "<style size=21 color=#5EEAD4><b>Concierge Aura · crystalminer Support</b></style>\n"
-			.. "<style size=13 color=" .. (online and "#86EFAC" or "#FCD34D") .. ">" .. esc(badge) .. "</style>]",
-		"button_exit[15.2,0.48;2.25,0.7;close;Close]",
+		UI.preamble(18.0, 11.2),
+		UI.header(18.0, "Concierge Aura · crystalminer Support", badge_ht, {
+			title_color = UI.ACCENT.support, sub_raw = true, close_name = "close",
+		}),
 	}
 	-- 4 navigation tab buttons
 	for i, label in ipairs(TAB_NAMES) do
-		local x = 0.3 + (i - 1) * 4.4
+		local x = 0.35 + (i - 1) * 4.37
 		if i == tab then
-			fs[#fs + 1] = "style[tab_" .. i .. ";bgcolor=#0F766E;textcolor=#FFFFFF]"
+			fs[#fs + 1] = UI.style_primary("tab_" .. i)
 		end
-		fs[#fs + 1] = "button[" .. x .. ",1.5;4.2,0.72;tab_" .. i .. ";" .. core.formspec_escape(label) .. "]"
+		fs[#fs + 1] = string.format("button[%.2f,1.65;4.18,0.70;tab_%d;%s]",
+			x, i, core.formspec_escape(label))
 	end
-	fs[#fs + 1] = "box[0.3,2.4;17.4,8.5;#0F172AFF]"
+	fs[#fs + 1] = "box[0.35,2.50;17.30,8.35;" .. UI.PANEL .. "]"
 
 	if tab == 1 then
-		local controls = "<global size=15 color=#E2E8F0>"
-			.. "<style size=18 color=#5EEAD4><b>Essential Controls</b></style>\n"
+		local controls = "<global size=15 color=" .. UI.TEXT .. ">"
+			.. "<style size=18 color=" .. UI.ACCENT.support .. "><b>Essential Controls</b></style>\n"
 			.. "• <b>W A S D</b> walk · <b>Mouse</b> look · <b>Space</b> jump\n"
 			.. "• <b>K</b> fly · <b>J</b> fast move · <b>V</b> minimap · <b>I</b> progress board\n"
 			.. "• <b>T</b> or <b>/</b> type a command · <b>1–8</b> select free blocks\n"
 			.. "• <b>Left-click (punch)</b> portals, levers, gold clue crystals, NPCs\n"
 			.. "• <b>Right-click</b> desks, lecterns, NPCs, or empty air in a floating cube\n\n"
-			.. "<style size=18 color=#5EEAD4><b>Navigation &amp; Helpful Commands</b></style>\n"
+			.. "<style size=18 color=" .. UI.ACCENT.support .. "><b>Navigation &amp; Helpful Commands</b></style>\n"
 			.. "• <b>/map</b> visual World Map · <b>/track &lt;place&gt;</b> 3D beacon · <b>/home</b> foyer\n"
 			.. "• <b>/minimap [on|wide|radar|off]</b> · <b>/compass [on|off]</b>\n"
 			.. "• <b>/support</b> this desk · <b>/ask</b> Prism AI tutor · <b>/books</b> 14 books\n"
 			.. "• <b>/quiz</b> unlock tiers · <b>/explain</b> place guide · <b>/tour</b> guided tour\n"
 			.. "• <b>/step</b> &amp; <b>/byhand</b> active modes · <b>/whatsymmetry</b> analyse build\n"
 			.. "• <b>/symmetry &lt;group&gt;</b>, <b>/challenge</b>, <b>/clearlab</b> (Free Lab)"
-		fs[#fs + 1] = "hypertext[0.6,2.65;8.6,6.85;ctrl;" .. controls .. "]"
-		fs[#fs + 1] = "style[open_map;bgcolor=#0F766E;textcolor=#FFFFFF]"
-		fs[#fs + 1] = "style[btn_home;bgcolor=#2B4C7E;textcolor=#FFFFFF]"
-		fs[#fs + 1] = "button[0.6,9.72;4.2,0.82;open_map;World Map (/map)]"
-		fs[#fs + 1] = "button[5.0,9.72;4.2,0.82;btn_home;Return to Museum]"
-		fs[#fs + 1] = "hypertext[9.5,2.52;7.9,0.5;mh;<global size=16 color=#93C5FD><b>Museum Waypoints (/goto)</b>]"
+		fs[#fs + 1] = "box[0.55,2.68;8.65,6.90;" .. UI.WELL .. "]"
+		fs[#fs + 1] = "hypertext[0.75,2.84;8.25,6.58;ctrl;" .. controls .. "]"
+		fs[#fs + 1] = UI.style_primary("open_map")
+		fs[#fs + 1] = UI.style_accent("btn_home")
+		fs[#fs + 1] = "button[0.55,9.75;4.20,0.82;open_map;World Map (/map)]"
+		fs[#fs + 1] = "button[4.95,9.75;4.25,0.82;btn_home;Return to Museum]"
+		fs[#fs + 1] = "hypertext[9.45,2.62;8.00,0.45;mh;<global size=15 color=" .. UI.INFO_TEXT .. "><b>Museum Waypoints (/goto)</b>]"
 		for i, wp in ipairs(SP.MUSEUM_WAYPOINTS) do
 			local col = (i - 1) % 2
 			local row = math.floor((i - 1) / 2)
-			local x = 9.5 + col * 4.0
-			local y = 3.02 + row * 0.70
-			fs[#fs + 1] = "button[" .. x .. "," .. y .. ";3.8,0.62;warp_" .. wp.id .. ";"
-				.. core.formspec_escape(wp.label) .. "]"
+			local x = 9.45 + col * 4.05
+			local y = 3.08 + row * 0.70
+			fs[#fs + 1] = string.format("button[%.2f,%.2f;3.90,0.62;warp_%s;%s]",
+				x, y, wp.id, core.formspec_escape(wp.label))
 		end
-		fs[#fs + 1] = "hypertext[9.5,5.18;7.9,0.5;ch;<global size=16 color=#86EFAC><b>Campus Waypoints (/goto)</b>]"
+		fs[#fs + 1] = "hypertext[9.45,5.24;8.00,0.45;ch;<global size=15 color=" .. UI.OK_TEXT .. "><b>Campus Waypoints (/goto)</b>]"
 		for i, wp in ipairs(SP.CAMPUS_WAYPOINTS) do
 			local col = (i - 1) % 2
 			local row = math.floor((i - 1) / 2)
-			local x = 9.5 + col * 4.0
-			local y = 5.68 + row * 0.70
-			fs[#fs + 1] = "button[" .. x .. "," .. y .. ";3.8,0.62;warp_" .. wp.id .. ";"
-				.. core.formspec_escape(wp.label) .. "]"
+			local x = 9.45 + col * 4.05
+			local y = 5.70 + row * 0.70
+			fs[#fs + 1] = string.format("button[%.2f,%.2f;3.90,0.62;warp_%s;%s]",
+				x, y, wp.id, core.formspec_escape(wp.label))
 		end
-		fs[#fs + 1] = "hypertext[9.5,7.84;7.9,0.5;th;<global size=16 color=#FCD34D><b>Town &amp; Mine Landmarks (/goto)</b>]"
+		fs[#fs + 1] = "hypertext[9.45,7.86;8.00,0.45;th;<global size=15 color=" .. UI.TITLE .. "><b>Town &amp; Mine Landmarks (/goto)</b>]"
 		for i, wp in ipairs(SP.TOWN_WAYPOINTS) do
 			local col = (i - 1) % 2
 			local row = math.floor((i - 1) / 2)
-			local x = 9.5 + col * 4.0
-			local y = 8.34 + row * 0.70
-			fs[#fs + 1] = "button[" .. x .. "," .. y .. ";3.8,0.62;warp_" .. wp.id .. ";"
-				.. core.formspec_escape(wp.label) .. "]"
+			local x = 9.45 + col * 4.05
+			local y = 8.32 + row * 0.70
+			fs[#fs + 1] = string.format("button[%.2f,%.2f;3.90,0.62;warp_%s;%s]",
+				x, y, wp.id, core.formspec_escape(wp.label))
 		end
-		fs[#fs + 1] = "hypertext[9.5,10.42;7.9,0.45;wn;<global size=12 color=#94A3B8>"
+		fs[#fs + 1] = "hypertext[9.45,10.38;8.00,0.40;wn;<global size=12 color=" .. UI.MUTED .. ">"
 			.. "Tip: Click the Portal Hall Atlas Desk or any Mine Elevator waystone for fast travel.]"
 	elseif tab == 2 then
-		local faq = "<global size=15 color=#E2E8F0>"
-			.. "<style size=18 color=#5EEAD4><b>Offline FAQ &amp; Troubleshooting</b></style>\n\n"
+		local faq = "<global size=15 color=" .. UI.TEXT .. ">"
+			.. "<style size=18 color=" .. UI.ACCENT.support .. "><b>Offline FAQ &amp; Troubleshooting</b></style>\n\n"
 			.. "<b>Why can't I build in a symmetry world yet?</b>\n"
 			.. "Worlds unlock by tier (0 to 4). Visit Gallery 1 (/goto symmetry_gate) and run /quiz to unlock Tier 1, "
 			.. "then press I to see which worlds have open questions for your tier.\n\n"
@@ -514,19 +525,20 @@ function cm.support_formspec(name)
 			.. "and inversion, then test your answer with /quiz.\n\n"
 			.. "<b>Stuck or lost?</b>\n"
 			.. "Type /spawn to return to the Foyer, /support for clickable warps, or /guide for every command."
-		fs[#fs + 1] = "hypertext[0.6,2.65;16.8,8.0;faq;" .. faq .. "]"
+		fs[#fs + 1] = "box[0.55,2.68;16.90,7.98;" .. UI.WELL .. "]"
+		fs[#fs + 1] = "hypertext[0.80,2.88;16.40,7.58;faq;" .. faq .. "]"
 	elseif tab == 3 then
-		local guide = "<global size=15 color=#E2E8F0>"
-			.. "<style size=18 color=#5EEAD4><b>Connect Optional AI (Prism, Aura, Clara, Matteo, Nova)</b></style>\n"
-			.. "<style color=" .. (online and "#86EFAC" or "#FCD34D") .. "><b>" .. esc(badge) .. "</b></style>\n\n"
+		local guide = "<global size=15 color=" .. UI.TEXT .. ">"
+			.. "<style size=18 color=" .. UI.ACCENT.support .. "><b>Connect Optional AI (Prism, Aura, Clara, Matteo, Nova)</b></style>\n"
+			.. "<style color=" .. (online and UI.OK_TEXT or UI.WARN_TEXT) .. "><b>" .. esc(badge) .. "</b></style>\n\n"
 			.. "By default <b>crystalminer.tutor_enabled = false</b> (zero network calls). Server admins who want live "
 			.. "AI chat can add <b>secure.http_mods = crystalminer</b> and <b>crystalminer.tutor_enabled = true</b> in "
 			.. "minetest.conf, then choose one backend below (never paste API keys or tokens into game chat):\n\n"
-			.. "<style color=#93C5FD><b>1. Free Local AI Servers (no API key)</b></style>\n"
+			.. "<style color=" .. UI.INFO_TEXT .. "><b>1. Free Local AI Servers (no API key)</b></style>\n"
 			.. "• <b>Ollama</b> (http://localhost:11434/v1): crystalminer.tutor_model = ollama/llama3.2\n"
 			.. "• <b>LM Studio</b> (http://localhost:1234/v1): crystalminer.tutor_model = lm_studio/&lt;model&gt;\n"
 			.. "• <b>llama.cpp</b> (http://127.0.0.1:8080/v1): crystalminer.tutor_model = llamacpp/local\n\n"
-			.. "<style color=#86EFAC><b>2. Non-API Subscription CLI Bridge (tools/ai_bridge.py)</b></style>\n"
+			.. "<style color=" .. UI.OK_TEXT .. "><b>2. Non-API Subscription CLI Bridge (tools/ai_bridge.py)</b></style>\n"
 			.. "Use an existing signed-in Claude, Antigravity (agy), Codex, Gemini, or Ollama CLI over a hardened "
 			.. "loopback-only bridge (Python 3 stdlib only, tool-disabled/sandboxed subprocesses in isolated temp dirs):\n"
 			.. "• Start locally: <b>python3 tools/ai_bridge.py</b> (listens on http://127.0.0.1:8787/v1)\n"
@@ -534,29 +546,32 @@ function cm.support_formspec(name)
 			.. "• AGY CLI: <b>crystalminer.tutor_model = local_bridge/agy:gemini-4-hydrogen-low</b> "
 			.. "(or agy:gemini-4-carbon-low, agy:claude-sonnet-5-5-low; also codex, gemini, ollama:llama3.2)\n"
 			.. "• Check detected CLIs at <b>http://127.0.0.1:8787/health</b>; optional token via CRYSTALMINER_BRIDGE_TOKEN.\n\n"
-			.. "<style color=#FBBF24><b>3. Hosted API Providers</b></style>\n"
+			.. "<style color=" .. UI.TITLE .. "><b>3. Hosted API Providers</b></style>\n"
 			.. "• Set crystalminer.tutor_model = deepseek/deepseek-flash, anthropic/claude-opus-5-5, openai/&lt;model&gt;, "
 			.. "gemini/&lt;model&gt;, groq/&lt;model&gt;, mistral/&lt;model&gt;, or openrouter/&lt;org&gt;/&lt;model&gt; and "
 			.. "provide the matching environment key (DEEPSEEK_API_KEY, ANTHROPIC_API_KEY, etc.).\n"
 			.. "• See <b>docs/INSTALLATION.md</b> for complete step-by-step instructions."
-		fs[#fs + 1] = "hypertext[0.6,2.65;16.8,8.0;aiguide;" .. guide .. "]"
+		fs[#fs + 1] = "box[0.55,2.68;16.90,7.98;" .. UI.WELL .. "]"
+		fs[#fs + 1] = "hypertext[0.80,2.88;16.40,7.58;aiguide;" .. guide .. "]"
 	else
 		local meta = SP.PERSONA_META.support
 		local log = render_chat_log(st.msgs, string.format(meta.welcome, name), meta.name, meta.accent, st.waiting, st.notice)
-		fs[#fs + 1] = "hypertext[0.6,2.6;16.8,5.7;sup_log;" .. log .. "]"
+		fs[#fs + 1] = "box[0.55,2.68;16.90,5.55;" .. UI.WELL .. "]"
+		fs[#fs + 1] = "hypertext[0.80,2.84;16.40,5.25;sup_log;" .. log .. "]"
 		for i, q in ipairs(meta.suggestions) do
-			local x = 0.6 + (i - 1) * 5.65
-			fs[#fs + 1] = "button[" .. x .. ",8.45;5.45,0.68;sq_" .. i .. ";" .. core.formspec_escape(q) .. "]"
+			local x = 0.55 + (i - 1) * 5.72
+			fs[#fs + 1] = string.format("button[%.2f,8.38;5.45,0.68;sq_%d;%s]",
+				x, i, core.formspec_escape(q))
 		end
-		fs[#fs + 1] = "box[0.6,9.3;12.2,0.82;#1E293BFF]"
-		fs[#fs + 1] = "style[sup_msg;border=false;textcolor=#F8FAFC]"
-		fs[#fs + 1] = "field[0.75,9.3;11.9,0.82;sup_msg;;]"
+		fs[#fs + 1] = "box[0.55,9.20;12.25,0.82;" .. UI.WELL .. "]"
+		fs[#fs + 1] = "style[sup_msg;border=false;textcolor=" .. UI.TEXT .. "]"
+		fs[#fs + 1] = "field[0.70,9.20;11.95,0.82;sup_msg;;]"
 		fs[#fs + 1] = "field_close_on_enter[sup_msg;false]"
 		fs[#fs + 1] = "set_focus[sup_msg;true]"
-		fs[#fs + 1] = "style[sup_send;bgcolor=#0F766E;textcolor=#FFFFFF]"
-		fs[#fs + 1] = "button[13.0,9.3;2.2,0.82;sup_send;Send]"
-		fs[#fs + 1] = "button[15.4,9.3;2.0,0.82;sup_clear;Clear]"
-		fs[#fs + 1] = "hypertext[0.6,10.25;16.8,0.55;sup_foot;<global size=12 color=#94A3B8>"
+		fs[#fs + 1] = UI.style_primary("sup_send")
+		fs[#fs + 1] = "button[13.00,9.20;2.20,0.82;sup_send;Send]"
+		fs[#fs + 1] = "button[15.38,9.20;2.07,0.82;sup_clear;Clear]"
+		fs[#fs + 1] = "hypertext[0.55,10.16;16.90,0.52;sup_foot;<global size=12 color=" .. UI.MUTED .. ">"
 			.. esc(online and "Live AI support active (grounded in crystalminer docs; Mystery Lab spoilers blocked)."
 				or "Offline deterministic support active (zero HTTP requests). Connect AI in Tab 3 for live chat.") .. "]"
 	end
@@ -584,37 +599,35 @@ function cm.persona_formspec(name)
 	local meta = SP.PERSONA_META[st.persona] or SP.PERSONA_META.librarian
 	local online, badge = ai_status_text()
 	local log = render_chat_log(st.msgs, string.format(meta.welcome, name), st.npc_name, meta.accent, st.waiting, st.notice)
+	local has_act = meta.action and meta.action.label ~= nil
+	local sub_ht = esc(meta.title) .. "  ·  <style color=" .. (online and UI.OK_TEXT or UI.WARN_TEXT) .. ">" .. esc(badge) .. "</style>"
 	local fs = {
-		"formspec_version[4]size[17,10.8]",
-		"bgcolor[#141A26F5;both;#00000050]",
-		"style_type[button;bgcolor=#2B3448;textcolor=#F4F4F8]",
-		"style[p_send;bgcolor=#4F46E5;textcolor=#FFFFFF]",
-		"style[p_action;bgcolor=#0F766E;textcolor=#FFFFFF]",
-		"style[p_close;bgcolor=#334155]",
-		"box[0.3,0.3;16.4,1.15;#1E2433FF]",
-		"hypertext[0.55,0.42;" .. (meta.action and "8.1" or "12.8") .. ",0.95;phdr;<global size=15 color=#F8FAFC>"
-			.. "<style size=21 color=" .. meta.accent .. "><b>" .. esc(st.npc_name) .. "</b></style>"
-			.. "  <style size=14 color=#CBD5E1>" .. esc(meta.title) .. "</style>\n"
-			.. "<style size=12 color=" .. (online and "#86EFAC" or "#FCD34D") .. ">" .. esc(badge) .. "</style>]",
+		UI.preamble(17.0, 10.8),
+		UI.header(17.0, st.npc_name, sub_ht, {
+			title_color = meta.accent, sub_raw = true, close_name = "p_close",
+			reserve_right = has_act and 5.55 or 0,
+		}),
+		UI.style_primary("p_send"),
+		UI.style_accent("p_action"),
 	}
-	if meta.action and meta.action.label then
-		fs[#fs + 1] = "button[8.8,0.52;5.3,0.7;p_action;" .. core.formspec_escape(meta.action.label) .. "]"
+	if has_act then
+		fs[#fs + 1] = "button[9.05,0.55;5.35,0.75;p_action;" .. core.formspec_escape(meta.action.label) .. "]"
 	end
-	fs[#fs + 1] = "button_exit[14.3,0.52;2.15,0.7;p_close;Close]"
-	fs[#fs + 1] = "box[0.3,1.65;16.4,6.45;#0D1220FF]"
-	fs[#fs + 1] = "hypertext[0.6,1.85;15.8,6.05;p_log;" .. log .. "]"
+	fs[#fs + 1] = "box[0.35,1.65;16.30,6.45;" .. UI.WELL .. "]"
+	fs[#fs + 1] = "hypertext[0.65,1.85;15.70,6.05;p_log;" .. log .. "]"
 	for i, q in ipairs(meta.suggestions) do
-		local x = 0.3 + (i - 1) * 5.55
-		fs[#fs + 1] = "button[" .. x .. ",8.28;5.3,0.68;pq_" .. i .. ";" .. core.formspec_escape(q) .. "]"
+		local x = 0.35 + (i - 1) * 5.50
+		fs[#fs + 1] = string.format("button[%.2f,8.28;5.30,0.68;pq_%d;%s]",
+			x, i, core.formspec_escape(q))
 	end
-	fs[#fs + 1] = "box[0.3,9.15;11.6,0.82;#1E2433FF]"
-	fs[#fs + 1] = "style[p_msg;border=false;textcolor=#F8FAFC]"
-	fs[#fs + 1] = "field[0.45,9.15;11.3,0.82;p_msg;;]"
+	fs[#fs + 1] = "box[0.35,9.12;11.65,0.82;" .. UI.WELL .. "]"
+	fs[#fs + 1] = "style[p_msg;border=false;textcolor=" .. UI.TEXT .. "]"
+	fs[#fs + 1] = "field[0.50,9.12;11.35,0.82;p_msg;;]"
 	fs[#fs + 1] = "field_close_on_enter[p_msg;false]"
 	fs[#fs + 1] = "set_focus[p_msg;true]"
-	fs[#fs + 1] = "button[12.1,9.15;2.2,0.82;p_send;Send]"
-	fs[#fs + 1] = "button[14.5,9.15;2.2,0.82;p_new;New chat]"
-	fs[#fs + 1] = "hypertext[0.3,10.12;16.4,0.55;p_foot;<global size=12 color=#94A3B8>"
+	fs[#fs + 1] = "button[12.18,9.12;2.15,0.82;p_send;Send]"
+	fs[#fs + 1] = "button[14.50,9.12;2.15,0.82;p_new;New chat]"
+	fs[#fs + 1] = "hypertext[0.35,10.08;16.30,0.52;p_foot;<global size=12 color=" .. UI.MUTED .. ">"
 		.. esc(online and "Grounded in crystalminer reference text; quiz answers and Mystery Lab spoilers are blocked."
 			or "Offline chat active (zero HTTP requests). Ask any question or tap a prompt above!") .. "]"
 	return table.concat(fs)

@@ -6,6 +6,19 @@
 -- inside Luanti. Strictly refuses to overwrite active quiz, assessment, prediction, or clue
 -- dialogs.
 
+local UI
+do
+	local cm_g = rawget(_G, "crystalminer")
+	local core_g = rawget(_G, "core")
+	if type(cm_g) == "table" and type(cm_g.load) == "function" then
+		UI = cm_g.load("ui_theme")
+	elseif type(core_g) == "table" and type(core_g.get_modpath) == "function" then
+		local mp = core_g.get_modpath("crystalminer")
+		if mp then UI = assert(loadfile(mp .. "/ui_theme.lua"))() end
+	end
+	if not UI then UI = require("ui_theme") end
+end
+
 local B = {}
 
 B.FORM = "crystalminer:book"
@@ -626,7 +639,7 @@ local function ht_escape(text)
 end
 
 local function format_page_hypertext(page_text)
-	local out = { "<global size=15 color=#F0F0F0>" }
+	local out = { "<global size=15 color=" .. UI.TEXT .. ">" }
 	local first = true
 	for line in (tostring(page_text or "") .. "\n"):gmatch("(.-)\n") do
 		if not first then out[#out + 1] = "\n" end
@@ -634,7 +647,7 @@ local function format_page_hypertext(page_text)
 		local h2 = line:match("^##%s+(.+)$")
 		local h1 = not h2 and line:match("^#%s+(.+)$")
 		if h2 or h1 then
-			out[#out + 1] = "<style size=19 color=#9FD8FF><b>" .. ht_escape(h2 or h1) .. "</b></style>"
+			out[#out + 1] = "<style size=19 color=" .. UI.INFO_TEXT .. "><b>" .. ht_escape(h2 or h1) .. "</b></style>"
 		else
 			local rich = ht_escape(line):gsub("%*%*(.-)%*%*", "<b>%1</b>"):gsub("%*(%S[^%*]-%S)%*", "<i>%1</i>")
 			out[#out + 1] = rich
@@ -653,39 +666,38 @@ function B.catalog_formspec(opts)
 	local highlight = type(opts) == "table" and type(opts.highlight) == "table" and opts.highlight or {}
 	local passport = B.passport_label(read_count)
 	local sub = shelf_name ~= ""
-		and ("Shelf: " .. ht_escape(shelf_name) .. "   |   <style color=#7CE8B0><b>" .. ht_escape(passport) .. "</b></style>")
-		or ("14 crystallography field guides and stories.   |   <style color=#7CE8B0><b>" .. ht_escape(passport) .. "</b></style>")
+		and ("Shelf: " .. ht_escape(shelf_name) .. "   |   <style color=" .. UI.OK_TEXT .. "><b>" .. ht_escape(passport) .. "</b></style>")
+		or ("14 crystallography field guides and stories.   |   <style color=" .. UI.OK_TEXT .. "><b>" .. ht_escape(passport) .. "</b></style>")
 
 	local fs = {
-		"formspec_version[4]size[16.6,10.8]",
-		"bgcolor[#151A26F5;both;#00000060]",
-		"style_type[button;bgcolor=#28324A;textcolor=#F2F4FA]",
-		"style[close;bgcolor=#3D4356]",
-		"box[0.3,0.3;16.0,1.25;#1E2638FF]",
-		"hypertext[0.55,0.4;15.5,1.08;hdr;<global size=14 color=#C8D4EA>"
-			.. "<style size=21 color=#FFD866><b>Library of crystalminer</b></style>\n" .. sub .. "]",
+		UI.preamble(16.6, 10.8),
+		UI.header(16.6, "Library of crystalminer", sub, {
+			title_color = UI.ACCENT.library, sub_raw = true, close_name = "close",
+		}),
+		"box[0.35,1.68;15.90,8.14;" .. UI.PANEL .. "]",
 	}
 	for i, book in ipairs(B.list) do
 		local col = (i - 1) % 2
 		local row = math.floor((i - 1) / 2)
-		local x = 0.4 + col * 8.05
-		local y = 1.78 + row * 1.08
+		local x = 0.52 + col * 7.86
+		local y = 1.84 + row * 1.12
 		local is_read = read_map[book.id] == true
 		local is_hi = highlight[book.id] == true
 		local btn_name = "open_" .. book.id
 		if is_hi and is_read then
-			fs[#fs + 1] = "style[" .. btn_name .. ";bgcolor=#2E5C54;textcolor=#FFF8D6]"
+			fs[#fs + 1] = UI.style_primary(btn_name)
 		elseif is_hi then
-			fs[#fs + 1] = "style[" .. btn_name .. ";bgcolor=#39507A;textcolor=#FFF6CC]"
+			fs[#fs + 1] = UI.style_accent(btn_name)
 		elseif is_read then
-			fs[#fs + 1] = "style[" .. btn_name .. ";bgcolor=#213D35;textcolor=#E4F9EE]"
+			fs[#fs + 1] = "style[" .. btn_name .. ";bgcolor=" .. UI.CARD_OK .. ";textcolor=" .. UI.TEXT .. "]"
 		end
 		local label = wrap_button_label((is_hi and "* " or "") .. i .. ". " .. book.title .. (is_read and " (Read)" or ""), 42)
-		fs[#fs + 1] = string.format("button[%.2f,%.2f;7.75,0.92;%s;%s]",
+		fs[#fs + 1] = string.format("button[%.2f,%.2f;7.70,0.96;%s;%s]",
 			x, y, btn_name, B.formspec_escape(label))
 	end
-	fs[#fs + 1] = "label[0.45,10.05;" .. B.formspec_escape(passport .. "  —  Find books on lecterns and bookshelves across crystalminer.") .. "]"
-	fs[#fs + 1] = "button_exit[12.8,9.65;3.4,0.75;close;Close]"
+	fs[#fs + 1] = "box[0.35,9.98;15.90,0.52;" .. UI.PANEL .. "]"
+	fs[#fs + 1] = "hypertext[0.55,10.10;15.50,0.34;cat_foot;<global size=13 color=" .. UI.MUTED .. ">"
+		.. ht_escape(passport .. "  —  Find books on lecterns and bookshelves across crystalminer.") .. "]"
 	return table.concat(fs)
 end
 
@@ -702,30 +714,27 @@ function B.book_formspec(book_id, page, opts)
 		and opts.shelf_name:match("^%s*(.-)%s*$") or ""
 	local passport = B.passport_label(read_count)
 	local shelf_tag = shelf_name ~= "" and ("   |   Shelf: " .. ht_escape(shelf_name)) or ""
-	local header = "<global size=13 color=#B8C4DC>"
-		.. "<style size=21 color=#FFD866><b>" .. ht_escape(book.title) .. "</b></style>\n"
-		.. "<i>" .. ht_escape(book.subtitle) .. "</i>   |   "
+	local sub = "<i>" .. ht_escape(book.subtitle) .. "</i>   |   "
 		.. ht_escape(book.author) .. "   (" .. ht_escape(book.location) .. ")" .. shelf_tag .. "\n"
-		.. "<style color=#7CE8B0><b>" .. ht_escape(passport) .. "</b></style>"
+		.. "<style color=" .. UI.OK_TEXT .. "><b>" .. ht_escape(passport) .. "</b></style>"
 	local fs = {
-		"formspec_version[4]size[15.6,10.4]",
-		"bgcolor[#151A26F5;both;#00000060]",
-		"style_type[button;bgcolor=#2D3954;textcolor=#F4F6FC]",
-		"style[close;bgcolor=#3D4356]",
-		"box[0.35,0.35;14.9,1.55;#1E2638FF]",
-		"hypertext[0.55,0.42;14.5,1.42;book_hdr;" .. header .. "]",
-		"box[0.35,2.08;14.9,6.7;#101521FF]",
-		"hypertext[0.65,2.3;14.3,6.25;book_body;" .. format_page_hypertext(book.pages[p]) .. "]",
-		"label[6.6,9.4;" .. B.formspec_escape("Page " .. p .. " of " .. total) .. "]",
+		UI.preamble(15.6, 10.4),
+		UI.header(15.6, book.title, sub, {
+			h = 1.45, title_color = UI.ACCENT.library, sub_raw = true, close_name = "close", hdr_id = "book_hdr",
+		}),
+		"box[0.35,1.98;14.90,6.96;" .. UI.WELL .. "]",
+		"hypertext[0.65,2.20;14.30,6.52;book_body;" .. format_page_hypertext(book.pages[p]) .. "]",
+		"hypertext[6.60,9.38;5.50,0.48;page_num;<global halign=center size=14 color=" .. UI.SUB .. "><b>"
+			.. ht_escape("Page " .. p .. " of " .. total) .. "</b>]",
 	}
 	if p > 1 then
-		fs[#fs + 1] = "button[0.35,9.1;2.7,0.8;prev;< Previous]"
+		fs[#fs + 1] = "button[0.35,9.16;2.80,0.80;prev;< Previous]"
 	end
-	fs[#fs + 1] = "button[3.25,9.1;2.9,0.8;catalog;All 14 Books]"
+	fs[#fs + 1] = "button[3.35,9.16;3.10,0.80;catalog;All 14 Books]"
 	if p < total then
-		fs[#fs + 1] = "button[9.45,9.1;2.7,0.8;next;Next >]"
+		fs[#fs + 1] = UI.style_primary("next")
+		fs[#fs + 1] = "button[12.45,9.16;2.80,0.80;next;Next >]"
 	end
-	fs[#fs + 1] = "button_exit[12.45,9.1;2.8,0.8;close;Close]"
 	return table.concat(fs)
 end
 

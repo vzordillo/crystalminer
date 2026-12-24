@@ -390,14 +390,22 @@ T.run("bound runtime: join minimap/compass setup, zero packet spam, /minimap, un
 	T.eq(alice.minimap_modes[3].type, "radar", "mode 2 is radar")
 	T.eq(alice.minimap_modes[4].type, "off", "mode 3 is off")
 
-	-- Top-center Compass HUD created with 2 elements and zero packet spam on idle ticks
+	-- Right-aligned below-minimap Compass HUD created with 2 elements and zero packet spam on idle ticks
 	local hud_cnt = 0
+	local ys = {}
 	for _, h in pairs(alice.huds) do
 		hud_cnt = hud_cnt + 1
-		T.eq(h.position.x, 0.5, "compass top-center x")
-		T.eq(h.position.y, 0, "compass top-center y")
+		T.eq(h.position.x, 1, "compass right-aligned x=1 (zero top-left chat overlap)")
+		T.eq(h.position.y, 0, "compass top-anchored y=0")
+		T.eq(h.alignment.x, -1, "compass right-aligned alignment.x=-1")
+		T.eq(h.alignment.y, 1, "compass top-aligned alignment.y=1")
+		T.eq(h.offset.x, -16, "compass right margin offset.x=-16")
+		ys[#ys + 1] = h.offset.y
 	end
+	table.sort(ys)
 	T.eq(hud_cnt, 2, "two compass HUD lines created")
+	T.eq(ys[1], 228, "compass line 1 sits cleanly below circular minimap (y=228)")
+	T.eq(ys[2], 248, "compass line 2 sits cleanly below line 1 (y=248)")
 	local before_changes = alice.hud_changes
 	env.tick(0.5)
 	env.tick(0.5)
@@ -411,17 +419,27 @@ T.run("bound runtime: join minimap/compass setup, zero packet spam, /minimap, un
 	env.tick(0.5)
 	T.eq(alice.minimap_selected, 0, "auto-returns to surface (index 0) on surface")
 
-	-- Manual /minimap off is strictly respected even when descending underground
+	-- Manual /minimap off is strictly respected even when descending underground AND shifts compass HUD up
 	local ok_off = env.cmds.minimap.func("alice", "off")
 	T.eq(ok_off, true, "/minimap off succeeds")
 	T.eq(alice.minimap_selected, 3, "/minimap off selects index 3")
+	local off_ys = {}
+	for _, h in pairs(alice.huds) do off_ys[#off_ys + 1] = h.offset.y end
+	table.sort(off_ys)
+	T.eq(off_ys[1], 16, "/minimap off shifts compass line 1 up to y=16")
+	T.eq(off_ys[2], 36, "/minimap off shifts compass line 2 up to y=36")
 	alice.obj:set_pos({ x = 146, y = -18, z = -76 })
 	env.tick(0.5)
 	T.eq(alice.minimap_selected, 3, "manual /minimap off is NOT overridden underground")
 
-	-- /minimap wide, radar, on
+	-- /minimap wide, radar, on (restores below-minimap compass offset)
 	T.eq(env.cmds.minimap.func("alice", "wide"), true)
 	T.eq(alice.minimap_selected, 1, "/minimap wide selects index 1")
+	local wide_ys = {}
+	for _, h in pairs(alice.huds) do wide_ys[#wide_ys + 1] = h.offset.y end
+	table.sort(wide_ys)
+	T.eq(wide_ys[1], 228, "/minimap wide restores compass line 1 below minimap (y=228)")
+	T.eq(wide_ys[2], 248, "/minimap wide restores compass line 2 below minimap (y=248)")
 	T.eq(env.cmds.minimap.func("alice", "radar"), true)
 	T.eq(alice.minimap_selected, 2, "/minimap radar selects index 2")
 	T.eq(env.cmds.minimap.func("alice", "on"), true)
