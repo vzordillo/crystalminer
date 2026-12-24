@@ -585,4 +585,63 @@ T.run("BUG-02: underground Pyrite Striation Chamber and mine depths do not trigg
 	end)
 end)
 
+T.run("BUG-01: Gallery 3 clue discoveries persist stable participant IDs and export for offline players", function()
+	with_server(function(env)
+		local cm = env.cm
+		local function read_all(path)
+			local f = assert(io.open(path, "r"))
+			local s = f:read("*a")
+			f:close()
+			return s
+		end
+
+		-- 1. Discovery-only student (no pretest, no predictions) solves 2 Gallery 3 clues and leaves.
+		env.connect("bob", { x = 22, y = 1, z = 0 })
+		T.eq(cm.answer_clue("bob", "copper", 2), true, "bob solved copper clue")
+		T.eq(cm.answer_clue("bob", "iron", 1), true, "bob solved iron clue")
+		local id1 = cm.record("bob").id
+		T.ok(type(id1) == "string" and #id1 >= 8, "bob has participant id")
+		env.disconnect("bob")
+
+		-- Export while bob is offline: discoveries must be exported under id1, with zero player names.
+		local s1, fnames1 = cm.export(env.world_dir, "b01_off")
+		T.ok(s1 ~= nil, "export succeeded")
+		local disc1 = read_all(env.world_dir .. "/" .. fnames1.discoveries)
+		T.ok(disc1:find(id1 .. ",copper\n", 1, true) ~= nil, "offline bob copper exported: " .. disc1)
+		T.ok(disc1:find(id1 .. ",iron\n", 1, true) ~= nil, "offline bob iron exported: " .. disc1)
+		T.ok(disc1:find("bob", 1, true) == nil, "player name never leaks into CSV")
+
+		-- Reconnecting bob must retain the exact same participant ID (no rotation).
+		env.connect("bob", { x = 22, y = 1, z = 0 })
+		T.eq(cm.record("bob").id, id1, "reconnected bob keeps stable participant id")
+		env.disconnect("bob")
+	end, { settings_bool = { ["crystalminer.pretest"] = false } })
+
+	-- 2. Legacy world: offline student carol already has saved progress with discoveries but no assess:carol.
+	with_server(function(env)
+		local cm = env.cm
+		local function read_all(path)
+			local f = assert(io.open(path, "r"))
+			local s = f:read("*a")
+			f:close()
+			return s
+		end
+		local s1, fnames1 = cm.export(env.world_dir, "b01_leg1")
+		T.ok(s1 ~= nil, "legacy export 1 succeeded")
+		local disc1 = read_all(env.world_dir .. "/" .. fnames1.discoveries)
+		local cid1 = disc1:match("([%x]+),diamond\n")
+		T.ok(cid1 ~= nil and #cid1 >= 8, "legacy offline carol discovery exported: " .. disc1)
+		T.ok(disc1:find("carol", 1, true) == nil, "carol name never leaks into CSV")
+		local _, fnames2 = cm.export(env.world_dir, "b01_leg2")
+		local disc2 = read_all(env.world_dir .. "/" .. fnames2.discoveries)
+		local cid2 = disc2:match("([%x]+),diamond\n")
+		T.eq(cid2, cid1, "legacy offline carol gets stable persisted participant ID across exports")
+	end, {
+		storage = {
+			["progress:carol"] = 'return {["tier"]=0,["answered"]={},["challenge"]=1,["discoveries"]={["diamond"]=true}}',
+			["progress_index"] = 'return {["carol"]=true}',
+		},
+	})
+end)
+
 T.finish()

@@ -509,6 +509,34 @@ local function save_record(name)
 	index_add(name)
 end
 
+--- Ensures `name` has a persisted pseudonymous assessment record (stable participant ID in
+--- mod_storage and assess_index) without retaining an in-memory cache entry for offline players.
+local function ensure_participant_record(name)
+	if records[name] then
+		save_record(name)
+		return records[name]
+	end
+	local loaded = safe_deserialize_table(storage:get_string("assess:" .. name))
+	local rec
+	if loaded then
+		local had_id = type(loaded.id) == "string" and loaded.id ~= ""
+		rec = A.normalize_record(loaded, had_id and loaded.id or new_id())
+		if not had_id or not ensure_index()[name] then
+			storage:set_string("assess:" .. name, core.serialize(rec))
+			index_add(name)
+		end
+	else
+		rec = A.new(new_id())
+		storage:set_string("assess:" .. name, core.serialize(rec))
+		index_add(name)
+	end
+	if core.get_player_by_name(name) ~= nil then
+		records[name] = rec
+	end
+	return rec
+end
+cm.ensure_participant_record = ensure_participant_record
+
 ---------------------------------------------------------------------------- formspec presentation
 
 local function intro_lines(kind, scope, count)
@@ -954,15 +982,29 @@ local function write_file_checked(dir, fname, text)
 	return true
 end
 
+local function has_discoveries(disc)
+	if type(disc) ~= "table" then return false end
+	for _, found in pairs(disc) do
+		if found then return true end
+	end
+	return false
+end
+
 local function export(dir, tag)
 	local clean_tag, tag_err = M.validate_export_tag(tag)
 	if not clean_tag then return nil, tag_err end
 	local names = M.export_filenames(clean_tag)
 	local recs = all_records()
+	local read_progress = cm.peek_progress or cm.progress
+	for _, row in ipairs(cm.class_rows()) do
+		if not recs[row.name] and has_discoveries(read_progress(row.name).discoveries) then
+			recs[row.name] = ensure_participant_record(row.name)
+		end
+	end
 	local files = {
 		{ names.tests, A.tests_csv(recs, ITEMS) },
 		{ names.predictions, A.predictions_csv(recs) },
-		{ names.discoveries, A.discoveries_csv(recs, function(who) return cm.progress(who).discoveries end) },
+		{ names.discoveries, A.discoveries_csv(recs, function(who) return read_progress(who).discoveries end) },
 	}
 	for _, entry in ipairs(files) do
 		local ok, err = write_file_checked(dir, entry[1], entry[2])

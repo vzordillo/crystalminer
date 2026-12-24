@@ -130,6 +130,7 @@ local function answer_clue(name, id, choice)
 	local new = not p.discoveries[id]
 	p.discoveries[id] = true
 	cm.save_progress(name)
+	if cm.ensure_participant_record then cm.ensure_participant_record(name) end
 	local n, total = discoveries(name)
 	say(name, core.colorize("#60FF60", "Discovery! ") .. ex.clue.why)
 	if new then say(name, "Clue crystals solved: " .. n .. " of " .. total .. ".", n == total and "#60FF60" or "#A0A0A0") end
