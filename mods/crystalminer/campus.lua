@@ -47,6 +47,8 @@ local function clear_box_entities(box)
 	end
 end
 
+local vm_data_buf, vm_p2_buf = {}, {}
+
 local function apply_nodes_to_box(box, list)
 	if #list == 0 then return end
 	if core.get_voxel_manip and core.get_content_id and rawget(_G, "VoxelArea") then
@@ -55,9 +57,9 @@ local function apply_nodes_to_box(box, list)
 		local vm = core.get_voxel_manip()
 		local emin, emax = vm:read_from_map({ x = x0, y = y0, z = z0 }, { x = x1, y = y1, z = z1 })
 		local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
-		local data = vm:get_data()
+		local data = vm:get_data(vm_data_buf)
 		local has_p2 = vm.get_param2_data and vm.set_param2_data
-		local p2data = has_p2 and vm:get_param2_data() or nil
+		local p2data = has_p2 and vm:get_param2_data(vm_p2_buf) or nil
 		local cid_cache = {}
 		for _, n in ipairs(list) do
 			local cid = cid_cache[n.name]
@@ -114,6 +116,7 @@ table.insert(cm.before_build, function()
 		cm.load_region(box)
 		apply_nodes_to_box(box, by_box[i])
 	end
+	vm_data_buf, vm_p2_buf = {}, {}
 end)
 
 table.insert(cm.on_build, function()
@@ -150,6 +153,7 @@ table.insert(cm.on_build, function()
 			SG.place(pos, s.dir, s.format, s.text, s.opts)
 		end
 	end
+	if CL.clear_cache then CL.clear_cache() end
 end)
 
 ---------------------------------------------------------------------------- /goto campus waypoints

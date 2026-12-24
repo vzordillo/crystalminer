@@ -2457,4 +2457,9 @@ function CL.build_plan(force)
 	return plan
 end
 
+--- Releases the memoized build plan after world construction completes.
+function CL.clear_cache()
+	cached_plan = nil
+end
+
 return CL

@@ -127,6 +127,8 @@ local function build_side_portal(room)
 	place_portal_plaque(room)
 end
 
+local shell_vm_buf = {}
+
 local function build_shell(room)
 	local maxp = room_max(room)
 	local x0, x1, z0, z1 = room.min[1], maxp[1], room.min[3], maxp[3]
@@ -137,7 +139,7 @@ local function build_shell(room)
 		local vm = core.get_voxel_manip()
 		local emin, emax = vm:read_from_map({ x = x0, y = 0, z = z0 }, { x = x1, y = maxp[2], z = z1 })
 		local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
-		local vdata = vm:get_data()
+		local vdata = vm:get_data(shell_vm_buf)
 		local c_slate = core.get_content_id("crystalminer:slate")
 		local c_tile = core.get_content_id("crystalminer:slate_tile")
 		local c_grid = core.get_content_id("crystalminer:slate_grid")
@@ -327,6 +329,7 @@ end
 
 table.insert(cm.on_build, function()
 	build_all()
+	shell_vm_buf = {}
 	storage:set_string("exhibit_version", EXHIBIT_VERSION)
 	mark_ready()
 end)

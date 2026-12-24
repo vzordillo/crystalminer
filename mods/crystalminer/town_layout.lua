@@ -2444,4 +2444,9 @@ function TL.build_plan(force)
 	return plan
 end
 
+--- Releases the memoized build plan after world construction completes.
+function TL.clear_cache()
+	cached_plan = nil
+end
+
 return TL

@@ -15,6 +15,8 @@ local function full_node_name(n)
 	return "crystalminer:" .. (n == "glass" and "roof_glass" or n)
 end
 
+local vm_data_buf, vm_p2_buf = {}, {}
+
 --- Writes a list of { x, y, z, name, p2 } nodes through one batched VoxelManip when available,
 --- falling back to core.set_node in lightweight unit-test environments.
 local function apply_batch(nodes)
@@ -31,9 +33,9 @@ local function apply_batch(nodes)
 		local vm = core.get_voxel_manip()
 		local emin, emax = vm:read_from_map({ x = x0, y = y0, z = z0 }, { x = x1, y = y1, z = z1 })
 		local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
-		local data = vm:get_data()
+		local data = vm:get_data(vm_data_buf)
 		local has_p2 = vm.get_param2_data and vm.set_param2_data
-		local p2data = has_p2 and vm:get_param2_data() or nil
+		local p2data = has_p2 and vm:get_param2_data(vm_p2_buf) or nil
 		local cid_cache = {}
 		for _, n in ipairs(nodes) do
 			local cid = cid_cache[n.name]
@@ -238,4 +240,5 @@ table.insert(cm.on_build, function()
 		cm.load_region(cm.world_box(live))
 		build_world(live)
 	end
+	vm_data_buf, vm_p2_buf = {}, {}
 end)

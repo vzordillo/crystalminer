@@ -277,30 +277,42 @@ local function get_mt_cids()
 	return mt_cids
 end
 
-core.register_on_generated(function(minp, maxp)
-	if minp.y > 64 then return end
-	local vm, emin, emax = core.get_mapgen_object("voxelmanip")
-	local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
-	local data = vm:get_data()
-	local p2data = vm:get_param2_data()
-	MT.generate_chunk(minp, maxp, data, p2data, area, get_mt_cids())
-	vm:set_data(data)
-	vm:set_param2_data(p2data)
-	vm:calc_lighting()
-	vm:write_to_map()
-	if maxp.y >= 1 and minp.y <= 1 then
-		for _, j in ipairs(MT.JUNCTIONS) do
-			local ws = j.waystone
-			local wx, wy, wz = ws.x or ws[1], ws.y or ws[2], ws.z or ws[3]
-			if wx >= minp.x and wx <= maxp.x and wy >= minp.y and wy <= maxp.y
-				and wz >= minp.z and wz <= maxp.z then
-				local meta = core.get_meta({ x = wx, y = wy, z = wz })
-				meta:set_string("interact", j.interact or "continent_atlas")
-				meta:set_string("infotext", "Symmetry Continent Atlas — " .. (j.name or j.label or j.id) .. " (click to open)")
+do
+	-- Reuse one VoxelManip content-ID buffer across every generated chunk so
+	-- non-GC64 LuaJIT 2.1 (e.g. Minetest 5.4.1 on Ubuntu 22.04, 2 GB heap cap)
+	-- does not allocate 32 MB/chunk during initial emerge bursts. Singlenode
+	-- leaves param2 = 0 everywhere except the four junction waystones, which
+	-- are oriented below via core.swap_node without copying a 16 MB p2 table.
+	local mg_data_buf = {}
+
+	core.register_on_generated(function(minp, maxp)
+		if minp.y > 64 then return end
+		local vm, emin, emax = core.get_mapgen_object("voxelmanip")
+		local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
+		local data = vm:get_data(mg_data_buf)
+		MT.generate_chunk(minp, maxp, data, nil, area, get_mt_cids())
+		vm:set_data(data)
+		vm:calc_lighting()
+		vm:write_to_map()
+		if maxp.y >= 1 and minp.y <= 1 then
+			for _, j in ipairs(MT.JUNCTIONS) do
+				local ws = j.waystone
+				local wx, wy, wz = ws.x or ws[1], ws.y or ws[2], ws.z or ws[3]
+				if wx >= minp.x and wx <= maxp.x and wy >= minp.y and wy <= maxp.y
+					and wz >= minp.z and wz <= maxp.z then
+					local pos = { x = wx, y = wy, z = wz }
+					if ws.param2 and ws.param2 ~= 0 then
+						core.swap_node(pos, { name = "crystalminer:waystone", param2 = ws.param2 })
+					end
+					local meta = core.get_meta(pos)
+					meta:set_string("interact", j.interact or "continent_atlas")
+					meta:set_string("infotext", "Symmetry Continent Atlas — " .. (j.name or j.label or j.id) .. " (click to open)")
+				end
 			end
 		end
-	end
-end)
+		collectgarbage("step", 200)
+	end)
+end
 
 ---------------------------------------------------------------------------- regions
 
@@ -847,12 +859,14 @@ local function flush_world_ready()
 	for _, f in ipairs(cbs) do f() end
 end
 
+local fill_data_buf = {}
+
 --- Fills a box with one node quickly, through a VoxelManip.
 local function fill_fast(x0, x1, y0, y1, z0, z1, name)
 	local vm = core.get_voxel_manip()
 	local emin, emax = vm:read_from_map({ x = x0, y = y0, z = z0 }, { x = x1, y = y1, z = z1 })
 	local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
-	local data = vm:get_data()
+	local data = vm:get_data(fill_data_buf)
 	local id = core.get_content_id(name)
 	for z = z0, z1 do
 		for y = y0, y1 do
@@ -871,13 +885,18 @@ cm.fill_fast = fill_fast
 local function build_world(decor)
 	-- First clear what must be empty (the museum's volume), then build.
 	for _, f in ipairs(cm.on_clear) do f() end
+	fill_data_buf = {}
+	collectgarbage("collect")
 	build_decor(decor)
 	-- The gate and the Try-it Pad first: the museum's walls are then built around them.
 	build_gate()
 	build_pad()
 	for _, f in ipairs(cm.before_build) do f() end
+	collectgarbage("collect")
 	for _, live in ipairs(regions) do build_region(live) end
 	for _, f in ipairs(cm.on_build) do f() end
+	fill_data_buf = {}
+	collectgarbage("collect")
 	storage:set_string("world_version", WORLD_VERSION)
 	world_ready = true
 	free_trapped_players()
@@ -1977,7 +1996,7 @@ local function analyse(live)
 	local vm = core.get_voxel_manip()
 	local emin, emax = vm:read_from_map({ x = x0, y = y0, z = z0 }, { x = x1, y = y1, z = z1 })
 	local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
-	local data = vm:get_data()
+	local data = vm:get_data(fill_data_buf)
 	local id_name = {}
 	local nodes, coords, any = {}, {}, false
 	for z = z0, z1 do

@@ -152,6 +152,8 @@ local function empty_data(entry)
 	return { room = room, live = { area = { id = room.id, tier = 0 }, dots = {} } }
 end
 
+local ready_vm_buf = {}
+
 local function build_ready(entry, record, offline)
 	local room = room_for_id("exhibit_" .. entry.slot)
 	local model = { x = room.min[1] + 9, y = 2, z = room.min[3] + 10 }
@@ -175,7 +177,7 @@ local function build_ready(entry, record, offline)
 			{ x = maxp[1], y = maxp[2], z = maxp[3] }
 		)
 		local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
-		local vdata = vm:get_data()
+		local vdata = vm:get_data(ready_vm_buf)
 		local cid_cache = {}
 		local function cid(name)
 			local id = cid_cache[name]

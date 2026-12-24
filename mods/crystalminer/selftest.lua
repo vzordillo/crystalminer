@@ -2459,14 +2459,20 @@ local function run()
 			local j_floor = core.get_node({ x = 480, y = 0, z = 480 }).name
 			local j_feet = core.get_node({ x = 480, y = 1, z = 480 }).name
 			local j_head = core.get_node({ x = 480, y = 2, z = 480 }).name
-			local j_ws = core.get_node({ x = 480, y = 1, z = 483 }).name
+			local j_ws_node = core.get_node({ x = 480, y = 1, z = 483 })
+			local j_ws = j_ws_node.name
+			local j_ws_p2 = j_ws_node.param2
 			local j_ws_meta = core.get_meta({ x = 480, y = 1, z = 483 }):get_string("interact")
 			check("live mapgen_terrain: wild Highlands/Forest elevate outside Town AND SW Junction (480,1,480) is clear with continent_atlas waystone",
 				top_high >= 30 and top_forest >= 18
 				and j_floor == "crystalminer:mosaic_2" and j_feet == "air" and j_head == "air"
-				and j_ws == "crystalminer:waystone" and j_ws_meta == "continent_atlas",
-				string.format("high=%d forest=%d junc=%s/%s/%s ws=%s(%s)",
-					top_high, top_forest, j_floor, j_feet, j_head, j_ws, j_ws_meta))
+				and j_ws == "crystalminer:waystone" and j_ws_p2 == 2 and j_ws_meta == "continent_atlas",
+				string.format("high=%d forest=%d junc=%s/%s/%s ws=%s(p2=%s,%s)",
+					top_high, top_forest, j_floor, j_feet, j_head, j_ws, tostring(j_ws_p2), j_ws_meta))
+			collectgarbage("collect")
+			local heap_mb = collectgarbage("count") / 1024
+			check(string.format("Lua heap stays well below LuaJIT 2 GB ceiling (%.1f MB)", heap_mb),
+				heap_mb < 256, string.format("%.1f MB", heap_mb))
 
 			-- 2. Live Symmetry Town landmarks, Underground Mine Hub, 4 Giant Geodes, all 8 town /goto waypoints, and cm.zone_at.
 			local town_probes = {
