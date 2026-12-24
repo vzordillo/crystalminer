@@ -170,7 +170,9 @@ end
 -- last of all (after every mod has loaded) to see each quit before a handler swallows it.
 core.register_on_mods_loaded(function()
 	core.register_on_player_receive_fields(function(player, formname, fields)
-		if fields.quit then cm.note_window_closed(player:get_player_name(), formname) end
+		if fields.quit and formname ~= "" then
+			cm.note_window_closed(player:get_player_name(), formname)
+		end
 		return false
 	end)
 end)

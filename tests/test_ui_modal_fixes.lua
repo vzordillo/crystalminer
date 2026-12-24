@@ -236,4 +236,34 @@ T.run("BUG-09: cm.show_guide honours cm.unlocked override for Tier-0 /tour visit
 	end)
 end)
 
+T.run("BUG-11: client inventory quit (formname == '') preserves active server window_open tracking", function()
+	with_ui_harness({ load_tutor = false, load_support = false }, function(env)
+		env.core.show_formspec("alice", "crystalminer:test", "size[8,6]")
+		T.eq(env.cm.window_open("alice"), "crystalminer:test")
+
+		-- Client closes Inventory (I): Luanti delivers formname == "" with fields.quit = "true".
+		env.send_fields("alice", "", { quit = "true" })
+		T.eq(env.cm.window_open("alice"), "crystalminer:test",
+			"inventory close packet must not clear active crystalminer:test tracking")
+		T.eq(env.cm.guide_busy("alice"), true, "guide queue remains busy while assessment is open")
+
+		-- Queued guide must NOT flush over the active assessment after inventory quit.
+		env.cm.guide_enqueue("alice", "mirror_plaza", 0)
+		local shown_id, reason = env.cm.guide_flush("alice", "mirror_plaza", 100)
+		T.eq(shown_id, nil)
+		T.eq(reason, "busy")
+		T.eq(env.cm.window_open("alice"), "crystalminer:test")
+
+		-- Closing the actual crystalminer:test form clears window_open cleanly.
+		env.send_fields("alice", "crystalminer:test", { quit = "true" })
+		T.eq(env.cm.window_open("alice"), nil)
+
+		-- Server-initiated core.close_formspec(name, "") wildcard close still clears window_open.
+		env.core.show_formspec("alice", "crystalminer:quiz", "size[6,4]")
+		T.eq(env.cm.window_open("alice"), "crystalminer:quiz")
+		env.core.close_formspec("alice", "")
+		T.eq(env.cm.window_open("alice"), nil)
+	end)
+end)
+
 T.finish()
