@@ -873,4 +873,26 @@ T.run("BUG-22: /settier closes active quiz modal and stale quiz clicks do not gr
 	end)
 end)
 
+T.run("BUG-24: apply_lever frees players trapped by solid blocks placed in protected PAD_RESULT", function()
+	with_server(function(env)
+		local cm = env.cm
+		local pr, pb = cm.PAD_RESULT, cm.PAD_BUILD
+		local target = { x = pr.x + 2, y = pr.y, z = pr.z + 2 }
+		local victim = env.connect("padvictim", target)
+		env.core.set_node({ x = pb.x + 2, y = pb.y, z = pb.z + 2 }, { name = "crystalminer:red" })
+		env.core.set_node({ x = pb.x + 2, y = pb.y + 1, z = pb.z + 2 }, { name = "crystalminer:red" })
+
+		local empty, matches = cm.apply_lever(cm.LEVERS[1])
+		T.eq(empty, false, "build was not empty")
+		T.eq(matches, true, "translation lever matches")
+		T.eq(env.core.get_node(target).name, "crystalminer:red", "block placed in PAD_RESULT")
+		T.eq(env.core.is_protected(target, "padvictim"), true, "PAD_RESULT stays protected for students")
+
+		local vp = victim:get_pos()
+		T.ok(vp.y >= pr.y + 2, "trapped player lifted clear of placed blocks (y=" .. tostring(vp.y) .. ")")
+		T.eq(env.core.get_node(vp).name, "air", "player feet in air after apply_lever")
+		T.eq(env.core.get_node({ x = vp.x, y = vp.y + 1, z = vp.z }).name, "air", "player head in air after apply_lever")
+	end)
+end)
+
 T.finish()

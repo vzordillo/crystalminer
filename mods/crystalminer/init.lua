@@ -134,7 +134,7 @@ for _, h in ipairs({ "on_place", "on_dig", "on_join", "on_levelled", "on_area", 
 cm.extra_boxes = {}
 
 -- Set below, once regions exist; used by the block callbacks.
-local region_at, place_in_air
+local region_at, place_in_air, free_trapped_players
 
 ---------------------------------------------------------------------------- nodes
 
@@ -454,13 +454,17 @@ local function apply_lever(lever, snapshot)
 		end
 	end
 	if #list == 0 then return true end
+	local changed = {}
 	for _, e in ipairs(list) do
-		core.set_node({
+		local p = {
 			x = PAD_RESULT.x + 2 + lever.w[1] * e.d[1],
 			y = PAD_RESULT.y + 2 + lever.w[2] * e.d[2],
 			z = PAD_RESULT.z + 2 + lever.w[3] * e.d[3],
-		}, { name = e.name })
+		}
+		core.set_node(p, { name = e.name })
+		changed[p.x .. "," .. p.y .. "," .. p.z] = true
 	end
+	free_trapped_players(changed)
 	local improper = lever.w[1] * lever.w[2] * lever.w[3] < 0
 	if not improper then return false, true end
 	-- A mirror image matches the original only if the build has an improper symmetry of its own.
@@ -625,7 +629,7 @@ end
 
 --- Moves any player whose body a new copy (or newly built world geometry) would trap up to the first
 --- free space above, falling back to SPAWN if the column is solid.
-local function free_trapped_players(changed)
+free_trapped_players = function(changed)
 	for _, player in ipairs(core.get_connected_players()) do
 		local p = vector.round(player:get_pos())
 		local hit
