@@ -85,6 +85,20 @@ T.run("fingerprint_formula handles parenthesized multipliers and non-formula pre
 	T.eq(empty.anonymous, "-0")
 end)
 
+T.run("overflowing formula multipliers do not hang reduce_pairs", function()
+	local huge_formula = "H" .. string.rep("9", 310)
+	T.eq(Live.name_fingerprint(huge_formula), nil, "strict parser rejects overflowing multiplier")
+	local nested_huge = string.rep("(", 60) .. "H" .. string.rep(")1000000", 60)
+	T.eq(Live.name_fingerprint(nested_huge), nil, "strict parser rejects nested multiplier overflow")
+	local lenient = Live.fingerprint_formula(huge_formula)
+	T.eq(lenient.formula, "", "lenient parser skips overflowing multiplier")
+	T.eq(lenient.anonymous, "-0", "lenient parser returns empty anonymous fingerprint")
+	local mixed = Live.fingerprint_formula("Ca" .. string.rep("9", 310) .. "O3")
+	T.eq(mixed.formula, "O1", "lenient parser preserves finite elements beside overflowing token")
+	local lenient_nested = Live.fingerprint_formula("alpha-" .. nested_huge .. "O2")
+	T.eq(lenient_nested.formula, "O1", "lenient parser rejects overflowing nested parenthesized group")
+end)
+
 T.run("display_formula orders inorganic crystals by Pauling electronegativity and organics by Hill order", function()
 	local function make_sites(spec)
 		local sites = {}

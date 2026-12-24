@@ -32,8 +32,14 @@ M.ELECTRONEGATIVITY = {
 	Pu = 1.28, Am = 1.30, Cm = 1.30,
 }
 
+local MAX_FORMULA_COUNT = 1e9
+
 local function is_finite(v)
 	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+local function valid_count(n)
+	return is_finite(n) and n >= 1 and n <= MAX_FORMULA_COUNT and math.floor(n) == n
 end
 
 local function wrapped(f) return f - math.floor(f) end
@@ -134,15 +140,22 @@ end
 local function reduce_pairs(counts)
 	local gcd
 	for _, count in pairs(counts) do
-		if count > 0 then
+		if is_finite(count) and count > 0 and math.floor(count) == count then
 			local a, b = count, gcd or count
-			while b ~= 0 do a, b = b, a % b end
+			while b > 0 and is_finite(b) do
+				local r = a % b
+				if not is_finite(r) then break end
+				a, b = b, r
+			end
 			gcd = a
 		end
 	end
 	local reduced = {}
+	if not gcd or not is_finite(gcd) or gcd <= 0 then return reduced end
 	for element, count in pairs(counts) do
-		if count > 0 then reduced[#reduced + 1] = { element, count / gcd } end
+		if is_finite(count) and count > 0 and math.floor(count) == count then
+			reduced[#reduced + 1] = { element, count / gcd }
+		end
 	end
 	return reduced
 end
@@ -213,12 +226,20 @@ function M.fingerprint(record)
 end
 
 local function add_counts(into, from, multiplier)
-	for element, count in pairs(from) do into[element] = (into[element] or 0) + count * multiplier end
+	if not valid_count(multiplier) then return false end
+	local pending = {}
+	for element, count in pairs(from) do
+		local total = (into[element] or 0) + count * multiplier
+		if not valid_count(total) then return false end
+		pending[element] = total
+	end
+	for element, total in pairs(pending) do into[element] = total end
+	return true
 end
 
 -- Strict parser for formula-like structure names used by the filtered API list. A trailing
 -- -<digits> is a structure suffix, not part of the formula; malformed names (including unclosed
--- parentheses, empty groups, or zero multipliers) return nil so the detail record stays authority.
+-- parentheses, empty groups, or zero/overflowing multipliers) return nil so the detail record stays authority.
 local function parse_strict_formula(text)
 	local function group(index, closing)
 		local counts = {}
@@ -234,15 +255,16 @@ local function parse_strict_formula(text)
 				if not nested then return nil, index end
 				local digits = text:match("^(%d*)", index)
 				local multiplier = digits == "" and 1 or tonumber(digits)
-				if not multiplier or multiplier < 1 then return nil, index end
-				add_counts(counts, nested, multiplier)
+				if not valid_count(multiplier) or not add_counts(counts, nested, multiplier) then return nil, index end
 				index = index + #digits
 			elseif character:match("%u") then
 				local element = text:match("^([A-Z][a-z]?)", index)
 				local digits = text:match("^(%d*)", index + #element)
 				local multiplier = digits == "" and 1 or tonumber(digits)
-				if not multiplier or multiplier < 1 then return nil, index end
-				counts[element] = (counts[element] or 0) + multiplier
+				if not valid_count(multiplier) then return nil, index end
+				local total = (counts[element] or 0) + multiplier
+				if not valid_count(total) then return nil, index end
+				counts[element] = total
 				index = index + #element + #digits
 			else
 				return nil, index
@@ -272,23 +294,28 @@ function M.fingerprint_formula(text)
 	-- Lenient fallback for formulas with prefixes/separators (e.g. "alpha-SrTiO3", "CaO.H2O"):
 	-- advance index strictly past every matched token and apply balanced parenthesized multipliers.
 	local function parse_balanced(start)
-		local sub, i = {}, start
+		local sub, i, had_token = {}, start, false
 		while i <= #text do
 			local ch = text:sub(i, i)
 			if ch == ")" then
-				if next(sub) == nil then return nil end
+				if not had_token then return nil end
 				return sub, i + 1
 			elseif ch == "(" then
 				local nested, nxt = parse_balanced(i + 1)
 				if not nested then return nil end
 				local digits = text:match("^(%d*)", nxt)
 				local mult = digits == "" and 1 or tonumber(digits)
-				if mult and mult > 0 then add_counts(sub, nested, mult) end
+				had_token = true
+				if valid_count(mult) then add_counts(sub, nested, mult) end
 				i = nxt + #digits
 			elseif ch:match("%u") then
 				local el, digits = text:match("^([A-Z][a-z]?)(%d*)", i)
 				local mult = digits == "" and 1 or tonumber(digits)
-				if mult and mult > 0 then sub[el] = (sub[el] or 0) + mult end
+				had_token = true
+				if valid_count(mult) then
+					local total = (sub[el] or 0) + mult
+					if valid_count(total) then sub[el] = total end
+				end
 				i = i + #el + #digits
 			else
 				return nil
@@ -304,7 +331,7 @@ function M.fingerprint_formula(text)
 			if nested then
 				local digits = text:match("^(%d*)", nxt)
 				local mult = digits == "" and 1 or tonumber(digits)
-				if mult and mult > 0 then add_counts(counts, nested, mult) end
+				if valid_count(mult) then add_counts(counts, nested, mult) end
 				index = nxt + #digits
 			else
 				index = index + 1
@@ -312,7 +339,10 @@ function M.fingerprint_formula(text)
 		elseif ch:match("%u") then
 			local el, digits = text:match("^([A-Z][a-z]?)(%d*)", index)
 			local mult = digits == "" and 1 or tonumber(digits)
-			if mult and mult > 0 then counts[el] = (counts[el] or 0) + mult end
+			if valid_count(mult) then
+				local total = (counts[el] or 0) + mult
+				if valid_count(total) then counts[el] = total end
+			end
 			index = index + #el + #digits
 		else
 			index = index + 1
