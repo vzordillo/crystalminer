@@ -516,6 +516,61 @@ T.run("Cafe Lattice 14 Bravais espresso menu, 60s caffeine boost, sitting reconc
 	assert_near(alice.eye_offset.y, 0, 1e-6, "leaveplayer resets eye offset")
 	assert_near(alice.physics.speed, 1.0, 1e-6, "leaveplayer resets speed")
 	assert_near(alice.physics.jump, 1.0, 1e-6, "leaveplayer resets jump")
+
+	-- R2-11: Seat-occupancy check blocks a second player on the same bench/chair (including rounded coords),
+	-- permits adjacent seats, lets the occupant stand up, and frees seats on stand-up or disconnect.
+	local bob = env.add_player("bob", { x = -80, y = 1, z = -11 })
+	local ok_a, mode_a = env.cm.sit_toggle(chair_pos, nil, alice.obj)
+	T.eq(ok_a, true, "alice sits on unoccupied chair")
+	T.eq(mode_a, "sat", "alice sat mode")
+
+	local says_before = #env.says
+	local ok_b, mode_b = env.cm.sit_toggle(chair_pos, nil, bob.obj)
+	T.eq(ok_b, false, "bob blocked from sitting on alice's occupied seat")
+	T.eq(mode_b, "occupied", "occupied reason returned")
+	T.eq(env.cm.is_seated("bob"), false, "bob remains unseated")
+	T.eq(env.cm.is_seated("alice"), true, "alice remains seated")
+	assert_near(bob.pos.x, -80, 1e-6, "bob x unchanged when rejected")
+	assert_near(bob.pos.z, -11, 1e-6, "bob z unchanged when rejected")
+	assert_near(bob.eye_offset.y, 0, 1e-6, "bob eye offset unchanged when rejected")
+	assert_near(bob.physics.speed, 1.0, 1e-6, "bob speed unchanged when rejected")
+	T.ok(#env.says > says_before and env.says[#env.says].name == "bob"
+		and env.says[#env.says].msg:lower():find("already", 1, true) ~= nil,
+		"bob receives clear occupied-seat chat notice")
+
+	-- Fractional coordinates rounding to the same integer seat node are also rejected.
+	local ok_b_frac, mode_b_frac = env.cm.sit_toggle({ x = -81.1, y = 1.0, z = -11.9 }, nil, bob.obj)
+	T.eq(ok_b_frac, false, "rounded coordinates matching occupied seat are rejected")
+	T.eq(mode_b_frac, "occupied", "rounded coordinates return occupied")
+
+	-- Adjacent bench seat succeeds independently.
+	local adj_pos = { x = -80, y = 1, z = -12 }
+	local ok_adj, mode_adj = env.cm.sit_toggle(adj_pos, nil, bob.obj)
+	T.eq(ok_adj, true, "bob can sit on adjacent bench node")
+	T.eq(mode_adj, "sat", "bob sat on adjacent bench")
+	T.eq(env.cm.is_seated("bob"), true, "bob is seated on adjacent bench")
+
+	-- Occupant can still stand up freely by right-clicking her seat; bob stays seated.
+	local ok_stand_a, mode_stand_a = env.cm.sit_toggle(chair_pos, nil, alice.obj)
+	T.eq(ok_stand_a, true, "occupant alice stands up freely")
+	T.eq(mode_stand_a, "stood", "alice stood mode")
+	T.eq(env.cm.is_seated("alice"), false, "alice no longer seated")
+	T.eq(env.cm.is_seated("bob"), true, "bob stays seated when alice stands")
+
+	-- Disconnect frees bob's seat so alice can immediately sit there.
+	for _, cb in ipairs(env.leave_cbs) do cb(bob.obj) end
+	T.eq(env.cm.is_seated("bob"), false, "bob disconnect frees seat")
+	local ok_reuse, mode_reuse = env.cm.sit_toggle(adj_pos, nil, alice.obj)
+	T.eq(ok_reuse, true, "alice sits in seat freed by bob's disconnect")
+	T.eq(mode_reuse, "sat", "alice sat in freed seat")
+
+	-- Stale offline occupant without leaveplayer does not permanently lock the seat.
+	env.players.alice = nil
+	local ok_stale, mode_stale = env.cm.sit_toggle(adj_pos, nil, bob.obj)
+	T.eq(ok_stale, true, "bob can take seat left by stale offline occupant")
+	T.eq(mode_stale, "sat", "bob sat after stale occupant purge")
+	T.eq(env.cm.is_seated("alice"), false, "stale offline occupant purged")
+	env.cm.sit_toggle(adj_pos, nil, bob.obj)
 end)
 
 ---------------------------------------------------------------------------- 4. Mineral Specimens & Unit Cell Shop

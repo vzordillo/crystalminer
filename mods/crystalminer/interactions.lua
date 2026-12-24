@@ -2827,6 +2827,29 @@ function I.bind(engine_core, cm_table, mod_storage)
 		if type(pos) ~= "table" or type(pos.x) ~= "number" or type(pos.y) ~= "number" or type(pos.z) ~= "number" then
 			return false
 		end
+		local rx, ry, rz = math.floor(pos.x + 0.5), math.floor(pos.y + 0.5), math.floor(pos.z + 0.5)
+		local occupied = false
+		local stale = nil
+		for other_name, info in pairs(seated) do
+			if other_name ~= name and info and info.pos then
+				if engine_core.get_player_by_name and not online_player(other_name) then
+					stale = stale or {}
+					stale[#stale + 1] = other_name
+				elseif math.floor(info.pos.x + 0.5) == rx
+					and math.floor(info.pos.y + 0.5) == ry
+					and math.floor(info.pos.z + 0.5) == rz then
+					occupied = true
+					break
+				end
+			end
+		end
+		if stale then
+			for _, sname in ipairs(stale) do seated[sname] = nil end
+		end
+		if occupied then
+			say(name, "Someone is already sitting here.", "#FFFF60")
+			return false, "occupied"
+		end
 		local prev_pos = pl.get_pos and pl:get_pos() or nil
 		seated[name] = {
 			pos = { x = pos.x, y = pos.y, z = pos.z },
