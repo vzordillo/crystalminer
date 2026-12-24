@@ -1517,5 +1517,51 @@ await runAsync("[R2-12] showQuiz 1800 ms timer in Workshop auto-closes and shows
   globalThis.dispatchWindowEvent({ type: "keydown", key: "Escape", code: "Escape" });
 });
 
+run("[R2-13] Try-it Pad lever() lifts a flying player out of newly placed undiggable COPY blocks", () => {
+  memLocalStorage.clear();
+  cmWeb.lessons.progress.guided.tryit_pad = true;
+  cmWeb.lessons.save();
+  cmWeb.go("tryit_pad");
+
+  const canvas = getDomEl("view");
+  const panel = getDomEl("panel");
+  const B = cmWeb.dump.pad.build;
+  const R = cmWeb.dump.pad.result;
+  const levM = cmWeb.dump.pad.levers.find((l) => l.letter === "M");
+  eq(!!levM, true, "located Try-it Pad Lever M");
+
+  // 1. Place a block inside YOUR SHAPE at [B.x + 2, B.y, B.z + 2] via mid-air right-click (3 steps ahead).
+  cmWeb.player.flying = true;
+  cmWeb.player.pos = [B.x + 2, B.y - 1.6, B.z + 5];
+  cmWeb.player.yaw = Math.PI;
+  cmWeb.player.pitch = 0;
+  globalThis.document.pointerLockElement = canvas;
+  canvas.dispatchEvent({ type: "mousedown", button: 2, bubbles: false });
+  eq(cmWeb.voxels.get(B.x + 2, B.y, B.z + 2), "red", "seed block placed in YOUR SHAPE");
+
+  // 2. Fly inside PAD_RESULT directly at the destination cell [R.x + 2, R.y, R.z + 2], aim at Lever M, and punch it.
+  const copyPos = [R.x + 2, R.y, R.z + 2];
+  cmWeb.player.place(copyPos, 0);
+  cmWeb.player.flying = true;
+  eq(cmWeb.player.occupies(...copyPos), true, "flying player initially occupies PAD_RESULT destination cell");
+
+  const [ex, ey, ez] = cmWeb.player.eye();
+  const dx = levM.x - ex, dy = 1 - ey, dz = levM.z - ez;
+  cmWeb.player.yaw = Math.atan2(-dx, dz);
+  cmWeb.player.pitch = Math.atan2(dy, Math.hypot(dx, dz));
+  globalThis.document.pointerLockElement = canvas;
+  canvas.dispatchEvent({ type: "mousedown", button: 0, bubbles: false });
+
+  eq(panel.hidden, false, "Lever M prediction dialog opened from inside PAD_RESULT");
+  const yesBtn = panel.findAll((n) => n.tag === "button" && n.textContent.includes("Yes"))[0];
+  eq(!!yesBtn, true, "found Lever M prediction button");
+  yesBtn.click();
+
+  // 3. COPY block is placed AND the flying player is lifted completely clear of solid collision.
+  eq(cmWeb.voxels.get(...copyPos), "red", "COPY block placed at destination cell");
+  eq(cmWeb.player.occupies(...copyPos), false, "flying player lifted out of undiggable COPY block");
+  eq(cmWeb.player.blocked(cmWeb.player.pos, cmWeb.voxels), false, "lifted flying player is not blocked inside PAD_RESULT");
+});
+
 console.log(passed + " passed, " + failed + " failed" + (skipped ? ", " + skipped + " skipped" : ""));
 if (failed > 0) process.exit(1);

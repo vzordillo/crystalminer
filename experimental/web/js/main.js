@@ -453,6 +453,7 @@ function lever(l) {
     padCopy.clear();
     const r = applyLever(l, padBlocks, { build: dump.pad.build, result: dump.pad.result, detect: data.detect });
     for (const [x, y, z, c] of r.copy) { padCopy.set(key(x, y, z), c); voxels.set(x, y, z, c); }
+    freeTrappedPlayer(r.copy);
     ui.toast(verdict(l, predicted, r.matches), predicted === r.matches ? "right" : "warn");
   };
   ui.choose("Lever " + l.letter + ": " + l.text.replace(/^\w: /, ""),
