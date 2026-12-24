@@ -523,6 +523,41 @@ T.run("Amphitheatre 6 live 3D stage demos: exact symmetry, zero stage collisions
 		elseif id == "roto_bar4" then
 			local _, entry = S.detect(all_blocks)
 			T.eq(entry and entry.symbol, "-4", "roto_bar4 cluster has exact point group -4")
+			-- Independently derive -4 = I o R_90 from rotation4's +90 deg world turn (-z, y, x)
+			-- composed with spatial inversion (-x, -y, -z) => (z, -y, -x), matching symmetry.lua.
+			local o = I.STAGE_ORIGIN
+			local r4_s1 = I.stage_demo_steps("rotation4", 0).steps[1].blocks[1]
+			local r4_s2 = I.stage_demo_steps("rotation4", 0).steps[2].blocks[1]
+			-- Confirm rotation4 Step 2 rotates (+1,0,0) -> (0,0,+1) anticlockwise seen from above.
+			T.eq(r4_s1.x - o.x, 1); T.eq(r4_s1.z - o.z, 0)
+			T.eq(r4_s2.x - o.x, 0); T.eq(r4_s2.z - o.z, 1)
+			-- Compose that +90 deg turn with inversion (-1) on every seed block of roto_bar4 Step 1.
+			local bar4_world = S.conjugate(S.parse("y,-x,-z"), S.CRYSTAL_TO_WORLD)
+			for idx, b1 in ipairs(plan.steps[1].blocks) do
+				local dx, dy, dz = b1.x - o.x, b1.y - o.y, b1.z - o.z
+				-- Step 2: I(R_90(dx, dy, dz)) = I(-dz, dy, dx) = (dz, -dy, -dx) == bar4_world(dx, dy, dz)
+				local w2 = S.apply_linear(bar4_world, { dx, dy, dz })
+				local b2 = plan.steps[2].blocks[idx]
+				T.eq(b2.x - o.x, dz, "roto_bar4 Step 2 x == +dz (I o R_90)")
+				T.eq(b2.y - o.y, -dy, "roto_bar4 Step 2 y == -dy (I o R_90)")
+				T.eq(b2.z - o.z, -dx, "roto_bar4 Step 2 z == -dx (I o R_90)")
+				T.eq(b2.x - o.x, w2[1], "roto_bar4 Step 2 matches symmetry.lua -4 x")
+				T.eq(b2.y - o.y, w2[2], "roto_bar4 Step 2 matches symmetry.lua -4 y")
+				T.eq(b2.z - o.z, w2[3], "roto_bar4 Step 2 matches symmetry.lua -4 z")
+				-- Step 3: (-4)^2 = (-dx, dy, -dz)
+				local b3 = plan.steps[3].blocks[idx]
+				T.eq(b3.x - o.x, -dx, "roto_bar4 Step 3 x == -dx")
+				T.eq(b3.y - o.y, dy, "roto_bar4 Step 3 y == +dy")
+				T.eq(b3.z - o.z, -dz, "roto_bar4 Step 3 z == -dz")
+				-- Step 4: (-4)^3 = I(R_270(dx, dy, dz)) = (-dz, -dy, dx)
+				local b4 = plan.steps[4].blocks[idx]
+				T.eq(b4.x - o.x, -dz, "roto_bar4 Step 4 x == -dz (I o R_270)")
+				T.eq(b4.y - o.y, -dy, "roto_bar4 Step 4 y == -dy (I o R_270)")
+				T.eq(b4.z - o.z, dx, "roto_bar4 Step 4 z == +dx (I o R_270)")
+			end
+			T.ok(plan.demo.summary:find("(z, -y, -x)", 1, true) ~= nil, "roto_bar4 summary states (z, -y, -x)")
+			T.ok(plan.steps[2].label:find("(z,-y,-x)", 1, true) ~= nil, "roto_bar4 Step 2 label states (z,-y,-x)")
+			T.ok(plan.steps[4].label:find("(-z,-y,x)", 1, true) ~= nil, "roto_bar4 Step 4 label states (-z,-y,x)")
 		elseif id == "inversion" then
 			local _, entry = S.detect(all_blocks)
 			T.eq(entry and entry.symbol, "-1", "inversion cluster has exact point group -1")

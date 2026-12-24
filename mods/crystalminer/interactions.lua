@@ -1196,7 +1196,7 @@ I.STAGE_DEMOS = {
 	{
 		id = "roto_bar4",
 		name = "4-Fold Rotoinversion (-4)",
-		summary = "Rotates 90 degrees about Y then inverts through the centre: (-z, -y, x) — alternating high and low!",
+		summary = "Rotates 90 degrees about Y then inverts through the centre: (z, -y, -x) — alternating high and low!",
 	},
 	{
 		id = "screw_41",
@@ -1282,9 +1282,9 @@ function I.stage_demo_steps(demo_id, ground_y)
 		local seed = { { 1, 1, 0 }, { 2, 1, 0 }, { 2, 2, 0 }, { 2, 1, 1 } }
 		local ops = {
 			{ colour = "red",    label = "Step 1/4: Identity (upper east)",           fn = function(x, y, z) return x, y, z end },
-			{ colour = "orange", label = "Step 2/4: -4 once: turn 90 deg + invert (-z,-y,x)", fn = function(x, y, z) return -z, -y, x end },
+			{ colour = "orange", label = "Step 2/4: -4 once: turn 90 deg + invert (z,-y,-x)", fn = function(x, y, z) return z, -y, -x end },
 			{ colour = "lime",   label = "Step 3/4: (-4)^2 = 2-fold turn (-x,y,-z)",  fn = function(x, y, z) return -x, y, -z end },
-			{ colour = "cyan",   label = "Step 4/4: (-4)^3 = turn 270 deg + invert (z,-y,-x)", fn = function(x, y, z) return z, -y, -x end },
+			{ colour = "cyan",   label = "Step 4/4: (-4)^3 = turn 270 deg + invert (-z,-y,x)", fn = function(x, y, z) return -z, -y, x end },
 		}
 		for _, op in ipairs(ops) do
 			local pts = {}
