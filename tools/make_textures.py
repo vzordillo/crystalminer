@@ -1110,8 +1110,9 @@ def main():
     png(os.path.join(OUT, "crystalminer_sym_6.png"), shape(hexagon))
     png(os.path.join(OUT, "crystalminer_sym_-6.png"), shape(hexagon, inner_triangle))
     # Textures for the International Tables-style diagram drawn by stereo.lua: background disc
-    # (128 px), dots and rings for the copies of a general point (9 px), axis symbols (13 px), and
-    # small marks tracing mirror planes (3 px).
+    # (128 px), filled dots (5 px) and enclosing open rings (11 px) for the copies of a general
+    # point (so coincident +z/-z poles under horizontal mirrors form a concentric dot+ring), axis
+    # symbols (13 px), and small marks tracing mirror planes (3 px).
     def sized(n, inside, colour=(255, 255, 255, 255)):
         out = []
         for y in range(n):
@@ -1130,10 +1131,12 @@ def main():
             else:
                 bg.append((0, 0, 0, 0))
     png(os.path.join(OUT, "crystalminer_st_bg.png"), bg, 128)
-    yellow = (255, 230, 120, 255)
-    png(os.path.join(OUT, "crystalminer_st_above.png"), sized(9, lambda u, v: (u - .5) ** 2 + (v - .5) ** 2 <= .2, yellow), 9)
+    yellow_dot = (255, 200, 50, 255)
+    ivory_ring = (255, 245, 195, 255)
+    png(os.path.join(OUT, "crystalminer_st_above.png"),
+        sized(5, lambda u, v: (u - .5) ** 2 + (v - .5) ** 2 <= .21, yellow_dot), 5)
     png(os.path.join(OUT, "crystalminer_st_below.png"),
-        sized(9, lambda u, v: .09 <= (u - .5) ** 2 + (v - .5) ** 2 <= .23, yellow), 9)
+        sized(11, lambda u, v: .135 <= (u - .5) ** 2 + (v - .5) ** 2 <= .245, ivory_ring), 11)
     png(os.path.join(OUT, "crystalminer_st_mirror.png"), sized(3, lambda u, v: True, (110, 200, 255, 255)), 3)
     png(os.path.join(OUT, "crystalminer_st_rim.png"), sized(3, lambda u, v: True, (110, 200, 255, 255)), 3)
     red, green, gold, purple = (255, 90, 90, 255), (110, 220, 110, 255), (255, 215, 0, 255), (190, 120, 255, 255)

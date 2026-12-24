@@ -257,6 +257,71 @@ T.run("stereogram projects all 32 point groups cleanly, including all 7 hexagona
 	end
 end)
 
+local function png_size(path)
+	local f = assert(io.open(path, "rb"))
+	local hdr = f:read(24)
+	f:close()
+	assert(#hdr == 24 and hdr:sub(1, 8) == "\137PNG\r\n\26\n", "valid PNG: " .. path)
+	local function u32(s, i)
+		local b1, b2, b3, b4 = s:byte(i, i + 3)
+		return ((b1 * 256 + b2) * 256 + b3) * 256 + b4
+	end
+	return u32(hdr, 17), u32(hdr, 21)
+end
+
+T.run("stereogram preserves lower-hemisphere rings under coincident upper poles in all 10 horizontal-mirror groups", function()
+	local P = require("stereo")
+	local wa, ha = png_size("mods/crystalminer/textures/crystalminer_st_above.png")
+	local wb, hb = png_size("mods/crystalminer/textures/crystalminer_st_below.png")
+	T.eq(wa, ha, "st_above is square")
+	T.eq(wb, hb, "st_below is square")
+	T.ok(wb >= wa + 6, string.format("st_below (%d px) must cleanly enclose st_above (%d px) with concentric gap", wb, wa))
+
+	-- Independently identify all horizontal-mirror point groups from S.catalog (m with normal along +/-z).
+	local expected_offset = (wb - wa) / 2
+	local hm_count = 0
+	for _, e in ipairs(S.catalog) do
+		local has_hm = false
+		for _, o in ipairs(e.group.ops) do
+			if S.kind(o) == "m" then
+				local n = S.fixed_direction(o, -1)
+				if n and n[1] == 0 and n[2] == 0 and n[3] ~= 0 then has_hm = true; break end
+			end
+		end
+		if has_hm then
+			hm_count = hm_count + 1
+			local ms = P.marks(S, e.group.ops)
+			local tex = P.texture(ms, 128)
+			local last_below_idx, first_above_idx = 0, math.huge
+			local below_centers, above_centers = {}, {}
+			local idx = 0
+			for xs, ys, name in tex:gmatch(":(%-?%d+),(%-?%d+)=(crystalminer_st_[%w_]+%.png)") do
+				idx = idx + 1
+				local x, y = tonumber(xs), tonumber(ys)
+				if name == "crystalminer_st_below.png" then
+					last_below_idx = idx
+					below_centers[(x + wb / 2) .. "," .. (y + hb / 2)] = { x = x, y = y }
+				elseif name == "crystalminer_st_above.png" then
+					if idx < first_above_idx then first_above_idx = idx end
+					above_centers[(x + wa / 2) .. "," .. (y + ha / 2)] = { x = x, y = y }
+				end
+			end
+			T.ok(last_below_idx > 0 and last_below_idx < first_above_idx,
+				e.symbol .. " draws all st_below rings strictly before st_above dots")
+			local pairs_checked = 0
+			for key, ap in pairs(above_centers) do
+				local bp = below_centers[key]
+				T.ok(bp ~= nil, e.symbol .. " coincident lower ring centered with upper dot at " .. key)
+				T.eq(ap.x - bp.x, expected_offset, e.symbol .. " concentric x offset")
+				T.eq(ap.y - bp.y, expected_offset, e.symbol .. " concentric y offset")
+				pairs_checked = pairs_checked + 1
+			end
+			T.eq(pairs_checked, #e.group.ops / 2, e.symbol .. " exact coincident pole pair count")
+		end
+	end
+	T.eq(hm_count, 10, "exactly 10 crystallographic point groups have a horizontal mirror plane")
+end)
+
 T.run("ITVolA hexagonal plane groups p3m1 vs p31m distinguish <100> vs <210> mirrors", function()
 	local function m_normals(sym)
 		local g = S.plane_group(sym)

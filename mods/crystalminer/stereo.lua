@@ -115,9 +115,9 @@ function P.texture(marks, px)
 	local r = px / 2 - 6
 	local c = px / 2
 	local parts = { "[combine:" .. px .. "x" .. px .. ":0,0=crystalminer_st_bg.png" }
-	local order = { rim = 1, mirror = 2, axis = 3, below = 4, above = 4 }
+	local order = { rim = 1, mirror = 2, axis = 3, below = 4, above = 5 }
 	table.sort(marks, function(a, b) return order[a.kind] < order[b.kind] end)
-	local sizes = { rim = 3, mirror = 3, below = 9, above = 9, axis = 13 }
+	local sizes = { rim = 3, mirror = 3, below = 11, above = 5, axis = 13 }
 	for _, m in ipairs(marks) do
 		local tex = m.kind == "axis" and ("crystalminer_st_" .. m.symbol .. ".png") or ("crystalminer_st_" .. m.kind .. ".png")
 		local s = sizes[m.kind]
