@@ -115,7 +115,7 @@ SP.OFFLINE_RULES = {
 				.. "count copies, check for rotation axes, mirror planes, and an inversion centre, then run /quiz.",
 		},
 		{
-			keys = { "ai", "ollama", "llama", "lm studio", "bridge", "claude", "codex", "gemini", "api", "tutor", "prism" },
+			keys = { "ai", "ollama", "llama", "lm studio", "bridge", "claude", "agy", "antigravity", "codex", "gemini", "api", "tutor", "prism" },
 			reply = "crystalminer runs 100% offline by default (crystalminer.tutor_enabled = false). To enable AI, "
 				.. "open the Connect AI tab above for Ollama, LM Studio, llama.cpp, hosted APIs, or tools/ai_bridge.py. "
 				.. "Never paste API keys or tokens into game chat.",
@@ -527,10 +527,12 @@ function cm.support_formspec(name)
 			.. "• <b>LM Studio</b> (http://localhost:1234/v1): crystalminer.tutor_model = lm_studio/&lt;model&gt;\n"
 			.. "• <b>llama.cpp</b> (http://127.0.0.1:8080/v1): crystalminer.tutor_model = llamacpp/local\n\n"
 			.. "<style color=#86EFAC><b>2. Non-API Subscription CLI Bridge (tools/ai_bridge.py)</b></style>\n"
-			.. "Use an existing signed-in Claude, Codex, Gemini, or Ollama CLI over a hardened loopback-only bridge "
-			.. "(Python 3 stdlib only, tool-disabled subprocesses in isolated temp dirs):\n"
+			.. "Use an existing signed-in Claude, Antigravity (agy), Codex, Gemini, or Ollama CLI over a hardened "
+			.. "loopback-only bridge (Python 3 stdlib only, tool-disabled/sandboxed subprocesses in isolated temp dirs):\n"
 			.. "• Start locally: <b>python3 tools/ai_bridge.py</b> (listens on http://127.0.0.1:8787/v1)\n"
-			.. "• Set: <b>crystalminer.tutor_model = local_bridge/claude:sonnet</b> (or claude:opus, codex, gemini, ollama:llama3.2)\n"
+			.. "• Claude CLI: <b>crystalminer.tutor_model = local_bridge/claude:sonnet</b> (or claude:opus)\n"
+			.. "• AGY CLI: <b>crystalminer.tutor_model = local_bridge/agy:gemini-4-hydrogen-low</b> "
+			.. "(or agy:gemini-4-carbon-low, agy:claude-sonnet-5-5-low; also codex, gemini, ollama:llama3.2)\n"
 			.. "• Check detected CLIs at <b>http://127.0.0.1:8787/health</b>; optional token via CRYSTALMINER_BRIDGE_TOKEN.\n\n"
 			.. "<style color=#FBBF24><b>3. Hosted API Providers</b></style>\n"
 			.. "• Set crystalminer.tutor_model = deepseek/deepseek-flash, anthropic/claude-opus-5-5, openai/&lt;model&gt;, "

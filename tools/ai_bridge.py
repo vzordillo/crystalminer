@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
 """Hardened loopback-only OpenAI-compatible AI bridge for crystalminer.
 
-Bridges local signed-in subscription CLIs (``claude``, ``codex``, ``gemini``)
-and local Ollama HTTP servers to an OpenAI-compatible Chat Completions endpoint
-(``http://127.0.0.1:8787/v1/chat/completions``) using only the Python 3
-standard library.
+Bridges local signed-in subscription CLIs (``claude``, ``agy``, ``codex``,
+``gemini``) and local Ollama HTTP servers to an OpenAI-compatible Chat
+Completions endpoint (``http://127.0.0.1:8787/v1/chat/completions``) using
+only the Python 3 standard library.
 
 Security invariants:
 - Binds exclusively to loopback hosts (``127.0.0.1``, ``localhost``, ``::1``).
 - Validates the ``Host`` header on every request (returns HTTP 403 otherwise).
 - Rejects cross-site ``Sec-Fetch-Site`` and non-loopback ``Origin`` headers
   with HTTP 403, and never emits ``Access-Control-Allow-Origin: *``.
-- Enforces an allowlist of backends (``claude``, ``codex``, ``gemini``,
-  ``ollama``) and a strict sub-model regex that forbids leading ``-`` flags.
+- Enforces an allowlist of backends (``claude``, ``agy``, ``codex``,
+  ``gemini``, ``ollama``) and a strict sub-model regex that forbids leading
+  ``-`` flags.
 - Runs all CLI subprocesses with ``shell=False``, static argv lists, prompts
-  piped via ``stdin``, tool-disabled/read-only flags, and an isolated empty
-  temporary working directory (``tempfile.TemporaryDirectory``).
+  piped via ``stdin`` (or ``--print=<prompt>`` for ``agy``), tool-disabled /
+  sandboxed read-only flags, and an isolated empty temporary working directory
+  (``tempfile.TemporaryDirectory``).
 - Enforces body size (128 KiB), prompt length (64,000 chars), subprocess timeout
   (default 45 s, max 120 s), concurrency cap (default 2), and optional
   constant-time bearer token verification (``hmac.compare_digest``).
@@ -46,8 +48,8 @@ from urllib import request as urllib_request
 import uuid
 
 ALLOWED_BIND_HOSTS: frozenset[str] = frozenset({"127.0.0.1", "localhost", "::1"})
-ALLOWED_BACKENDS: frozenset[str] = frozenset({"claude", "codex", "gemini", "ollama"})
-ORDERED_BACKENDS: tuple[str, ...] = ("claude", "codex", "gemini", "ollama")
+ALLOWED_BACKENDS: frozenset[str] = frozenset({"claude", "agy", "codex", "gemini", "ollama"})
+ORDERED_BACKENDS: tuple[str, ...] = ("claude", "agy", "codex", "gemini", "ollama")
 FALLBACK_BIN_DIRS: tuple[str, ...] = (
     "~/.local/bin",
     "/opt/homebrew/bin",
@@ -278,8 +280,8 @@ def resolve_cli_binary(backend: str) -> str | None:
     CLIs work even when launched from GUI environments with a minimal ``PATH``.
 
     Args:
-        backend: Allowlisted backend name (``claude``, ``codex``, ``gemini``,
-            or ``ollama``).
+        backend: Allowlisted backend name (``claude``, ``agy``, ``codex``,
+            ``gemini``, or ``ollama``).
 
     Returns:
         Absolute or PATH-resolved executable file path, or None if not found.
@@ -302,15 +304,20 @@ def build_cli_argv(
     *,
     binary: str | None = None,
     output_path: str | None = None,
+    prompt: str | None = None,
+    timeout: int = DEFAULT_TIMEOUT_SECONDS,
 ) -> list[str]:
-    """Builds the static non-agentic, tool-disabled argv list for a CLI backend.
+    """Builds the static non-agentic, tool-disabled/sandboxed argv list for a CLI backend.
 
     Args:
-        backend: Allowlisted CLI backend name (``claude``, ``codex``, ``gemini``).
+        backend: Allowlisted CLI backend name (``claude``, ``agy``, ``codex``, ``gemini``).
         submodel: Optional validated model sub-parameter.
         binary: Optional resolved executable path for ``backend``.
         output_path: Optional file path for ``codex exec -o`` inside the
             isolated temporary working directory.
+        prompt: Prompt text for CLI backends (such as ``agy``) that accept the
+            prompt via ``--print=<prompt>`` rather than ``stdin``.
+        timeout: Per-request timeout in seconds for CLI flags that support it.
 
     Returns:
         Argument vector suitable for ``subprocess.run(..., shell=False)``.
@@ -334,6 +341,24 @@ def build_cli_argv(
         ]
         if submodel is not None:
             argv.extend(["--model", submodel])
+        return argv
+    if backend == "agy":
+        clamped_timeout = max(MIN_TIMEOUT_SECONDS, min(MAX_TIMEOUT_SECONDS, int(timeout)))
+        argv = [
+            exe,
+            "--output-format",
+            "text",
+            "--mode",
+            "plan",
+            "--sandbox",
+            "--disable-slash-commands",
+            "--print-timeout",
+            f"{clamped_timeout}s",
+        ]
+        if submodel is not None:
+            argv.extend(["--model", submodel])
+        # Attach via "--print=" so prompts starting with "-" can never be parsed as flags.
+        argv.append(f"--print={prompt or ''}")
         return argv
     if backend == "codex":
         argv = [
@@ -565,10 +590,12 @@ def run_cli_backend(
                 submodel,
                 binary=binary,
                 output_path=output_path,
+                prompt=prompt if backend == "agy" else None,
+                timeout=config.timeout,
             )
             proc = subprocess.run(
                 argv,
-                input=prompt,
+                input="" if backend == "agy" else prompt,
                 cwd=workdir,
                 env=child_env,
                 shell=False,
@@ -787,7 +814,7 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
             }
             available = {
                 name: detected[name]
-                for name in ("claude", "codex", "gemini")
+                for name in ("claude", "agy", "codex", "gemini")
             }
             available["ollama"] = True
             self._send_json(
@@ -904,7 +931,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
             "Loopback-only OpenAI-compatible local AI bridge for crystalminer "
-            "(supports claude, codex, gemini CLIs and local ollama)."
+            "(supports claude, agy, codex, gemini CLIs and local ollama)."
         )
     )
     parser.add_argument(

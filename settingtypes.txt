@@ -8,7 +8,7 @@ crystalminer.tutor_enabled (Tutor: enable AI tutor) bool false
 # anthropic/claude-opus-5-5: Claude, key in ANTHROPIC_API_KEY or the Anthropic API key below.
 # openai/..., gemini/..., groq/..., mistral/..., openrouter/<org>/<model>, together_ai/..., xai/..., fireworks_ai/..., perplexity/..., cerebras/...: hosted services, each with the key variable LiteLLM uses (OPENAI_API_KEY, GEMINI_API_KEY, GROQ_API_KEY, MISTRAL_API_KEY, OPENROUTER_API_KEY, TOGETHERAI_API_KEY, XAI_API_KEY, FIREWORKS_AI_KEY, PERPLEXITYAI_API_KEY, CEREBRAS_API_KEY).
 # ollama/llama3.2, lm_studio/..., llamacpp/local, hosted_vllm/...: a local server on this computer or your network, no key needed.
-# local_bridge/claude (or local_bridge/codex, local_bridge/gemini, local_bridge/ollama:<model>): loopback-only CLI bridge via tools/ai_bridge.py (optional token in CRYSTALMINER_BRIDGE_TOKEN, URL in CRYSTALMINER_BRIDGE_URL).
+# local_bridge/claude:sonnet (or local_bridge/claude:opus, local_bridge/agy:gemini-4-hydrogen-low, local_bridge/codex, local_bridge/gemini, local_bridge/ollama:<model>): loopback-only CLI bridge via tools/ai_bridge.py (optional token in CRYSTALMINER_BRIDGE_TOKEN, URL in CRYSTALMINER_BRIDGE_URL).
 # litellm_proxy/<model>: any model a LiteLLM proxy serves (Bedrock, Vertex AI, Azure and the rest), at LITELLM_PROXY_API_BASE (default http://localhost:4000) with LITELLM_PROXY_API_KEY.
 # Empty: the environment variable CRYSTALMINER_TUTOR_MODEL, else deepseek/deepseek-flash. The server must also list crystalminer in secure.http_mods.
 crystalminer.tutor_model (Tutor: model, as provider/model) string deepseek/deepseek-flash

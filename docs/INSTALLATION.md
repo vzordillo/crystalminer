@@ -130,7 +130,7 @@ By default `crystalminer.tutor_enabled = false`, so crystalminer makes zero outb
 
 ### Non-API subscription CLI bridge (`tools/ai_bridge.py`)
 
-If you already have a signed-in local `claude`, `codex`, `gemini`, or `ollama` CLI on the host machine, you can bridge it without separate API billing using the Python 3 standard-library bridge (zero pip dependencies). The bridge automatically discovers installed CLIs on `PATH` and in `~/.local/bin`, `/opt/homebrew/bin`, and `/usr/local/bin`.
+If you already have a signed-in local `claude`, `agy` (Antigravity CLI), `codex`, `gemini`, or `ollama` CLI on the host machine, you can bridge it without separate API billing using the Python 3 standard-library bridge (zero pip dependencies). The bridge automatically discovers installed CLIs on `PATH` and in `~/.local/bin`, `/opt/homebrew/bin`, and `/usr/local/bin`.
 
 ```bash
 # Optional shared bearer token between the bridge and Luanti:
@@ -148,15 +148,20 @@ Then configure `minetest.conf` with your chosen backend:
 ```ini
 secure.http_mods = crystalminer
 crystalminer.tutor_enabled = true
-# Examples:
+# Claude CLI subscription examples:
 crystalminer.tutor_model = local_bridge/claude:sonnet
 # crystalminer.tutor_model = local_bridge/claude:opus
+# Antigravity (agy) CLI subscription examples (run `agy models` to list available IDs):
+# crystalminer.tutor_model = local_bridge/agy:gemini-4-hydrogen-low
+# crystalminer.tutor_model = local_bridge/agy:gemini-4-carbon-low
+# crystalminer.tutor_model = local_bridge/agy:claude-sonnet-5-5-low
+# Other local CLI backends:
 # crystalminer.tutor_model = local_bridge/codex
 # crystalminer.tutor_model = local_bridge/gemini
 # crystalminer.tutor_model = local_bridge/ollama:llama3.2
 ```
 
-Supported `local_bridge/<spec>` values are `claude`, `codex`, `gemini`, `ollama`, or `<backend>:<submodel>` (such as `local_bridge/claude:opus`, `local_bridge/claude:sonnet`, `local_bridge/codex`, `local_bridge/gemini`, or `local_bridge/ollama:llama3.2`). Override the bridge URL with `CRYSTALMINER_BRIDGE_URL` (default `http://127.0.0.1:8787/v1`). The bridge enforces loopback-only binding, `Host`/`Origin`/`Sec-Fetch-Site` validation, no wildcard CORS, static tool-disabled subprocess arguments (`shell=False`), an isolated empty temporary working directory per call, a 128 KiB body cap, and a 64,000-character prompt cap.
+Supported `local_bridge/<spec>` values are `claude`, `agy`, `codex`, `gemini`, `ollama`, or `<backend>:<submodel>` (such as `local_bridge/claude:sonnet`, `local_bridge/claude:opus`, `local_bridge/agy:gemini-4-hydrogen-low`, `local_bridge/agy:gemini-4-carbon-low`, `local_bridge/agy:claude-sonnet-5-5-low`, `local_bridge/codex`, `local_bridge/gemini`, or `local_bridge/ollama:llama3.2`). Override the bridge URL with `CRYSTALMINER_BRIDGE_URL` (default `http://127.0.0.1:8787/v1`). The bridge enforces loopback-only binding, `Host`/`Origin`/`Sec-Fetch-Site` validation, no wildcard CORS, static tool-disabled/sandboxed subprocess arguments (`shell=False`), an isolated empty temporary working directory per call, a 128 KiB body cap, and a 64,000-character prompt cap.
 
 ## 7. Troubleshooting
 

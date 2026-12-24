@@ -177,11 +177,15 @@ class AiBridgeSecurityTests(unittest.TestCase):
             "python3",
             "claude:--dangerously-skip-permissions",
             "claude:-p",
+            "agy:--dangerously-skip-permissions",
+            "agy:-p",
+            "agy:--mode=auto",
             "codex:--sandbox=danger-full-access",
             "gemini:-y",
             "claude:model;id",
             "claude:model with spaces",
             "claude:",
+            "agy:",
             "claude:" + ("a" * 81),
             123,
         ]
@@ -239,6 +243,41 @@ class AiBridgeSecurityTests(unittest.TestCase):
         self.assertEqual(len(captured_prompts), 1)
         self.assertGreater(len(captured_prompts[0]), 25000)
         self.assertEqual(data["choices"][0]["message"]["content"], "Large prompt handled.")
+
+        # A real 25,000-char Luanti tutor.lua prompt also succeeds on agy via --print=<prompt>.
+        captured_agy_argv: list[list[str]] = []
+
+        def fake_large_agy_run(argv, **kwargs):  # type: ignore[no-untyped-def]
+            captured_agy_argv.append(list(argv))
+            self.assertEqual(kwargs["input"], "")
+            return subprocess.CompletedProcess(
+                args=argv, returncode=0, stdout="Large agy prompt handled.", stderr=""
+            )
+
+        large_agy_payload = json.dumps(
+            {
+                "model": "agy:gemini-4-hydrogen-low",
+                "messages": [
+                    {"role": "system", "content": "S" * 24500},
+                    {"role": "user", "content": "U" * 500},
+                ],
+            }
+        ).encode("utf-8")
+        with (
+            mock.patch("ai_bridge.resolve_cli_binary", return_value="/usr/local/bin/agy"),
+            mock.patch("ai_bridge.subprocess.run", side_effect=fake_large_agy_run),
+        ):
+            status, _, data = bridge.request(
+                "POST",
+                "/v1/chat/completions",
+                body=large_agy_payload,
+                headers={"Content-Type": "application/json"},
+            )
+        self.assertEqual(status, 200, f"25k agy prompt should pass: {data}")
+        self.assertEqual(len(captured_agy_argv), 1)
+        self.assertTrue(captured_agy_argv[0][-1].startswith("--print="))
+        self.assertGreater(len(captured_agy_argv[0][-1]), 25000)
+        self.assertEqual(data["choices"][0]["message"]["content"], "Large agy prompt handled.")
 
         oversized = b"{" + (b" " * (ai_bridge.MAX_BODY_BYTES + 10)) + b"}"
         status, _, _ = bridge.request(
@@ -298,7 +337,8 @@ class AiBridgeSecurityTests(unittest.TestCase):
             headers={"Authorization": f"Bearer {secret}"},
         )
         self.assertEqual(status, 200)
-        self.assertEqual(len(models["data"]), 4)
+        self.assertEqual(len(models["data"]), 5)
+        self.assertIn("agy", [entry["id"] for entry in models["data"]])
 
     def test_cli_subprocesses_use_empty_temp_cwd_shell_false_and_tool_disabled_flags(
         self,
@@ -365,6 +405,55 @@ class AiBridgeSecurityTests(unittest.TestCase):
                     "text",
                     "--model",
                     "opus",
+                ],
+            ),
+            (
+                "agy",
+                lambda _cwd: [
+                    "/opt/bin/agy",
+                    "--output-format",
+                    "text",
+                    "--mode",
+                    "plan",
+                    "--sandbox",
+                    "--disable-slash-commands",
+                    "--print-timeout",
+                    "45s",
+                    "--print=[SYSTEM]\nBe concise.\n\n[USER]\nWhat is a mirror plane?\n\n[ASSISTANT]\n",
+                ],
+            ),
+            (
+                "agy:gemini-4-hydrogen-low",
+                lambda _cwd: [
+                    "/opt/bin/agy",
+                    "--output-format",
+                    "text",
+                    "--mode",
+                    "plan",
+                    "--sandbox",
+                    "--disable-slash-commands",
+                    "--print-timeout",
+                    "45s",
+                    "--model",
+                    "gemini-4-hydrogen-low",
+                    "--print=[SYSTEM]\nBe concise.\n\n[USER]\nWhat is a mirror plane?\n\n[ASSISTANT]\n",
+                ],
+            ),
+            (
+                "agy:claude-sonnet-5-5-low",
+                lambda _cwd: [
+                    "/opt/bin/agy",
+                    "--output-format",
+                    "text",
+                    "--mode",
+                    "plan",
+                    "--sandbox",
+                    "--disable-slash-commands",
+                    "--print-timeout",
+                    "45s",
+                    "--model",
+                    "claude-sonnet-5-5-low",
+                    "--print=[SYSTEM]\nBe concise.\n\n[USER]\nWhat is a mirror plane?\n\n[ASSISTANT]\n",
                 ],
             ),
             (
@@ -460,7 +549,11 @@ class AiBridgeSecurityTests(unittest.TestCase):
                 self.assertEqual(len(recorded_calls), 1)
                 call = recorded_calls[0]
                 self.assertEqual(call["argv"], expected_argv_fn(str(call["cwd"])))
-                self.assertIn("What is a mirror plane?", str(call["input"]))
+                if model_spec.startswith("agy"):
+                    self.assertEqual(call["input"], "")
+                    self.assertIn("What is a mirror plane?", str(call["argv"][-1]))
+                else:
+                    self.assertIn("What is a mirror plane?", str(call["input"]))
                 # Temp directory (and any codex output file inside it) must be cleaned up.
                 self.assertFalse(os.path.exists(str(call["cwd"])))
                 # OpenAI response schema checks.
@@ -510,10 +603,13 @@ class AiBridgeSecurityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="cm_bin_test_") as tmp:
             bin_dir = Path(tmp) / "local_bin"
             bin_dir.mkdir()
-            # Executable claude binary in fallback dir.
+            # Executable claude and agy binaries in fallback dir.
             claude_bin = bin_dir / "claude"
             claude_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             claude_bin.chmod(stat.S_IRWXU)
+            agy_bin = bin_dir / "agy"
+            agy_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            agy_bin.chmod(stat.S_IRWXU)
             # Non-executable codex file must be ignored.
             codex_nonexec = bin_dir / "codex"
             codex_nonexec.write_text("not executable", encoding="utf-8")
@@ -526,6 +622,7 @@ class AiBridgeSecurityTests(unittest.TestCase):
                 mock.patch.object(ai_bridge, "FALLBACK_BIN_DIRS", (str(bin_dir),)),
             ):
                 self.assertEqual(ai_bridge.resolve_cli_binary("claude"), str(claude_bin))
+                self.assertEqual(ai_bridge.resolve_cli_binary("agy"), str(agy_bin))
                 self.assertIsNone(ai_bridge.resolve_cli_binary("codex"))
                 self.assertIsNone(ai_bridge.resolve_cli_binary("gemini"))
                 self.assertIsNone(ai_bridge.resolve_cli_binary("ollama"))
@@ -544,9 +641,20 @@ class AiBridgeSecurityTests(unittest.TestCase):
                     health["detected_binaries"],
                     {
                         "claude": True,
+                        "agy": True,
                         "codex": False,
                         "gemini": False,
                         "ollama": False,
+                    },
+                )
+                self.assertEqual(
+                    health["available_clis"],
+                    {
+                        "claude": True,
+                        "agy": True,
+                        "codex": False,
+                        "gemini": False,
+                        "ollama": True,
                     },
                 )
                 self.assertEqual(health["max_body_bytes"], 131072)
@@ -692,34 +800,41 @@ class AiBridgeSecurityTests(unittest.TestCase):
             "Authorization": f"Bearer {secret}",
         }
 
-        with mock.patch("ai_bridge.subprocess.run", side_effect=FileNotFoundError):
-            status, _, body = bridge.request(
-                "POST", "/v1/chat/completions", body=payload, headers=auth_headers
-            )
-            self.assertEqual(status, 503)
-            self.assertNotIn(secret, json.dumps(body))
+        for backend_model in ("claude", "agy:gemini-4-hydrogen-low"):
+            model_payload = json.dumps(
+                {
+                    "model": backend_model,
+                    "messages": [{"role": "user", "content": "Hello"}],
+                }
+            ).encode("utf-8")
+            with mock.patch("ai_bridge.subprocess.run", side_effect=FileNotFoundError):
+                status, _, body = bridge.request(
+                    "POST", "/v1/chat/completions", body=model_payload, headers=auth_headers
+                )
+                self.assertEqual(status, 503)
+                self.assertNotIn(secret, json.dumps(body))
 
-        with mock.patch(
-            "ai_bridge.subprocess.run",
-            side_effect=subprocess.TimeoutExpired(cmd=["claude"], timeout=45),
-        ):
-            status, _, body = bridge.request(
-                "POST", "/v1/chat/completions", body=payload, headers=auth_headers
-            )
-            self.assertEqual(status, 504)
-            self.assertNotIn(secret, json.dumps(body))
+            with mock.patch(
+                "ai_bridge.subprocess.run",
+                side_effect=subprocess.TimeoutExpired(cmd=[backend_model], timeout=45),
+            ):
+                status, _, body = bridge.request(
+                    "POST", "/v1/chat/completions", body=model_payload, headers=auth_headers
+                )
+                self.assertEqual(status, 504)
+                self.assertNotIn(secret, json.dumps(body))
 
-        with mock.patch(
-            "ai_bridge.subprocess.run",
-            return_value=subprocess.CompletedProcess(
-                args=["claude"], returncode=1, stdout="", stderr=f"failed {secret}"
-            ),
-        ):
-            status, _, body = bridge.request(
-                "POST", "/v1/chat/completions", body=payload, headers=auth_headers
-            )
-            self.assertEqual(status, 502)
-            self.assertNotIn(secret, json.dumps(body))
+            with mock.patch(
+                "ai_bridge.subprocess.run",
+                return_value=subprocess.CompletedProcess(
+                    args=[backend_model], returncode=1, stdout="", stderr=f"failed {secret}"
+                ),
+            ):
+                status, _, body = bridge.request(
+                    "POST", "/v1/chat/completions", body=model_payload, headers=auth_headers
+                )
+                self.assertEqual(status, 502)
+                self.assertNotIn(secret, json.dumps(body))
 
 
 if __name__ == "__main__":
