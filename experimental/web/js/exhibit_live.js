@@ -24,7 +24,9 @@ export const ELECTRONEGATIVITY = {
   Pu: 1.28, Am: 1.30, Cm: 1.30,
 };
 
+const MAX_FORMULA_COUNT = 1e9;
 const isFiniteNum = (v) => typeof v === "number" && Number.isFinite(v);
+const validCount = (n) => isFiniteNum(n) && n >= 1 && n <= MAX_FORMULA_COUNT && Math.floor(n) === n;
 
 const wrapped = (f) => f - Math.floor(f);
 const key = (p) => p[0] + ":" + p[1] + ":" + p[2];
@@ -88,8 +90,18 @@ export function convert(record) {
 const insideBox = (p, lo, hi) => p.every((v, a) => a > 2 || (v >= lo[a] && v <= hi[a]));
 
 function reducePairs(counts) {
-  const positive = Object.entries(counts).filter(([, c]) => c > 0);
-  const gcd = positive.reduce((g, [, c]) => { let a = c, b = g ?? c; while (b !== 0) [a, b] = [b, a % b]; return a; }, undefined);
+  const positive = Object.entries(counts).filter(([, c]) => isFiniteNum(c) && c > 0 && Math.floor(c) === c);
+  if (positive.length === 0) return [];
+  const gcd = positive.reduce((g, [, c]) => {
+    let a = c, b = g ?? c;
+    while (b > 0 && isFiniteNum(b)) {
+      const r = a % b;
+      if (!isFiniteNum(r)) break;
+      [a, b] = [b, r];
+    }
+    return a;
+  }, undefined);
+  if (!isFiniteNum(gcd) || gcd <= 0) return [];
   return positive.map(([el, c]) => [el, c / gcd]);
 }
 
@@ -143,7 +155,17 @@ export function fingerprint(record) {
   return { formula, anonymous };
 }
 
-const addCounts = (into, from, k) => { for (const [el, c] of Object.entries(from)) into[el] = (into[el] || 0) + c * k; };
+function addCounts(into, from, k) {
+  if (!validCount(k)) return false;
+  const pending = {};
+  for (const [el, c] of Object.entries(from)) {
+    const total = (into[el] || 0) + c * k;
+    if (!validCount(total)) return false;
+    pending[el] = total;
+  }
+  for (const [el, total] of Object.entries(pending)) into[el] = total;
+  return true;
+}
 
 function parseStrictFormula(text) {
   function group(index, closing) {
@@ -160,15 +182,16 @@ function parseStrictFormula(text) {
         index = next;
         const digits = /^\d*/.exec(text.slice(index))[0];
         const mult = digits === "" ? 1 : Number(digits);
-        if (!mult || mult < 1) return [null, index];
-        addCounts(counts, nested, mult);
+        if (!validCount(mult) || !addCounts(counts, nested, mult)) return [null, index];
         index += digits.length;
       } else if (/[A-Z]/.test(ch)) {
         const el = /^[A-Z][a-z]?/.exec(text.slice(index))[0];
         const digits = /^\d*/.exec(text.slice(index + el.length))[0];
         const mult = digits === "" ? 1 : Number(digits);
-        if (!mult || mult < 1) return [null, index];
-        counts[el] = (counts[el] || 0) + mult;
+        if (!validCount(mult)) return [null, index];
+        const total = (counts[el] || 0) + mult;
+        if (!validCount(total)) return [null, index];
+        counts[el] = total;
         index += el.length + digits.length;
       } else {
         return [null, index];
@@ -182,7 +205,7 @@ function parseStrictFormula(text) {
   return counts;
 }
 
-// Formula-like names from the API's list ("BaTi(SiO3)3", "BaTiO3-0"); a trailing -digits is a structure suffix. Malformed names (including unclosed parentheses, empty groups, or zero multipliers) return null so the full record decides.
+// Formula-like names from the API's list ("BaTi(SiO3)3", "BaTiO3-0"); a trailing -digits is a structure suffix. Malformed names (including unclosed parentheses, empty groups, or zero/overflowing multipliers) return null so the full record decides.
 export function nameFingerprint(name) {
   if (typeof name !== "string") return null;
   const text = name.replace(/-\d+$/, "");
@@ -198,11 +221,11 @@ export function fingerprintFormula(text) {
   if (strict) return strict;
   function parseBalanced(start) {
     const sub = {};
-    let i = start;
+    let i = start, hadToken = false;
     while (i < text.length) {
       const ch = text[i];
       if (ch === ")") {
-        if (Object.keys(sub).length === 0) return [null, i];
+        if (!hadToken) return [null, i];
         return [sub, i + 1];
       }
       if (ch === "(") {
@@ -210,12 +233,17 @@ export function fingerprintFormula(text) {
         if (!nested) return [null, nxt];
         const digits = /^\d*/.exec(text.slice(nxt))[0];
         const mult = digits === "" ? 1 : Number(digits);
-        if (mult > 0) addCounts(sub, nested, mult);
+        hadToken = true;
+        if (validCount(mult)) addCounts(sub, nested, mult);
         i = nxt + digits.length;
       } else if (/[A-Z]/.test(ch)) {
         const m = /^([A-Z][a-z]?)(\d*)/.exec(text.slice(i));
         const mult = m[2] === "" ? 1 : Number(m[2]);
-        if (mult > 0) sub[m[1]] = (sub[m[1]] || 0) + mult;
+        hadToken = true;
+        if (validCount(mult)) {
+          const total = (sub[m[1]] || 0) + mult;
+          if (validCount(total)) sub[m[1]] = total;
+        }
         i += m[0].length;
       } else {
         return [null, i];
@@ -232,7 +260,7 @@ export function fingerprintFormula(text) {
       if (nested) {
         const digits = /^\d*/.exec(text.slice(nxt))[0];
         const mult = digits === "" ? 1 : Number(digits);
-        if (mult > 0) addCounts(counts, nested, mult);
+        if (validCount(mult)) addCounts(counts, nested, mult);
         index = nxt + digits.length;
       } else {
         index += 1;
@@ -240,7 +268,10 @@ export function fingerprintFormula(text) {
     } else if (/[A-Z]/.test(ch)) {
       const m = /^([A-Z][a-z]?)(\d*)/.exec(text.slice(index));
       const mult = m[2] === "" ? 1 : Number(m[2]);
-      if (mult > 0) counts[m[1]] = (counts[m[1]] || 0) + mult;
+      if (validCount(mult)) {
+        const total = (counts[m[1]] || 0) + mult;
+        if (validCount(total)) counts[m[1]] = total;
+      }
       index += m[0].length;
     } else {
       index += 1;
@@ -387,7 +418,7 @@ export function forRoom(r) {
     grid: { lo: r.lo, hi: r.hi, atoms: r.atoms, bonds: r.bonds, cell: r.cell },
     atoms: r.atoms.map(([x, y, z, el]) => [x - r.lo[0], z - r.lo[2], y - r.lo[1], el]),
     dots: [...r.bonds.map((v) => [v, "#FFFFFF", "bonds", 1.7]), ...r.cell.map((v) => [v, "#FF8C00", "cells", 1.2])]
-      .map(([v, c, k, s]) => [v[0] - r.lo[0] - 0.5, v[2] - r.lo[2] - 0.5, v[1] - r.lo[1] - 0.5, c, k, s]),
+      .map(([v, c, k, s]) => [v[0] - r.lo[0], v[2] - r.lo[2], v[1] - r.lo[1], c, k, s]),
     plaque: { text: plaqueText(r) },
   };
 }

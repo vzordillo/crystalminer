@@ -550,6 +550,10 @@ run("[P3-3], [P3-4], [P2-3] exhibit_live.js formats Pauling/Hill display formula
   eq(Live.fingerprintFormula("Ca(TiS2)4").formula, "Ca1S8Ti4", "parenthesized multiplier in fingerprintFormula");
   eq(Live.fingerprintFormula("alpha-SrTiO3").formula, "O3Sr1Ti1", "prefix skipped without repeating matches");
   eq(Live.fingerprintFormula("").anonymous, "-0", "empty formula fingerprint");
+  const hugeFormula = "Fe" + "9".repeat(350) + "O2";
+  eq(Live.nameFingerprint(hugeFormula), null, "overflowing strict formula multiplier rejected");
+  eq(Live.fingerprintFormula(hugeFormula).formula, "O1", "overflowing lenient formula multiplier terminates cleanly");
+  eq(Live.nameFingerprint("(O999999)999999"), null, "nested overflowing multiplier rejected");
 
   const badLat = { id: "abc", lattice: { a: NaN, b: 5, c: 5, alpha: 90, beta: 90, gamma: 90, matrix: [[5, 0, 0], [0, 5, 0], [0, 0, 5]] }, sites: [] };
   eq(!!Live.prepare(badLat, ELEMENTS).error, true, "NaN lattice length rejected cleanly");
