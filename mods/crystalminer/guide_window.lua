@@ -67,9 +67,24 @@ end
 
 local last_guide = {}    -- name -> { id = guide id, since = seconds }
 
---- Shows the guide for a place; returns false if it has none.
+-- Active assessment, prediction, quiz, and clue dialogs that must never be overwritten.
+local PROTECTED_FORMS = {
+	["crystalminer:quiz"] = true,
+	["crystalminer:test"] = true,
+	["crystalminer:predict"] = true,
+	["crystalminer:predict_count"] = true,
+	["crystalminer:clue"] = true,
+}
+
+function cm.is_protected_form(formname)
+	return type(formname) == "string" and PROTECTED_FORMS[formname] == true
+end
+
+--- Shows the guide for a place; returns false if it has none or a protected dialog is open.
 function cm.show_guide(name, id)
 	if not GD[id] then return false end
+	local cur = cm.window_open and cm.window_open(name) or nil
+	if cm.is_protected_form(cur) then return false end
 	local extra, locked = nil, nil
 	local live = cm.live_by_id and cm.live_by_id(id)
 	if live then

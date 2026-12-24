@@ -266,4 +266,44 @@ T.run("BUG-11: client inventory quit (formname == '') preserves active server wi
 	end)
 end)
 
+T.run("BUG-26: show_guide, open_tutor, tutor_ask, and support/persona chat never overwrite PROTECTED_FORMS", function()
+	with_ui_harness({ tier = 2, tutor_on = false }, function(env)
+		for _, pform in ipairs(PROTECTED_LIST) do
+			env.core.show_formspec("alice", pform, "size[6,4]")
+			local before_count = #env.forms
+			T.eq(env.cm.window_open("alice"), pform)
+
+			T.eq(env.cm.show_guide("alice", "mirror_plaza"), false,
+				"show_guide must return false over " .. pform)
+			env.cm.open_tutor("alice")
+			env.cm.open_tutor("alice", "What is a mirror?")
+			env.cm.tutor_ask("alice", "What is inversion?", true)
+			env.cm.open_support("alice", 1)
+			env.cm.open_persona_chat("alice", "librarian", "Archivist Clara")
+			env.cm.open_persona_chat("alice", "prism", "Prism")
+			env.cm.open_persona_chat("alice", "support", "Concierge Aura")
+
+			-- Pipelined button clicks from previously open chat forms must also not overwrite pform.
+			env.send_fields("alice", "crystalminer:tutor", { send = "Send", msg = "pipelined" })
+			env.send_fields("alice", "crystalminer:support", { tab_2 = "1" })
+			env.send_fields("alice", "crystalminer:persona_chat", { p_send = "Send", p_msg = "pipelined" })
+
+			T.eq(#env.forms, before_count, "no formspec overwritten over " .. pform)
+			T.eq(env.cm.window_open("alice"), pform, "protected form remains active: " .. pform)
+		end
+
+		-- Once the protected form closes, all windows open normally again.
+		env.core.close_formspec("alice", "crystalminer:clue")
+		T.eq(env.cm.window_open("alice"), nil)
+		T.eq(env.cm.show_guide("alice", "mirror_plaza"), true)
+		T.eq(env.cm.window_open("alice"), "crystalminer:guide")
+		env.cm.open_tutor("alice")
+		T.eq(env.cm.window_open("alice"), "crystalminer:tutor")
+		env.cm.open_support("alice", 2)
+		T.eq(env.cm.window_open("alice"), "crystalminer:support")
+		env.cm.open_persona_chat("alice", "barista", "Barista Matteo")
+		T.eq(env.cm.window_open("alice"), "crystalminer:persona_chat")
+	end)
+end)
+
 T.finish()

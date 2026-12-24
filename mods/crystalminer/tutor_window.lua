@@ -195,14 +195,48 @@ function cm.tutor_formspec(name)
 	return table.concat(fs)
 end
 
+local PROTECTED_FORMS = {
+	["crystalminer:quiz"] = true,
+	["crystalminer:test"] = true,
+	["crystalminer:predict"] = true,
+	["crystalminer:predict_count"] = true,
+	["crystalminer:clue"] = true,
+}
+
+local function has_protected_window(name)
+	local cur = cm.window_open and cm.window_open(name) or nil
+	if not cur then return false end
+	if cm.is_protected_form then return cm.is_protected_form(cur) end
+	return PROTECTED_FORMS[cur] == true
+end
+
+local function can_open_tutor(name)
+	if has_protected_window(name) then
+		if cm.say then
+			cm.say(name, "Finish or close your active quiz, prediction, or assessment window before opening Prism.", "#FFFF60")
+		else
+			core.chat_send_player(name, core.colorize("#FFFF60",
+				"Finish or close your active quiz, prediction, or assessment window before opening Prism."))
+		end
+		return false
+	end
+	return true
+end
+
 local function show(name)
-	if core.get_player_by_name(name) then core.show_formspec(name, FORM, cm.tutor_formspec(name)) end
+	if has_protected_window(name) then return false end
+	if core.get_player_by_name(name) then
+		core.show_formspec(name, FORM, cm.tutor_formspec(name))
+		return true
+	end
+	return false
 end
 
 ---------------------------------------------------------------------------- asking
 
 --- Sends a question from the window. Replies arrive later and redraw the window if it is still open.
 function cm.tutor_ask(name, text, is_suggested)
+	if not can_open_tutor(name) then return false end
 	local c = chat(name)
 	text = (text or ""):gsub("^%s+", ""):gsub("%s+$", "")
 	if text == "" then return show(name) end
@@ -260,13 +294,16 @@ end
 
 --- Opens the chat window; with a question, asks it straight away.
 function cm.open_tutor(name, question)
+	if not can_open_tutor(name) then return false end
 	if question and question ~= "" then return cm.tutor_ask(name, question) end
-	show(name)
+	return show(name)
 end
 
 core.register_on_player_receive_fields(function(player, formname, fields)
 	if formname ~= FORM then return false end
+	if fields.quit then return true end
 	local name = player:get_player_name()
+	if not can_open_tutor(name) then return true end
 	local c = chat(name)
 	if fields.new or fields.clear then
 		if not c.waiting then c.msgs, c.notice = {}, nil end

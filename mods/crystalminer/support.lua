@@ -344,9 +344,15 @@ local function rich(text)
 	return (esc(text):gsub("%*%*(.-)%*%*", "<b>%1</b>"))
 end
 
-local function can_open_window(name)
+local function is_protected_window(name)
 	local cur = cm.window_open and cm.window_open(name) or nil
-	if cur and SP.PROTECTED_FORMS[cur] then
+	if not cur then return false end
+	if cm.is_protected_form then return cm.is_protected_form(cur) end
+	return SP.PROTECTED_FORMS[cur] == true
+end
+
+local function can_open_window(name)
+	if is_protected_window(name) then
 		core.chat_send_player(name, core.colorize("#FFFF60",
 			"Finish or close your active quiz, prediction, or assessment window before opening help chat."))
 		return false
@@ -580,16 +586,19 @@ function cm.support_formspec(name)
 end
 
 local function show_support(name)
+	if is_protected_window(name) then return false end
 	if core.get_player_by_name(name) then
 		core.show_formspec(name, SP.SUPPORT_FORM, cm.support_formspec(name))
+		return true
 	end
+	return false
 end
 
 function cm.open_support(name, tab)
-	if not can_open_window(name) then return end
+	if not can_open_window(name) then return false end
 	local st = get_support(name)
 	if type(tab) == "number" and tab >= 1 and tab <= 4 then st.tab = tab end
-	show_support(name)
+	return show_support(name)
 end
 
 ---------------------------------------------------------------------------- persona chat formspec
@@ -638,9 +647,12 @@ function cm.persona_formspec(name)
 end
 
 local function show_persona(name)
+	if is_protected_window(name) then return false end
 	if core.get_player_by_name(name) then
 		core.show_formspec(name, SP.PERSONA_FORM, cm.persona_formspec(name))
+		return true
 	end
+	return false
 end
 
 --- Opens interactive chat for Archivist Clara ("librarian"), Barista Matteo ("barista"),
@@ -648,16 +660,16 @@ end
 function cm.open_persona_chat(name, persona_id, npc_name)
 	local id = type(persona_id) == "string" and persona_id:lower() or "librarian"
 	if id == "prism" then
-		if cm.open_tutor then cm.open_tutor(name) end
-		return
+		if not can_open_window(name) then return false end
+		if cm.open_tutor then return cm.open_tutor(name) end
+		return false
 	end
 	if id == "support" then
-		cm.open_support(name, 4)
-		return
+		return cm.open_support(name, 4)
 	end
-	if not can_open_window(name) then return end
+	if not can_open_window(name) then return false end
 	get_persona(name, id, npc_name)
-	show_persona(name)
+	return show_persona(name)
 end
 
 ---------------------------------------------------------------------------- shared send pipeline
@@ -727,7 +739,9 @@ core.register_chatcommand("support", {
 
 core.register_on_player_receive_fields(function(player, formname, fields)
 	if formname ~= SP.SUPPORT_FORM and formname ~= SP.PERSONA_FORM then return false end
+	if fields.quit then return true end
 	local name = player:get_player_name()
+	if not can_open_window(name) then return true end
 	if formname == SP.SUPPORT_FORM then
 		local st = get_support(name)
 		for i = 1, 4 do
