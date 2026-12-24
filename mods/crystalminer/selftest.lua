@@ -302,7 +302,7 @@ local function run()
 		and exhibit_command.params == "list")
 	check("exhibit migration stamp is current", storage:get_string("exhibit_version") == cm.exhibit_version,
 		storage:get_string("exhibit_version"))
-	check("world version is 27", cm.WORLD_VERSION == "27" and storage:get_string("world_version") == "27",
+	check("world version is 28", cm.WORLD_VERSION == "28" and storage:get_string("world_version") == "28",
 		cm.WORLD_VERSION .. "/" .. storage:get_string("world_version"))
 
 	-- All 42 scenery nodes (23 original + 19 terrain/town/mine nodes) registered with valid sounds.
