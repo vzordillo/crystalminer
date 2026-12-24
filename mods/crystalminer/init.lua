@@ -1984,15 +1984,15 @@ crystalminer.showcase = showcase
 
 cmd("showcase", {
 	params = "[region | clear]",
-	description = "Fill regions with example builds for a demonstration, or empty them again (teachers)",
+	description = "Fill regions with example builds for a demonstration, or empty them again; removes anything already built there, including student work (teachers)",
 	privs = { teacher = true },
 	func = function(name, param)
 		param = param:trim()
 		local n = showcase(param)
 		if n == 0 then return false, "No showcase called " .. param .. ". Type /regions for the ids." end
 		if param == "clear" then return true, "Emptied " .. n .. " showcase region(s), including anything students built there." end
-		return true, "Example builds placed in " .. n .. " region(s). Each was seeded with one piece; the symmetry "
-			.. "made the copies. Walk into a region to see what was built."
+		return true, "Example builds placed in " .. n .. " region(s); anything built there before was removed. Each was "
+			.. "seeded with one piece; the symmetry made the copies. Walk into a region to see what was built."
 	end,
 })
 

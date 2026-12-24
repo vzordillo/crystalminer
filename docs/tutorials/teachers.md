@@ -44,7 +44,7 @@ This single-session lesson introduces **reflection, rotation, and inversion** th
 
 ### Alternative formats
 
-- **10-minute open-day or lecture demonstration**: Run `/showcase` to populate 20 worlds with symmetric builds generated from single asymmetric seeds, or have visitors type `/tour` (`/tour next`, `/tour back`, `/tour end`) for a 6-stop self-guided route.
+- **10-minute open-day or lecture demonstration**: Run `/showcase` to populate 20 worlds with symmetric builds generated from single asymmetric seeds (warning: this empties those 20 regions first, removing any existing student builds inside them), or have visitors type `/tour` (`/tour next`, `/tour back`, `/tour end`) for a 6-stop self-guided route.
 - **Multi-session course sequence (3–4 sessions)**: Set `crystalminer.assessment_scope = full` (11 items). Cover Tiers 0–1 in Session 1, Tiers 2–3 (combining operations, 3D cubic groups, `-4` vs. `-3`, crystallographic restriction) in Session 2, and Tier 4 (screw axes, glide planes, 2D plane groups, Mystery Lab, Free Lab challenges, and `/posttest full`) in Sessions 3–4.
 
 ## 3. Verified command reference
@@ -57,7 +57,7 @@ Teacher commands require the `teacher` privilege. Singleplayer grants `teacher` 
 |---|---|---|
 | `/class [all\|intro\|full]` | `teacher` | Opens the live class progress dashboard with interactive scope buttons (`All`, `Full (11)`, `Intro (5)`): player handle, tier, quiz answers, pre- and post-test scores (`All` displays simultaneous full and intro scores side-by-side, e.g. `8/11 \| 4/5i`), raw paired means alongside supplementary Hake `<g>` and Marx–Cummings `c`, right/total multiplicity predictions, Gallery 3 discoveries, and online status |
 | `/settier <0-4> [player]` | `teacher` | Sets an existing player's tier (defaults to yourself if `[player]` is omitted). Lowering a tier clears answered quiz IDs at tiers `>= <tier>` so the learner can re-progress cleanly without soft-locking; raising a tier fires level-up hooks and refreshes markers/stereograms |
-| `/showcase [region \| clear]` | `teacher` | Places example asymmetric seeds across 20 symmetry worlds (or one `<region>`), letting the symmetry engine build every copy; `/showcase clear` empties those regions (including any student blocks inside them) |
+| `/showcase [region \| clear]` | `teacher` | Clears 20 symmetry worlds (or one `<region>`) first—removing any existing student blocks inside them—then places example asymmetric seeds and lets the symmetry engine build every copy; `/showcase clear` empties all 20 showcase regions without placing examples |
 | `/exportdata [tag]` | `teacher` | Writes three name-free, formula-injection-safe CSV files (`crystalminer_tests[_<tag>].csv`, `crystalminer_predictions[_<tag>].csv`, `crystalminer_discoveries[_<tag>].csv`) into the Luanti world directory (`<tag>` accepts letters, digits, `_`, `-`) |
 | `/cleardata [player] confirm` | `teacher` | Permanently deletes stored pseudonymous assessment records (`assess:<player>`) from `mod_storage` for one learner (`/cleardata seat01 confirm`) or all learners (`/cleardata confirm`) |
 | `/exhibit list` | `teacher` | Lists the crystal structure and reduced chemical formula currently displayed in each of the 6 Portal Hall crystal exhibit rooms (previewed by the Gallery 2 holograms) |
