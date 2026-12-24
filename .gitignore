@@ -40,6 +40,8 @@ desktop.ini
 # Scratch output while developing (contact sheets, previews, archives)
 .sheets/
 .preview/
+/survey_photos/
+/world_showcase/
 *.tgz
 *.zip
 

@@ -44,7 +44,6 @@ The primary research and educational release is the **offline-first Luanti game*
 - [Commands](#commands)
 - [Optional networked features](#optional-networked-features)
 - [Experimental browser companion](#experimental-browser-companion)
-- [Testing and development](#testing-and-development)
 - [Project layout](#project-layout)
 - [Credits and acknowledgements](#credits-and-acknowledgements)
 - [Licence](#licence)
@@ -277,6 +276,17 @@ Every one of the **13 offline interactive systems** runs with zero HTTP calls an
 - **Botanical Glasshouse Conservatory Guide (`crystalminer:glasshouse_guide`)**: Click the Glasshouse waystone, conservatory console, or `Botanist Iris` to compare 5 real natural symmetry phenomena: Sunflower phyllotaxis (`137.508°` golden angle), Honeycomb (`p6m`), Snowflake Ice Ih (`6/mmm`), Radiolaria (`m-3-5`), and Nautilus/Quartz chirality.
 - **5×5 Symmetry Continent Atlas (`crystalminer:continent_atlas`) & Mine Cage Elevator**: Click the Portal Hall Directory Desk, any of the 23 world `waystone`s, any of the 4 Continent Junction `waystone`s, or `Cartographer Vera` to see your live coordinates, connected N/S/E/W Crystal Avenue neighbours, distances, tier badges, and 1-click travel to unlocked worlds and Town hubs. Click any Mine Elevator `waystone` (Canal Express Kiosk, Mine Headframe, or Underground Mine Hub) for instant smooth transit between `(146, 1, -76)` and `(146, -18, -76)`.
 
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/ui_world_map.jpg" alt="Unified Slate, Teal and Warm Gold 3-tab interactive /map World Map showing Symmetry Town and Campus with live YOU marker, tracked Synchrotron waypoint, clickable pins, and top-right circular minimap with below-minimap compass HUD"></td>
+    <td width="50%"><img src="docs/images/ui_bragg_lab.jpg" alt="Unified Slate, Teal and Warm Gold Chalkboard Bragg's Law Lab modal over the Bravais Orchard and Chess Pavilion chalkboard showing constructive interference, atomic-plane diagram, X-ray tube selector, and Snap to Bragg peak control"></td>
+  </tr>
+  <tr>
+    <td>Interactive 3-tab <code>/map</code> World Map &amp; Navigator with live <code>YOU</code> position, <code>[Track]</code>/<code>[Go]</code> waypoints, and top-right circular minimap + compass HUD.</td>
+    <td>Chalkboard Bragg's Law Lab (<code>crystalminer:bragg_lab</code>): live $2d \sin\theta = n\lambda$ atomic-plane diagram, X-ray source switcher, and <em>Point Groups Quick Ref</em>.</td>
+  </tr>
+</table>
+
 ### Five-tier curriculum
 
 | Tier | Theme | Places and symmetry groups | Quiz items |
@@ -285,18 +295,18 @@ Every one of the **13 offline interactive systems** runs with zero HTTP calls an
 | **1** | Single operations | Mirror Plaza (`m`), Twofold Yard (`2`), Fourfold Tower (`4`), Inversion Core (`-1`), Translation Hall (`P1`) | 8 |
 | **2** | Combining operations | Twin Mirrors (`mm2`), Monoclinic Cube (`2/m`), Square Court (`4mm`), Orthorhombic Cube (`mmm`) | 7 |
 | **3** | Three dimensions | Diagonal Cube (`3`), Rotoinversion Room (`-4`), Bar-Three Room (`-3`), Kaleidoscope (`m-3m`), Impossible Room (6-fold grid restriction) | 7 |
-| **4** | Lattices and space groups | Screw Hall (`P2_1`), Glide Hall (`Pa`), Spiral Tower (`P4_1`), Mystery Lab (hidden `4/m`), Free Lab (`/symmetry`, `/whatsymmetry`, `/challenge`), Pattern Garden: Mirror Tiles (`pmm`), Glide Tiles (`pgg`), Pinwheel Tiles (`p4`), Weave Tiles (`p4g`) | 13 |
+| **4** | Lattices and space groups | Screw Hall (`P2_1`), Glide Hall (`Pa`), Spiral Tower (`P4_1`), Mystery Lab (hidden point group), Free Lab (`/symmetry`, `/whatsymmetry`, `/challenge`), Pattern Garden: Mirror Tiles (`pmm`), Glide Tiles (`pgg`), Pinwheel Tiles (`p4`), Weave Tiles (`p4g`) | 13 |
 
 Answering every `/quiz` question at a learner's current tier unlocks building in the next tier's worlds. Worlds above a learner's tier can be visited and observed, while a single allowlist (`core.is_protected`) prevents non-teachers from modifying locked regions, museum architecture, arrival plazas, exhibit rooms, or the Try-it Pad `COPY` box.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/guide_window.jpg" alt="The Fourfold Tower guide window: a picture, numbered steps and an 'In the real world' line"></td>
-    <td width="50%"><img src="docs/images/hud_fourfold_tower.jpg" alt="The Fourfold Tower with a four-bladed windmill and the stereogram of point group 4 in the corner of the screen"></td>
+    <td width="50%"><img src="docs/images/guide_window.jpg" alt="The Fourfold Tower field guide window in the unified Slate, Teal and Warm Gold theme with diagram, numbered steps, real-world example, and top-right Close button"></td>
+    <td width="50%"><img src="docs/images/hud_fourfold_tower.jpg" alt="Expanded R=68 Fourfold Tower with a four-bladed windmill, procedural Crystal Highlands horizon, top-right circular minimap and compass HUD, and corner stereogram of point group 4"></td>
   </tr>
   <tr>
-    <td>Plain-language guide window with numbered steps and a real-world example.</td>
-    <td>Fourfold Tower (<code>4</code>) with 3D axis markers and the corner stereogram.</td>
+    <td>Unified field guide window with diagram, numbered steps, and a real-world example.</td>
+    <td>Expanded <code>R = 68</code> Fourfold Tower (<code>4</code>) with 3D axis markers, circular minimap &amp; compass HUD, and corner stereogram.</td>
   </tr>
 </table>
 
@@ -449,136 +459,22 @@ All 37 NPCs display role-coloured floating nametags, turn toward interacting pla
 
 [`experimental/web/`](experimental/web/README.md) contains an experimental Three.js and PHP browser companion generated from the Lua crystallographic engine (`luajit tools/export_web.lua` and `tools/export_museum.sh`). It is retained in the repository to preserve shared scientific export tooling and development history, but it is **outside the primary JOSE educational software submission** (which evaluates the offline-first Luanti game). Its verification runs in a separate CI job (`experimental-web`) and optional test flag (`tests/run_all.sh --with-web`).
 
-## Testing and development
-
-### Requirements
-
-- **LuaJIT** (`luajit` or `lua5.1`) for the 30 pure-Lua unit test suites and performance benchmark (`tests/bench_performance.lua`).
-- **Python 3** (stdlib only) for `tests/test_ai_bridge.py` and `tools/analyze_assessments.py`.
-- **Luanti server** (`luanti --server`, `luantiserver`, or `minetestserver`, version 5.4+) for the headless in-server integration self-test (`mods/crystalminer/selftest.lua`).
-- **Optional (asset regeneration only)**: Python 3 with pinned dependencies in [`tools/requirements.txt`](tools/requirements.txt) (`Pillow==12.2.0`, `numpy==2.4.4`, `soundfile==0.13.1`, or `ffmpeg` with `libvorbis`) and DejaVu Sans fonts (`tools/font_util.py`). All generated textures, glyph metrics, sounds, meshes, and baked exhibits are committed to the repository, so normal installation and testing require no asset build step.
-- **Optional (experimental web tests only)**: Node.js 22+ and PHP CLI (`php -l`).
-
-### Running the verification suite
-
-Run the primary Luanti verification suite (all pure-Lua unit tests + headless Luanti in-server `selftest.lua`):
-
-```bash
-tests/run_all.sh [path-to-luanti-binary]
-```
-
-To also run the experimental browser companion syntax and Lua-to-JS parity tests:
-
-```bash
-tests/run_all.sh --with-web [path-to-luanti-binary]
-```
-
-### Automated test suites
-
-| Suite | Scope verified |
-|---|---|
-| `tests/test_symmetry.lua` | Doubled-integer affine operations, group closure, 32 point groups, 17 plane groups, ITVolA aliases (`-2 -> m`), invalid symbol rejection, and 3D detection |
-| `tests/test_science.lua` | Independent crystallographic invariants, chirality/improper operations, coordination numbers, and curriculum claims |
-| `tests/test_content.lua` | All 23 symmetry regions, group orders, non-overlapping bounds, glossary, and quiz answers |
-| `tests/test_elements.lua` | 3D symmetry-element marker coordinates, `-4`/`-6` axis deduplication, `O(N^2)` mirror-plane outlines, and texture resolution |
-| `tests/test_decor.lua` | World architecture clearances and non-overlapping island bounds |
-| `tests/test_showcase.lua` | Exact point/space-group invariance of all 20 `/showcase` builds |
-| `tests/test_assess.lua` | `full` (11-item) and `intro` (5-item) scopes, bounds validation, Hake `<g>` and Marx–Cummings `c`, RFC 4180 + formula-safe name-free CSV exports, `/class` scoping, and deferred post-test offers |
-| `tests/test_csv_repro.lua` | Cross-language exact-agreement regression test verifying `tools/analyze_assessments.py` matches `assess.lua` across full, intro, reconstructed cross-scope, incomplete/excluded, and prediction CSV exports |
-| `tests/test_lessons.lua` | Tier progression, review question cycling, and `/settier` higher-tier answer reset |
-| `tests/test_modes.lua` | `/byhand` cross-region dig isolation, multi-player dig handling, and `/step` player relocation and timer cleanup |
-| `tests/test_museum.lua` | Gallery 3 atomic crystal models, coordination checks, clue crystals, and stereographic projections (cubic and 120° hexagonal) |
-| `tests/test_exhibits.lua` | Baked fallback structures, 6 exhibit rooms/portals, offline default, CC BY 4.0 plaques, and room concurrency edge cases |
-| `tests/test_exhibit_live.lua` | MPContribs bulk/disorder filters, `0.7 Å` `[0,1)^3` voxelization, Cordero bond rules, Pauling/Hill formulas, and stoichiometry deduplication |
-| `tests/test_exhibit_notice.lua` | Loading-stage HUD lifecycle and Luanti 5.4–5.18 HUD field compatibility |
-| `tests/test_hologram.lua` | Gallery 2 3-tier LOD hologram point budgets, visibility gating, mapblock emergence retries, and plaque text |
-| `tests/test_signs.lua` | DejaVu glyph metrics, adaptive day/night sign textures & glow, `/signtheme`, lectern geometry, scenery hooks, UTF-8 safety, and single-pass `on_activate` deserialization |
-| `tests/test_interactions.lua` | All 13 offline interactive gameplay systems: Bragg's Law math, Laue diffractometer symmetries, Café Lattice caffeine/sit reconciliation, 8 mineral cards & 4 palettes, Hedge Maze timer, 6 Amphitheatre stage demos, Mystery Lab notebook anti-leak, Synchrotron CODATA 2018 console, Mine Mineral Identifier & Field Challenge, Botanical Glasshouse guide, 5×5 Continent Atlas & Mine Elevator, 5-dialog guards, and formspec UI hygiene (zero `bgcolor[...;true]`, zero clipped/overlapping buttons) |
-| `tests/test_navigation.lua` | 8-point compass yaw math, cardinal/vertical bearings, 51-landmark catalog alignment, North-up map projection, 3-tab `/map` formspec & UI hygiene, native minimap & underground auto-radar, right-aligned below-minimap compass HUD, 3D waypoint beacon & auto-arrival chime, `/home`, 5-dialog non-interference, zero Mystery Lab leaks, and `GSET = 0` bytecode audit |
-| `tests/test_ui_theme.lua` | Unified Slate, Teal & Warm Gold `ui_theme.lua` design system verification across every modal and HUD in the game: canonical `#0F172A` backgrounds, zero unstyled default-grey dialogs, zero `bgcolor[...;true]`, consistent top-right `Close` placement on every full modal, zero clipped/overlapping/out-of-bounds buttons, Prism offline notice deduplication, below-minimap compass HUD placement, zero `4/m` leaks, and `GSET = 0` bytecode audit |
-| `tests/test_terrain.lua` | Procedural `mapgen_terrain.lua` O(1) flat-zone clearance mask, all 5 crystallographic biomes & horizon peaks, subterranean cave exclusion under Town/Mine/Roads, 36-link road continuity, chunk-seam voxel exactness, 80³ benchmark, 19 new nodes & 20 PNGs |
-| `tests/test_town.lua` | All 7 pairwise-disjoint Symmetry Town & Underground Crystal Mine boxes, 3D walkable BFS from surface headframe down spiral shaft to all 4 Giant Geode Caverns, NPC/waypoint clearances, 3D sign backing/corridors, lecterns, and zero Mystery Lab spoilers |
-| `tests/test_guides.lua` | Consistency between guide orbit counts, board text, and symmetry engine multiplicities |
-| `tests/test_next_hint.lua` | Context-sensitive `"Next: ..."` hint progression |
-| `tests/test_sounds.lua` | Audio asset coverage for every registered node and Minetest 5.4 `dynamic_add_media` compatibility |
-| `tests/test_billboard.lua` | Single-frame `768x448` billboard texture budget, UTF-8 safety, `billboard_broadcast = false` default, refusal suppression, and `/clearbillboard` |
-| `tests/test_tutor.lua` | Grounded curriculum prompt construction, provider configurations, rate limiting, bounded retries, secret redaction, and offline default |
-| `tests/test_books.lua` | All 14 interactive books, hypertext italics/bold, Mystery Lab anti-leak, 5-dialog non-interference guard, all 9 exact sculptures, and interior furniture invariants |
-| `tests/test_campus.lua` | 4-wing campus bounds (`579` mapblocks), `4mm` parterres & Observatory skylight, `mm2`/`4mm` Bragg Pool, 180° Hedge Maze symmetry & BFS solvability, Royal Library stairs, NPC/waypoint clearances, and campus signs |
-| `tests/test_npc_roster.lua` | 37-NPC roster parity, 21 custom skins, stationary facings, Mystery Lab anti-leak & offline oracle check, `llamacpp`/`local_bridge` presets, and `/support` runtime |
-| `tests/test_ai_bridge.py` | Loopback-only binding, DNS-rebinding `Host`/`Origin`/`Sec-Fetch-Site` guards, `SUBMODEL_RE` flag-injection blocking, empty temp `cwd`, and tool-disabled CLI argv for `tools/ai_bridge.py` |
-| `tests/test_offline_acceptance.lua` | End-to-end offline curriculum, 45-minute Tier-1 lesson, `intro` pre/post assessment, name-free CSV export, and Hake/Marx–Cummings scoring |
-| `tests/bench_performance.lua` | Billboard VRAM budget, deduplicated symmetry markers, $O(N^2)$ mirror planes, symmetry throughput, `VoxelManip` call counts, and 500-cycle memory bounds |
-| `mods/crystalminer/selftest.lua` | Headless Luanti server integration checks (255 runtime checks across world emergence, procedural terrain & SW Continent Junction, Symmetry Town & Underground Mine geodes, protection allowlist, quizzes, modes, tour, exhibits, holograms, adaptive signage, 37 NPCs, all 13 interactive mechanics, expanded `R = 68` worlds, assessments, CSV export, and teacher commands) |
-| `tests/test_web.mjs` | Experimental browser companion parity against Lua (`--with-web` / `experimental-web` CI job) |
-
-GitHub Actions ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) runs the primary `luanti` matrix across Minetest `5.4.1` (Ubuntu 22.04), Minetest `5.6.1` (Ubuntu 24.04), and official Luanti `5.18.1` (GHCR), separated from the independent `experimental-web` job.
-
 ## Project layout
 
 ```text
 game.conf                         Luanti game manifest (min_minetest_version = 5.4, singlenode)
 settingtypes.txt                  Configurable settings (offline defaults for tutor, billboard, live exhibits)
-CONTRIBUTING.md                   Community contribution, testing, and scientific review guidelines
-CITATION.cff                      Software citation metadata (CFF 1.2.0)
-LICENSE, LICENSE.media, LICENSE.fonts   LGPL-2.1-or-later, CC BY-SA 4.0 / CC BY 4.0, Bitstream Vera
-data/mpcontribs/                  Checked-in CC BY 4.0 MPContribs crystal structures (CaTiO3, SrTiO3, MgMn4O8-0)
-docs/
-  INSTALLATION.md                 Reproducible offline installation and acceptance test
-  LEARNERS.md                     Learner controls, museum tour, modes, and tier guide
-  TEACHERS.md                     45-minute lesson plan, teacher commands, hosting, and pilot protocol
-  SCIENCE.md                      Mathematical and crystallographic reference and caveats
-  ASSESSMENT.md                   Assessment items, scoring formulas, CSV schemas, and data governance
-  images/                         Screenshots used in documentation
-paper/
-  paper.md, paper.bib             JOSE manuscript draft and verified BibTeX references
-mods/crystalminer/                Primary Luanti game mod (55 Lua modules)
-  init.lua                        Kernel, procedural mapgen_terrain wiring, zone HUD, single allowlist protection, mapblock emergence, quizzes, commands
-  ui_theme.lua                    Pure-Lua unified Slate, Teal & Warm Gold UI design system (canonical colours, preambles, top-right Close headers, and button/table/list styles)
-  navigation.lua                  Native minimap & underground radar, right-aligned below-minimap compass HUD, 3D waypoint beacons, 3-tab interactive /map, /track, /minimap, /compass, /home
-  mapgen_terrain.lua              Pure-Lua procedural 5-biome Crystal World terrain, subterranean geode caverns, and 23-World Continent road/bridge/junction network
-  scenery_nodes.lua               42 web-compatible architectural, geological, conifer, crystal ore, synchrotron, waystone, mosaic, vitrine, furniture, and crystal nodes
-  interactions.lua                13 offline interactive systems (Bragg lab, diffractometer, café, shop/vitrines, maze timer, stage demos, sitting, Mystery Lab notebook, synchrotron lab, geode identifier, glasshouse guide, 5x5 Continent Atlas & Mine Elevator)
-  symmetry.lua                    Pure-Lua doubled-integer affine engine (32 point groups, 17 plane groups, detection)
-  elements.lua                    3D symmetry-element marker geometry and differential particle spawner sync
-  stereo.lua                      International Tables stereographic projection (orthonormal & 120° hexagonal)
-  content.lua                     Curriculum text, 23 world specs, 40 tier quizzes, 11 assessment items, 6 clues
-  lessons.lua                     Pure-Lua tier progression, review cycling, and tier reset logic
-  assess.lua                      Pure-Lua assessment scoring (Hake <g>, Marx-Cummings c) and formula-safe CSVs
-  learning.lua                    Runtime pre/post-tests (full & intro), multiplicity predictions, /class, /exportdata, /cleardata
-  guides.lua, guide_window.lua    Plain-language step-by-step guides, real-world examples, and guide formspecs
-  library_books.lua               Pure-Lua 14-book crystallography catalog, paginated reader, and /books
-  next_hint.lua                   Dynamic "Next: ..." HUD guidance and /hint
-  modes.lua                       /step slow-motion named copies and /byhand manual symmetry construction
-  tour.lua                        6-stop guided visitor tour (/tour) scoped to the active stop
-  gate.lua                        Symmetry Gate Display A-D geometry
-  decor.lua, world_builds.lua, worlds.lua  Expanded R=68 symmetry worlds, cardinal continent roads, belvederes, waystones, arrival plazas, arches, boards, and portals
-  lobby.lua, doors.lua            Museum of Crystals and Symmetry building, rooms, Portal Hall, and doors
-  campus_layout.lua, campus.lua   4-wing Museum Campus grounds, Bragg Pool, Bravais Orchard, Haüy Courtyard, Sundial Terrace, Café Lattice, Hedge Maze, Library, Observatory, Promenade, and /goto waypoints
-  town_layout.lua, town.lua       6-district Symmetry Town (Crystal Canal, Market & Clock Tower, Synchrotron Ring, Botanical Glasshouse, Guild & Mine Headframe, Artisans' Quarter, Bell Tower) & Underground Crystal Mine with 4 Giant Geode Caverns
-  signs.lua, sign_metrics.lua     Adaptive day/night DejaVu Sans entity signs (/signtheme), glyph width metrics, and framed pictures
-  furniture.lua, sculptures.lua   Carpets, Compass Rose, sittable benches, Help Desk, Unit Cell Shop, Continent Directory Desk, vitrines, lecterns, floor plan, and 9 exact sculptures
-  npc_roster.lua, npc.lua         37 immortal NPCs with floating nametags and centered dialogue cards (1 guide, 8 visitors, 4 AI personas, 24 museum/campus/town/mine/world/continent characters across 21 skins)
-  support.lua                     4-tab /support concierge (Concierge Aura) and offline/online persona chat UI
-  museum.lua, structures.lua      Gallery 3 atomic crystal models (Cu, Fe, NaCl, CsCl, SrTiO3, C) and clue crystals
-  exhibits.lua                    6 permanent crystal exhibit portals and walk-in room shells
-  exhibit_data.lua                Baked offline MPContribs voxel geometry for CaTiO3, SrTiO3, and MgMn4O8
-  exhibit_elements.lua            96 Jmol colours and Cordero et al. (2008) covalent radii
-  exhibit_colours.lua             Derived element colour table
-  exhibit_structures.lua          Shared exhibit structure helpers
-  exhibit_live.lua                Pure-Lua MPContribs 0.7 Å voxelizer, bulk/disorder filter, and formula formatter
-  exhibit_dynamic.lua             Exhibit room lifecycle, offline fallback rotation, /exhibit, and /nextexhibit
-  exhibit_notice.lua              On-screen exhibit loading HUD notice
-  hologram.lua, hologram_logic.lua, gallery2_layout.lua   Gallery 2 3-tier LOD particle holograms and layout
-  tutor.lua, tutor_window.lua     Optional multi-provider AI client (hosted APIs, Ollama/LM Studio/llama.cpp, local_bridge) and Prism chat window
-  billboard.lua, pixel_font.lua   Visitor Information 768x448 south-wall pixel billboard and DejaVu Mono metrics
-  sounds.lua                      Synthesized audio effects and node sounds (sounds/, optional_sounds/)
-  selftest.lua                    Headless in-server integration verification suite
-  models/crystalminer_atom.obj    Rounded superellipsoid atom mesh (generated by tools/make_atoms.py)
-  textures/                       Deterministically generated block, scenery, NPC skin, glyph, figure, stereogram, and atom PNGs
+CONTRIBUTING.md, CITATION.cff     Contribution/verification guide, citation metadata, and licences (LICENSE*)
+data/mpcontribs/                  Bundled CC BY 4.0 MPContribs crystal structures (CaTiO3, SrTiO3, MgMn4O8)
+docs/                             Guides (INSTALLATION, LEARNERS, TEACHERS, SCIENCE, ASSESSMENT) & images/
 menu/                             Luanti main-menu icon and header banner
-tests/                            30 LuaJIT unit test suites, Python ai_bridge tests, headless server test runner, and run_all.sh
-tools/                            Deterministic offline Python/Lua asset generators (incl. make_npc_art.py), loopback ai_bridge.py, web exporters, and analyze_assessments.py
+mods/crystalminer/                Primary Luanti game mod:
+  core engine & curriculum        symmetry, elements, stereo, content, lessons, assess, guides, modes, tour
+  world, town & procedural map    init, lobby, campus, town & mine, world_builds, mapgen_terrain, scenery_nodes
+  UI, navigation, NPCs & labs     ui_theme, navigation (/map & minimap), interactions, library_books, npc, support, tutor
+  exhibits, signage & media       museum, exhibits, hologram, signs, billboard, sounds/, models/, textures/, selftest
+tools/                            Offline asset generators, loopback ai_bridge.py, assessment analyzer, web exporters
+tests/                            Unit test suites, Python bridge tests, performance benchmark, and headless server runner
 experimental/web/                 Experimental Three.js + PHP browser companion (outside primary JOSE scope)
 ```
 
