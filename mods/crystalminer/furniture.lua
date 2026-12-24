@@ -235,7 +235,7 @@ local function furnish()
 	rug(-18, -15, -48, -47, "amber")
 	for _, pq in ipairs(INTERIOR_PLAQUES) do SG.on_wall(pq.wall, pq.dir, pq.format, pq.text) end
 	-- Inlaid Symmetry Compass Rose mosaic island flush at y = GROUND framing the central carpet approach (x = -2..1 untouched).
-	for _, cx in ipairs({ -6, 6 }) do
+	for _, cx in ipairs({ -6, 5 }) do
 		set(cx, GROUND, -40, "crystalminer:mosaic_4")
 		for _, off in ipairs({ { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }) do
 			set(cx + off[1], GROUND, -40 + off[2], "crystalminer:slate_tile")

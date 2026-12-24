@@ -1325,9 +1325,45 @@ T.run("Densified museum interiors (furniture.lua): Compass Rose, Gallery 1-3 sig
 		T.eq(get(1, 1, z), "air", "foyer carpet border clear 1," .. z)
 	end
 	T.eq(get(-6, 0, -40), "crystalminer:mosaic_4", "Foyer compass rose W center")
-	T.eq(get(6, 0, -40), "crystalminer:mosaic_4", "Foyer compass rose E center")
+	T.eq(get(5, 0, -40), "crystalminer:mosaic_4", "Foyer compass rose E center (mirrors -6 across x = -0.5)")
 	T.eq(get(-4, 0, -40), "crystalminer:mosaic_6", "Foyer compass rose W inner")
 	T.eq(get(3, 0, -40), "crystalminer:mosaic_6", "Foyer compass rose E inner")
+	-- R2-22: Entire inlaid Symmetry Compass Rose (x in -8..7, z in -43..-37, y = 0) obeys exact 2D 2mm symmetry
+	-- about (-0.5, -40) with zero collisions above both outer islands.
+	do
+		local rose_count, mx_err, mz_err, r2_err = 0, 0, 0, 0
+		for x = -8, 7 do
+			for z = -43, -37 do
+				local v = nodes[key(x, 0, z)] and nodes[key(x, 0, z)].name or nil
+				if v then
+					rose_count = rose_count + 1
+					local vm = nodes[key(-1 - x, 0, z)] and nodes[key(-1 - x, 0, z)].name or nil
+					local vz = nodes[key(x, 0, -80 - z)] and nodes[key(x, 0, -80 - z)].name or nil
+					local vr = nodes[key(-1 - x, 0, -80 - z)] and nodes[key(-1 - x, 0, -80 - z)].name or nil
+					if vm ~= v then mx_err = mx_err + 1 end
+					if vz ~= v then mz_err = mz_err + 1 end
+					if vr ~= v then r2_err = r2_err + 1 end
+				end
+			end
+		end
+		T.eq(rose_count, 34, "Foyer compass rose has all 34 inlaid tiles")
+		T.eq(mx_err, 0, "Foyer compass rose exact E-W mirror across x = -0.5")
+		T.eq(mz_err, 0, "Foyer compass rose exact N-S mirror across z = -40")
+		T.eq(r2_err, 0, "Foyer compass rose exact 2-fold rotation about (-0.5, -40)")
+		for _, cx in ipairs({ -6, 5 }) do
+			for dx = -1, 1 do
+				for dz = -3, 3 do
+					for y = 1, 2 do
+						T.eq(get(cx + dx, y, -40 + dz), "air",
+							"Foyer compass rose island headroom clear at " .. (cx + dx) .. "," .. y .. "," .. (-40 + dz))
+					end
+				end
+			end
+		end
+		-- Sculpture-axis floor accents remain aligned with Fluorite (-12,-40) & Pyrite (12,-40).
+		T.eq(get(-12, 0, -34), "crystalminer:mosaic_4", "Foyer W sculpture-axis floor accent")
+		T.eq(get(12, 0, -34), "crystalminer:mosaic_4", "Foyer E sculpture-axis floor accent")
+	end
 	T.eq(get(-14, 1, -32), "crystalminer:slate", "Foyer slate vitrine W")
 	T.eq(get(14, 2, -32), "crystalminer:display_case", "Foyer slate vitrine E case")
 
