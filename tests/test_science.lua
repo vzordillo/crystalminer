@@ -322,6 +322,77 @@ T.run("stereogram preserves lower-hemisphere rings under coincident upper poles 
 	T.eq(hm_count, 10, "exactly 10 crystallographic point groups have a horizontal mirror plane")
 end)
 
+-- Stdlib-only PNG RGBA alpha decoder (works anywhere python3 exists; zero third-party deps).
+local function decode_png_alpha(path)
+	local py = [[python3 -c '
+import struct, sys, zlib
+data = open(sys.argv[1], "rb").read()
+assert data[:8] == b"\x89PNG\r\n\x1a\n"
+pos, idat = 8, bytearray()
+w = h = 0
+while pos < len(data):
+    ln, kind = struct.unpack(">I4s", data[pos:pos+8])
+    chunk = data[pos+8:pos+8+ln]
+    pos += 12 + ln
+    if kind == b"IHDR":
+        w, h, bd, ct = struct.unpack(">IIBB", chunk[:10])
+        assert bd == 8 and ct == 6
+    elif kind == b"IDAT":
+        idat.extend(chunk)
+raw = zlib.decompress(bytes(idat))
+stride = 1 + 4 * w
+for y in range(h):
+    assert raw[y * stride] == 0
+    row = "".join("#" if raw[y * stride + 1 + 4 * x + 3] > 0 else "." for x in range(w))
+    print(row)
+' ]] .. string.format("%q", path)
+	local p = assert(io.popen(py, "r"))
+	local rows = {}
+	for line in p:lines() do
+		if #line > 0 then rows[#rows + 1] = line end
+	end
+	p:close()
+	return rows
+end
+
+T.run("ITVolA -4 and -6 rotoinversion icons use open outer polygon enclosing filled inner symbol", function()
+	local function alpha_at(rows, x, y)
+		return rows[y + 1]:sub(x + 1, x + 1) == "#"
+	end
+	-- 16x16 3D marker icons (sym_-4, sym_-6): open frame + transparent interior moat + filled center.
+	local sym4 = decode_png_alpha("mods/crystalminer/textures/crystalminer_sym_-4.png")
+	T.eq(#sym4, 16, "sym_-4 height 16")
+	T.ok(alpha_at(sym4, 7, 7) and alpha_at(sym4, 8, 8), "sym_-4 center filled (2-fold lens)")
+	T.ok(not alpha_at(sym4, 7, 4) and not alpha_at(sym4, 7, 11), "sym_-4 interior above/below lens is open")
+	T.ok(alpha_at(sym4, 7, 1) and alpha_at(sym4, 1, 7) and alpha_at(sym4, 14, 7), "sym_-4 outer square border opaque")
+
+	local sym6 = decode_png_alpha("mods/crystalminer/textures/crystalminer_sym_-6.png")
+	T.eq(#sym6, 16, "sym_-6 height 16")
+	T.ok(alpha_at(sym6, 7, 7) and alpha_at(sym6, 8, 8), "sym_-6 center filled (3-fold triangle)")
+	T.ok(not alpha_at(sym6, 7, 3) and not alpha_at(sym6, 7, 11), "sym_-6 interior above/below triangle is open")
+	T.ok(alpha_at(sym6, 7, 1) and alpha_at(sym6, 7, 14), "sym_-6 outer hexagon border opaque")
+
+	-- 13x13 stereogram icons (st_m4, st_m6): same ITVolA polarity (open outer, filled inner).
+	local stm4 = decode_png_alpha("mods/crystalminer/textures/crystalminer_st_m4.png")
+	T.eq(#stm4, 13, "st_m4 height 13")
+	T.ok(alpha_at(stm4, 6, 6), "st_m4 center filled (2-fold lens)")
+	T.ok(not alpha_at(stm4, 6, 3) and not alpha_at(stm4, 6, 9), "st_m4 interior above/below lens is open")
+	T.ok(alpha_at(stm4, 6, 1) and alpha_at(stm4, 1, 6) and alpha_at(stm4, 11, 6), "st_m4 outer square border opaque")
+
+	local stm6 = decode_png_alpha("mods/crystalminer/textures/crystalminer_st_m6.png")
+	T.eq(#stm6, 13, "st_m6 height 13")
+	T.ok(alpha_at(stm6, 6, 6), "st_m6 center filled (3-fold triangle)")
+	T.ok(not alpha_at(stm6, 6, 2) and not alpha_at(stm6, 6, 9), "st_m6 interior above/below triangle is open")
+	T.ok(alpha_at(stm6, 6, 1) and alpha_at(stm6, 6, 11), "st_m6 outer hexagon border opaque")
+
+	-- docs/reference/science.md reflects ITVolA open outer / filled inner convention.
+	local f = assert(io.open("docs/reference/science.md", "rb"))
+	local md = f:read("*a")
+	f:close()
+	T.ok(md:find("inscribed lens cutout", 1, true) == nil, "science.md no longer describes inverted lens cutout")
+	T.ok(md:find("open", 1, true) ~= nil and md:find("filled", 1, true) ~= nil, "science.md describes open outer / filled inner ITVolA symbols")
+end)
+
 T.run("ITVolA hexagonal plane groups p3m1 vs p31m distinguish <100> vs <210> mirrors", function()
 	local function m_normals(sym)
 		local g = S.plane_group(sym)
