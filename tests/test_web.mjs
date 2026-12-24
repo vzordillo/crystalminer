@@ -1370,5 +1370,27 @@ await runAsync("[BUG-30] pressing Escape inside ui.predict auto-focused input di
   eq(cmWeb.voxels.get(14, 1, 3), "red", "dismissing predict modal places symmetric copy");
 });
 
+const { Billboard } = await import("../experimental/web/js/text.js");
+run("[BUG-31] Billboard.draw enforces maxLines and bottom-margin room() across newline splits and draws W.more on overflow", () => {
+  const bb = new Billboard(data.tutor.board, 12, 7);
+  bb.canvas._canvasDraws.length = 0;
+  const longAnswer = Array.from({ length: 14 }, (_, i) => `Para_${i + 1}`).join("\n\n");
+  bb.set({ mode: "answer", q: "Single line question", a: longAnswer });
+
+  const draws = bb.canvas._canvasDraws;
+  const moreStr = data.tutor.board.more;
+  const bodyOverflows = draws.filter((d) => d.str !== moreStr && d.y >= bb.canvas.height - 60);
+  eq(bodyOverflows.length, 0, "no body lines drawn into or below bottom margin (y >= 836)");
+  eq(draws.some((d) => d.str === moreStr), true, "W.more truncation footer drawn when multi-paragraph answer overflows");
+
+  // Multi-newline question s.q must also stop at maxLines = 3 without drawing line 4 or 5.
+  bb.canvas._canvasDraws.length = 0;
+  bb.set({ mode: "answer", q: "Q_line1\nQ_line2\nQ_line3\nQ_line4\nQ_line5", a: "Short answer.\n" });
+  const qDraws = bb.canvas._canvasDraws.map((d) => d.str);
+  eq(qDraws.includes("Q_line3"), true, "3rd question line drawn");
+  eq(qDraws.includes("Q_line4"), false, "4th question line suppressed by maxLines = 3");
+  eq(qDraws.includes(moreStr), false, "short answer with trailing newline does not falsely trigger W.more");
+});
+
 console.log(passed + " passed, " + failed + " failed" + (skipped ? ", " + skipped + " skipped" : ""));
 if (failed > 0) process.exit(1);

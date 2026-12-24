@@ -114,17 +114,28 @@ export class Billboard {
     const room = () => y < c.height - 60;
     // Text with **bold** words highlighted, wrapped.
     const write = (text, ink, maxLines = 99) => {
+      if (maxLines <= 0 || !room()) return false;
       const parts = [];
-      String(text).split(/(\*\*[^*]+\*\*)/).forEach((p) => {
+      String(text).replace(/\s+$/, "").split(/(\*\*[^*]+\*\*)/).forEach((p) => {
         const bold = p.startsWith("**") && p.endsWith("**");
         for (const word of (bold ? p.slice(2, -2) : p).split(/(\s+)/)) if (word) parts.push({ word, ink: bold ? "y" : ink });
       });
       let x = 54, n = 0;
       for (const p of parts) {
-        if (p.word.includes("\n")) { for (let i = 0; i < (p.word.match(/\n/g) || []).length; i++) { y += line; x = 54; n++; } continue; }
+        if (p.word.includes("\n")) {
+          const breaks = (p.word.match(/\n/g) || []).length;
+          for (let i = 0; i < breaks; i++) {
+            y += line;
+            x = 54;
+            n++;
+            if (n >= maxLines || !room()) return false;
+          }
+          continue;
+        }
         const wd = ctx.measureText(p.word).width;
         if (x + wd > 54 + width && p.word.trim()) { y += line; x = 54; n++; if (n >= maxLines || !room()) return false; }
         if (x === 54 && !p.word.trim()) continue;
+        if (n >= maxLines || !room()) return false;
         ctx.fillStyle = colour[p.ink];
         ctx.fillText(p.word, x, y);
         x += wd;
