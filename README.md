@@ -99,7 +99,7 @@ No external mods, texture packs, internet access, or API keys are required. See 
   </tr>
 </table>
 
-### Optional Claude/AGY subscription AI and offline NPCs
+### Interactive NPCs and optional AI guides
 
 <table>
   <tr>
@@ -107,7 +107,7 @@ No external mods, texture packs, internet access, or API keys are required. See 
     <td width="50%"><img src="docs/images/ui_npc_dialog_mohs.jpg" alt="Chief Geologist Dr. Mohs in the Underground Crystal Mine Hub at depth Y=-18 with his floating nametag above the centered crystalminer:npc_dialog offline portrait card displaying Tip 1/4 and Open Underground Mineral Identifier button"></td>
   </tr>
   <tr>
-    <td><strong>Optional Subscription AI</strong>: Archivist Clara answering live via <code>local_bridge/claude:sonnet</code> (or <code>agy</code>/<code>codex</code>/<code>gemini</code>/<code>ollama</code>) with zero API keys.</td>
+    <td><strong>Optional AI Guides</strong>: Archivist Clara answering live via a local CLI or model server (<code>claude</code>, <code>agy</code>, <code>codex</code>, <code>gemini</code>, or <code>ollama</code>) with zero API keys.</td>
     <td><strong>Offline NPC Cast (37 NPCs)</strong>: Chief Geologist Dr. Mohs's zero-latency offline portrait card with tips and <em>Underground Mineral Identifier</em>.</td>
   </tr>
 </table>
