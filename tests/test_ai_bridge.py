@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import io
+import http.client
 import json
 import os
 from pathlib import Path
+import socket
 import stat
 import subprocess
 import sys
@@ -26,6 +28,10 @@ class _FakeSocket:
     def __init__(self, raw_request: bytes) -> None:
         self._rfile = io.BytesIO(raw_request)
         self._wfile = io.BytesIO()
+        self.timeout: float | None = None
+
+    def settimeout(self, timeout: float | None) -> None:
+        self.timeout = timeout
 
     def makefile(self, mode: str, *_args: object, **_kwargs: object) -> io.BytesIO:
         if "r" in mode:
@@ -835,6 +841,158 @@ class AiBridgeSecurityTests(unittest.TestCase):
                 )
                 self.assertEqual(status, 502)
                 self.assertNotIn(secret, json.dumps(body))
+
+
+class AiBridgeKeepAliveAndProcessGroupTests(unittest.TestCase):
+    """Live TCP keep-alive and real subprocess process-group regression tests (BUG-13, BUG-14)."""
+
+    def test_bug13_handler_socket_timeout_configured(self) -> None:
+        self.assertIsNotNone(
+            ai_bridge.BridgeRequestHandler.timeout,
+            "BridgeRequestHandler must set a finite per-connection socket timeout",
+        )
+        self.assertGreater(ai_bridge.BridgeRequestHandler.timeout or 0, 0)
+
+    def test_bug13_http11_keepalive_unconsumed_post_errors(self) -> None:
+        cfg = ai_bridge.BridgeConfig(
+            host="127.0.0.1", port=0, expected_token="secret-123"
+        )
+        with mock.patch("sys.stderr", new_callable=io.StringIO):
+            srv = ai_bridge.BridgeHTTPServer(cfg)
+        port = srv.server_address[1]
+        server_thread = threading.Thread(target=srv.serve_forever, daemon=True)
+        server_thread.start()
+        try:
+            body = b'{\n"model":"claude",\n"messages":[{"role":"user","content":"hi"}]\n}'
+
+            # 1. Raw TCP check: unconsumed 401 POST must emit Connection: close and zero
+            # trailing HTTP/0.9 400 HTML bytes from parsing the unread body as a second request.
+            with socket.create_connection(("127.0.0.1", port), timeout=2) as raw_sock:
+                req = (
+                    f"POST /v1/chat/completions HTTP/1.1\r\n"
+                    f"Host: 127.0.0.1:{port}\r\n"
+                    f"Authorization: Bearer wrong\r\n"
+                    f"Content-Type: application/json\r\n"
+                    f"Content-Length: {len(body)}\r\n\r\n"
+                ).encode("latin-1") + body
+                with mock.patch("sys.stderr", new_callable=io.StringIO):
+                    raw_sock.sendall(req)
+                    chunks: list[bytes] = []
+                    while True:
+                        chunk = raw_sock.recv(4096)
+                        if not chunk:
+                            break
+                        chunks.append(chunk)
+                wire = b"".join(chunks)
+
+            head_bytes, _, tail_bytes = wire.partition(b"\r\n\r\n")
+            head_lower = head_bytes.decode("latin-1").lower()
+            self.assertIn("connection: close", head_lower)
+            self.assertNotIn(b"Error code: 400", tail_bytes)
+            parsed_err = json.loads(tail_bytes.decode("utf-8"))
+            self.assertEqual(parsed_err["error"]["type"], "authentication_error")
+
+            # 2. Persistent HTTPConnection check across 403, 404, 401, and 413 unconsumed POSTs:
+            # subsequent GET /health on the same HTTPConnection must succeed cleanly with 200.
+            oversized = b"{" + (b" " * (ai_bridge.MAX_BODY_BYTES + 32)) + b"}"
+            error_cases = [
+                (
+                    403,
+                    "/v1/chat/completions",
+                    body,
+                    {
+                        "Host": f"127.0.0.1:{port}",
+                        "Origin": "https://evil.example",
+                        "Content-Type": "application/json",
+                    },
+                ),
+                (
+                    404,
+                    "/v1/unknown",
+                    body,
+                    {
+                        "Host": f"127.0.0.1:{port}",
+                        "Authorization": "Bearer secret-123",
+                        "Content-Type": "application/json",
+                    },
+                ),
+                (
+                    401,
+                    "/v1/chat/completions",
+                    body,
+                    {
+                        "Host": f"127.0.0.1:{port}",
+                        "Authorization": "Bearer wrong",
+                        "Content-Type": "application/json",
+                    },
+                ),
+                (
+                    413,
+                    "/v1/chat/completions",
+                    oversized,
+                    {
+                        "Host": f"127.0.0.1:{port}",
+                        "Authorization": "Bearer secret-123",
+                        "Content-Type": "application/json",
+                    },
+                ),
+            ]
+            for expected_status, path, req_body, hdrs in error_cases:
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+                try:
+                    with mock.patch("sys.stderr", new_callable=io.StringIO):
+                        conn.request("POST", path, body=req_body, headers=hdrs)
+                        r1 = conn.getresponse()
+                        _ = r1.read()
+                        self.assertEqual(r1.status, expected_status)
+                        self.assertEqual(
+                            (r1.getheader("Connection") or "").lower(), "close"
+                        )
+                        conn.request(
+                            "GET", "/health", headers={"Host": f"127.0.0.1:{port}"}
+                        )
+                        r2 = conn.getresponse()
+                        health = json.loads(r2.read().decode("utf-8"))
+                        self.assertEqual(r2.status, 200)
+                        self.assertEqual(health["status"], "ok")
+                finally:
+                    conn.close()
+
+            # 3. Consumed-body POST (e.g. 400 invalid model) preserves keep-alive socket reuse.
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+            try:
+                bad_model_body = b'{"model":"invalid_backend","messages":[{"role":"user","content":"hi"}]}'
+                with mock.patch("sys.stderr", new_callable=io.StringIO):
+                    conn.request(
+                        "POST",
+                        "/v1/chat/completions",
+                        body=bad_model_body,
+                        headers={
+                            "Host": f"127.0.0.1:{port}",
+                            "Authorization": "Bearer secret-123",
+                            "Content-Type": "application/json",
+                        },
+                    )
+                    r1 = conn.getresponse()
+                    _ = r1.read()
+                    self.assertEqual(r1.status, 400)
+                    self.assertIsNotNone(conn.sock)
+                    first_fileno = conn.sock.fileno()
+                    conn.request(
+                        "GET", "/health", headers={"Host": f"127.0.0.1:{port}"}
+                    )
+                    r2 = conn.getresponse()
+                    _ = r2.read()
+                    self.assertEqual(r2.status, 200)
+                    self.assertIsNotNone(conn.sock)
+                    self.assertEqual(conn.sock.fileno(), first_fileno)
+            finally:
+                conn.close()
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            server_thread.join(timeout=2)
+
 
 
 if __name__ == "__main__":

@@ -69,6 +69,7 @@ DEFAULT_TOKEN_ENV = "CRYSTALMINER_BRIDGE_TOKEN"
 DEFAULT_TIMEOUT_SECONDS = 45
 MIN_TIMEOUT_SECONDS = 5
 MAX_TIMEOUT_SECONDS = 120
+DEFAULT_SOCKET_TIMEOUT_SECONDS = 15
 DEFAULT_MAX_CONCURRENCY = 2
 MAX_CONCURRENCY_LIMIT = 8
 MAX_BODY_BYTES = 131072
@@ -671,6 +672,32 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
 
     server: BridgeHTTPServer
     protocol_version = "HTTP/1.1"
+    timeout = DEFAULT_SOCKET_TIMEOUT_SECONDS
+    _body_consumed: bool = False
+
+    def setup(self) -> None:
+        if hasattr(self.request, "settimeout"):
+            super().setup()
+        else:
+            saved_timeout = self.timeout
+            self.timeout = None
+            try:
+                super().setup()
+            finally:
+                self.timeout = saved_timeout
+
+    def parse_request(self) -> bool:
+        self._body_consumed = False
+        if not super().parse_request():
+            return False
+        te = self.headers.get("Transfer-Encoding")
+        cl = self.headers.get("Content-Length")
+        if te is None and (
+            (cl is not None and cl.strip() == "0")
+            or (cl is None and self.command in {"GET", "HEAD", "OPTIONS"})
+        ):
+            self._body_consumed = True
+        return True
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         """Logs minimal request lines to stderr without sensitive headers."""
@@ -682,17 +709,27 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
         payload: dict[str, Any],
         extra_headers: dict[str, str] | None = None,
     ) -> None:
+        if not getattr(self, "_body_consumed", False):
+            self.close_connection = True
         encoded = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(encoded)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        if extra_headers:
-            for key, value in extra_headers.items():
-                self.send_header(key, value)
-        self.end_headers()
-        self.wfile.write(encoded)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(encoded)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            has_conn_hdr = False
+            if extra_headers:
+                for key, value in extra_headers.items():
+                    if key.lower() == "connection":
+                        has_conn_hdr = True
+                    self.send_header(key, value)
+            if self.close_connection and not has_conn_hdr:
+                self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(encoded)
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
 
     def _send_error_json(
         self,
@@ -759,6 +796,11 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
 
     def _read_bounded_json_body(self) -> dict[str, Any]:
         """Reads and parses a JSON object body capped at MAX_BODY_BYTES."""
+        if self.headers.get("Transfer-Encoding") is not None:
+            raise BridgeError(
+                HTTPStatus.BAD_REQUEST,
+                "Transfer-Encoding is not supported; provide Content-Length.",
+            )
         raw_len = self.headers.get("Content-Length")
         if raw_len is None:
             raise BridgeError(
@@ -782,7 +824,21 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
                 HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
                 f"Request body exceeds {MAX_BODY_BYTES} bytes.",
             )
-        raw = self.rfile.read(content_length)
+        try:
+            raw = self.rfile.read(content_length)
+        except (TimeoutError, socket.timeout) as exc:
+            self.close_connection = True
+            raise BridgeError(
+                HTTPStatus.REQUEST_TIMEOUT,
+                "Request body read timed out.",
+                "timeout",
+            ) from exc
+        if len(raw) != content_length:
+            raise BridgeError(
+                HTTPStatus.BAD_REQUEST,
+                "Incomplete request body.",
+            )
+        self._body_consumed = True
         if len(raw) > MAX_BODY_BYTES:
             raise BridgeError(
                 HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
