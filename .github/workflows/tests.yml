@@ -58,6 +58,9 @@ jobs:
           luajit -v
           for t in tests/test_*.lua; do luajit "$t"; done
 
+      - name: Performance and memory test
+        run: luajit tests/bench_performance.lua
+
       - name: Python generator syntax check
         run: python3 -m py_compile tools/*.py
 
