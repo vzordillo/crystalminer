@@ -15,6 +15,15 @@ if [ -z "$SERVER" ]; then
 		if command -v "$b" >/dev/null 2>&1; then SERVER="$(command -v "$b")"; break; fi
 	done
 fi
+if [ -z "$SERVER" ]; then
+	for app in /Applications/luanti.app /Applications/Luanti.app /Applications/minetest.app; do
+		if [ -d "$app/Contents/MacOS" ]; then
+			for f in "$app"/Contents/MacOS/*; do
+				if [ -f "$f" ] && [ -x "$f" ]; then SERVER="$f"; break 2; fi
+			done
+		fi
+	done
+fi
 if [ -z "$SERVER" ]; then echo "No Luanti binary found. Pass its path: tools/export_museum.sh /path/to/luanti"; exit 1; fi
 case "$(basename "$SERVER")" in
 	*server*) MODE="" ;;

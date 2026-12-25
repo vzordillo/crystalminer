@@ -716,7 +716,7 @@ class AiBridgeSecurityTests(unittest.TestCase):
             return _FakeResponse()
 
         with (
-            mock.patch("ai_bridge.urllib_request.urlopen", side_effect=fake_urlopen),
+            mock.patch("ai_bridge._ollama_open", side_effect=fake_urlopen),
             mock.patch(
                 "ai_bridge._run_cli_process",
                 side_effect=AssertionError("ollama must not invoke subprocess"),
@@ -1307,6 +1307,123 @@ class AiBridgeKeepAliveAndProcessGroupTests(unittest.TestCase):
                             os.kill(gpid, signal.SIGKILL)
                         except (OSError, ValueError):
                             pass
+
+    def test_r3_security_hardening_regressions(self) -> None:
+        secret = "bridge-secret-token"
+        bridge = _BridgeHarness(
+            ai_bridge.BridgeConfig(
+                host="127.0.0.1", port=8787, expected_token=secret
+            )
+        )
+
+        # 1. Non-ASCII byte in Authorization header returns 401 cleanly (no TypeError crash).
+        status, _, _ = bridge.request(
+            "GET",
+            "/v1/models",
+            headers={"Authorization": "Bearer caf\xe9"},
+        )
+        self.assertEqual(status, 401)
+
+        # 2. Missing or non-JSON Content-Type on POST returns 415.
+        status, _, _ = bridge.request(
+            "POST",
+            "/v1/chat/completions",
+            body=b'{"model":"claude","messages":[{"role":"user","content":"hi"}]}',
+            headers={
+                "Authorization": f"Bearer {secret}",
+                "Content-Type": "text/plain",
+            },
+        )
+        self.assertEqual(status, 415)
+
+        # 3. Cross-port loopback Origin rejected with 403; exact-port loopback Origin accepted.
+        status, _, _ = bridge.request(
+            "GET",
+            "/health",
+            headers={"Origin": "http://localhost:3000"},
+        )
+        self.assertEqual(status, 403)
+        status, _, _ = bridge.request(
+            "GET",
+            "/health",
+            headers={"Origin": "http://localhost:8787"},
+        )
+        self.assertEqual(status, 200)
+
+        # 4. Duplicate Host / Origin / Sec-Fetch-Site / Authorization headers rejected.
+        for extra_headers, expected_status in (
+            (b"Host: 127.0.0.1:8787\r\nHost: evil.example\r\n", 403),
+            (b"Host: 127.0.0.1:8787\r\nOrigin: http://localhost:8787\r\nOrigin: https://evil.example\r\n", 403),
+            (b"Host: 127.0.0.1:8787\r\nSec-Fetch-Site: same-origin\r\nSec-Fetch-Site: cross-site\r\n", 403),
+            (
+                f"Host: 127.0.0.1:8787\r\nAuthorization: Bearer {secret}\r\nAuthorization: Bearer other\r\n".encode("latin-1"),
+                401,
+            ),
+        ):
+            raw = b"GET /v1/models HTTP/1.1\r\n" + extra_headers + b"Connection: close\r\n\r\n"
+            sock = _FakeSocket(raw)
+            with mock.patch("sys.stderr", new_callable=io.StringIO):
+                ai_bridge.BridgeRequestHandler(sock, ("127.0.0.1", 54321), bridge)
+            head = sock.response_bytes().split(b"\r\n", 1)[0]
+            code = int(head.split(b" ")[1])
+            self.assertEqual(code, expected_status, f"raw={raw!r} got {head!r}")
+
+        # 5. >4300-digit integer in JSON body returns 400 cleanly (no unhandled ValueError).
+        huge_int_body = (
+            b'{"model":"claude","messages":[{"role":"user","content":"hi"}],"max_tokens":'
+            + (b"9" * 4500)
+            + b"}"
+        )
+        status, _, _ = bridge.request(
+            "POST",
+            "/v1/chat/completions",
+            body=huge_int_body,
+            headers={
+                "Authorization": f"Bearer {secret}",
+                "Content-Type": "application/json",
+            },
+        )
+        self.assertEqual(status, 400)
+
+        # 6. Empty trailing colon and port 0 rejected in URL / Host / Origin validators.
+        with self.assertRaises(ValueError):
+            ai_bridge.validate_loopback_url("http://127.0.0.1:0/v1/chat/completions")
+        with self.assertRaises(ValueError):
+            ai_bridge.validate_loopback_url("http://127.0.0.1:/v1/chat/completions")
+        self.assertFalse(ai_bridge.is_valid_loopback_host_header("127.0.0.1:"))
+        self.assertFalse(ai_bridge.is_allowed_origin("http://127.0.0.1:"))
+
+        # 7. _OLLAMA_OPENER disables HTTP redirects and proxies.
+        handlers = ai_bridge._OLLAMA_OPENER.handlers
+        self.assertTrue(any(isinstance(h, ai_bridge._NoRedirectHandler) for h in handlers))
+        self.assertTrue(
+            all(
+                not isinstance(h, ai_bridge.urllib_request.ProxyHandler) or h.proxies == {}
+                for h in handlers
+            )
+        )
+        no_redir = ai_bridge._NoRedirectHandler()
+        self.assertIsNone(
+            no_redir.redirect_request(
+                ai_bridge.urllib_request.Request("http://127.0.0.1:11434/v1/chat/completions"),
+                None,
+                302,
+                "Found",
+                {},
+                "http://169.254.169.254/latest/meta-data/",
+            )
+        )
+
+        # 8. log_message escapes ANSI control characters and unimplemented DELETE returns JSON + enforces Host guard.
+        stderr_buf = io.StringIO()
+        raw_bad_del = b"DELETE /health\x1b[31mINJECT HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n"
+        sock = _FakeSocket(raw_bad_del)
+        with mock.patch("sys.stderr", stderr_buf):
+            ai_bridge.BridgeRequestHandler(sock, ("127.0.0.1", 54321), bridge)
+        self.assertNotIn("\x1b", stderr_buf.getvalue())
+        resp_bytes = sock.response_bytes()
+        self.assertIn(b"403", resp_bytes.split(b"\r\n", 1)[0])
+        self.assertIn(b"application/json", resp_bytes.lower())
 
 
 if __name__ == "__main__":

@@ -130,6 +130,15 @@ def validate_bind_host(host: str) -> str:
     return normalized
 
 
+def _has_empty_port(netloc: str) -> bool:
+    """Returns True when a host:port netloc ends with a bare colon and no port."""
+    if not netloc:
+        return False
+    if netloc.startswith("["):
+        return netloc.endswith("]:")
+    return netloc.endswith(":")
+
+
 def validate_loopback_url(url: str) -> str:
     """Validates that an upstream HTTP URL targets a loopback host only.
 
@@ -148,13 +157,16 @@ def validate_loopback_url(url: str) -> str:
         raise ValueError(f"Unsupported URL scheme in {url!r}")
     if parsed.username is not None or parsed.password is not None:
         raise ValueError("Credentials in upstream URL are not allowed")
+    if _has_empty_port(parsed.netloc):
+        raise ValueError(f"Malformed empty port in {url!r}")
     hostname = (parsed.hostname or "").lower()
     if hostname not in ALLOWED_BIND_HOSTS:
         raise ValueError(
             f"Upstream URL must target loopback, got {hostname!r}"
         )
-    # Access port to trigger ValueError on malformed port numbers.
-    _ = parsed.port
+    port = parsed.port
+    if port is not None and not (1 <= port <= 65535):
+        raise ValueError(f"Invalid port {port!r} in {url!r}")
     return cleaned
 
 
@@ -172,7 +184,7 @@ def is_valid_loopback_host_header(host_header: str | None) -> bool:
     raw = host_header.strip()
     if not raw or any(ch.isspace() or ord(ch) < 32 for ch in raw):
         return False
-    if any(ch in raw for ch in ("/", "?", "#", "@")):
+    if any(ch in raw for ch in ("/", "?", "#", "@")) or _has_empty_port(raw):
         return False
     try:
         parsed = urllib_parse.urlsplit(f"http://{raw}")
@@ -199,14 +211,17 @@ def is_allowed_sec_fetch_site(value: str | None) -> bool:
     return value.strip().lower() in {"none", "same-origin"}
 
 
-def is_allowed_origin(origin: str | None) -> bool:
-    """Checks an optional ``Origin`` header against loopback origins only.
+def is_allowed_origin(
+    origin: str | None, expected_port: int | None = None
+) -> bool:
+    """Checks an optional ``Origin`` header against same-port loopback origins.
 
     Args:
         origin: Raw ``Origin`` header value, or None if absent.
+        expected_port: Bound server port; when provided, the Origin port must match.
 
     Returns:
-        True if absent/empty, or an http/https origin on a loopback host.
+        True if absent/empty, or an http/https origin on a loopback host (matching port).
     """
     if origin is None or origin.strip() == "":
         return True
@@ -224,9 +239,19 @@ def is_allowed_origin(origin: str | None) -> bool:
         return False
     if parsed.path not in {"", "/"} or parsed.query or parsed.fragment:
         return False
+    if _has_empty_port(parsed.netloc):
+        return False
     if port is not None and not (1 <= port <= 65535):
         return False
-    return (parsed.hostname or "").lower() in ALLOWED_BIND_HOSTS
+    if (parsed.hostname or "").lower() not in ALLOWED_BIND_HOSTS:
+        return False
+    if expected_port is not None:
+        effective_port = port if port is not None else (
+            443 if parsed.scheme == "https" else 80
+        )
+        if effective_port != expected_port:
+            return False
+    return True
 
 
 def parse_model_spec(
@@ -519,6 +544,32 @@ def _extract_ollama_text(payload: Any) -> str:
     return content.strip()
 
 
+class _NoRedirectHandler(urllib_request.HTTPRedirectHandler):
+    """Blocks HTTP redirects so loopback-validated requests cannot bounce off-host."""
+
+    def redirect_request(
+        self,
+        req: urllib_request.Request,
+        fp: Any,
+        code: int,
+        msg: str,
+        headers: Any,
+        newurl: str,
+    ) -> None:
+        return None
+
+
+_OLLAMA_OPENER = urllib_request.build_opener(
+    urllib_request.ProxyHandler({}),
+    _NoRedirectHandler(),
+)
+
+
+def _ollama_open(req: urllib_request.Request, timeout: int) -> Any:
+    """Opens a direct loopback Ollama request without proxies or HTTP redirects."""
+    return _OLLAMA_OPENER.open(req, timeout=timeout)
+
+
 def run_ollama_backend(
     config: BridgeConfig,
     submodel: str | None,
@@ -543,7 +594,7 @@ def run_ollama_backend(
         method="POST",
     )
     try:
-        with urllib_request.urlopen(req, timeout=config.timeout) as resp:
+        with _ollama_open(req, timeout=config.timeout) as resp:
             raw = resp.read(262144)
     except urllib_error.HTTPError as exc:
         raise BridgeError(
@@ -559,7 +610,7 @@ def run_ollama_backend(
         ) from exc
     try:
         parsed = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (UnicodeDecodeError, ValueError, RecursionError) as exc:
         raise BridgeError(
             HTTPStatus.BAD_GATEWAY,
             "Local Ollama server sent invalid JSON.",
@@ -570,7 +621,18 @@ def run_ollama_backend(
 
 def _terminate_process_group(proc: subprocess.Popen[bytes]) -> None:
     """Terminates a CLI subprocess and any descendants in its process group."""
-    if os.name != "nt":
+    if os.name == "nt":
+        try:
+            subprocess.run(
+                ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=2.0,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            pass
+    else:
         try:
             os.killpg(proc.pid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError, OSError):
@@ -858,6 +920,11 @@ def run_cli_backend(
     prompt: str,
 ) -> str:
     """Executes an allowlisted CLI backend in an isolated empty temp directory."""
+    if backend == "agy" and os.name == "nt" and len(prompt) > 30000:
+        raise BridgeError(
+            HTTPStatus.BAD_REQUEST,
+            "Prompt exceeds Windows command-line limit for the 'agy' backend (max 30000 chars).",
+        )
     binary = resolve_cli_binary(backend) or backend
     child_env = {
         key: value
@@ -990,8 +1057,28 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
         return True
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
-        """Logs minimal request lines to stderr without sensitive headers."""
-        sys.stderr.write(f"[ai_bridge] {format % args}\n")
+        """Logs minimal sanitized request lines to stderr without sensitive headers."""
+        message = (format % args).translate(self._control_char_table)
+        sys.stderr.write(f"[ai_bridge] {message}\n")
+
+    def send_error(
+        self, code: int, message: str | None = None, explain: str | None = None
+    ) -> None:
+        """Returns compact JSON errors and enforces transport guards on unimplemented verbs."""
+        del explain
+        self._body_consumed = False
+        self.close_connection = True
+        if (
+            code == HTTPStatus.NOT_IMPLEMENTED
+            and getattr(self, "headers", None) is not None
+            and not self._check_transport_guards()
+        ):
+            return
+        self._send_error_json(
+            code,
+            message or HTTPStatus(code).phrase,
+            "invalid_request_error",
+        )
 
     def _send_json(
         self,
@@ -1037,21 +1124,30 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
 
     def _check_transport_guards(self) -> bool:
         """Validates Host, Sec-Fetch-Site, and Origin headers on every request."""
-        if not is_valid_loopback_host_header(self.headers.get("Host")):
+        hosts = self.headers.get_all("Host") or []
+        if len(hosts) != 1 or not is_valid_loopback_host_header(hosts[0]):
             self._send_error_json(
                 HTTPStatus.FORBIDDEN,
                 "Forbidden host header.",
                 "forbidden",
             )
             return False
-        if not is_allowed_sec_fetch_site(self.headers.get("Sec-Fetch-Site")):
+        fetch_sites = self.headers.get_all("Sec-Fetch-Site") or []
+        if len(fetch_sites) > 1 or any(
+            not is_allowed_sec_fetch_site(val) for val in fetch_sites
+        ):
             self._send_error_json(
                 HTTPStatus.FORBIDDEN,
                 "Cross-site browser requests are forbidden.",
                 "forbidden",
             )
             return False
-        if not is_allowed_origin(self.headers.get("Origin")):
+        origins = self.headers.get_all("Origin") or []
+        expected_port = self.server.server_address[1]
+        if len(origins) > 1 or any(
+            not is_allowed_origin(val, expected_port=expected_port)
+            for val in origins
+        ):
             self._send_error_json(
                 HTTPStatus.FORBIDDEN,
                 "Non-loopback Origin header is forbidden.",
@@ -1065,7 +1161,16 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
         expected = self.server.config.expected_token
         if not expected:
             return True
-        auth = (self.headers.get("Authorization") or "").strip()
+        auth_headers = self.headers.get_all("Authorization") or []
+        if len(auth_headers) != 1:
+            self._send_error_json(
+                HTTPStatus.UNAUTHORIZED,
+                "Missing or malformed Bearer token.",
+                "authentication_error",
+                extra_headers={"WWW-Authenticate": "Bearer"},
+            )
+            return False
+        auth = auth_headers[0].strip()
         parts = auth.split(None, 1)
         if len(parts) != 2 or parts[0].lower() != "bearer":
             self._send_error_json(
@@ -1075,7 +1180,9 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
                 extra_headers={"WWW-Authenticate": "Bearer"},
             )
             return False
-        if not hmac.compare_digest(parts[1], expected):
+        if not hmac.compare_digest(
+            parts[1].encode("utf-8"), expected.encode("utf-8")
+        ):
             self._send_error_json(
                 HTTPStatus.UNAUTHORIZED,
                 "Invalid Bearer token.",
@@ -1087,6 +1194,18 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
 
     def _read_bounded_json_body(self) -> dict[str, Any]:
         """Reads and parses a JSON object body capped at MAX_BODY_BYTES."""
+        ct_headers = self.headers.get_all("Content-Type") or []
+        if len(ct_headers) != 1:
+            raise BridgeError(
+                HTTPStatus.UNSUPPORTED_MEDIA_TYPE,
+                "Use Content-Type: application/json.",
+            )
+        media_type = ct_headers[0].split(";", 1)[0].strip().lower()
+        if media_type != "application/json":
+            raise BridgeError(
+                HTTPStatus.UNSUPPORTED_MEDIA_TYPE,
+                "Use Content-Type: application/json.",
+            )
         if self.headers.get("Transfer-Encoding") is not None:
             raise BridgeError(
                 HTTPStatus.BAD_REQUEST,
@@ -1145,7 +1264,7 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
             )
         try:
             parsed = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        except (UnicodeDecodeError, ValueError, RecursionError) as exc:
             raise BridgeError(
                 HTTPStatus.BAD_REQUEST,
                 "Request body must be valid UTF-8 JSON.",

@@ -5,18 +5,28 @@ import json
 import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SAMPLES = ["MgMn4O8-0", "SrTiO3", "CaTiO3"]
+
+
+def discover_samples():
+	folder = os.path.join(ROOT, "data", "mpcontribs")
+	return sorted(
+		os.path.splitext(name)[0]
+		for name in os.listdir(folder)
+		if name.endswith(".json")
+	)
 
 
 def lua(value):
-	if isinstance(value, str): return '"' + value.replace('"', '\\"') + '"'
+	if isinstance(value, str):
+		escaped = value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", "")
+		return '"' + escaped + '"'
 	if isinstance(value, float): return "%.15g" % value
 	return str(value)
 
 
 def main():
 	lines = ["-- Generated from data/mpcontribs/*.json for runtime parity tests.", "return {"]
-	for sample in SAMPLES:
+	for sample in discover_samples():
 		with open(os.path.join(ROOT, "data", "mpcontribs", sample + ".json"), encoding="utf-8") as source:
 			r = json.load(source)
 		lines.append("\t{")

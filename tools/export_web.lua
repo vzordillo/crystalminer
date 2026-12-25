@@ -37,7 +37,9 @@ local function json(v)
 		return (s == "-0") and "0" or s
 	end
 	if t == "string" then
-		return '"' .. v:gsub('\\', '\\\\'):gsub('"', '\\"'):gsub("\n", "\\n"):gsub("\r", ""):gsub("\t", "\\t") .. '"'
+		local escaped = v:gsub('\\', '\\\\'):gsub('"', '\\"'):gsub("\n", "\\n"):gsub("\r", "\\r"):gsub("\t", "\\t")
+			:gsub("[%z\1-\31]", function(c) return string.format("\\u%04x", c:byte()) end)
+		return '"' .. escaped .. '"'
 	end
 	if t == "boolean" then return tostring(v) end
 	if t == "table" then
@@ -258,11 +260,14 @@ local data = {
 
 local function ensure_parent(path)
 	local dir = path:match("^(.*)[/\\][^/\\]+$")
-	if not dir or dir:find('["`$]') then return end
+	if not dir or dir == "" then return end
 	if package.config:sub(1, 1) == "\\" then
-		os.execute('if not exist "' .. dir:gsub("/", "\\") .. '" mkdir "' .. dir:gsub("/", "\\") .. '"')
+		if dir:find('[%z\1-\31"&|<>^%%!]') then return end
+		local win_dir = dir:gsub("/", "\\")
+		os.execute('if not exist "' .. win_dir .. '" mkdir "' .. win_dir .. '"')
 	else
-		os.execute('mkdir -p "' .. dir .. '"')
+		if dir:find("[%z\1-\31]") then return end
+		os.execute("mkdir -p '" .. dir:gsub("'", "'\\''") .. "'")
 	end
 end
 

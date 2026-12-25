@@ -30,7 +30,7 @@ if [ -z "$SERVER" ]; then
 fi
 # A client binary (luanti, minetest) runs as a dedicated server with --server.
 case "$(basename "$SERVER")" in
-	*server) MODE="" ;;
+	*server*) MODE="" ;;
 	*) MODE="--server" ;;
 esac
 echo "Using $SERVER $MODE"

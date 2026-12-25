@@ -64,6 +64,9 @@ jobs:
       - name: Python generator syntax check
         run: python3 -m py_compile tools/*.py
 
+      - name: AI bridge security and unit tests
+        run: python3 -m unittest tests/test_ai_bridge.py -v
+
       # For packaged Ubuntu builds, /usr/games/minetestserver logs to /var/log/minetest
       # (not writable here), so resolve the real binary via dpkg -L. For the official
       # Luanti container image (ENTRYPOINT /usr/local/bin/luantiserver), wrap docker run
