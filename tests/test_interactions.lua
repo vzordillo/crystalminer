@@ -1,11 +1,14 @@
 -- Comprehensive tests for mods/crystalminer/interactions.lua:
--- All 9 interactive systems, Bragg's Law exact math, Laue diffraction rotational symmetries
--- (4-fold NaCl/Cu/Diamond with diamond systematic absences, 6-fold Quartz via Friedel's Law,
--- 10-fold golden-ratio Quasicrystal), Cafe Lattice 14 Bravais parameters + caffeine boost &
--- chair-sit physics reconciliation, 8 Mineral Specimens + 4 Hotbar Palettes, 2-Fold Hedge Maze
--- timer & persistence, Amphitheatre 3D stage demos (exact math + zero collisions + clean air
--- restore), Mystery Lab Detective's Elimination Notebook, non-interference across all 5 protected
--- dialogs, and strict zero Mystery Lab spoiler / zero "4/m" / zero GSET verification.
+-- All 13 interactive systems, Bragg's Law exact math (impossible-peak & snap-range guards),
+-- ZOLZ diffraction rotational symmetries (4-fold NaCl/Cu/Diamond with diamond systematic absences,
+-- 6-fold Quartz via Friedel's Law, 10-fold golden-ratio Quasicrystal), Café Lattice 14 Bravais
+-- parameters + caffeine boost & zero-leak disconnect cleanup + chair-sit physics reconciliation,
+-- 11 Mineral & Mineraloid Specimens (including Gypsum 2/m, Olivine mmm, Amber amorphous) + 4 Hotbar
+-- Palettes (preserving non-buildable stacks in slots 18-32), 2-Fold Hedge Maze timer & persistence,
+-- Amphitheatre 3D stage demos (chiral PG=2 rotation4 seed -> PG=4 orbit, free_trapped_players +
+-- 25m spectator broadcast), Mystery Lab Detective's Elimination Notebook, Continent Atlas Euclidean
+-- argmin & harmonized labels, non-interference across all 5 protected dialogs, and strict zero
+-- Mystery Lab spoiler / zero "4/m" / zero GSET verification.
 
 package.path = "mods/crystalminer/?.lua;tests/?.lua;" .. package.path
 
@@ -68,6 +71,7 @@ local function make_mock_env()
 		shutdown_cbs = {},
 		ready_cbs = {},
 		load_area_calls = {},
+		free_trapped_calls = {},
 		globalsteps = {},
 		active_window = {},
 		players = {},
@@ -142,6 +146,13 @@ local function make_mock_env()
 		formspec_escape = function(s) return I.formspec_escape(s) end,
 		get_us_time = function() return math.floor(env.now * 1e6) end,
 		get_player_by_name = function(n) return env.players[n] and env.players[n].obj or nil end,
+		get_connected_players = function()
+			local names, out = {}, {}
+			for n in pairs(env.players) do names[#names + 1] = n end
+			table.sort(names)
+			for _, n in ipairs(names) do out[#out + 1] = env.players[n].obj end
+			return out
+		end,
 		show_formspec = function(name, formname, fs)
 			env.shown[#env.shown + 1] = { name = name, formname = formname, fs = fs }
 			env.active_window[name] = formname
@@ -195,6 +206,9 @@ local function make_mock_env()
 		open_support = function(n)
 			env.core.show_formspec(n, "crystalminer:support", "support_window")
 		end,
+		free_trapped_players = function(changed)
+			env.free_trapped_calls[#env.free_trapped_calls + 1] = changed
+		end,
 	}
 
 	function env.dispatch_fields(player_obj, formname, fields)
@@ -241,6 +255,47 @@ T.run("Bragg's Law exact math, impossible orders, Snap to Bragg peak, and Point 
 	T.eq(imp.possible, false, "possible is false")
 	T.eq(imp.match, false, "impossible order never matches")
 
+	-- R2-#12: Impossible order within +/-0.12 A path-difference tolerance (2d = 3.00 < n*lambda = 3.08,
+	-- 2d*sin(85 deg) = 2.9886 -> delta = 0.0914 <= 0.12) MUST still report match = false and NEVER show
+	-- CONSTRUCTIVE INTERFERENCE — BRAGG PEAK!
+	local imp_close = I.bragg_eval(1.50, 85.0, 1.54, 2)
+	T.eq(imp_close.theta_exact, nil, "near- grazing impossible reflection has nil theta_exact")
+	T.eq(imp_close.possible, false, "near-grazing impossible reflection has possible = false")
+	T.ok(imp_close.delta <= I.BRAGG_LIMITS.tol, "delta lies inside 0.12 A tolerance")
+	T.eq(imp_close.match, false, "impossible reflection with delta <= 0.12 A still has match = false")
+	local imp_fs = I.bragg_formspec({ tab = "lab", d = 1.50, theta = 85.0, source = "cu", n = 2, notice = "" })
+	T.eq(imp_fs:find("CONSTRUCTIVE INTERFERENCE", 1, true), nil,
+		"impossible reflection never displays CONSTRUCTIVE INTERFERENCE banner")
+	T.ok(imp_fs:find("NO DIFFRACTION POSSIBLE", 1, true) ~= nil,
+		"impossible reflection displays NO DIFFRACTION POSSIBLE banner")
+
+	-- R2-#12: Rejected Snap to Bragg peak (both impossible n*lambda > 2d and out-of-range < 10 deg or > 80 deg)
+	-- MUST return chime = false and NEVER display CONSTRUCTIVE INTERFERENCE — BRAGG PEAK!
+	local st_low, act_low, chime_low = I.step_bragg(
+		{ tab = "lab", d = 4.50, theta = 10.0, source = "cu", n = 1, notice = "" },
+		{ snap = "Snap to Bragg peak" })
+	T.eq(act_low, "update", "out-of-range low snap updates notice")
+	T.eq(chime_low, false, "rejected < 10 deg snap suppresses chime")
+	T.ok(st_low.notice:find("outside the 10°–80° goniometer range", 1, true) ~= nil,
+		"out-of-range < 10 deg snap explains goniometer range")
+	local fs_low = I.bragg_formspec(st_low)
+	T.eq(fs_low:find("CONSTRUCTIVE INTERFERENCE", 1, true), nil,
+		"rejected < 10 deg snap does not display green CONSTRUCTIVE INTERFERENCE banner")
+	T.ok(fs_low:find("OUTSIDE GONIOMETER RANGE", 1, true) ~= nil,
+		"rejected < 10 deg snap displays OUTSIDE GONIOMETER RANGE warning banner")
+
+	local st_hi, _, chime_hi = I.step_bragg(
+		{ tab = "lab", d = 2.30, theta = 80.0, source = "cr", n = 2, notice = "" }, -- asin(4.58/4.60) = 84.65 deg > 80 deg
+		{ snap = "Snap to Bragg peak" })
+	T.eq(chime_hi, false, "rejected > 80 deg snap suppresses chime")
+	T.ok(st_hi.notice:find("outside the 10°–80° goniometer range", 1, true) ~= nil,
+		"out-of-range > 80 deg snap explains goniometer range")
+
+	local _, _, chime_imp = I.step_bragg(
+		{ tab = "lab", d = 1.50, theta = 80.0, source = "cu", n = 2, notice = "" },
+		{ snap = "Snap to Bragg peak" })
+	T.eq(chime_imp, false, "impossible snap suppresses chime")
+
 	-- Point Groups Quick Ref system counts: exactly 7 systems, 14 Bravais, 32 point groups
 	T.eq(#I.POINT_GROUP_SYSTEMS, 7, "7 crystal systems")
 	local sum_b, sum_pg = 0, 0
@@ -280,8 +335,21 @@ T.run("Bragg's Law exact math, impossible orders, Snap to Bragg peak, and Point 
 	env.dispatch_fields(alice.obj, I.FORMS.bragg, { snap = "Snap to Bragg peak" })
 	T.ok(#env.sounds > sounds_before and env.sounds[#env.sounds].sound == "crystalminer_right", "snap plays chime")
 	T.ok(env.shown[#env.shown].fs:find("CONSTRUCTIVE INTERFERENCE", 1, true) ~= nil, "shows constructive banner")
+	-- Bound UI check: out-of-range snap at d = 4.50 A, theta = 10 deg, Cu-Ka, n = 1 does NOT play chime
+	for _ = 1, 8 do env.dispatch_fields(alice.obj, I.FORMS.bragg, { d_inc = "+ 0.25 Å" }) end -- 2.50 -> 4.50 A
+	for _ = 1, 2 do env.dispatch_fields(alice.obj, I.FORMS.bragg, { th_dec5 = "-5°" }) end     -- 17.9 -> 10.0 deg
+	local sounds_before_rej = #env.sounds
+	env.dispatch_fields(alice.obj, I.FORMS.bragg, { snap = "Snap to Bragg peak" })
+	T.eq(#env.sounds, sounds_before_rej, "bound UI plays zero chime when snap is out of goniometer range")
+	T.eq(env.shown[#env.shown].fs:find("CONSTRUCTIVE INTERFERENCE", 1, true), nil,
+		"bound UI suppresses CONSTRUCTIVE INTERFERENCE banner on rejected snap")
 	env.dispatch_fields(alice.obj, I.FORMS.bragg, { tab_ref = "Point Groups Quick Ref" })
-	T.ok(env.shown[#env.shown].fs:find("32 Point Groups", 1, true) ~= nil, "shows Quick Ref tab")
+	local ref_fs = env.shown[#env.shown].fs
+	T.ok(ref_fs:find("32 Point Groups", 1, true) ~= nil, "shows Quick Ref tab")
+	T.ok(ref_fs:find("≠", 1, true) ~= nil and ref_fs:find("90°", 1, true) ~= nil,
+		"Quick Ref tab uses typographic ≠ and ° symbols")
+	T.eq(ref_fs:find("!=", 1, true), nil, "Quick Ref tab has zero programmer !=")
+	T.eq(ref_fs:find(" deg", 1, true), nil, "Quick Ref tab has zero plain ' deg'")
 end)
 
 ---------------------------------------------------------------------------- 2. Zero-Layer Reciprocal-Space (ZOLZ) Diffractometer
@@ -599,15 +667,59 @@ T.run("Cafe Lattice 14 Bravais espresso menu, 60s caffeine boost, sitting reconc
 	T.eq(mode_stale, "sat", "bob sat after stale occupant purge")
 	T.eq(env.cm.is_seated("alice"), false, "stale offline occupant purged")
 	env.cm.sit_toggle(adj_pos, nil, bob.obj)
+
+	-- R2-#2: Verify ZERO per-player table entries remain across all bound closure tables after disconnect
+	-- (specifically zero caffeine_seq[name] leak even for players who never visit Café Lattice or who reconnect!),
+	-- and verify monotonic next_caffeine_seq protects reconnected sessions from stale 60s timer cancellation.
+	local charlie = env.add_player("charlie", { x = 0, y = 1, z = -44 }) -- never orders coffee
+	for _, cb in ipairs(env.leave_cbs) do
+		cb(bob.obj)
+		cb(charlie.obj)
+	end
+	local leave_fn = env.leave_cbs[#env.leave_cbs]
+	local checked_tables = 0
+	for uv_idx = 1, 40 do
+		local uv_name, uv_val = debug.getupvalue(leave_fn, uv_idx)
+		if not uv_name then break end
+		T.ok(uv_name ~= "caffeine_seq", "per-player caffeine_seq table completely eliminated")
+		if type(uv_val) == "table" and uv_name ~= "I" and uv_name ~= "state_box" and uv_name ~= "cm_table" and uv_name ~= "engine_core" then
+			checked_tables = checked_tables + 1
+			T.eq(next(uv_val), nil, "zero leaked per-player entries in " .. uv_name .. " after disconnect")
+		end
+	end
+	T.ok(checked_tables >= 12, "verified zero leak across >= 12 per-player state tables (" .. checked_tables .. ")")
+
+	-- Reconnect within 60s: Session 1's 60s timer must NOT cancel Session 2's fresh caffeine boost.
+	local dana1 = env.add_player("dana", { x = -80, y = 1, z = -12 })
+	env.cm.open_cafe_menu("dana")
+	env.dispatch_fields(dana1.obj, I.FORMS.cafe, { order_triclinic_cortado = "x" })
+	assert_near(dana1.physics.speed, 1.45, 1e-6, "Session 1 caffeine active")
+	env.now = env.now + 20
+	for _, cb in ipairs(env.leave_cbs) do cb(dana1.obj) end
+	env.players.dana = nil
+	env.now = env.now + 5
+	local dana2 = env.add_player("dana", { x = -80, y = 1, z = -12 })
+	env.cm.open_cafe_menu("dana")
+	env.dispatch_fields(dana2.obj, I.FORMS.cafe, { order_monoclinic_macchiato = "x" })
+	assert_near(dana2.physics.speed, 1.45, 1e-6, "Session 2 caffeine active")
+	-- Fire Session 1's timer at t0 + 60s (before Session 2's timer at t0 + 85s):
+	env.now = env.now + 40
+	env.fire_after_up_to(env.now)
+	assert_near(dana2.physics.speed, 1.45, 1e-6, "Session 1 stale timer did NOT cancel Session 2 boost")
+	-- Advance past Session 2's 60s timer:
+	env.now = env.now + 25
+	env.fire_after_up_to(env.now)
+	assert_near(dana2.physics.speed, 1.0, 1e-6, "Session 2 boost expires cleanly at its own 60s deadline")
 end)
 
 ---------------------------------------------------------------------------- 4. Mineral Specimens & Unit Cell Shop
 
-T.run("8 curated Mineral Specimens, amber alias, and 4 Unit Cell Shop hotbar palette kits", function()
-	T.eq(#I.SPECIMENS, 8, "8 mineral specimens")
+T.run("11 curated Mineral & Mineraloid Specimens (Gypsum 2/m, Olivine mmm, Amber amorphous) & 4 palette kits preserving slots 18-32", function()
+	T.eq(#I.SPECIMENS, 11, "11 curated mineral & mineraloid specimens")
 	local expected_pg = {
 		fluorite = "m-3m", pyrite = "m-3", halite = "m-3m", quartz = "32",
 		calcite = "-3m", dolomite = "-3", emerald = "6/mmm", chalcopyrite = "-42m",
+		gypsum = "2/m", olivine = "mmm", amber = "None (amorphous)",
 	}
 	for id, pg in pairs(expected_pg) do
 		local sp = I.SPECIMEN_BY_ID[id]
@@ -615,7 +727,36 @@ T.run("8 curated Mineral Specimens, amber alias, and 4 Unit Cell Shop hotbar pal
 		T.eq(sp.point_group, pg, id .. " point group")
 		T.ok(#sp.formula > 0 and #sp.cleavage > 0 and #sp.mohs > 0, id .. " fields populated")
 	end
-	T.eq(I.resolve_specimen("amber").id, "pyrite", "amber alias resolves cleanly")
+	-- R2-#14 & #15: Dedicated ITA-exact gypsum (C2/c, 2/m), olivine (Pnma, mmm), and amorphous amber cards!
+	local gyp = I.resolve_specimen("gypsum")
+	T.eq(gyp.id, "gypsum", "gypsum resolves to dedicated card")
+	T.eq(gyp.system, "Monoclinic", "gypsum Monoclinic")
+	T.eq(gyp.point_group, "2/m", "gypsum point group 2/m")
+	T.eq(gyp.space_group, "C2/c", "gypsum space group C2/c")
+	T.eq(gyp.mohs, "2", "gypsum Mohs 2")
+	T.ok(gyp.cleavage:find("{010}", 1, true) ~= nil and gyp.note:find("ITA #15", 1, true) ~= nil,
+		"gypsum cites {010} cleavage and ITA #15")
+
+	local oli = I.resolve_specimen("olivine")
+	T.eq(oli.id, "olivine", "olivine resolves to dedicated card")
+	T.eq(oli.system, "Orthorhombic", "olivine Orthorhombic")
+	T.eq(oli.point_group, "mmm", "olivine point group mmm")
+	T.eq(oli.space_group, "Pnma", "olivine space group Pnma")
+	T.eq(oli.mohs, "6.5 - 7", "olivine Mohs 6.5 - 7")
+	T.ok(oli.cleavage:find("conchoidal", 1, true) ~= nil and oli.note:find("ITA #62", 1, true) ~= nil,
+		"olivine cites conchoidal fracture and ITA #62")
+
+	local amb = I.resolve_specimen("amber")
+	T.eq(amb.id, "amber", "amber resolves directly to amber mineraloid card (NOT pyrite!)")
+	T.eq(I.SPECIMEN_ALIASES.amber, nil, "wrong amber = 'pyrite' alias removed")
+	T.eq(amb.system, "Amorphous (mineraloid)", "amber system is Amorphous (mineraloid)")
+	T.eq(amb.point_group, "None (amorphous)", "amber point group is None (amorphous)")
+	T.ok(amb.space_group:find("None", 1, true) ~= nil and amb.space_group:find("non-crystalline", 1, true) ~= nil,
+		"amber space group clearly states None / non-crystalline")
+	T.eq(amb.mohs, "2 - 2.5", "amber Mohs 2 - 2.5")
+	T.ok(amb.note:lower():find("mineraloid", 1, true) ~= nil and amb.note:lower():find("unit cell", 1, true) ~= nil,
+		"amber note explains mineraloid lacks crystal lattice / unit cell")
+
 	T.eq(I.resolve_specimen("amethyst").id, "quartz", "amethyst alias resolves cleanly")
 	-- BUG-37: Calcite & Dolomite cleavage cards state structural {10-14} alongside morphological {10-11}.
 	T.ok(I.SPECIMEN_BY_ID.calcite.cleavage:find("{10-14} (morphological {10-11})", 1, true) ~= nil,
@@ -649,15 +790,33 @@ T.run("8 curated Mineral Specimens, amber alias, and 4 Unit Cell Shop hotbar pal
 		and shop_eq:find("box[0.35,2.52;15.30,3.56;", 1, true) ~= nil,
 		"Unit Cell Shop keeps pal_top = 2.52 constant so cards never jump")
 
-	-- Bound UI test: selecting Gemstone Vault updates player's hotbar slots 1..8
+	-- Bound UI test & R2-#10: selecting Gemstone Vault updates slots 1..17 while preserving
+	-- non-buildable stacks (both string itemstrings and ItemStack objects) in slots 18..32!
 	local env = make_mock_env()
 	local alice = env.add_player("alice")
+	local mock_itemstack = {
+		is_empty = function() return false end,
+		get_name = function() return "admin:inspector_tool" end,
+		to_string = function() return "admin:inspector_tool 1 0 \"meta\"" end,
+	}
+	local pre_inv = {}
+	for i = 1, 32 do pre_inv[i] = "" end
+	pre_inv[18] = "custom:pocket_goniometer 1"
+	pre_inv[20] = "crystalminer:red 42" -- duplicate buildable block should NOT linger as duplicate
+	pre_inv[25] = "default:pick_diamond 1"
+	pre_inv[32] = mock_itemstack
+	alice.obj:get_inventory():set_list("main", pre_inv)
+
 	T.eq(env.cm.open_unit_cell_shop("alice"), true, "open_unit_cell_shop")
 	env.dispatch_fields(alice.obj, I.FORMS.shop, { pal_gemstone_vault = "x" })
 	local main = alice.inv_list.main
 	T.eq(main[1], "crystalminer:purple 99", "slot 1 amethyst purple")
 	T.eq(main[8], "crystalminer:glass 99", "slot 8 crystal glass")
 	T.eq(#main, 32, "full 32-slot inventory set")
+	T.eq(main[18], "custom:pocket_goniometer 1", "non-buildable stack in slot 18 preserved")
+	T.eq(main[20], "", "duplicate buildable block in slot 20 cleared cleanly")
+	T.eq(main[25], "default:pick_diamond 1", "non-buildable stack in slot 25 preserved")
+	T.eq(main[32], mock_itemstack, "ItemStack object in slot 32 preserved")
 end)
 
 ---------------------------------------------------------------------------- 5. 2-Fold Hedge Maze Timer
@@ -770,8 +929,18 @@ T.run("Amphitheatre 6 live 3D stage demos: exact symmetry, zero stage collisions
 		end
 		-- Verify exact point-group symmetry of completed geometric sculptures (ignoring distinct step colours):
 		if id == "rotation4" then
-			local _, entry = S.detect(all_blocks)
-			T.eq(entry and entry.symbol, "4", "rotation4 cluster has exact point group 4")
+			-- R2-#11: Step 1 seed MUST itself be a genuinely 3D-chiral helical tetracube (PG = 2, order 2,
+			-- zero mirrors/inversions — NOT achiral 3m!), while its 4-step orbit has exact PG = 4!
+			local seed_nodes = {}
+			for _, b in ipairs(plan.steps[1].blocks) do
+				seed_nodes[(2 * b.x + 1) .. "," .. (2 * b.y + 1) .. "," .. (2 * b.z + 1)] = "a"
+			end
+			local seed_grp, seed_entry = S.detect(seed_nodes)
+			T.eq(seed_entry and seed_entry.symbol, "2", "rotation4 Step 1 seed is genuinely chiral PG = 2")
+			T.eq(#seed_grp.ops, 2, "rotation4 Step 1 seed has order 2 (zero mirrors or inversions)")
+			local orb_grp, entry = S.detect(all_blocks)
+			T.eq(entry and entry.symbol, "4", "rotation4 4-step orbit has exact point group 4")
+			T.eq(#orb_grp.ops, 4, "rotation4 4-step orbit has order 4")
 		elseif id == "roto_bar4" then
 			local _, entry = S.detect(all_blocks)
 			T.eq(entry and entry.symbol, "-4", "roto_bar4 cluster has exact point group -4")
@@ -897,6 +1066,47 @@ T.run("Amphitheatre 6 live 3D stage demos: exact symmetry, zero stage collisions
 	T.eq(env.core.get_node({ x = -95, y = 7, z = 59 }).name, "air", "startup sweep cleared orphaned red block")
 	T.eq(env.core.get_node({ x = -97, y = 5, z = 58 }).name, "air", "startup sweep cleared orphaned glass block")
 	T.eq(env.core.get_node({ x = -93, y = 4, z = 60 }).name, "crystalminer:crystal_cyan", "startup sweep preserved console crystal")
+
+	-- R2-#8: run_stage_demo calls cm.free_trapped_players(step_changed) on every step AND broadcasts
+	-- step captions + sound cues + auto-clear caption to connected players within 25m of STAGE_ORIGIN
+	-- (-96, 6, 59), excluding players > 25m away.
+	local env_aud = make_mock_env()
+	local init_p = env_aud.add_player("initiator", { x = -93, y = 2, z = 60 })  -- ~5.1m from (-96,6,59) <= 25m
+	env_aud.add_player("spectator", { x = -96, y = 2, z = 72 })                 -- ~13.6m from (-96,6,59) <= 25m
+	env_aud.add_player("back_row", { x = -96, y = 6, z = 84 })                  -- exact 25.0m <= 25m
+	env_aud.add_player("foyer_far", { x = 0, y = 1, z = -44 })                  -- ~141m > 25m
+	env_aud.cm.open_stage_demo("initiator")
+	env_aud.dispatch_fields(init_p.obj, I.FORMS.stage, { demo_rotation4 = "x" })
+	T.eq(#env_aud.free_trapped_calls, 1, "free_trapped_players called immediately on Step 1")
+	local s1_expected = I.stage_demo_steps("rotation4", 0).steps[1].blocks
+	for _, b in ipairs(s1_expected) do
+		T.eq(env_aud.free_trapped_calls[1][b.x .. "," .. b.y .. "," .. b.z], true,
+			"Step 1 changed map includes placed block " .. b.x .. "," .. b.y .. "," .. b.z)
+	end
+	env_aud.fire_after_up_to(env_aud.now + 10.0) -- steps 2..4 + auto-clear
+	T.eq(#env_aud.free_trapped_calls, 4, "free_trapped_players called on all 4 rotation4 steps")
+
+	local caption_cnt = { initiator = 0, spectator = 0, back_row = 0, foyer_far = 0 }
+	local sound_cnt = { initiator = 0, spectator = 0, back_row = 0, foyer_far = 0 }
+	for _, s in ipairs(env_aud.says) do
+		if s.msg:find("[Stage Demo", 1, true) then
+			caption_cnt[s.name] = (caption_cnt[s.name] or 0) + 1
+		end
+	end
+	for _, snd in ipairs(env_aud.sounds) do
+		if snd.sound == "crystalminer_copy" then
+			sound_cnt[snd.name] = (sound_cnt[snd.name] or 0) + 1
+		end
+	end
+	-- 4 step captions + 1 clear caption = 5 captions, 4 copy sound cues for each audience member <= 25m:
+	T.eq(caption_cnt.initiator, 5, "initiator at console receives all 4 step captions + clear notice")
+	T.eq(caption_cnt.spectator, 5, "seated spectator within 25m receives all 4 step captions + clear notice")
+	T.eq(caption_cnt.back_row, 5, "25m boundary spectator receives all 4 step captions + clear notice")
+	T.eq(caption_cnt.foyer_far, 0, "distant player > 25m receives ZERO stage captions")
+	T.eq(sound_cnt.initiator, 4, "initiator receives 4 stage sound cues")
+	T.eq(sound_cnt.spectator, 4, "spectator within 25m receives 4 stage sound cues")
+	T.eq(sound_cnt.back_row, 4, "25m boundary spectator receives 4 stage sound cues")
+	T.eq(sound_cnt.foyer_far, 0, "distant player > 25m receives ZERO stage sound cues")
 end)
 
 ---------------------------------------------------------------------------- 7. Mystery Notebook & Strict Anti-Leak
@@ -1010,12 +1220,14 @@ T.run("Block dispatchers (bookshelf, chalkboard, counter, vitrine, landmark) and
 	T.eq(env.cm.interact_counter(p_sup, nil, alice.obj), true, "counter -> support")
 	T.eq(env.shown[#env.shown].formname, "crystalminer:support", "support opened")
 
-	-- Vitrine (emerald + amber alias)
+	-- Vitrine (amber amorphous mineraloid card — no longer misaliased to Pyrite!)
 	local p_vit = { x = -19, y = 2, z = -48 }
 	env.set_meta(p_vit, { specimen = "amber" })
 	T.eq(env.cm.interact_vitrine(p_vit, nil, alice.obj), true, "vitrine -> specimen_card")
 	T.eq(env.shown[#env.shown].formname, I.FORMS.specimen, "specimen_card opened")
-	T.ok(env.shown[#env.shown].fs:find("Pyrite", 1, true) ~= nil, "amber vitrine resolves to Pyrite")
+	T.ok(env.shown[#env.shown].fs:find("Mineral Specimen Card: Amber", 1, true) ~= nil
+		and env.shown[#env.shown].fs:find("Amorphous (mineraloid)", 1, true) ~= nil,
+		"amber vitrine opens dedicated amorphous Amber mineraloid card")
 
 	-- Landmarks (diffractometer, maze_start, maze_finish, stage_demo, specimen)
 	local p_diff = { x = 94, y = 3, z = 42 }
@@ -1371,10 +1583,53 @@ T.run("5x5 Symmetry Continent Atlas (neighbors, distances, tier locks, one-click
 	local kal_nbs = I.continent_neighbors("kaleidoscope")
 	T.eq(#kal_nbs, 4, "Kaleidoscope interior world has all 4 cardinal neighbors")
 
-	-- Location & distance helpers
+	-- Location & distance helpers (including R2-#13 true Euclidean argmin inside all 4 Tier Junction Plazas)
 	local loc_junc = I.continent_location({ x = 480, y = 1, z = 480 })
 	T.eq(loc_junc.kind, "junction", "detects SW Tier-1/2 Junction Plaza")
 	T.eq(#loc_junc.neighbors, 4, "SW junction links 4 surrounding worlds")
+	assert_near(loc_junc.nearest_dist, math.sqrt(80 * 80 + 80 * 80), 1e-9, "junction centre distance")
+
+	-- At SW waystone (480, 483), northern linked worlds (z=560 -> dz=77, d=111.036m) are strictly closer
+	-- than SW mirror_plaza (z=400 -> dz=-83, d=115.278m).
+	local p_ws = { x = 480, y = 1, z = 483 }
+	local loc_ws = I.continent_location(p_ws)
+	T.eq(loc_ws.kind, "junction", "(480,483) is inside SW Junction")
+	T.ok(loc_ws.nearest_world.id ~= "mirror_plaza", "(480,483) does NOT hardcode SW mirror_plaza")
+	assert_near(loc_ws.nearest_dist, I.continent_distance(p_ws, I.CONTINENT_BY_ID.monoclinic_cube), 1e-9,
+		"(480,483) nearest_dist equals true Euclidean minimum (~111.04m)")
+
+	-- At NE corner of SW junction box (504, 504), monoclinic_cube (560, 560) is the unique Euclidean argmin (~79.20m).
+	local p_ne = { x = 504, y = 1, z = 504 }
+	local loc_ne = I.continent_location(p_ne)
+	T.eq(loc_ne.kind, "junction", "(504,504) is inside SW Junction")
+	T.eq(loc_ne.nearest_world.id, "monoclinic_cube", "(504,504) unique Euclidean argmin is monoclinic_cube")
+	assert_near(loc_ne.nearest_dist, math.sqrt(56 * 56 + 56 * 56), 1e-9, "(504,504) exact 79.196m nearest_dist")
+
+	-- Verify Euclidean argmin across all 4 Tier Junction Plazas at offset sample points:
+	for _, j in ipairs(I.CONTINENT_JUNCTIONS) do
+		for _, off in ipairs({ { -18, -15 }, { 19, -12 }, { -14, 17 }, { 21, 22 }, { 0, 3 } }) do
+			local pt = { x = j.x + off[1], y = 1, z = j.z + off[2] }
+			local loc_pt = I.continent_location(pt)
+			T.eq(loc_pt.kind, "junction", j.id .. " sample inside junction")
+			local true_min = math.huge
+			for _, w in ipairs(I.CONTINENT_WORLDS) do
+				local d = I.continent_distance(pt, w)
+				if d < true_min then true_min = d end
+			end
+			assert_near(loc_pt.nearest_dist, true_min, 1e-9, j.id .. " nearest_dist matches global Euclidean argmin")
+			assert_near(I.continent_distance(pt, loc_pt.nearest_world), true_min, 1e-9,
+				j.id .. " nearest_world achieves global Euclidean argmin")
+		end
+	end
+
+	-- Verify harmonized Continent Atlas labels have zero choppy abbreviations ("." truncation):
+	for _, w in ipairs(I.CONTINENT_WORLDS) do
+		T.eq(w.short:find(".", 1, true), nil, w.id .. " short label has no truncated period: " .. w.short)
+	end
+	for _, h in ipairs(I.ATLAS_HUB_DESTS) do
+		T.eq(h.short:find(".", 1, true), nil, h.id .. " hub short label has no truncated period: " .. h.short)
+	end
+
 	local loc_mine = I.continent_location({ x = 146, y = -18, z = -76 })
 	T.eq(loc_mine.kind, "town", "mine sits in town zone")
 	T.ok(loc_mine.label:find("Underground", 1, true) ~= nil, "mine label reports underground")
@@ -1414,7 +1669,7 @@ T.run("5x5 Symmetry Continent Atlas (neighbors, distances, tier locks, one-click
 	T.ok(tour_atlas_fs:find("Tier 0\\<\\/b\\> (1/23)", 1, true) ~= nil
 		or tour_atlas_fs:find("(1/23)", 1, true) ~= nil,
 		"Continent Atlas counts /tour unlocked world in unlocked total")
-	T.ok(tour_atlas_fs:find("Kaleid. \\[m-3m\\]\nT3 ·", 1, true) ~= nil,
+	T.ok(tour_atlas_fs:find("Kaleidoscope \\[m-3m\\]\nT3 ·", 1, true) ~= nil,
 		"Continent Atlas marks /tour overridden Tier-3 world as open T3 instead of T3 Lock")
 	env.dispatch_fields(alice.obj, I.FORMS.continent_atlas, { atlas_kaleidoscope = "x" })
 	T.eq(env.cm.teleports[#env.cm.teleports].dest, "kaleidoscope",
@@ -1768,6 +2023,73 @@ T.run("Formspec UI hygiene: zero bgcolor[...;true], zero clipped buttons, zero o
 		end
 	end
 	T.ok(checked_buttons >= 500, "verified >= 500 formspec buttons (" .. checked_buttons .. ")")
+end)
+
+---------------------------------------------------------------------------- 15. Typography, Plain-English Glosses & Modal Polish
+
+T.run("R2 typography ('Café Lattice', ≠, °), plain-English glosses, ch_stat height, and Synchrotron/Bragg preservation", function()
+	-- 1. Zero "Cafe Lattice", "!=", or " deg" across Café Menu, Bragg Quick Ref, and Glasshouse formspecs:
+	local cafe_idle = I.cafe_formspec(nil, false)
+	T.ok(cafe_idle:find("Café Lattice", 1, true) ~= nil, "idle Café Menu uses accented Café Lattice")
+	T.eq(cafe_idle:find("Cafe Lattice", 1, true), nil, "idle Café Menu has zero unaccented Cafe Lattice")
+	for _, d in ipairs(I.CAFE_DRINKS) do
+		local fs = I.cafe_formspec(d.id, true)
+		T.eq(fs:find("!=", 1, true), nil, d.id .. " Café drink card has zero programmer !=")
+		T.eq(fs:find(" deg", 1, true), nil, d.id .. " Café drink card has zero plain ' deg'")
+		T.ok(fs:find("°", 1, true) ~= nil or fs:find("≠", 1, true) ~= nil, d.id .. " uses typographic ≠ / °")
+	end
+
+	local env = make_mock_env()
+	local alice = env.add_player("alice")
+	env.cm.open_cafe_menu("alice")
+	env.dispatch_fields(alice.obj, I.FORMS.cafe, { order_triclinic_cortado = "x" })
+	T.ok(env.says[#env.says].msg:find("[Café Lattice]", 1, true) ~= nil, "Café order chat uses [Café Lattice]")
+	T.eq(env.says[#env.says].msg:find("[Cafe Lattice]", 1, true), nil, "Café order chat has zero [Cafe Lattice]")
+
+	for _, tp in ipairs(I.GLASSHOUSE_TOPICS) do
+		local fs = I.glasshouse_formspec(tp.id)
+		T.eq(fs:find(" deg", 1, true), nil, tp.id .. " Glasshouse card has zero plain ' deg'")
+		T.ok(fs:find("°", 1, true) ~= nil, tp.id .. " Glasshouse card uses ° symbol")
+	end
+
+	-- 2. Glasshouse Topic 5 (nautilus_quartz_spirals) de-duplicates summary vs detail while keeping all key terms:
+	local naut = I.GLASSHOUSE_BY_ID.nautilus_quartz_spirals
+	T.ok(naut.summary ~= naut.detail, "Topic 5 summary and detail are distinct")
+	T.eq(naut.detail:find("superimposes its mirror twin", 1, true), nil,
+		"Topic 5 detail does not repeat summary's 3D shell flip explanation")
+	T.ok(naut.detail:find("P3_1 2 1", 1, true) ~= nil and naut.detail:find("P3_2 2 1", 1, true) ~= nil,
+		"Topic 5 detail preserves quartz P3_1 2 1 / P3_2 2 1 screw axes")
+
+	-- 3. Plain-English glosses in Diffractometer & Geode Lab + expanded ch_stat banner height (1.02):
+	local diff_fs = I.diffractometer_formspec("nacl", false, 0)
+	T.ok(diff_fs:find("In plain English:", 1, true) ~= nil and diff_fs:find("Zero-Order Laue Zone (ZOLZ)", 1, true) ~= nil,
+		"Diffractometer includes 1-sentence plain-English ZOLZ/SAED gloss")
+
+	local geo_cat_fs = I.geode_lab_formspec({ tab = "catalog", selected = "amethyst_quartz" })
+	T.ok(geo_cat_fs:find("Field terms:", 1, true) ~= nil
+		and geo_cat_fs:find("conchoidal", 1, true) ~= nil
+		and geo_cat_fs:find("vitreous", 1, true) ~= nil,
+		"Geode Lab catalog includes 1-sentence plain-English field-term gloss")
+
+	local geo_chal_fs = I.geode_lab_formspec({
+		tab = "challenge", target_idx = 1, step_hardness = true, step_cleavage = true, step_habit = true, solved = true,
+		notice = "Exact match! It is Amethyst Quartz (SiO2 (Fe3+), P3_1 2 1 / P3_2 2 1) — click Next Specimen > to try another!",
+	})
+	T.ok(geo_chal_fs:find("box[0.35,2.50;15.90,1.02;", 1, true) ~= nil,
+		"Geode Lab challenge banner expanded to h=1.02 so 150-char match banners never clip")
+
+	-- 4. Preserved Synchrotron & Bragg Lab exact readout strings:
+	local sync124 = I.synchrotron_formspec(I.default_synchrotron_state())
+	T.ok(sync124:find("0.9999 A", 1, true) ~= nil
+		and sync124:find("1.5406 A", 1, true) ~= nil
+		and sync124:find("0.7093 A", 1, true) ~= nil
+		and sync124:find("CODATA 2018", 1, true) ~= nil,
+		"Synchrotron preserves exact 0.9999 A, 1.5406 A, 0.7093 A, and CODATA 2018 strings")
+	local sync25 = I.synchrotron_formspec({ energy_idx = 7, plane_id = "lysozyme", theta_max = 60 })
+	T.ok(sync25:find("0.4959 A", 1, true) ~= nil, "Synchrotron preserves exact 0.4959 A at 25 keV")
+	local bragg_def = I.bragg_formspec(I.default_bragg_state())
+	T.ok(bragg_def:find("X-ray tube wavelength λ — Cu-Kα (1.54 Å):", 1, true) ~= nil,
+		"Bragg Lab preserves exact X-ray tube wavelength λ — Cu-Kα (1.54 Å): label")
 end)
 
 T.finish()
