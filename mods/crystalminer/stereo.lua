@@ -88,9 +88,10 @@ function P.marks(S, ops)
 				if math.abs(n[3]) > 0.999 then
 					for t = 0, 359, 6 do add({ kind = "rim", u = math.cos(math.rad(t)), v = math.sin(math.rad(t)) }) end
 				else
-					-- Two unit vectors in the plane; trace the half of the great circle above the equator.
+					-- Two unit vectors in the plane; b = a x n has b[3] > 0 so t in [0, 180] traces the
+					-- upper hemisphere great-circle arc and keeps both +a and -a rim endpoints.
 					local a = norm({ n[2], -n[1], 0 })
-					local b = { n[2] * a[3] - n[3] * a[2], n[3] * a[1] - n[1] * a[3], n[1] * a[2] - n[2] * a[1] }
+					local b = { a[2] * n[3] - a[3] * n[2], a[3] * n[1] - a[1] * n[3], a[1] * n[2] - a[2] * n[1] }
 					for t = 0, 180, 6 do
 						local c, s = math.cos(math.rad(t)), math.sin(math.rad(t))
 						local p = { c * a[1] + s * b[1], c * a[2] + s * b[2], c * a[3] + s * b[3] }

@@ -410,4 +410,59 @@ T.run("describe_op periodic coset test classifies p4g mirrors and glides exactly
 	T.ok(not S.describe_op(shifted_3, { 12, 12, 12 }):find("^a screw:"), "shifted pure 3-fold is not a screw")
 end)
 
+T.run("has_intrinsic_translation classifies shifted hexagonal mirrors vs glides and screws exactly", function()
+	-- Shifted hexagonal pure mirror (-x,-x+y+1/2,z fixes x=6 mod 12; sum=(0,12,0) in (I+W)L).
+	local hex_mirror = S.parse("-x,-x+y+1/2,z", { 12, 12, 2 })
+	T.eq(S.describe_op(hex_mirror, { 12, 12, 2 }), "a reflection in a diagonal plane",
+		"shifted hexagonal mirror is a reflection, not a glide")
+
+	-- Genuine hexagonal c-glide along z in the same mirror plane.
+	local hex_c_glide = S.parse("-x,-x+y,z+1/2", { 12, 12, 2 })
+	T.ok(S.describe_op(hex_c_glide, { 12, 12, 2 }):find("^a glide:") ~= nil,
+		"genuine hexagonal c-glide classifies as a glide")
+
+	-- Quarter-cell shift along y fixes no point mod 12 (sum=(0,6,0) not in (I+W)L = 12*Z).
+	local hex_q_glide = S.parse("-x,-x+y+1/4,z", { 12, 12, 2 })
+	T.ok(S.describe_op(hex_q_glide, { 12, 12, 2 }):find("^a glide:") ~= nil,
+		"non-lattice hexagonal mirror shift classifies as a glide")
+
+	-- Shifted pure 6-fold rotation vs genuine 6_1 screw axis.
+	local hex_rot = S.parse("x-y+1/2,x,z", { 12, 12, 12 })
+	T.ok(not S.describe_op(hex_rot, { 12, 12, 12 }):find("^a screw:"),
+		"shifted pure hexagonal 6-fold is not a screw")
+	local hex_screw = S.parse("x-y,x,z+1/6", { 12, 12, 12 })
+	T.ok(S.describe_op(hex_screw, { 12, 12, 12 }):find("^a screw:") ~= nil,
+		"hexagonal 6_1 screw classifies as a screw")
+end)
+
+T.run("lattice-metric invariance: square plane groups and periodic regions reject unequal swapped cell axes", function()
+	for _, sym in ipairs({ "p4", "p4m", "p4g" }) do
+		T.fails(function() S.plane_group(sym, 6, 8) end)
+		local g, e = S.plane_group(sym, 6, 6)
+		T.eq(#g.ops, e.multiplicity, sym .. " equal square cell succeeds")
+	end
+	-- Rectangular/oblique plane groups still accept unequal cx ~= cy.
+	for _, sym in ipairs({ "p1", "p2", "pm", "pg", "cm", "pmm", "pmg", "pgg", "cmm" }) do
+		local g, e = S.plane_group(sym, 6, 8)
+		T.eq(#g.ops, e.multiplicity, sym .. " rectangular cell succeeds")
+	end
+	-- Periodic regions with 4-fold or 3-fold axis-swapping generators reject unequal cell lengths.
+	T.fails(function()
+		S.region({ min = { 0, 1, 0 }, cell = { 6, 1, 8 }, counts = { 2, 1, 2 }, generators = { "-y,x,z" } })
+	end)
+	T.fails(function()
+		S.region({ min = { 0, 1, 0 }, cell = { 6, 1, 8 }, counts = { 2, 1, 2 }, generators = { "-y,x,z", "-x+1/2,y+1/2,z" } })
+	end)
+	T.fails(function()
+		S.region({ min = { 0, 1, 0 }, cell = { 6, 1, 10 }, counts = { 2, 1, 2 }, generators = { "-y,x,z", "-x+1/2,y+1/2,z" } })
+	end)
+	T.fails(function()
+		S.region({ min = { 0, 1, 0 }, cell = { 6, 6, 8 }, counts = { 2, 2, 2 }, generators = { "z,x,y" } })
+	end)
+	-- Direct S.validate check catches manually constructed periodic region with non-invariant metric.
+	local bad_r = S.region({ min = { 0, 1, 0 }, cell = { 6, 1, 6 }, counts = { 2, 1, 2 }, generators = { "-y,x,z" } })
+	bad_r.cell = { 6, 1, 8 }
+	T.fails(function() S.validate(bad_r) end)
+end)
+
 T.finish()

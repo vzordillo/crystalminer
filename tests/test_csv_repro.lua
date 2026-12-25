@@ -669,6 +669,44 @@ T.run("CLI flags (--predictions, --discoveries, directory input) and malformed C
 		local ok2, _, err2 = ctx.run_analyzer('"' .. bad_choice .. '"')
 		T.eq(ok2, false, "out-of-range choice must fail")
 		T.ok(err2:find("out of range", 1, true) ~= nil, err2)
+
+		local bad_item = ctx.write(
+			"bad_item.csv",
+			"participant,phase,item,tag,choice,correct,time,scope\np1,pre,not_an_item,unknown,0,0,10,full\n"
+		)
+		local ok3, _, err3 = ctx.run_analyzer('"' .. bad_item .. '"')
+		T.eq(ok3, false, "unknown item_id must fail")
+		T.ok(err3:find("unknown item", 1, true) ~= nil, err3)
+
+		-- Mismatched choice vs correct (order4 answer is 2: choice=0 with correct=1, or choice=2 with correct=0).
+		local bad_cor1 = ctx.write(
+			"bad_cor1.csv",
+			"participant,phase,item,tag,choice,correct,time,scope\np1,pre,order4,group order,0,1,10,full\n"
+		)
+		local ok4, _, err4 = ctx.run_analyzer('"' .. bad_cor1 .. '"')
+		T.eq(ok4, false, "wrong choice marked correct=1 must fail")
+		T.ok(err4:find("does not match", 1, true) ~= nil, err4)
+
+		local bad_cor0 = ctx.write(
+			"bad_cor0.csv",
+			"participant,phase,item,tag,choice,correct,time,scope\np1,pre,order4,group order,2,0,10,full\n"
+		)
+		local ok5, _, err5 = ctx.run_analyzer('"' .. bad_cor0 .. '"')
+		T.eq(ok5, false, "right choice marked correct=0 must fail")
+		T.ok(err5:find("does not match", 1, true) ~= nil, err5)
+
+		-- Duplicate (participant, discovery) rows in discoveries.csv are deduplicated (matching assess.lua set semantics).
+		local dup_disc = ctx.write(
+			"dup_disc.csv",
+			"participant,discovery\np01,rocksalt\np01,rocksalt\np02,rocksalt\np01,copper\np01,copper\n"
+		)
+		local py_dup = ctx.run_json('--discoveries "' .. dup_disc .. '" "' .. ctx.dir .. '"')
+		T.eq(py_dup.discoveries.total, 3, "duplicate discovery rows deduplicated")
+		T.eq(py_dup.discoveries.participants, 2)
+		T.eq(py_dup.discoveries.by_discovery.rocksalt, 2)
+		T.eq(py_dup.discoveries.by_discovery.copper, 1)
+		assert_list_eq(py_dup.discoveries.by_participant.p01, { "copper", "rocksalt" }, "dedup p01")
+		assert_list_eq(py_dup.discoveries.by_participant.p02, { "rocksalt" }, "dedup p02")
 	end)
 end)
 

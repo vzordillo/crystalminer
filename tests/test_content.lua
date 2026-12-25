@@ -40,12 +40,19 @@ T.run("group orders stated in quizzes match the engine", function()
 end)
 
 T.run("quiz answers point at an option and explain why", function()
+	local total = 0
 	for t = 0, L.max_tier(content) do
 		for _, q in ipairs(L.questions_for_tier(content, t)) do
+			total = total + 1
 			T.ok(q.answer >= 0 and q.answer < #q.options, q.id)
 			T.ok(q.why and #q.why > 0, q.id)
+			T.ok(type(q.hint) == "string" and #q.hint >= 20, q.id .. " has diagnostic hint")
+			if q.id:find("^mystery_lab%.") then
+				T.eq(q.hint:lower():find("4/m", 1, true), nil, q.id .. " hint must not spoil 4/m")
+			end
 		end
 	end
+	T.eq(total, 40, "all 40 quiz items (Tier 0-4) checked for hints")
 end)
 
 T.run("every tier below the top has questions", function()
@@ -133,14 +140,24 @@ T.run("scientific accuracy checks on glossary, history, controls and assessment 
 			and text:find("I", 1, true) and text:find("punch", 1, true), "controls hint present")
 	end
 	-- All 11 assessment items have unique ids, valid answers, and "I don't know yet" last.
-	local seen = {}
+	local seen, by_id = {}, {}
 	T.eq(#content.assessment.items, 11, "11 assessment items")
 	for _, it in ipairs(content.assessment.items) do
 		T.ok(not seen[it.id], "unique assessment id " .. it.id)
 		seen[it.id] = true
+		by_id[it.id] = it
 		T.ok(it.answer >= 0 and it.answer < #it.options - 1, it.id .. " answer is a substantive option")
 		T.eq(it.options[#it.options], "I don't know yet", it.id .. " last option")
 	end
+	-- [SCI-BUG] #6 & Pedagogy #3: rotoinversion avoids claiming -4 has no other symmetry; restriction specifies periodic crystal.
+	T.eq(by_id.rotoinversion.q:find("no other symmetry", 1, true), nil, "rotoinversion avoids self-contradiction")
+	T.ok(by_id.rotoinversion.q:find("beyond what '-4' forces", 1, true) ~= nil, "rotoinversion clarifies forced closure")
+	T.eq(by_id.rotoinversion.answer, 1, "rotoinversion answer index preserved")
+	T.ok(by_id.restriction.q:find("Can a repeating (periodic) crystal have a 5-fold rotation axis?", 1, true) ~= nil,
+		"restriction stem aligns with periodic crystal vs quasicrystal distinction")
+	T.eq(by_id.restriction.answer, 1, "restriction answer index preserved")
+	-- quiz_review.label stays free of formspec-escaped punctuation so selftest literal find stays exact.
+	T.eq(content.quiz_review.label:find("[,;%[%]\\<>]"), nil, "quiz_review.label has no formspec-escaped chars")
 end)
 
 local function read_text_file(path)

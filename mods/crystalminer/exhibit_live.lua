@@ -413,9 +413,10 @@ local function make_geometry(record, converted)
 	for _, site in ipairs(record.sites) do if M.ANIONS[site.species[1].element] then anion_count = anion_count + 1 end end
 	local function add_bond(metal_i, neighbour_i, metal)
 		local metal_point, neighbour_point = converted.points[metal_i], converted.points[neighbour_i]
-		local r1 = elements[metal] and elements[metal].radius or 1.5
-		local anion = record.sites[neighbour_i].species[1].element
-		local r2 = elements[anion] and elements[anion].radius or 1.5
+		local el1 = record.sites[metal_i].species[1].element
+		local r1 = elements[el1] and elements[el1].radius or 1.5
+		local el2 = record.sites[neighbour_i].species[1].element
+		local r2 = elements[el2] and elements[el2].radius or 1.5
 		for s1 = -1, 1 do for s2 = -1, 1 do for s3 = -1, 1 do
 			local shift = { s1, s2, s3 }
 			local image = {}
@@ -442,9 +443,15 @@ local function make_geometry(record, converted)
 		end
 	end
 	if anion_count == 0 then
-		for i, site in ipairs(record.sites) do for j = i + 1, #record.sites do
-			if site.species[1].element ~= record.sites[j].species[1].element then add_bond(i, j, site.species[1].element) end
-		end end
+		for i, site in ipairs(record.sites) do
+			local el_i = site.species[1].element
+			for j, other in ipairs(record.sites) do
+				local el_j = other.species[1].element
+				if i ~= j and el_i ~= el_j then
+					add_bond(i, j, el_i < el_j and el_i or el_j)
+				end
+			end
+		end
 	end
 	local cell = {}
 	for voxel, p in pairs(cell_set) do if inside(p, lo, hi) and not atom_voxels[voxel] and not bonds[voxel] then cell[#cell + 1] = p end end

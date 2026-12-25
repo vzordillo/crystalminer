@@ -77,6 +77,23 @@ T.run("count options include the true count and the number of operations", funct
 	for _, n in ipairs(o) do has4, has8 = has4 or n == 4, has8 or n == 8 end
 	T.ok(has4 and has8 and #o == 4)
 	T.eq(A.count_options(1, 2)[1], 1)
+	-- Uniformly 4 distinct sorted options across all world orders and special-position counts (including actual == 1).
+	for _, ops in ipairs({ 1, 2, 3, 4, 6, 8, 12, 24, 48 }) do
+		for actual = 1, ops do
+			if ops % actual == 0 then
+				local opts = A.count_options(actual, ops)
+				T.eq(#opts, 4, string.format("count_options(%d,%d) length == 4", actual, ops))
+				local has_actual, has_ops = false, false
+				for i, v in ipairs(opts) do
+					T.ok(v >= 1, "positive option")
+					if i > 1 then T.ok(opts[i - 1] < v, string.format("strictly sorted (%d,%d)", actual, ops)) end
+					if v == actual then has_actual = true end
+					if v == ops then has_ops = true end
+				end
+				T.ok(has_actual and has_ops, string.format("contains actual=%d and ops=%d", actual, ops))
+			end
+		end
+	end
 end)
 
 T.run("A.answer rejects out-of-range, non-integer, and unknown inputs cleanly", function()

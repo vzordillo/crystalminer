@@ -210,54 +210,65 @@ local function dir_name(v, names, fallback)
 	return names[z(s * v[1]) .. "," .. z(s * v[2]) .. "," .. z(s * v[3])] or fallback
 end
 
-local function gcd(a, b)
-	a, b = math.abs(a), math.abs(b)
-	while b ~= 0 do a, b = b, a % b end
-	return a
-end
-
 --- True when the periodic coset (W, t + L) has non-zero intrinsic translation modulo the lattice L
 -- (i.e. sum = (Σ_{k=0}^{n-1} W^k) t ∉ (Σ_{k=0}^{n-1} W^k) L, so no representative in the coset fixes
--- a point in R^3). For signed permutations, W decomposes into disjoint signed coordinate cycles:
--- negative-sign cycles sum to 0, while each positive-sign cycle of length c maps L onto integer
--- multiples of (n / c) * gcd(periods_in_cycle).
+-- a point in R^3). Tests exact integer lattice membership via column-echelon (Hermite) reduction of
+-- B = (Σ_{k=0}^{n-1} W^k) · diag(periods), valid in both orthonormal and hexagonal bases.
 local function has_intrinsic_translation(o, periods)
-	local sum, n = S.intrinsic(o)
-	if not S.is_signed_permutation(o) then
-		for a = 1, 3 do
-			if (sum[a] / n) % periods[a] ~= 0 then return true end
-		end
-		return false
+	local n = S.order(o)
+	local lin = S.linear(o)
+	local m = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+	local p = S.linear(S.IDENTITY)
+	for _ = 1, n do
+		for i = 1, 9 do m[i] = m[i] + p.w[i] end
+		p = S.compose(lin, p)
 	end
-	local w = o.w
-	local next_axis, next_sign = {}, {}
+	local sum = S.apply_linear(op(m), o.t)
+	local cols = {}
 	for col = 1, 3 do
-		for row = 1, 3 do
-			local v = w[(row - 1) * 3 + col]
-			if v ~= 0 then
-				next_axis[col] = row
-				next_sign[col] = v
-				break
+		cols[col] = {
+			m[col] * periods[col],
+			m[3 + col] * periods[col],
+			m[6 + col] * periods[col],
+		}
+	end
+	local piv_rows, piv = {}, 1
+	for row = 1, 3 do
+		while true do
+			local best, best_abs
+			for c = piv, 3 do
+				local a = math.abs(cols[c][row])
+				if a > 0 and (not best_abs or a < best_abs) then best, best_abs = c, a end
 			end
+			if not best then break end
+			cols[piv], cols[best] = cols[best], cols[piv]
+			if cols[piv][row] < 0 then
+				for r = 1, 3 do cols[piv][r] = -cols[piv][r] end
+			end
+			local reduced_any = false
+			for c = piv + 1, 3 do
+				if cols[c][row] ~= 0 then
+					local q = math.floor(cols[c][row] / cols[piv][row])
+					for r = 1, 3 do cols[c][r] = cols[c][r] - q * cols[piv][r] end
+					reduced_any = true
+				end
+			end
+			if not reduced_any then break end
+		end
+		if piv <= 3 and cols[piv][row] ~= 0 then
+			piv_rows[piv] = row
+			piv = piv + 1
 		end
 	end
-	local visited = {}
-	for start = 1, 3 do
-		if not visited[start] then
-			local cur, len, sign, g = start, 0, 1, 0
-			while not visited[cur] do
-				visited[cur] = true
-				len = len + 1
-				sign = sign * next_sign[cur]
-				g = gcd(g, periods[cur])
-				cur = next_axis[cur]
-			end
-			if sign == 1 and (sum[start] / (n / len)) % g ~= 0 then
-				return true
-			end
-		end
+	local v = { sum[1], sum[2], sum[3] }
+	for j = 1, piv - 1 do
+		local row = piv_rows[j]
+		local d = cols[j][row]
+		if v[row] % d ~= 0 then return true end
+		local k = v[row] / d
+		for r = 1, 3 do v[r] = v[r] - k * cols[j][r] end
 	end
-	return false
+	return v[1] ~= 0 or v[2] ~= 0 or v[3] ~= 0
 end
 
 --- Plain-words description of an operation in WORLD axes (x east, y up, z north), as used by
@@ -515,6 +526,9 @@ function S.plane_group(symbol, cx, cy)
 				for i, j in ipairs(e.generators) do gens[i] = S.parse(j) end
 				return S.group(gens), e
 			end
+			if e.system == "square" and cx ~= cy then
+				error("Square plane group '" .. symbol .. "' requires equal cell lengths (cx == cy)")
+			end
 			local cell = { 2 * cx, 2 * cy, 2 }
 			for i, j in ipairs(e.generators) do gens[i] = S.parse(j, cell) end
 			return S.group(gens, cell), e
@@ -526,6 +540,18 @@ end
 
 -- Crystal axes (x east, y north, z up) to Luanti world axes (X east, Y up, Z north).
 S.CRYSTAL_TO_WORLD = S.parse("x,z,y")
+
+local function check_cell_invariance(ops, cell)
+	for _, o in ipairs(ops) do
+		for row = 1, 3 do
+			for col = 1, 3 do
+				if o.w[(row - 1) * 3 + col] ~= 0 and cell[row] ~= cell[col] then
+					error("Cell lengths must match across axes swapped by symmetry")
+				end
+			end
+		end
+	end
+end
 
 --- A box in which every placed or removed node is repeated by a symmetry group.
 -- spec: { min = {x,y,z}, size = {sx,sy,sz}, anchor = "centre"|"floor", generators = {...} }
@@ -550,6 +576,7 @@ function S.region(spec)
 			end
 			gens[i] = g
 		end
+		check_cell_invariance(gens, cell)
 		r.group = S.group(gens, world_cell)
 		r.origin = { 2 * spec.min[1], 2 * spec.min[2], 2 * spec.min[3] }
 	else
@@ -618,8 +645,12 @@ function S.validate(r, anchor)
 	end
 	-- Every image of every node must land inside the box, so no copy is ever lost. The box is
 	-- convex and the operations are affine, so it is enough to check its 8 corner nodes: the image
-	-- of the box is the convex hull of the images of its corners. (Lattice regions wrap.)
-	if r.cell then return end
+	-- of the box is the convex hull of the images of its corners. (Lattice regions wrap, so every
+	-- symmetry operation must preserve the cell metric W(L) = L.)
+	if r.cell then
+		check_cell_invariance(r.group.ops, r.cell)
+		return
+	end
 	for _, x in ipairs({ 0, r.size[1] - 1 }) do
 		for _, y in ipairs({ 0, r.size[2] - 1 }) do
 			for _, z in ipairs({ 0, r.size[3] - 1 }) do

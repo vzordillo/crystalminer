@@ -391,6 +391,10 @@ function A.count_options(actual, operations)
 	if actual % 2 == 0 then add(actual / 2) end
 	add(actual + 1)
 	add(1)
+	add(operations * 2)
+	if operations % 2 == 0 then add(operations / 2) end
+	add(actual + 2)
+	add(actual + 3)
 	local keep = { actual }
 	for _, n in ipairs(list) do
 		if n ~= actual and #keep < 4 then keep[#keep + 1] = n end

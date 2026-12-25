@@ -293,9 +293,17 @@ def load_tests_csv(path):
                 f"{path}:{line_num}: negative choice index {choice}"
             )
         item_meta = ITEM_BY_ID.get(item_id)
-        if item_meta is not None and choice >= len(item_meta["options"]):
+        if item_meta is None:
+            raise ValueError(f"{path}:{line_num}: unknown item {item_id!r}")
+        if choice >= len(item_meta["options"]):
             raise ValueError(
                 f"{path}:{line_num}: choice {choice} out of range for {item_id}"
+            )
+        expected_correct = 1 if choice == item_meta["answer"] else 0
+        if correct_int != expected_correct:
+            raise ValueError(
+                f"{path}:{line_num}: 'correct' ({correct_int}) does not match "
+                f"choice {choice} for {item_id} (expected {expected_correct})"
             )
 
         rec = records.get(participant)
@@ -444,6 +452,7 @@ def load_discoveries_csv(path):
     total = 0
     by_disc = {}
     by_part = {}
+    seen_pairs = set()
 
     for line_num, row in rows:
         participant = unescape_csv_string(row[col["participant"]])
@@ -452,6 +461,10 @@ def load_discoveries_csv(path):
             raise ValueError(f"{path}:{line_num}: empty participant ID")
         if not discovery:
             raise ValueError(f"{path}:{line_num}: empty discovery ID")
+        pair = (participant, discovery)
+        if pair in seen_pairs:
+            continue
+        seen_pairs.add(pair)
         total += 1
         by_disc[discovery] = by_disc.get(discovery, 0) + 1
         by_part.setdefault(participant, []).append(discovery)

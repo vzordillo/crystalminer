@@ -23,7 +23,7 @@ return {
 	},
 	intro = {
 		"Welcome to the Museum of Crystals and Symmetry!",
-		"Start in the foyer (type /spawn to go there): read the big board, then walk through the door into Gallery 1.",
+		"You are standing in the Museum Foyer — read the welcome board ahead, then step north into Gallery 1 to begin (type /spawn anytime to come back here).",
 		"Walk with W A S D, look with the mouse, press K to fly (J for fast), I for progress, and left-click to punch portals or crystals. Press T to type a command, such as /tour.",
 	},
 	glossary = {
@@ -52,16 +52,14 @@ return {
 	-- tag: the idea or common difficulty the item probes.
 	assessment = {
 		intro = {
-			"Before you start: 11 quick questions, to see what you already know.",
-			"This is not a test of you, and nobody expects you to know the answers yet. Many of the words "
-				.. "will be new: that is fine, the museum explains them.",
-			"If you are not sure, choose 'I don't know yet' instead of guessing. At the end you get the same "
-				.. "questions again, so you can see how much you have learned.",
-			"Your answers are saved without your name.",
+			"Before you explore, try 11 quick warm-up questions to see what feels familiar already.",
+			"This isn't a graded exam, and nobody expects you to know the terms yet — the museum and symmetry worlds will teach every idea hands-on.",
+			"Whenever you aren't sure, pick 'I don't know yet' rather than guessing. You'll see these same questions again at the end so you can celebrate how much you learned.",
+			"Your answers are saved anonymously without your name.",
 		},
 		post_intro = {
-			"You have reached the top tier. Here are the 11 questions from the start again.",
-			"Answer them as well as you can now. Your answers are saved without your name.",
+			"Congratulations on reaching the top tier! Here are the 11 warm-up questions from the beginning for one last look.",
+			"Give them your best shot now and see how far your symmetry instincts have come. Your answers are saved anonymously without your name.",
 		},
 		-- Plain wording for first-time players: each item explains its key word without giving the
 		-- answer away. The ids, options and answers are those of the earlier wording.
@@ -108,14 +106,15 @@ return {
 			{
 				id = "rotoinversion", tag = "rotoinversion",
 				q = "A shape stays the same under a two-step move called '-4' (say 'bar four'): first a quarter turn, "
-					.. "then a trip through its centre point. It has no other symmetry. Does the quarter turn on its "
-					.. "own, without the second step, leave the shape the same?",
+					.. "then a trip through its centre point. It has no extra mirrors or axes beyond what '-4' forces. "
+					.. "Does the quarter turn on its own, without the second step, leave the shape the same?",
 				options = { "Yes", "No", "I don't know yet" }, answer = 1,
 			},
 			{
 				id = "restriction", tag = "crystallographic restriction",
-				q = "A crystal is one small pattern repeated in rows, with no gaps, in every direction. Could a crystal "
-					.. "have 5-fold symmetry, that is, look exactly the same after one fifth of a turn?",
+				q = "A repeating (periodic) crystal is one small pattern stacked in rows, with no gaps, in every direction, "
+					.. "and a 5-fold rotation axis means looking identical after one fifth of a turn. "
+					.. "Can a repeating (periodic) crystal have a 5-fold rotation axis?",
 				options = { "Yes", "No", "Only cubic crystals", "I don't know yet" }, answer = 1,
 			},
 			{
@@ -144,9 +143,9 @@ return {
 	-- /quiz in a place whose questions for the player's tier are all answered (or that only has
 	-- questions of lower tiers) asks one of that place's questions again, as a review.
 	quiz_review = {
-		label = "Review question: answering it does not change your tier.",
-		correct = "That was a review question, so your tier stays the same. Type /quiz for another one.",
-		elsewhere = "The questions for your tier are in other places: press I to see where.",
+		label = "Practice review — keeps your current tier.",
+		correct = "Great recall! This was a review question, so your tier stays the same — type /quiz for another.",
+		elsewhere = "Your remaining questions for this tier are in other places — press I to see where to go next.",
 	},
 	gate = {
 		id = "symmetry_gate",
@@ -320,7 +319,7 @@ return {
 		about = "Ask me about symmetry, crystals and this museum. I remember our chat until you start a new one.",
 		disclaimer = "I answer from the museum's own lesson text, but I can still be wrong. If something "
 			.. "looks odd, check it in the game or ask your teacher.",
-		off = "I'm asleep: the AI tutor isn't set up on this server yet. Teachers: open /support (Connect AI) or see docs/how-to/ai-and-live-exhibits.md.",
+		off = "I'm in offline mode right now — I can still answer common crystal and museum questions from my notes! Want live AI chat? Teachers can open /support (Connect AI) or see docs/how-to/ai-and-live-exhibits.md.",
 		thinking = "Prism is thinking...",
 		-- Suggested questions, by tier, each at most 23 characters to fit its button; in a world the first is replaced by one about that world.
 		here = "Explain this world",
@@ -528,12 +527,14 @@ return {
 				[1] = {
 					{
 						q = "You place one block next to the mirror plane, not on it. How many blocks appear in total, counting yours?",
+						hint = "Place a single block to one side of the glowing blue mirror sheet and count both your block and its reflection.",
 						options = { "1", "2", "4" },
 						answer = 1,
 						why = "The group m has 2 operations: do nothing, and reflect. So a block off the plane gives 2.",
 					},
 					{
 						q = "You place a block exactly on the mirror plane. How many blocks appear?",
+						hint = "Try placing a block right on the central mirror line: where does a point on the mirror reflect to?",
 						options = { "1", "2" },
 						answer = 0,
 						why = "A block on the plane is its own mirror image.",
@@ -542,6 +543,7 @@ return {
 				[3] = {
 					{
 						q = "A mirror plane is the same as which rotoinversion?",
+						hint = "Invert (x, y, z) to (-x, -y, -z), then ask which rotation flips two of those signs back so only one sign stays flipped.",
 						options = { "-1", "-2", "-4" },
 						answer = 1,
 						why = "Rotating 180 degrees and then inverting through a point on the axis gives a reflection in the plane perpendicular to that axis: m = -2.",
@@ -579,6 +581,7 @@ return {
 				[1] = {
 					{
 						q = "How many times must you apply a half turn to get back to where you started?",
+						hint = "A half turn is 180 degrees: how many 180-degree turns add up to a full 360-degree circle?",
 						options = { "1", "2", "4" },
 						answer = 1,
 						why = "Two half turns make one full turn. That is why it is called 2-fold.",
@@ -617,12 +620,14 @@ return {
 				[1] = {
 					{
 						q = "You place one block away from the axis. How many blocks appear in total, counting yours?",
+						hint = "Place a block off the central pole and count how many quarter-turn positions appear around the full circle.",
 						options = { "2", "4", "8" },
 						answer = 1,
 						why = "The group 4 has 4 operations: turns of 0, 90, 180 and 270 degrees.",
 					},
 					{
 						q = "Which rotation is hidden inside a 4-fold axis?",
+						hint = "What rotation do you get if you apply a 90-degree quarter turn twice in a row?",
 						options = { "2-fold", "3-fold", "6-fold" },
 						answer = 0,
 						why = "Two quarter turns make a half turn, so every 4-fold axis is also a 2-fold axis.",
@@ -661,12 +666,14 @@ return {
 				[1] = {
 					{
 						q = "A block sits 3 blocks above and 2 blocks east of the centre. Where is its copy?",
+						hint = "Inversion flips every direction through the white centre disc: both up/down and east/west reverse.",
 						options = { "3 above, 2 west", "3 below, 2 west", "3 below, 2 east" },
 						answer = 1,
 						why = "Inversion reverses every direction: above becomes below and east becomes west.",
 					},
 					{
 						q = "Does inversion turn a left hand into a right hand?",
+						hint = "Build an asymmetric L-shape near a corner and check whether you could rotate it to match its inverted copy.",
 						options = { "Yes", "No" },
 						answer = 0,
 						why = "Yes. Like a mirror, inversion is an improper operation and reverses handedness.",
@@ -704,6 +711,7 @@ return {
 				[1] = {
 					{
 						q = "You place one block. How many blocks appear in the hall?",
+						hint = "The hall is stacked 3 unit cells wide, 3 tall, and 3 deep — multiply those counts for one block per cell.",
 						options = { "1", "6", "27" },
 						answer = 2,
 						why = "One copy in each of the 3 x 3 x 3 = 27 unit cells.",
@@ -740,12 +748,14 @@ return {
 				[2] = {
 					{
 						q = "How many copies does one block off the mirrors make, counting yours?",
+						hint = "Reflect across the first mirror, then reflect both resulting blocks across the second mirror.",
 						options = { "2", "3", "4" },
 						answer = 2,
 						why = "mm2 has 4 operations: nothing, mirror 1, mirror 2, and the 2-fold rotation.",
 					},
 					{
 						q = "Two mirror planes meet at 45 degrees. What rotation do they create?",
+						hint = "Two mirrors always create a rotation by twice the angle between them: double 45 degrees and divide into 360.",
 						options = { "2-fold (180 deg)", "4-fold (90 deg)", "8-fold (45 deg)" },
 						answer = 1,
 						why = "Twice the angle: 2 x 45 = 90 degrees, a 4-fold rotation.",
@@ -779,12 +789,14 @@ return {
 				[2] = {
 					{
 						q = "Which extra operation do a 2-fold axis and a perpendicular mirror create together?",
+						hint = "A vertical half turn flips x and y, and a horizontal mirror flips z — what flips all three coordinates?",
 						options = { "A 4-fold axis", "An inversion centre", "A second mirror" },
 						answer = 1,
 						why = "Half turn about z: (x,y,z) -> (-x,-y,z). Then mirror: z -> -z. Together: (-x,-y,-z), an inversion.",
 					},
 					{
 						q = "How many operations does 2/m have?",
+						hint = "Count every move in the group: do nothing, the half turn, the horizontal mirror, and the extra operation they create.",
 						options = { "2", "3", "4" },
 						answer = 2,
 						why = "Identity, the 2-fold rotation, the mirror, and the inversion.",
@@ -820,12 +832,14 @@ return {
 				[2] = {
 					{
 						q = "How many copies does one block in a general position make, counting yours?",
+						hint = "Place one block off all axes and mirrors: the 4-fold turn makes 4 copies, and a mirror reflects each one.",
 						options = { "4", "8", "16" },
 						answer = 1,
 						why = "4mm has 8 operations: 4 rotations and 4 mirrors.",
 					},
 					{
 						q = "How many mirror planes does 4mm have?",
+						hint = "Look at the blue mirror sheets crossing the court: count both the side mirrors and the diagonal mirrors.",
 						options = { "1", "2", "4" },
 						answer = 2,
 						why = "Turning the side mirror by 90 degrees gives a second side mirror, and combining a mirror with a quarter turn gives the two diagonal mirrors: 2 + 2 = 4.",
@@ -858,6 +872,7 @@ return {
 				[2] = {
 					{
 						q = "How many operations does mmm have?",
+						hint = "Each of the three perpendicular mirrors can either flip its coordinate or leave it unchanged: multiply 2 x 2 x 2.",
 						options = { "3", "6", "8" },
 						answer = 2,
 						why = "Identity, 3 mirrors, 3 two-fold rotations and the inversion: 8.",
@@ -891,6 +906,7 @@ return {
 				[3] = {
 					{
 						q = "How many copies does one block off the diagonal make, counting yours?",
+						hint = "A 3-fold axis turns by 120 degrees at a time — how many steps complete a full 360-degree turn?",
 						options = { "3", "4", "6" },
 						answer = 0,
 						why = "Turns of 0, 120 and 240 degrees.",
@@ -923,6 +939,7 @@ return {
 				[3] = {
 					{
 						q = "Which of these does the group -4 contain?",
+						hint = "Apply -4 (quarter turn + inversion) twice: the two inversions cancel out, leaving what plain rotation?",
 						options = { "A 4-fold axis", "An inversion centre", "A 2-fold axis" },
 						answer = 2,
 						why = "(-4)^2 = a half turn. The 4-fold rotation and the inversion only occur together, never separately.",
@@ -956,12 +973,14 @@ return {
 				[3] = {
 					{
 						q = "Which of these does the group -3 contain?",
+						hint = "Apply -3 twice (two inversions cancel) and then apply -3 three times (three third-turns make a full turn).",
 						options = { "A 3-fold axis and an inversion centre", "A 3-fold axis only", "An inversion centre only" },
 						answer = 0,
 						why = "(-3) twice is a 3-fold rotation and (-3) three times is the inversion, so both are in the group. It has 6 operations.",
 					},
 					{
 						q = "You place one block off the diagonal and away from the centre. How many blocks appear in total?",
+						hint = "How many times must you repeat a 120-degree turn combined with an inversion before both return to the start?",
 						options = { "3", "6", "12" },
 						answer = 1,
 						why = "-3 has 6 operations: the identity, two 3-fold rotations, the inversion and two -3 rotoinversions.",
@@ -995,6 +1014,7 @@ return {
 				[3] = {
 					{
 						q = "How many operations does m-3m have?",
+						hint = "A cube has 24 pure rotations (6 faces x 4 ways each), and combining each rotation with inversion doubles that count.",
 						options = { "24", "32", "48" },
 						answer = 2,
 						why = "48: the 24 rotations of a cube, and each of those combined with inversion.",
@@ -1025,6 +1045,7 @@ return {
 				[3] = {
 					{
 						q = "Which rotation axes can a periodic crystal have?",
+						hint = "Think of tiling a flat floor with identical regular polygons with no gaps: regular pentagons leave wedges behind.",
 						options = { "1, 2, 3, 4 and 6", "Any n", "1, 2, 3, 4, 5 and 6" },
 						answer = 0,
 						why = "Rotations must map lattice points to lattice points. That only allows 1-, 2-, 3-, 4- and 6-fold axes.",
@@ -1056,12 +1077,14 @@ return {
 				[4] = {
 					{
 						q = "Apply the 2_1 screw operation twice. What do you get?",
+						hint = "Follow one block through two steps: two half turns complete a full circle, and two half-cell rises add up.",
 						options = { "Nothing changes", "A shift of one whole cell upward", "A half turn" },
 						answer = 1,
 						why = "Two half turns make a full turn, and two half-cell rises make one full cell: a lattice translation.",
 					},
 					{
 						q = "Can a single, finite object, like a vase, have a 2_1 screw axis?",
+						hint = "Each screw step shifts the shape upward — could a finite vase keep repeating upward forever without changing?",
 						options = { "Yes", "No" },
 						answer = 1,
 						why = "No. A screw includes a shift, and a finite object cannot be shifted onto itself. Screw axes need a repeating structure.",
@@ -1092,12 +1115,14 @@ return {
 				[4] = {
 					{
 						q = "A glide reflection is a reflection combined with what?",
+						hint = "Picture footprints in snow: each print mirrors the last one and shifts forward right along the path.",
 						options = { "A rotation", "A translation parallel to the plane", "An inversion" },
 						answer = 1,
 						why = "The slide is half a lattice translation, parallel to the mirror plane.",
 					},
 					{
 						q = "Apply the glide twice. What do you get?",
+						hint = "Two mirror reflections cancel each other out, while two half-cell slides combine in the same direction.",
 						options = { "Nothing changes", "A shift of one whole cell along the plane", "A plain reflection" },
 						answer = 1,
 						why = "Two reflections cancel, and two half-cell slides make a whole cell: a lattice translation.",
@@ -1131,12 +1156,14 @@ return {
 				[4] = {
 					{
 						q = "How many 4_1 steps bring a block back directly above where it started, exactly one cell higher?",
+						hint = "Each 4_1 step turns a quarter circle and climbs a quarter of a cell — how many quarters make one whole?",
 						options = { "2", "4", "8" },
 						answer = 1,
 						why = "Four quarter turns make one full turn, and four quarter-cell rises make one whole cell.",
 					},
 					{
 						q = "What is the mirror image of a 4_1 screw axis?",
+						hint = "Hold a spiral staircase up to a mirror: the upward climb stays upward, but does the twist turn the same way?",
 						options = { "A 4_3 screw axis, turning the other way", "A 4_1 screw axis again", "A plain 4-fold rotation axis" },
 						answer = 0,
 						why = "A mirror reverses the sense of the turn but not the rise, so the right-handed 4_1 staircase becomes the left-handed 4_3.",
@@ -1165,12 +1192,14 @@ return {
 				[4] = {
 					{
 						q = "What is the point group of the Mystery Lab?",
+						hint = "Count the copies of one off-centre block, then check whether copies mirror across a horizontal plane or vertical planes.",
 						options = { "4mm", "4/m", "-4", "422" },
 						answer = 1,
 						why = "A vertical 4-fold axis with a horizontal mirror perpendicular to it: 4/m. It also has an inversion centre.",
 					},
 					{
 						q = "A build has symmetry mmm. Which operations does it have that a 2/m build lacks?",
+						hint = "Compare the short names: 2/m has one mirror and one 2-fold axis, whereas mmm stands for 2/m 2/m 2/m.",
 						options = { "Two more mirrors and two more 2-fold axes", "An inversion centre", "A 4-fold axis" },
 						answer = 0,
 						why = "2/m has one 2-fold axis, one mirror and an inversion centre. mmm has three of each kind of axis and mirror, plus the inversion centre.",
@@ -1240,12 +1269,14 @@ return {
 				[4] = {
 					{
 						q = "One block in a general position: how many copies appear in each unit cell, counting yours?",
+						hint = "Focus on a single repeating square cell on the floor and count the copies made by its two crossing mirror lines.",
 						options = { "2", "4", "8" },
 						answer = 1,
 						why = "pmm has 4 operations per cell: the identity, two mirrors and the 2-fold rotation where they cross.",
 					},
 					{
 						q = "Of the 17 plane groups, how many can be built on a square block grid?",
+						hint = "Only the 5 hexagonal plane groups need 60- or 120-degree turns that miss square grid corners — subtract them from 17.",
 						options = { "12", "17", "5" },
 						answer = 0,
 						why = "12. The other 5 need 3-fold or 6-fold rotations, and turning a square grid by 120 or 60 degrees moves grid points off the grid.",
@@ -1277,6 +1308,7 @@ return {
 				[4] = {
 					{
 						q = "Does pgg have any mirror lines?",
+						hint = "Watch a lopsided arrow on the floor: does any flipped copy sit directly opposite without sliding half a cell?",
 						options = { "Yes, two", "No, only glide lines", "Yes, four" },
 						answer = 1,
 						why = "Every reflection in pgg comes with a slide of half a cell, so each one is a glide, never a plain mirror.",
@@ -1307,6 +1339,7 @@ return {
 				[4] = {
 					{
 						q = "One block in a general position: how many copies appear in each unit cell, counting yours?",
+						hint = "Count the pinwheel arms inside one single unit cell: p4 has quarter turns and no mirror or glide lines.",
 						options = { "2", "4", "8" },
 						answer = 1,
 						why = "p4 has 4 operations per cell: turns of 0, 90, 180 and 270 degrees.",
@@ -1337,6 +1370,7 @@ return {
 				[4] = {
 					{
 						q = "One block in a general position: how many copies appear in each unit cell, counting yours?",
+						hint = "Compare one cell here with Pinwheel Tiles (p4): adding reflections and glides to the 4 rotations doubles the count.",
 						options = { "4", "8", "16" },
 						answer = 1,
 						why = "p4g has 8 operations per cell: the 4 rotations of p4, each combined with a reflection or glide.",

@@ -265,4 +265,32 @@ T.run("runtime pipeline matches the three baked structures", function()
 	end
 end)
 
+T.run("intermetallic (anion_count == 0) bonding is invariant to record.sites ordering and uses true pair radii", function()
+	local function check_pair(label, a, el1, el2, expect_tag)
+		local lat = {
+			a = a, b = a, c = a, alpha = 90, beta = 90, gamma = 90,
+			matrix = { { a, 0, 0 }, { 0, a, 0 }, { 0, 0, a } },
+		}
+		local s1 = { species = { { element = el1, occu = 1 } }, abc = { 0, 0, 0 } }
+		local s2 = { species = { { element = el2, occu = 1 } }, abc = { 0.5, 0.5, 0.5 } }
+		local va, erra = Live.prepare({ id = label .. "_ab", formula = el1 .. el2, lattice = lat, sites = { s1, s2 } })
+		local vb, errb = Live.prepare({ id = label .. "_ba", formula = el1 .. el2, lattice = lat, sites = { s2, s1 } })
+		T.ok(va, label .. " [el1,el2]: " .. tostring(erra))
+		T.ok(vb, label .. " [el2,el1]: " .. tostring(errb))
+		T.ok(#va.bonds > 0, label .. " has bonds")
+		T.eq(#va.bonds, #vb.bonds, label .. " bond voxel count invariant to site order")
+		for k = 1, #va.bonds do
+			for axis = 1, 4 do
+				T.eq(va.bonds[k][axis], vb.bonds[k][axis], label .. " bond[" .. k .. "][" .. axis .. "]")
+			end
+			T.eq(va.bonds[k][4], expect_tag, label .. " canonical alphabetical bond tag")
+		end
+	end
+	-- B2 NiAl: r(Al)=1.21, r(Ni)=1.24, a=2.88 A.
+	check_pair("NiAl", 2.88, "Al", "Ni", "Al")
+	-- B2 CsAu: r(Au)=1.36 < r(Cs)=2.44, a=4.26 A (d=3.69 A < 1.25*(1.36+2.44)=4.75 A,
+	-- whereas 1.25*2*r(Au)=3.40 A would wrongly drop bonds from Cs to Au images!).
+	check_pair("CsAu", 4.26, "Cs", "Au", "Au")
+end)
+
 T.finish()

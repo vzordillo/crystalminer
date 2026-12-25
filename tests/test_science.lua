@@ -422,4 +422,50 @@ T.run("turns are named with the right sense: the Fourfold Tower's generator turn
 	T.eq(S.describe_op(S.parse("-x,-y,-z")), "an inversion through the centre")
 end)
 
+T.run("stereogram mirror great circles keep both +a and -a rim endpoints across all 14 mirror groups", function()
+	local P = require("stereo")
+	local SQRT3 = math.sqrt(3)
+	local function to_cart(v, is_hex)
+		if not is_hex then return v end
+		return { v[1] - 0.5 * v[2], (SQRT3 / 2) * v[2], v[3] }
+	end
+	local function unit(v)
+		local l = math.sqrt(v[1] ^ 2 + v[2] ^ 2 + v[3] ^ 2)
+		return { v[1] / l, v[2] / l, v[3] / l }
+	end
+	local checked_groups = 0
+	for _, e in ipairs(S.catalog) do
+		local non_horiz_mirrors = {}
+		for _, o in ipairs(e.group.ops) do
+			if S.kind(o) == "m" then
+				local n = unit(to_cart(S.fixed_direction(o, -1), e.hexagonal_basis))
+				if math.abs(n[3]) <= 0.999 then
+					non_horiz_mirrors[#non_horiz_mirrors + 1] = n
+				end
+			end
+		end
+		if #non_horiz_mirrors > 0 then
+			checked_groups = checked_groups + 1
+			local ms = P.marks(S, e.group.ops)
+			local mirror_marks = {}
+			for _, m in ipairs(ms) do
+				if m.kind == "mirror" then mirror_marks[#mirror_marks + 1] = m end
+			end
+			if e.symbol == "m" then
+				T.eq(#mirror_marks, 31, "single mirror plane emits 31 marks (0..180 step 6 inclusive)")
+			end
+			for _, n in ipairs(non_horiz_mirrors) do
+				local a = unit({ n[2], -n[1], 0 })
+				local has_pos, has_neg = false, false
+				for _, m in ipairs(mirror_marks) do
+					if math.abs(m.u - a[1]) < 1e-4 and math.abs(m.v - a[2]) < 1e-4 then has_pos = true end
+					if math.abs(m.u + a[1]) < 1e-4 and math.abs(m.v + a[2]) < 1e-4 then has_neg = true end
+				end
+				T.ok(has_pos and has_neg, e.symbol .. " mirror plane retains both +a and -a rim endpoints")
+			end
+		end
+	end
+	T.eq(checked_groups, 14, "all 14 vertical/inclined mirror point groups checked")
+end)
+
 T.finish()
