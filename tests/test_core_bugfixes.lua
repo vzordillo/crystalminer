@@ -1271,4 +1271,165 @@ T.run("R2-16: offline /settier evicts progress_cache and on_levelled leaves no r
 	end)
 end)
 
+T.run("R3-01: /cleardata preserves online Tier-0 offered flag so guides never deadlock, and offer_test('pre') marks offered", function()
+	with_server(function(env)
+		local cm = env.cm
+		env.connect("teacher1", { x = 0, y = 1, z = -44 }, true)
+		env.connect("alice", { x = 0, y = 1, z = -44 })
+		-- Simulate pre-test already offered during join.
+		cm.offer_test("alice", "pre", "full")
+		T.eq(cm.pretest_due("alice"), false, "offer_test('pre') marks offered so pretest_due becomes false")
+		env.submit("alice", "crystalminer:test", { later = "Not now" })
+		T.eq(cm.pretest_due("alice"), false, "after dismissing pretest, pretest_due stays false")
+
+		-- Single-player /cleardata on online Tier-0 learner must not re-deadlock pretest_due.
+		env.srv.commands.cleardata.func("teacher1", "alice confirm")
+		T.eq(cm.pretest_due("alice"), false, "single /cleardata keeps online learner pretest_due=false")
+
+		-- Global /cleardata confirm must likewise keep online learners unblocked.
+		env.srv.commands.cleardata.func("teacher1", "confirm")
+		T.eq(cm.pretest_due("alice"), false, "global /cleardata keeps online learner pretest_due=false")
+	end)
+end)
+
+T.run("R3-02: /step -> /byhand flushes pending step timers and monotonic sequence stops reconnect HUD deletion", function()
+	with_server(function(env)
+		local cm = env.cm
+		local live = cm.live_by_id("mirror_plaza")
+		local r = live.region
+		local p = { x = r.min[1] + 2, y = r.min[2], z = r.min[3] + 2 }
+		env.connect("alice", { x = p.x, y = p.y + 1, z = p.z }, true)
+		env.srv.commands.step.func("alice", "on")
+
+		-- Place a block in Mirror Plaza under /step on, queueing timed step callbacks + 2.5s HUD cleanup.
+		local seed_node = { name = "crystalminer:block_red" }
+		env.srv.nodes[p.x .. "," .. p.y .. "," .. p.z] = { name = seed_node.name, param2 = 0 }
+		for _, fn in ipairs(cm.on_place) do fn("alice", p, seed_node) end
+
+		-- Switch to /byhand before step timers fire.
+		local ok_bh = env.srv.commands.byhand.func("alice", "")
+		T.eq(ok_bh, true, "/byhand started cleanly")
+		local pl = env.srv.players["alice"]
+		local bh_hud_id
+		for id, def in pairs(pl._huds) do
+			if type(def.text) == "string" and def.text:find("By hand", 1, true) then bh_hud_id = id end
+		end
+		T.ok(bh_hud_id ~= nil, "/byhand HUD created")
+
+		-- Drain all queued core.after timers (step copies + 2.5s cleanup).
+		env.flush_after(100)
+		T.ok(pl._huds[bh_hud_id] ~= nil, "stale /step cleanup timer did not delete active /byhand HUD")
+		T.ok(pl._huds[bh_hud_id].text:find("By hand", 1, true) ~= nil, "stale /step tick did not overwrite /byhand HUD text")
+
+		-- Reconnect sequence collision test: leave while a /step timer is queued, reconnect, start new /step.
+		env.srv.commands.byhand.func("alice", "off")
+		env.srv.commands.step.func("alice", "on")
+		local p2 = { x = r.min[1] + 3, y = r.min[2], z = r.min[3] + 2 }
+		env.srv.nodes[p2.x .. "," .. p2.y .. "," .. p2.z] = { name = seed_node.name, param2 = 0 }
+		for _, fn in ipairs(cm.on_place) do fn("alice", p2, seed_node) end
+		local stale_after = {}
+		while #env.srv.after_queue > 0 do
+			stale_after[#stale_after + 1] = table.remove(env.srv.after_queue, 1)
+		end
+
+		env.disconnect("alice")
+		env.connect("alice", { x = p2.x, y = p2.y + 1, z = p2.z }, true)
+		env.srv.commands.step.func("alice", "on")
+		local p3 = { x = r.min[1] + 4, y = r.min[2], z = r.min[3] + 2 }
+		env.srv.nodes[p3.x .. "," .. p3.y .. "," .. p3.z] = { name = seed_node.name, param2 = 0 }
+		for _, fn in ipairs(cm.on_place) do fn("alice", p3, seed_node) end
+		local pl_new = env.srv.players["alice"]
+		local new_hud_id
+		for id, def in pairs(pl_new._huds) do
+			if type(def.text) == "string" and def.text:find("Copy 0 of", 1, true) then new_hud_id = id end
+		end
+		T.ok(new_hud_id ~= nil, "post-reconnect /step HUD created")
+		-- Fire the pre-disconnect timers now: monotonic sequence must keep the new session's HUD intact.
+		for _, job in ipairs(stale_after) do job.fn(unpack(job.args or {}, 1, job.n or #(job.args or {}))) end
+		T.ok(pl_new._huds[new_hud_id] ~= nil, "pre-disconnect /step cleanup timer did not delete post-reconnect HUD")
+	end)
+end)
+
+T.run("R3-03: delayed auto-posttest cancels when /settier downgrades learner below trigger tier", function()
+	local M = require("learning")
+	local A = require("assess")
+	local content = require("content")
+	local items = content.assessment.items
+	local rec = A.new("demo")
+	for _, it in ipairs(items) do rec.pre[it.id] = { choice = it.answer, correct = true, t = 1 } end
+	local st = M.new_posttest_state()
+	st.scheduled["alice"] = "post"
+	local action = M.step_posttest_offer(st, "alice", "post", "full", rec, items, {
+		online = true, enabled = true, testing = false, window_open = false, tier = 1, max_tier = 4,
+	})
+	T.eq(action, "cancel", "downgraded Tier-1 learner cancels scheduled full post-test")
+	T.eq(st.scheduled["alice"], nil, "scheduled state cleared on cancel")
+	T.eq(st.offered["alice"], nil, "offered not marked when cancelled")
+end)
+
+T.run("R3-05: invalid /goto preserves active stereogram HUD and go_* inventory fields respect protected forms", function()
+	with_server(function(env)
+		local cm = env.cm
+		env.connect("alice", { x = 0, y = 1, z = -44 }, true)
+		env.srv.commands.settier.func("alice", "1 alice")
+		local ok_go = cm.teleport("alice", "mirror_plaza")
+		T.eq(ok_go, true, "teleported to mirror_plaza")
+		local pl = env.srv.players["alice"]
+		local function has_stereo()
+			for _, def in pairs(pl._huds) do
+				if type(def.text) == "string" and def.text:find("crystalminer_st_", 1, true) then return true end
+			end
+			return false
+		end
+		T.eq(has_stereo(), true, "stereogram HUD visible in mirror_plaza")
+		local bad_ok = cm.teleport("alice", "does_not_exist_anywhere")
+		T.eq(bad_ok, false, "unknown teleport destination fails")
+		T.eq(has_stereo(), true, "failed teleport preserves active stereogram HUD")
+
+		-- Protected form blocks inventory go_* teleport packets.
+		cm.note_window("alice", "crystalminer:quiz", "quiz_fs")
+		local before_pos = pl:get_pos()
+		env.submit("alice", "", { go_foyer = "1" })
+		T.eq(pl:get_pos().x, before_pos.x, "inventory go_foyer blocked while crystalminer:quiz is active")
+		T.eq(cm.window_open("alice"), "crystalminer:quiz", "protected form remains active")
+		cm.note_window_closed("alice", "crystalminer:quiz")
+	end)
+end)
+
+T.run("R3-06 & R3-07: hologram_logic.thin terminates when atoms > cap and /tour checks teleport failure & clears locked stereogram", function()
+	local HL = loadfile("mods/crystalminer/hologram_logic.lua")(require("elements"), require("gallery2_layout"))
+	local pts = {}
+	for i = 1, 10 do pts[i] = { x = i, y = 0, z = 0, kind = "atoms", element = "C" } end
+	local thinned = HL.thin(pts, 3)
+	T.eq(#thinned, 10, "HL.thin terminates cleanly without infinite loop when atoms > cap")
+
+	with_server(function(env)
+		local cm = env.cm
+		env.connect("bob", { x = 0, y = 1, z = -44 })
+		-- Force cm.teleport to fail (as when world_ready == false) and ensure /tour rolls back state.
+		local orig_tp = cm.teleport
+		cm.teleport = function() return false, "The museum is still building." end
+		local ok_fail, err_fail = env.srv.commands.tour.func("bob", "")
+		cm.teleport = orig_tp
+		T.eq(ok_fail, false, "/tour fails cleanly when teleport fails")
+		T.ok(type(err_fail) == "string" and err_fail:find("building", 1, true) ~= nil, "returns teleport error")
+		T.eq(cm.tour_state["bob"], nil, "failed /tour leaves no dangling tour_state")
+
+		-- Start tour, advance to Stop 3 (Mirror Plaza, locked for Tier-0 outside tour), then /tour end.
+		T.eq(env.srv.commands.tour.func("bob", ""), true, "/tour start succeeds")
+		env.srv.commands.tour.func("bob", "next")
+		env.srv.commands.tour.func("bob", "next")
+		local pl = env.srv.players["bob"]
+		local function has_stereo()
+			for _, def in pairs(pl._huds) do
+				if type(def.text) == "string" and def.text:find("crystalminer_st_", 1, true) then return true end
+			end
+			return false
+		end
+		T.eq(has_stereo(), true, "Tier-0 visitor sees stereogram during Stop 3 of /tour")
+		env.srv.commands.tour.func("bob", "end")
+		T.eq(has_stereo(), false, "/tour end immediately clears stereogram for locked Tier-0 visitor")
+	end)
+end)
+
 T.finish()

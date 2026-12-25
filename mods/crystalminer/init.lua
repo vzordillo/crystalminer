@@ -1622,6 +1622,9 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		for k in pairs(fields) do
 			local id = k:match("^go_(.+)$")
 			if id then
+				if cm.is_protected_form and cm.is_protected_form(cm.window_open and cm.window_open(name)) then
+					return true
+				end
 				core.close_formspec(name, "")
 				crystalminer.teleport(name, id)
 				return true
@@ -1786,9 +1789,9 @@ teleport = function(name, id)
 	if not world_ready then return false, "The museum is still building. Please wait a moment." end
 	local player = core.get_player_by_name(name)
 	if not player then return false, "Not in game." end
-	update_stereogram(player, nil)
 	if id == content.gate.id then
 		-- In Gallery 1, in front of the displays, facing them (south).
+		update_stereogram(player, nil)
 		player:set_pos({ x = 0, y = GROUND_Y + 1, z = content.gate.at[3] + 13 })
 		player:set_look_horizontal(math.pi)
 		player:set_look_vertical(0.15)
@@ -1798,6 +1801,7 @@ teleport = function(name, id)
 		return true
 	end
 	if id == PAD.id then
+		update_stereogram(player, nil)
 		player:set_pos({ x = PAD.at[1] + 6, y = GROUND_Y + 1, z = LEVER_Z + 2 })
 		player:set_look_horizontal(math.pi)
 		current_area[name] = PAD.id
@@ -1824,7 +1828,7 @@ teleport = function(name, id)
 		local new_id, new_live = area_id_at(player:get_pos())
 		current_area[name] = new_id
 		hook("on_area", name, new_id, new_live)
-		if new_live then update_stereogram(player, new_live) end
+		update_stereogram(player, new_live)
 		return true
 	end
 	return false, "No place called " .. id .. ". Type /regions for worlds, or /goto park|cafe|library|observatory|amphitheatre|promenade|market|clocktower|synchrotron|glasshouse|mine|geodes|belltower|artisans|help_desk."
@@ -2262,7 +2266,18 @@ cmd("symmetry", {
 				say(name, note, "#FF6060")
 				return
 			end
-			apply_symmetry(name, live, symbol, note)
+			-- Re-verify Free Lab tier and proximity after the async reply returns.
+			local cur_live, fl_err = free_lab(name)
+			if not cur_live then
+				say(name, fl_err, "#FFFF60")
+				return
+			end
+			local cur_near, cur_near_err = require_near_free_lab(name, cur_live)
+			if not cur_near then
+				say(name, cur_near_err, "#FFFF60")
+				return
+			end
+			apply_symmetry(name, cur_live, symbol, note)
 		end)
 		return true
 	end,

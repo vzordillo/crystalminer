@@ -455,11 +455,20 @@ end
 if core.register_chatcommand then
 	core.register_chatcommand("signtheme", {
 		params = "[auto | day | night]",
-		description = "Inspect or switch adaptive day/night signage theme",
-		func = function(_, param)
+		description = "Inspect or switch adaptive day/night signage theme (teachers to change)",
+		func = function(name, param)
 			local mode = ((type(param) == "string" and param or ""):match("^%s*(.-)%s*$") or ""):lower()
 			if mode == "" then
 				return true, "Sign theme: " .. theme_override .. " (active: " .. SG.current_theme() .. "). Use /signtheme auto|day|night."
+			end
+			local allowed = true
+			if crystalminer and crystalminer.is_teacher then
+				allowed = crystalminer.is_teacher(name)
+			elseif core.check_player_privs then
+				allowed = core.check_player_privs(name, { teacher = true })
+			end
+			if not allowed then
+				return false, "Only teachers can change the server sign theme."
 			end
 			local ok, a, b = SG.set_theme_override(mode)
 			if not ok then

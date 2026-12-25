@@ -65,7 +65,7 @@ I.CAFFEINE_DURATION = 60
 I.CAFFEINE_PHYSICS = { speed = 1.45, jump = 1.18 }
 I.NORMAL_PHYSICS = { speed = 1.0, jump = 1.0 }
 I.SIT_PHYSICS = { speed = 0, jump = 0 }
-I.SIT_EYE_OFFSET = { x = 0, y = -0.55, z = 0 }
+I.SIT_EYE_OFFSET = { x = 0, y = -5.5, z = 0 }
 I.STAND_EYE_OFFSET = { x = 0, y = 0, z = 0 }
 
 I.PHI = (1 + math.sqrt(5)) / 2

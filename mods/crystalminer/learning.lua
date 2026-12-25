@@ -239,6 +239,10 @@ function M.step_posttest_offer(state, name, phase, scope, rec, items, env)
 		return "cancel"
 	end
 	local sub = A.items_for(items, scope) or items
+	if env.tier ~= nil and env.max_tier ~= nil and env.tier < M.posttest_trigger_tier(env.max_tier, scope) then
+		state.scheduled[name] = nil
+		return "cancel"
+	end
 	if A.complete(rec, phase, sub) or not A.has_pre(rec, items, scope) then
 		state.scheduled[name] = nil
 		return "cancel"
@@ -784,6 +788,7 @@ local function offer_test(name, phase, scope)
 		scope = (phase == "pre_intro" or phase == "post_intro") and "intro" or "full"
 	end
 	local kind = (phase == "pre" or phase == "pre_intro") and "pre" or "post"
+	if kind == "pre" then offered[name] = true end
 	local sub = A.items_for(ITEMS, scope) or ITEMS
 	testing[name] = { phase = phase, scope = scope, intro = true }
 	core.show_formspec(name, "crystalminer:test", intro_formspec(kind, scope, #sub))
@@ -855,6 +860,8 @@ local function offer_post_when_free(name, phase, scope)
 		enabled = assessment_enabled(),
 		testing = testing[name] ~= nil,
 		window_open = cm.window_open ~= nil and cm.window_open(name) ~= nil,
+		tier = online and cm.progress(name).tier or nil,
+		max_tier = L.max_tier(content),
 	})
 	if action == "retry" then
 		core.after(2, offer_post_when_free, name, phase, scope)
@@ -1134,7 +1141,8 @@ local function clear_records(who)
 		storage:set_string("assess:" .. who, "")
 		index_remove(who)
 		if had then cleared_add(who) end
-		records[who], testing[who], offered[who] = nil, nil, nil
+		records[who], testing[who] = nil, nil
+		offered[who] = core.get_player_by_name(who) and true or nil
 		post_state.offered[who], post_state.scheduled[who] = nil, nil
 		return had and 1 or 0
 	end
@@ -1165,6 +1173,12 @@ local function clear_records(who)
 	known_names = {}
 	save_index()
 	records, testing, offered = {}, {}, {}
+	if core.get_connected_players then
+		for _, pl in ipairs(core.get_connected_players()) do
+			local pname = pl and pl:get_player_name()
+			if pname then offered[pname] = true end
+		end
+	end
 	post_state.offered, post_state.scheduled = {}, {}
 	return n
 end

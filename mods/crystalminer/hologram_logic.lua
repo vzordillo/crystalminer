@@ -72,7 +72,7 @@ function M.thin(points, cap)
 		cell_step = cell_step + 1
 		out = kept(points, cell_step, bond_step)
 	end
-	while #out > cap do
+	while #out > cap and bond_step <= #points + 1 do
 		bond_step = bond_step + 1
 		out = kept(points, cell_step, bond_step)
 	end

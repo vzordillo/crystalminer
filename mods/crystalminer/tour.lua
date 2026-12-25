@@ -88,6 +88,12 @@ local function end_tour(name, quiet)
 	clear_hud(name)
 	state[name] = nil
 	teleporting[name] = nil
+	if cm.update_stereogram then
+		local player = core.get_player_by_name(name)
+		if player then
+			cm.update_stereogram(player, cm.region_near and cm.region_near(player:get_pos()) or nil)
+		end
+	end
 	if cm.update_hint then cm.update_hint(name) end
 	if not quiet and cm.say then
 		cm.say(name, "Left the tour stop; tour ended. Type /tour to start again.", "#A0A0A0")
@@ -97,11 +103,14 @@ end
 local function show_stop(name)
 	local st = state[name]
 	local player = core.get_player_by_name(name)
-	if not st or not player then return end
+	if not st or not player then return false, "Not in game." end
 	local stop = STOPS[st.i]
 	teleporting[name] = true
-	cm.teleport(name, stop.at)
+	local ok, err = cm.teleport(name, stop.at)
 	teleporting[name] = nil
+	if ok == false then
+		return false, err
+	end
 	clear_hud(name)
 	local nav = st.i < #STOPS and "/tour next: go on    /tour back: go back    /tour end: stop"
 		or "Last stop. /tour back: go back    /tour end: finish the tour"
@@ -117,6 +126,7 @@ local function show_stop(name)
 		}),
 	}
 	if cm.update_hint then cm.update_hint(name) end
+	return true
 end
 
 table.insert(cm.unlock_override, function(name, live)
@@ -162,14 +172,20 @@ core.register_chatcommand("tour", {
 	func = function(name, param)
 		param = param:trim()
 		if param == "" or param == "start" then
-			state[name] = state[name] or {}
-			clear_hud(name)
+			local prev = state[name]
+			local prev_i = prev and prev.i
+			state[name] = prev or {}
 			state[name].i = 1
-			show_stop(name)
+			local ok, err = show_stop(name)
+			if not ok then
+				if prev then prev.i = prev_i else state[name] = nil end
+				return false, err
+			end
 			return true
 		end
 		local st = state[name]
 		if not st then return false, "Type /tour to start the tour." end
+		local prev_i = st.i
 		if param == "next" then
 			if st.i >= #STOPS then return true, "This is the last stop. /tour end finishes the tour." end
 			st.i = st.i + 1
@@ -181,7 +197,11 @@ core.register_chatcommand("tour", {
 		else
 			return false, "Usage: /tour, /tour next, /tour back or /tour end"
 		end
-		show_stop(name)
+		local ok, err = show_stop(name)
+		if not ok then
+			st.i = prev_i
+			return false, err
+		end
 		return true
 	end,
 })

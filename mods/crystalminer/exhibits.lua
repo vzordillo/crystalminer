@@ -54,7 +54,9 @@ cm.scenery("exhibit_refresh", "Load another crystal structure", "crystalminer_bo
 		if not puncher or not puncher:is_player() then return end
 		local slot = core.get_meta(pos):get_int("slot")
 		if slot >= 1 and cm.exhibit_reload then
-			cm.exhibit_reload(puncher:get_player_name(), slot)
+			local pname = puncher:get_player_name()
+			local ok, msg = cm.exhibit_reload(pname, slot)
+			if not ok and msg and cm.say then cm.say(pname, msg, "#FFFF60") end
 		end
 	end,
 })

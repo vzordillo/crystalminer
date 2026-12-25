@@ -2080,18 +2080,21 @@ local function run()
 			core.set_timeofday(saved_tod)
 			cm.SG.set_theme_override("auto")
 			local signtheme_cmd = core.registered_chatcommands.signtheme
-			local st_multi_ok, st_multi_msg = signtheme_cmd.func("tester", "day extra")
+			local st_stud_ok, st_stud_msg = signtheme_cmd.func("student_nopriv", "night")
+			local st_multi_ok, st_multi_msg = signtheme_cmd.func("priv_teacher", "day extra")
 
-			check("adaptive day/night signage: day glow=5 [combine:, night glow=9 nsign+colorize, auto timeofday switch, /signtheme rejects multi-word",
+			check("adaptive day/night signage: day glow=5 [combine:, night glow=9 nsign+colorize, auto timeofday switch, /signtheme teacher gate & multi-word reject",
 				text_sign ~= nil and day_ok and night_ok and ok_auto_day
 				and auto_day_theme == "day" and auto_day_glow == 5
 				and auto_night_theme == "night" and auto_night_glow == 9
+				and st_stud_ok == false and type(st_stud_msg) == "string" and st_stud_msg:find("teachers", 1, true) ~= nil
 				and st_multi_ok == false and type(st_multi_msg) == "string" and st_multi_msg:find("Usage:", 1, true) ~= nil,
-				string.format("sign=%s day=%s(g=%s) night=%s(g=%s) auto=%s/%s(%s/%s)",
+				string.format("sign=%s day=%s(g=%s) night=%s(g=%s) auto=%s/%s(%s/%s) stud=%s",
 					tostring(text_sign ~= nil), tostring(day_ok), tostring(p_day.glow),
 					tostring(night_ok), tostring(p_night.glow),
 					tostring(auto_day_theme), tostring(auto_night_theme),
-					tostring(auto_day_glow), tostring(auto_night_glow)))
+					tostring(auto_day_glow), tostring(auto_night_glow),
+					tostring(st_stud_ok)))
 		end
 
 		-- All 37 NPCs have floating nametags; clicking Gardener Flora, a visitor, and new Town/Mine/Continent NPCs opens npc_dialog.
@@ -2333,7 +2336,7 @@ local function run()
 				string.format("cb=%s desk=%s saved=%s storage=%s http=%d",
 					ml_node, ml_desk_node, ml_saved, tostring(cm.storage), http_spy and http_spy.count() or 0))
 
-			-- 10..13. Four new offline crystallography systems & Mine Elevator on live built WORLD_VERSION 27 nodes.
+			-- 10..13. Four new offline crystallography systems & Mine Elevator on live built WORLD_VERSION 28 nodes.
 			local function check_protected_guard(open_fn)
 				local ok_g = true
 				for _, pf in ipairs({ "crystalminer:quiz", "crystalminer:test", "crystalminer:predict",

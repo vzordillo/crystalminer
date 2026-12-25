@@ -260,9 +260,13 @@ local function step_player(player)
 				end
 				additions = additions + count
 				if state.index > 0 then
-					if state.scanner then cm.marker_api.delete(state.scanner, name) end
+					if state.scanner then
+						cm.marker_api.delete(state.scanner, name)
+						state.scanner = nil
+					end
 					if state.index < #state.points then
-						state.scanner = cm.marker_api.add(scanner_def(state.points[state.index].pos, name))
+						local sid = cm.marker_api.add(scanner_def(state.points[state.index].pos, name))
+						state.scanner = E.spawner_ok(sid) and sid or nil
 					end
 				end
 				if state.index >= #state.points then

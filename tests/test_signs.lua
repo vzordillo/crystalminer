@@ -319,7 +319,8 @@ end)
 
 T.run("adaptive Luanti globalstep, /signtheme, glow, and removed-sign pruning", function()
 	local entities, cmds, steps, tod = {}, {}, {}, 0.5
-	local cm = { WORLD_VERSION = "25", load = function(n) return require(n) end }
+	local teachers = { tester = true }
+	local cm = { WORLD_VERSION = "25", load = function(n) return require(n) end, is_teacher = function(n) return teachers[n] == true end }
 	local env = setmetatable({ crystalminer = cm, core = {
 		get_modpath = function() return "mods/crystalminer" end,
 		get_timeofday = function() return tod end,
@@ -371,7 +372,12 @@ T.run("adaptive Luanti globalstep, /signtheme, glow, and removed-sign pruning", 
 	T.ok(props1.textures[1]:find("^crystalminer_nsign_plaque_"), "night text sign switches to nsign texture")
 	T.eq(e1.data.opts.theme, nil, "staticdata opts still unmutated after night switch")
 
-	-- /signtheme command overrides and status reporting.
+	-- /signtheme command overrides and status reporting (teacher gate for mutations).
+	local ok_stud_status, msg_stud_status = cmds.signtheme.func("student", "")
+	T.ok(ok_stud_status and msg_stud_status:find("auto", 1, true), "non-teacher can inspect /signtheme status")
+	local ok_stud_set, msg_stud_set = cmds.signtheme.func("student", "night")
+	T.eq(ok_stud_set, false, "non-teacher denied /signtheme night")
+	T.ok(type(msg_stud_set) == "string" and msg_stud_set:find("teachers", 1, true) ~= nil, "denial mentions teachers")
 	local ok_day, msg_day = cmds.signtheme.func("tester", "day")
 	T.ok(ok_day and msg_day:find("day", 1, true), "/signtheme day succeeds")
 	T.eq(props1.glow, 5, "override day restores glow 5")

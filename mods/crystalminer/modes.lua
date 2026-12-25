@@ -10,6 +10,7 @@ local say = cm.say
 
 local step_on, byhand, huds = {}, {}, {}
 local step_seq, step_jobs = {}, {}
+local next_step_seq = 0
 
 local function key(p) return p.x .. "," .. p.y .. "," .. p.z end
 
@@ -134,7 +135,8 @@ table.insert(cm.on_place, function(name, pos, node)
 	if not live then return false end
 	local ims = described_images(live, pos)
 	local dt = #ims > 12 and 0.25 or 0.7
-	local seq = (step_seq[name] or 0) + 1
+	next_step_seq = next_step_seq + 1
+	local seq = next_step_seq
 	step_seq[name] = seq
 	local job = { seq = seq, live = live, pos = { x = pos.x, y = pos.y, z = pos.z }, node = { name = node.name },
 		ims = ims, placed = 0, done = false }
@@ -169,7 +171,7 @@ table.insert(cm.on_place, function(name, pos, node)
 	core.after(#ims * dt + 2.5, function()
 		job.done = true
 		prune_step_jobs(name)
-		if step_seq[name] == seq then hud(name, nil) end
+		if step_seq[name] == seq and not byhand[name] then hud(name, nil) end
 	end)
 	return true
 end)
@@ -306,6 +308,9 @@ core.register_chatcommand("byhand", {
 			end
 			return true
 		end
+		flush_step_jobs(name)
+		next_step_seq = next_step_seq + 1
+		step_seq[name] = next_step_seq
 		byhand[name] = {}
 		hud(name, "By hand: place one seed block in a region")
 		return true, "By-hand mode: the next block you place in a region is the seed. Then place its copies yourself."
@@ -332,7 +337,8 @@ local function reset_region_modes(live, reason)
 			end
 			step_jobs[pname] = #remaining > 0 and remaining or nil
 			if cleared_latest then
-				step_seq[pname] = (step_seq[pname] or 0) + 1
+				next_step_seq = next_step_seq + 1
+				step_seq[pname] = next_step_seq
 				hud(pname, nil)
 			end
 		end

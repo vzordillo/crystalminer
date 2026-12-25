@@ -462,14 +462,14 @@ T.run("Cafe Lattice 14 Bravais espresso menu, 60s caffeine boost, sitting reconc
 	T.ok(env.shown[#env.shown].fs:find("Face-Centred Flat White", 1, true) ~= nil, "shows ordered drink")
 	T.ok(env.shown[#env.shown].fs:find("60s", 1, true) ~= nil, "shows 60s boost notice")
 
-	-- Sit on a chair WHILE caffeinated -> sitting wins (speed=0, jump=0, eye_offset=-0.55)
+	-- Sit on a chair WHILE caffeinated -> sitting wins (speed=0, jump=0, eye_offset=-5.5)
 	local chair_pos = { x = -81, y = 1, z = -12 }
 	local ok_sit, mode = env.cm.sit_toggle(chair_pos, nil, alice.obj)
 	T.eq(ok_sit, true, "sit_toggle succeeds")
 	T.eq(mode, "sat", "player sat down")
 	T.eq(env.cm.is_seated("alice"), true, "is_seated true")
 	assert_near(alice.pos.y, 1.1, 1e-6, "positioned on cushion top")
-	assert_near(alice.eye_offset.y, -0.55, 1e-6, "seated eye offset -0.55")
+	assert_near(alice.eye_offset.y, -5.5, 1e-6, "seated eye offset -5.5 (tenths of a node)")
 	assert_near(alice.physics.speed, 0, 1e-6, "seated speed 0")
 	assert_near(alice.physics.jump, 0, 1e-6, "seated jump 0")
 
