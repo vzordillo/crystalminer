@@ -251,12 +251,13 @@ def gate_picture(path):
     for i, (title, f) in enumerate(ops):
         bx, by = (i % 2) * 256, (i // 2) * 256
         blocks = [(p[0], p[1] + (1 if i == 3 else 0), p[2], YOURS) for p in SOLID] + [(*f(p), COPY) for p in SOLID]
-        pts = [iso(q) for b in blocks for q in [(b[0] - .5, b[1] - .5, b[2] - .5), (b[0] + .5, b[1] + .5, b[2] + .5),
-                                                 (b[0] + .5, b[1] - .5, b[2] - .5), (b[0] - .5, b[1] + .5, b[2] + .5)]]
-        fr = Frame(pts, (bx + 22, by + 44, bx + 234, by + 236))
+        pts = [iso((b[0] + sx, b[1] + sy, b[2] + sz))
+               for b in blocks for sx in (-.5, .5) for sy in (-.5, .5) for sz in (-.5, .5)]
+        by1 = by + (214 if i >= 2 else 236)
+        fr = Frame(pts, (bx + 22, by + 42, bx + 234, by1))
         draw_cubes(d, fr, blocks)
         d.text((bx + 14, by + 10), title, font=font(17, True), fill=INK)
-    d.line((256, 8, 256, 504), fill=(200, 192, 175), width=2)
+    d.line((256, 8, 256, 476), fill=(200, 192, 175), width=2)
     d.line((8, 256, 504, 256), fill=(200, 192, 175), width=2)
     legend(d, H - 26, [("box", YOURS, "original"), ("box", COPY, "copy")], x=150, size=15)
     img.save(path, optimize=True)
@@ -330,9 +331,9 @@ PLAN = {
     "outer": (-60, 60, -50, 90),
     "walls": [("z", -30, -59, 59, [-1, -41, 39]), ("x", -21, -49, -31, [-41]), ("x", 21, -49, -31, [-41]),
               ("z", -4, -59, 59, [-41, 21]), ("x", -16, -3, 59, [20]), ("z", 60, -59, 59, [-41, 21])],
-    "rooms": [("Foyer", 0, -40), ("Workshop", -40, -40), ("Information", 40, -40),
+    "rooms": [("Foyer", 0, -40), ("Workshop", -40, -40), ("Visitor\ninformation", 40, -40),
               ("Gallery 1: four kinds of symmetry", 0, -17), ("Gallery 2:\nhistory", -38, 28),
-              ("Gallery 3: crystals at\nthe atomic scale", 22, 28), ("Portal Hall: to the symmetry worlds", 0, 75)],
+              ("Gallery 3: crystals at\nthe atomic scale", 22, 28), ("Portal Hall:\nto the symmetry worlds", 0, 75)],
 }
 
 
@@ -351,7 +352,18 @@ def plan_picture(path):
     def p(x, z):
         return (ox + (x - x0) * s, oy + (z1 - z) * s)
 
-    d.rectangle((*p(x0, z1), *p(x1, z0)), fill=(236, 232, 220), outline=INK, width=4)
+    room_fill = (236, 232, 220)
+    rx0, ry0 = p(x0, z1)
+    rx1, ry1 = p(x1, z0)
+    d.rectangle((rx0, ry0, rx1, ry1), fill=room_fill, outline=INK, width=4)
+    # Open exterior double doors cleanly inside the 4 px wall stroke (zero spill outside outer frame):
+    # South Foyer entrance (-1..0, z0) and Gallery 1 West/East Campus doors (±60, -17..-16).
+    s_a, s_b = p(-1.5, z0), p(0.5, z0)
+    d.rectangle((s_a[0], ry1 - 4, s_b[0], ry1), fill=room_fill)
+    g_w_top, g_w_bot = p(x0, -15.5), p(x0, -17.5)
+    d.rectangle((rx0, g_w_top[1], rx0 + 4, g_w_bot[1]), fill=room_fill)
+    g_e_top, g_e_bot = p(x1, -15.5), p(x1, -17.5)
+    d.rectangle((rx1 - 4, g_e_top[1], rx1, g_e_bot[1]), fill=room_fill)
     for axis, v, a, b, doors in PLAN["walls"]:
         t = a
         while t <= b:
@@ -362,10 +374,10 @@ def plan_picture(path):
             q1 = p(t + .5, v) if axis == "z" else p(v, t + .5)
             d.line((q0, q1), fill=INK, width=3)
             t += 1
-    f = font(13, True)
+    f = font(11, True)
     for name, x, z in PLAN["rooms"]:
         c = p(x, z)
-        d.multiline_text((c[0], c[1]), name, font=f, fill=INK, anchor="mm", align="center")
+        d.multiline_text((c[0], c[1]), name, font=f, fill=INK, anchor="mm", align="center", spacing=2)
     # The plan hangs in the foyer, on the south wall just east of the entrance (furniture.lua).
     you = p(7, -47)
     d.ellipse((you[0] - 6, you[1] - 6, you[0] + 6, you[1] + 6), fill=(200, 40, 40))
@@ -437,6 +449,8 @@ def main(data_path):
 
 if __name__ == "__main__":
     FONT_DIR = pop_font_dir_arg()
+    if FONT_DIR:
+        os.environ["CRYSTALMINER_FONT_DIR"] = FONT_DIR
     if "--reframe-only" in sys.argv[1:]:
         print(reframe_all(strip_existing=True), "pictures reframed")
     else:

@@ -183,14 +183,16 @@ local function draw(parts, line, x, y)
 end
 
 --- Texture string for the screen: a header (left: title, right: hint) and the rows,
---- resized to 768x448 (B.TEX_W x B.TEX_H) so each cached client texture uses 1.31 MB instead of 5.25 MB.
+--- snapped to even 2-px vertical coordinates and resized to 768x448 (B.TEX_W x B.TEX_H)
+--- so 0.5x downsampling stays crisp while using 1.31 MB RGBA instead of 5.25 MB.
 function B.texture(rows, words)
 	local parts = { "[combine:" .. F.screen.w .. "x" .. F.screen.h .. ":0,0=crystalminer_billboard_screen.png" }
-	local hy = math.floor((F.screen.header - F.h) / 2)
+	local hy = math.floor((F.screen.header - F.h) / 4) * 2
 	local title = B.lines(words.title, "v", B.COLS)[1] or {}
 	draw(parts, title, B.MARGIN, hy)
 	local hint = B.lines(words.hint, "g", B.COLS - #title - 2)[1] or {}
-	draw(parts, hint, F.screen.w - B.MARGIN - #hint * F.w, hy)
+	local hx = math.floor((F.screen.w - B.MARGIN - #hint * F.w) / 2) * 2
+	draw(parts, hint, hx, hy)
 	for r, line in ipairs(rows) do draw(parts, line, B.MARGIN, B.BODY_TOP + (r - 1) * F.h) end
 	return table.concat(parts, ":") .. "^[resize:" .. B.TEX_W .. "x" .. B.TEX_H
 end

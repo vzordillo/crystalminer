@@ -113,6 +113,8 @@ local SPECIMEN_LABEL = {
 	dolomite     = "Dolomite",
 	emerald      = "Emerald",
 	chalcopyrite = "Chalcopyrite",
+	gypsum       = "Gypsum",
+	olivine      = "Olivine",
 }
 
 local CRYSTAL_DEFAULT_SPECIMEN = {
@@ -275,7 +277,10 @@ local function new_ctx()
 					})
 				elseif p.n == "display_case" then
 					local above = by_pos[p.x .. "," .. (p.y + 1) .. "," .. p.z]
-					local spec = CRYSTAL_DEFAULT_SPECIMEN[above and above.n or ""] or "halite"
+					local world_spec = (area_id == "monoclinic_cube" and "gypsum")
+						or (area_id == "orthorhombic_cube" and "olivine")
+						or nil
+					local spec = world_spec or CRYSTAL_DEFAULT_SPECIMEN[above and above.n or ""] or "halite"
 					local label = SPECIMEN_LABEL[spec] or spec
 					self:set_meta(p.x, p.y, p.z, {
 						interact = "specimen",
@@ -370,19 +375,28 @@ local function pavilion(ctx, x0, x1, z0, z1, opts)
 			end
 		end
 	end
-	-- Roof layer at h+1, optional stepped crown at h+2.
+	-- Roof layer at h+1, optional stepped crown at h+2 (face-connected step ring).
 	for x = x0, x1 do
 		for z = z0, z1 do
 			local edge = (x == x0 or x == x1 or z == z0 or z == z1)
 			local inner = (x >= x0 + 2 and x <= x1 - 2 and z >= z0 + 2 and z <= z1 - 2)
-			if opts.skylight and inner then
-				ctx:put(x, h + 1, z, "roof_glass")
-			elseif opts.pitched and not edge then
-				ctx:put(x, h + 2, z, opts.skylight and inner and "roof_glass" or roof_mat)
+			if opts.pitched then
+				if edge or not inner then
+					ctx:put(x, h + 1, z, roof_mat)
+				end
+				if not edge then
+					ctx:put(x, h + 2, z, (opts.skylight and inner) and "roof_glass" or roof_mat)
+				end
 			else
-				ctx:put(x, h + 1, z, roof_mat)
+				ctx:put(x, h + 1, z, (opts.skylight and inner) and "roof_glass" or roof_mat)
 			end
 		end
+	end
+	if opts.walled then
+		ctx:put(x0 + 1, h, z0 + 1, "lantern")
+		ctx:put(x1 - 1, h, z0 + 1, "lantern")
+		ctx:put(x0 + 1, h, z1 - 1, "lantern")
+		ctx:put(x1 - 1, h, z1 - 1, "lantern")
 	end
 	if opts.lanterns ~= false then
 		ctx:put(x0, h + 2, z0, "lantern")
@@ -745,6 +759,7 @@ BUILDERS.mirror_plaza = function(ctx, b)
 				add(dx, 5, dz, "copper_roof")
 			else
 				local inner = (dx >= -32 and dx <= -26 and dz >= -3 and dz <= 3)
+				if not inner then add(dx, 5, dz, "copper_roof") end
 				add(dx, 6, dz, inner and "roof_glass" or "copper_roof")
 			end
 		end
@@ -1178,8 +1193,8 @@ BUILDERS.monoclinic_cube = function(ctx, b)
 	for x = wx0 + 4, wx0 + 6 do
 		for z = cz - 1, cz + 1 do ctx:put(x, 0, z, "mosaic_2") end
 	end
-	ctx:vitrine(wx0 + 3, 1, wz0 + 2, "crystal_amber", "pyrite")
-	ctx:vitrine(wx0 + 3, 1, wz1 - 2, "crystal_amber", "calcite")
+	ctx:vitrine(wx0 + 3, 1, wz0 + 2, "crystal_amber", "gypsum")
+	ctx:vitrine(wx0 + 3, 1, wz1 - 2, "crystal_amber", "gypsum")
 	ctx:put(wx0 + 7, 1, wz0 + 2, "topiary")
 	ctx:put(wx0 + 7, 1, wz1 - 2, "topiary")
 	ctx:put(wx0 + 1, 1, wz0 + 1, "bookshelf"); ctx:put(wx0 + 1, 2, wz0 + 1, "bookshelf")
@@ -1202,10 +1217,10 @@ BUILDERS.monoclinic_cube = function(ctx, b)
 		roof = "copper_roof", crystal = "amber", spire_h = 2, accent = "moss_stone",
 	})
 	flanking_alcove(ctx, cx - 17, cz + 33, {
-		floor = "sandstone", center = "mosaic_2", face = "s", vitrine_col = "amber", specimen = "calcite", study = true,
+		floor = "sandstone", center = "mosaic_2", face = "s", vitrine_col = "amber", specimen = "gypsum", study = true,
 	})
 	flanking_alcove(ctx, cx + 17, cz + 33, {
-		floor = "sandstone", center = "mosaic_2", face = "s", vitrine_col = "amber", specimen = "pyrite",
+		floor = "sandstone", center = "mosaic_2", face = "s", vitrine_col = "amber", specimen = "gypsum",
 	})
 end
 
@@ -1229,6 +1244,7 @@ BUILDERS.square_court = function(ctx, b)
 					ctx:put(x, 5, z, "copper_roof")
 				else
 					local inner = math.abs(x - pcx) <= 1 and math.abs(z - pcz) <= 1
+					if not inner then ctx:put(x, 5, z, "copper_roof") end
 					ctx:put(x, 6, z, inner and "roof_glass" or "copper_roof")
 				end
 			end
@@ -1247,10 +1263,10 @@ BUILDERS.square_court = function(ctx, b)
 	star_pavilion(cx, cz + 29, "s")
 	star_pavilion(cx - 29, cz, "e")
 	star_pavilion(cx + 29, cz, "w")
-	-- 8-lantern formal ring around Square Court (4 intercardinal + 4 flanking south/cardinal).
+	-- 8-lantern formal ring around Square Court (single exact 4mm general orbit of order 8).
 	local ring_pts = {
-		{ cx - 26, cz + 26 }, { cx + 26, cz + 26 }, { cx - 26, cz - 26 }, { cx + 26, cz - 26 },
-		{ cx - 24, cz + 12 }, { cx + 24, cz + 12 }, { cx - 24, cz - 12 }, { cx + 24, cz - 12 },
+		{ cx - 26, cz - 14 }, { cx - 26, cz + 14 }, { cx + 26, cz - 14 }, { cx + 26, cz + 14 },
+		{ cx - 14, cz - 26 }, { cx - 14, cz + 26 }, { cx + 14, cz - 26 }, { cx + 14, cz + 26 },
 	}
 	for _, pt in ipairs(ring_pts) do
 		ctx:lantern_post(pt[1], pt[2], 3, "pillar")
@@ -1280,8 +1296,8 @@ BUILDERS.orthorhombic_cube = function(ctx, b)
 	for x = wx0 + 3, wx0 + 7 do
 		for z = cz - 1, cz + 1 do ctx:put(x, 1, z, "rug_teal", FACE.e) end
 	end
-	ctx:vitrine(wx0 + 3, 1, wz0 + 2, "crystal_emerald", "emerald")
-	ctx:vitrine(wx0 + 3, 1, wz1 - 2, "crystal_emerald", "emerald")
+	ctx:vitrine(wx0 + 3, 1, wz0 + 2, "crystal_emerald", "olivine")
+	ctx:vitrine(wx0 + 3, 1, wz1 - 2, "crystal_emerald", "olivine")
 	ctx:put(wx0 + 7, 1, wz0 + 2, "topiary")
 	ctx:put(wx0 + 7, 1, wz1 - 2, "topiary")
 	ctx:lectern(wx0 + 6, 1, cz, "w", "field_guide_habits", "Field Book: Crystal Habits & Minerals (click to read)")
@@ -1299,10 +1315,10 @@ BUILDERS.orthorhombic_cube = function(ctx, b)
 		roof = "copper_roof", crystal = "emerald", spire_h = 2, symmetric = true, vitrines = true,
 	})
 	flanking_alcove(ctx, cx - 17, cz + 33, {
-		floor = "plaza", trim = "marble", col = "marble", face = "s", vitrine_col = "emerald", specimen = "emerald", study = true,
+		floor = "plaza", trim = "marble", col = "marble", face = "s", vitrine_col = "emerald", specimen = "olivine", study = true,
 	})
 	flanking_alcove(ctx, cx + 17, cz + 33, {
-		floor = "plaza", trim = "marble", col = "marble", face = "s", vitrine_col = "emerald", specimen = "emerald", study = true,
+		floor = "plaza", trim = "marble", col = "marble", face = "s", vitrine_col = "emerald", specimen = "olivine", study = true,
 	})
 end
 
@@ -1492,9 +1508,9 @@ BUILDERS.kaleidoscope = function(ctx, b)
 		ctx:vitrine(pcx, 1, cz, c3, s3)
 	end
 	conservatory(cx - 35, cx - 25, cz - 5, cz + 5, "e",
-		"crystal_cyan", "halite", "crystal_amber", "pyrite", "crystal_emerald", "emerald")
+		"crystal_cyan", "halite", "crystal_pink", "fluorite", "crystal_purple", "fluorite")
 	conservatory(cx + 25, cx + 35, cz - 5, cz + 5, "w",
-		"crystal_purple", "quartz", "crystal_pink", "fluorite", "crystal_cyan", "calcite")
+		"crystal_pink", "fluorite", "crystal_cyan", "halite", "crystal_purple", "fluorite")
 	ctx:lectern(cx - 28, 1, cz, "w", "space_groups_guide", "Field Book: Space Groups Guide (click to read)")
 	ctx:sign_wall(cx - 35, 2.5, cz, "e", "plaque",
 		"# West Prismatic Conservatory\nFull cubic m-3m has 48 operations · Click vitrines for cards.")
@@ -1526,12 +1542,12 @@ BUILDERS.impossible_room = function(ctx, b)
 				local rim = (man == 7 or math.abs(dx) == 5 or math.abs(dz) == 5)
 				ctx:put(hx + dx, 0, hz + dz, rim and "slate_tile" or ((dx + dz) % 2 == 0 and "mosaic_6" or "plaza"))
 				if rim then
+					local pier = (math.abs(dx) == 5 and math.abs(dz) == 2) or (math.abs(dz) == 5 and math.abs(dx) == 2)
 					-- Open east doorway into the folly.
 					if not (dx == 5 and math.abs(dz) <= 1) then
-						local pier = (math.abs(dx) == 5 and math.abs(dz) == 2) or (math.abs(dz) == 5 and math.abs(dx) == 2)
 						ctx:put(hx + dx, 1, hz + dz, "slate")
 						if pier then
-							for y = 2, 4 do ctx:put(hx + dx, y, hz + dz, "pillar") end
+							for y = 2, 3 do ctx:put(hx + dx, y, hz + dz, "pillar") end
 							ctx:put(hx + dx, 5, hz + dz, "lantern")
 						else
 							ctx:put(hx + dx, 2, hz + dz, "stone_brick")
@@ -1540,6 +1556,8 @@ BUILDERS.impossible_room = function(ctx, b)
 					ctx:put(hx + dx, 4, hz + dz, "copper_roof")
 				else
 					local inner = man <= 3
+					local corbel = (man == 6 or math.abs(dx) == 4 or math.abs(dz) == 4)
+					if corbel then ctx:put(hx + dx, 4, hz + dz, "copper_roof") end
 					ctx:put(hx + dx, 5, hz + dz, inner and "roof_glass" or "copper_roof")
 				end
 			end
@@ -1606,24 +1624,46 @@ BUILDERS.screw_hall = function(ctx, b)
 	for y = 1, 9 do ctx:put(tx, y, tz, (y % 2 == 0) and "slate_pillar" or "pillar") end
 	ctx:put(tx, 10, tz, "crystal_block_amber")
 	ctx:put(tx, 11, tz, "crystal_amber")
-	-- Corner frame columns up to y=9.
+	-- Corner frame columns up to y=9 + horizontal timber tie-beams at y=4 (W/N/E) and y=8 (perimeter).
 	for _, c in ipairs({ { x0, z0 }, { x1, z0 }, { x0, z1 }, { x1, z1 } }) do
 		ctx:put(c[1], 1, c[2], "slate")
 		for y = 2, 9 do ctx:put(c[1], y, c[2], "wood_beam") end
 		ctx:put(c[1], 10, c[2], "lantern")
 	end
-	-- Flight 1 (west lane x = tx-2, z = tz-2..tz+1, y = 1..4) -> North landing at y=4 (tx-2..tx+2, tz+2..tz+3).
-	for i = 0, 3 do ctx:put(tx - 2, 1 + i, tz - 2 + i, "stone_brick") end
-	for x = tx - 2, tx + 2 do
+	for x = x0 + 1, x1 - 1 do
+		ctx:put(x, 4, z1, "wood_beam")
+		ctx:put(x, 5, z1, "marble")
+		ctx:put(x, 8, z0, "wood_beam")
+		ctx:put(x, 8, z1, "wood_beam")
+	end
+	for z = z0 + 1, z1 - 1 do
+		ctx:put(x0, 4, z, "wood_beam")
+		ctx:put(x1, 4, z, "wood_beam")
+		ctx:put(x0, 8, z, "wood_beam")
+		ctx:put(x1, 8, z, "wood_beam")
+	end
+	-- Flight 1 (west lane x = tx-2, z = tz-2..tz+1, y = 1..4) -> North landing at y=4 (tx-3..tx+3, tz+2..tz+3).
+	for i = 0, 3 do
+		local sy, sz = 1 + i, tz - 2 + i
+		ctx:put(tx - 2, sy, sz, "stone_brick")
+		if sy > 1 then ctx:put(tx - 2, sy - 1, sz, "slate") end
+	end
+	for x = tx - 3, tx + 3 do
 		for z = tz + 2, tz + 3 do ctx:put(x, 4, z, "plaza") end
 	end
-	-- Flight 2 (east lane x = tx+2, z = tz+1..tz-2, y = 5..8) -> South top deck at y=8 (tx-2..tx+2, tz-3..tz-2).
-	for i = 0, 3 do ctx:put(tx + 2, 5 + i, tz + 1 - i, "stone_brick") end
+	ctx:put(tx, 4, tz + 1, "slate")
+	-- Flight 2 (east lane x = tx+2, z = tz+1..tz-2, y = 5..8) -> South top deck at y=8 (tx-3..tx+3, tz-3..tz-2).
+	for i = 0, 3 do
+		local sy, sz = 5 + i, tz + 1 - i
+		ctx:put(tx + 2, sy, sz, "stone_brick")
+		ctx:put(tx + 2, sy - 1, sz, "slate")
+	end
 	for x = tx - 3, tx + 3 do
 		for z = tz - 3, tz - 2 do ctx:put(x, 8, z, "plaza") end
 	end
+	ctx:put(tx, 8, tz - 1, "slate")
 	-- Upper safety rail along south deck.
-	for x = tx - 3, tx + 3 do ctx:put(x, 9, tz - 3, "marble") end
+	for x = tx - 3, tx + 3 do ctx:put(x, 9, z0, "marble") end
 	ctx:reserve(x0, x1, z0, z1, 1)
 	ctx:plaque_wall(x1 + 2, tz, "e", "stone_brick",
 		"# Screw-Folly Tower (2₁)\nTurn 180° and climb half a cell: two steps lift one full cell.")
@@ -1698,9 +1738,9 @@ BUILDERS.glide_hall = function(ctx, b)
 	emit_transformed(ctx, motif, cx, cz + 6, "mx")
 	ctx:reserve(cx - 33, cx - 25, cz - 9, cz + 3, 1)
 	ctx:reserve(cx + 25, cx + 33, cz - 3, cz + 9, 1)
-	ctx:plaque_wall(cx - 36, cz - 3, "e", "wood_beam",
+	ctx:plaque_wall(cx - 36, cz, "e", "wood_beam",
 		"# Staggered Glide Pergolas\nReflect across the hall and slide 6 blocks north like footprints.")
-	ctx:reserve(cx - 37, cx - 35, cz - 5, cz - 1, 1)
+	ctx:reserve(cx - 37, cx - 35, cz - 2, cz + 2, 1)
 	-- North Coastal Shelter.
 	local nx0, nx1, nz0, nz1 = cx - 5, cx + 5, cz + 26, cz + 32
 	pavilion(ctx, nx0, nx1, nz0, nz1, {
@@ -1752,39 +1792,40 @@ BUILDERS.spiral_tower = function(ctx, b)
 		for y = 2, 10 do ctx:put(c[1], y, c[2], "pillar") end
 		ctx:put(c[1], 11, c[2], "lantern")
 	end
-	-- Walkable 9-step clockwise helical path climbing from y=1 (south-east) to y=9 (top deck)!
+	-- Walkable 16-tread counterclockwise (right-handed 4_1) helical path climbing from y=1 (SW) to y=9 (top deck)!
 	local steps = {
-		-- Turn 1 (South -> West): y=1, 2
-		{ 1, -2, 1 }, { 0, -2, 1 }, { -1, -2, 2 }, { -2, -2, 2 },
-		-- Turn 2 (West -> North): y=3, 4
-		{ -2, -1, 3 }, { -2, 0, 3 }, { -2, 1, 4 }, { -2, 2, 4 },
-		-- Turn 3 (North -> East): y=5, 6
-		{ -1, 2, 5 }, { 0, 2, 5 }, { 1, 2, 6 }, { 2, 2, 6 },
-		-- Turn 4 (East -> South): y=7, 8 -> connects to y=9 top deck!
-		{ 2, 1, 7 }, { 2, 0, 7 }, { 2, -1, 8 }, { 2, -2, 8 },
+		-- Turn 1 (South -> East): y=1, 2
+		{ -1, -2, 1 }, { 0, -2, 1 }, { 1, -2, 2 }, { 2, -2, 2 },
+		-- Turn 2 (East -> North): y=3, 4
+		{ 2, -1, 3 }, { 2, 0, 3 }, { 2, 1, 4 }, { 2, 2, 4 },
+		-- Turn 3 (North -> West): y=5, 6
+		{ 1, 2, 5 }, { 0, 2, 5 }, { -1, 2, 6 }, { -2, 2, 6 },
+		-- Turn 4 (West -> South): y=7, 8 -> connects to y=9 top deck!
+		{ -2, 1, 7 }, { -2, 0, 7 }, { -2, -1, 8 }, { -2, -2, 8 },
 	}
 	for _, st in ipairs(steps) do
 		local sx, sz, sy = tx + st[1], tz + st[2], st[3]
 		ctx:put(sx, sy, sz, "stone_brick")
 		if sy > 1 then ctx:put(sx, sy - 1, sz, "slate") end
 	end
-	-- Top observation deck at y=9 around perimeter (leaving east stair well open for full headroom).
-	for dx = -3, 3 do
-		for dz = -3, 3 do
-			local on_rim = (math.abs(dx) == 3 or math.abs(dz) == 3)
-			local stair_hole = (dx == 2 and dz >= -2 and dz <= 2)
-			if not stair_hole and not (dx == 0 and dz == 0) then
+	-- Top observation deck at y=9 tying into all 4 outer corner columns (leaving west stair well open for headroom).
+	for dx = -4, 4 do
+		for dz = -4, 4 do
+			local corner = (math.abs(dx) == 4 and math.abs(dz) == 4)
+			local on_rim = (math.abs(dx) == 4 or math.abs(dz) == 4)
+			local stair_hole = (dx == -2 and dz >= -2 and dz <= 2)
+			if not corner and not stair_hole and not (dx == 0 and dz == 0) then
 				ctx:put(tx + dx, 9, tz + dz, on_rim and "slate_tile" or "plaza")
 			end
-			if on_rim then
+			if on_rim and not corner then
 				ctx:put(tx + dx, 10, tz + dz, "marble")
 			end
 		end
 	end
 	-- Clear headroom on upper stair steps into deck.
 	for dz = -2, 2 do
-		ctx:clear(tx + 2, 9, tz + dz)
-		ctx:clear(tx + 2, 10, tz + dz)
+		ctx:clear(tx - 2, 9, tz + dz)
+		ctx:clear(tx - 2, 10, tz + dz)
 	end
 	ctx:reserve(x0, x1, z0, z1, 1)
 	ctx:plaque_wall(x1 + 2, tz, "e", "stone_brick",
@@ -1974,6 +2015,8 @@ BUILDERS.mirror_tiles = function(ctx, b, reach)
 		for z = cz + 2, cz + 4 do ctx:put(bx, 1, z, "bench", FACE[open_dir]) end
 		local rx = (open_dir == "e") and (x0 + 4) or (x1 - 4)
 		for z = cz - 2, cz + 2 do ctx:put(rx, 1, z, "rug_amber", FACE[open_dir]) end
+		ctx:put(rx, 4, cz - 4, "lantern")
+		ctx:put(rx, 4, cz + 4, "lantern")
 		ctx:reserve(x0, x1, z0, z1, 1)
 	end
 	local wx0, wx1 = kx0 - 11, kx0 - 3
@@ -2170,9 +2213,9 @@ BUILDERS.weave_tiles = function(ctx, b, reach)
 	end
 	ctx:put(ecx, 1, cz, "marble")
 	ctx:put(ecx, 2, cz, "crystal_amber")
-	ctx:plaque_wall(ex1 + 2, cz, "w", "brick_warm",
+	ctx:plaque_wall(ex0 - 2, cz, "w", "brick_warm",
 		"# Interlaced Trellis Garden\nIn p4g, mirrors thread cleanly between the 4-fold centres.")
-	ctx:reserve(ex0, ex1 + 3, ez0, ez1, 1)
+	ctx:reserve(ex0 - 3, ex1, ez0, ez1, 1)
 	-- Enriched interlaced p4g corner weaver's pergolas + twin north woven alcoves (max y <= 5 <= 11).
 	local cx = b.cx
 	emit_corner_set(ctx, cx, cz, -54, 54, { "id", "mx", "mz", "rot180" }, {

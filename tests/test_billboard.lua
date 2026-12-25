@@ -84,6 +84,17 @@ T.run("a very long answer ends with where to read the rest, and fits the texture
 	local tex = B.texture(rows, WORDS)
 	T.ok(#tex < MAX_TEXTURE, tostring(#tex))
 	T.ok(tex:match("^%[combine:1536x896:0,0=crystalminer_billboard_screen%.png:.*%^%[resize:768x448$"), tex:sub(1, 80) .. " ... " .. tex:sub(-30))
+	-- Every glyph row y coordinate and header start x coordinate are snapped to even 2-px boundaries for crisp 0.5x resize.
+	T.eq(B.MARGIN % 2, 0, "B.MARGIN is even")
+	T.eq(B.BODY_TOP % 2, 0, "B.BODY_TOP is even")
+	local first_hint_x
+	for gx, gy, ink in tex:gmatch(":(%d+),(%d+)=crystalminer_px_([a-z])_%d+%.png") do
+		T.eq(tonumber(gy) % 2, 0, "glyph y snapped to 2-px grid: " .. gy)
+		if tonumber(gy) < B.BODY_TOP and ink == "g" and not first_hint_x then
+			first_hint_x = tonumber(gx)
+		end
+	end
+	T.ok(first_hint_x ~= nil and first_hint_x % 2 == 0, "header hint hx snapped to 2-px grid")
 end)
 
 T.run("malformed or truncated UTF-8 never crashes B.codepoints", function()

@@ -192,7 +192,12 @@ local function build_world(live)
 
 	-- Themed world-build signs, lecterns, and all interactive node metadata (waystones,
 	-- crystal_ore_* veins, bookshelves, chalkboards, cafe counters, vitrines, Mystery Lab notebook).
-	local extras = D.world_extras(r, live.area.style, live.area.id)
+	local extras = live._world_extras
+	if extras then
+		live._world_extras = nil
+	else
+		extras = D.world_extras(r, live.area.style, live.area.id)
+	end
 	for _, s in ipairs(extras.signs or {}) do
 		if s.wall then
 			SG.on_wall({ x = s.wall.x, y = GROUND + s.wall.y, z = s.wall.z }, s.dir, s.format, s.text, s.dy, s.opts)

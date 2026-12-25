@@ -794,4 +794,174 @@ T.run("decor.lua and world_builds.lua perform zero global writes (GSET = 0)", fu
 	check_no_globals("mods/crystalminer/decor.lua")
 end)
 
+T.run("world_builds 0 floating components, right-handed 4_1 spiral_tower, 4mm square_court lamps, accurate vitrines, clear steles, and _world_extras consumption", function()
+	local by_id = {}
+	local dirs6 = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }
+	for _, e in ipairs(regions) do
+		by_id[e.id] = e
+		local b = D.extent(e.r)
+		local wb = WB.build(e.id, b, D.REACH[e.style], D.plaza(e.r))
+		local wmap = {}
+		for _, p in ipairs(wb.placements) do
+			if p.n ~= "air" then wmap[p.x .. "," .. p.y .. "," .. p.z] = p.n end
+		end
+		local visited, floating = {}, 0
+		for k in pairs(wmap) do
+			if not visited[k] then
+				local q, head, grounded = { k }, 1, false
+				visited[k] = true
+				while head <= #q do
+					local cur = q[head]
+					head = head + 1
+					local x, y, z = cur:match("^(-?%d+),(-?%d+),(-?%d+)$")
+					x, y, z = tonumber(x), tonumber(y), tonumber(z)
+					if y <= 1 then grounded = true end
+					for _, d in ipairs(dirs6) do
+						local nk = (x + d[1]) .. "," .. (y + d[2]) .. "," .. (z + d[3])
+						if wmap[nk] and not visited[nk] then
+							visited[nk] = true
+							q[#q + 1] = nk
+						end
+					end
+				end
+				if not grounded then floating = floating + 1 end
+			end
+		end
+		T.eq(floating, 0, e.id .. " has 0 floating 3D components")
+	end
+
+	-- 1. spiral_tower (# Helical Viewing Tower (4₁)) climbs counterclockwise (South -> East -> North -> West = right-handed 4_1)
+	-- and ties its y=9 deck cleanly to outer (±4, ±4) columns.
+	local st = by_id.spiral_tower
+	local stb = D.extent(st.r)
+	local st_wb = WB.build("spiral_tower", stb, D.REACH[st.style], D.plaza(st.r))
+	local st_map = {}
+	for _, p in ipairs(st_wb.placements) do st_map[p.x .. "," .. p.y .. "," .. p.z] = p.n end
+	local tcx = stb.cx - 30
+	local tcz = math.floor((stb.z0 + stb.z1) / 2)
+	T.eq(st_map[(tcx - 1) .. ",1," .. (tcz - 2)], "stone_brick", "spiral_tower step y=1 on South (-Z)")
+	T.eq(st_map[(tcx + 1) .. ",2," .. (tcz - 2)], "stone_brick", "spiral_tower step y=2 on South (-Z, +X)")
+	T.eq(st_map[(tcx + 2) .. ",3," .. (tcz - 1)], "stone_brick", "spiral_tower step y=3 on East (+X)")
+	T.eq(st_map[(tcx + 2) .. ",4," .. (tcz + 1)], "stone_brick", "spiral_tower step y=4 on East (+X, +Z)")
+	T.eq(st_map[(tcx + 1) .. ",5," .. (tcz + 2)], "stone_brick", "spiral_tower step y=5 on North (+Z)")
+	T.eq(st_map[(tcx - 1) .. ",6," .. (tcz + 2)], "stone_brick", "spiral_tower step y=6 on North (+Z, -X)")
+	T.eq(st_map[(tcx - 2) .. ",7," .. (tcz + 1)], "stone_brick", "spiral_tower step y=7 on West (-X)")
+	T.eq(st_map[(tcx - 2) .. ",8," .. (tcz - 1)], "stone_brick", "spiral_tower step y=8 on West (-X, -Z)")
+	T.eq(st_map[(tcx - 2) .. ",9," .. (tcz - 1)], nil, "spiral_tower y=9 stairwell opening on West")
+	for _, sx in ipairs({ -4, 4 }) do
+		for _, sz in ipairs({ -4, 4 }) do
+			T.eq(st_map[(tcx + sx) .. ",9," .. (tcz + sz)], "pillar", "spiral_tower outer corner column at y=9")
+			T.eq(st_map[(tcx + sx) .. ",9," .. (tcz + (sz > 0 and 3 or -3))], "slate_tile",
+				"spiral_tower y=9 deck rim ties face-flush into outer corner column")
+		end
+	end
+
+	-- 2. square_court 8-lamp ring_pts form a genuine 4mm orbit (order 8).
+	local sq = by_id.square_court
+	local sqb = D.extent(sq.r)
+	local sq_cz = math.floor((sqb.z0 + sqb.z1) / 2)
+	local sq_wb = WB.build("square_court", sqb, D.REACH[sq.style], D.plaza(sq.r))
+	local ring_keys, ring_lamps = {}, 0
+	for _, p in ipairs(sq_wb.placements) do
+		local adx, adz = math.abs(p.x - sqb.cx), math.abs(p.z - sq_cz)
+		if ((adx == 26 and adz == 14) or (adx == 14 and adz == 26)) and p.y >= 1 then
+			ring_keys[(2 * p.x + 1) .. "," .. (2 * p.y + 1) .. "," .. (2 * p.z + 1)] = p.n
+			if p.n == "lantern" then ring_lamps = ring_lamps + 1 end
+		end
+	end
+	T.eq(ring_lamps, 8, "square_court has 8 ring lanterns at (±26, ±14) and (±14, ±26)")
+	local ring_det = S.detect(ring_keys)
+	T.eq(S.identify(ring_det).symbol, "4mm", "square_court 8-lamp ring exact 4mm symmetry")
+	T.eq(#ring_det.ops, 8, "square_court 8-lamp ring order 8")
+
+	-- 3. Accurate crystallographic specimens in monoclinic_cube (gypsum), orthorhombic_cube (olivine), and kaleidoscope (halite/fluorite).
+	local function vitrine_specimens(wid)
+		local we = by_id[wid]
+		local wb = WB.build(wid, D.extent(we.r), D.REACH[we.style], D.plaza(we.r))
+		local specs = {}
+		for _, m in ipairs(wb.meta) do
+			if m.fields.interact == "specimen" then specs[m.fields.specimen] = (specs[m.fields.specimen] or 0) + 1 end
+		end
+		return specs
+	end
+	local mc_sp = vitrine_specimens("monoclinic_cube")
+	T.ok((mc_sp.gypsum or 0) >= 6 and not mc_sp.pyrite and not mc_sp.quartz and not mc_sp.calcite,
+		"monoclinic_cube vitrines all display gypsum (2/m)")
+	local oc_sp = vitrine_specimens("orthorhombic_cube")
+	T.ok((oc_sp.olivine or 0) >= 6 and not oc_sp.emerald and not oc_sp.pyrite,
+		"orthorhombic_cube vitrines all display olivine (mmm)")
+	local kal_sp = vitrine_specimens("kaleidoscope")
+	T.ok((kal_sp.halite or 0) >= 1 and (kal_sp.fluorite or 0) >= 1 and not kal_sp.pyrite and not kal_sp.quartz and not kal_sp.emerald,
+		"kaleidoscope vitrines display m-3m halite and fluorite")
+
+	-- 4. Clear sightlines on glide_hall (# Staggered Glide Pergolas at z=cz) and weave_tiles (# Interlaced Trellis Garden at x=745, dir="w"),
+	-- plus interior ceiling lanterns inside walled pavilions.
+	local gh = by_id.glide_hall
+	local ghb = D.extent(gh.r)
+	local gh_cz = math.floor((ghb.z0 + ghb.z1) / 2)
+	local gh_wb = WB.build("glide_hall", ghb, D.REACH[gh.style], D.plaza(gh.r))
+	local gh_stele_z
+	for _, s in ipairs(gh_wb.signs) do
+		if s.text:find("^# Staggered Glide Pergolas\n") then gh_stele_z = s.wall.z end
+	end
+	T.eq(gh_stele_z, gh_cz, "glide_hall stele centered at cz clear of pergola columns")
+
+	local wt = by_id.weave_tiles
+	local wtb = D.extent(wt.r)
+	local wt_wb = WB.build("weave_tiles", wtb, D.REACH[wt.style], D.plaza(wt.r))
+	local wt_map = {}
+	for _, p in ipairs(wt_wb.placements) do wt_map[p.x .. "," .. p.y .. "," .. p.z] = p.n end
+	local wt_stele
+	for _, s in ipairs(wt_wb.signs) do
+		if s.text:find("^# Interlaced Trellis Garden\n") then wt_stele = s end
+	end
+	T.ok(wt_stele and wt_stele.dir == "w" and wt_stele.wall.x == wtb.x1 + D.REACH[wt.style] + 4,
+		"weave_tiles stele placed on region-facing promenade side (x=745) facing west")
+	for dx = 1, 4 do
+		T.eq(wt_map[(wt_stele.wall.x - dx) .. ",2," .. wt_stele.wall.z], nil,
+			"weave_tiles stele has unobstructed 4-block promenade sightline")
+	end
+
+	-- Walled pavilion interior lanterns (e.g., monoclinic_cube Gypsum Conservatory has 4 y=h interior lanterns).
+	local mc = by_id.monoclinic_cube
+	local mcb = D.extent(mc.r)
+	local mc_wb = WB.build("monoclinic_cube", mcb, D.REACH[mc.style], D.plaza(mc.r))
+	local mc_cz = math.floor((mcb.z0 + mcb.z1) / 2)
+	local mc_pcx = mcb.cx - 30
+	local interior_lanterns = 0
+	for _, p in ipairs(mc_wb.placements) do
+		if p.n == "lantern" and p.y == 4 and math.abs(p.x - mc_pcx) <= 4 and math.abs(p.z - mc_cz) <= 4 then
+			interior_lanterns = interior_lanterns + 1
+		end
+	end
+	T.ok(interior_lanterns >= 4, "walled pavilion has interior ceiling lanterns (" .. interior_lanterns .. ")")
+
+	-- 5. worlds.lua consumes pre-cached live._world_extras and clears it without calling D.world_extras again.
+	local extra_calls = 0
+	local cached_ex = D.world_extras(mc.r, mc.style, mc.id)
+	local live_mc = { area = content.regions[8], region = mc.r, symbol = "2/m", _world_extras = cached_ex }
+	local mock_D = setmetatable({
+		world_extras = function(...)
+			extra_calls = extra_calls + 1
+			return D.world_extras(...)
+		end,
+	}, { __index = D })
+	local wcm = {
+		content = content, D = mock_D, L = L, GROUND_Y = 0, GUIDES = require("guides"),
+		regions = { live_mc }, on_build = {}, on_clear = {}, load_region = function() end,
+		world_box = function() return { min = { 0, 0, 0 }, size = { 10, 10, 10 } } end,
+		SG = { on_wall = function() end, place = function() end },
+	}
+	local wenv = setmetatable({ crystalminer = wcm, core = {
+		set_node = function() end,
+		get_node = function() return { name = "air", param2 = 0 } end,
+		get_meta = function() return { set_string = function() end } end,
+		get_objects_inside_radius = function() return {} end,
+	} }, { __index = _G })
+	setfenv(assert(loadfile("mods/crystalminer/worlds.lua")), wenv)()
+	wcm.on_build[1]()
+	T.eq(extra_calls, 0, "worlds.lua reuses live._world_extras without redundant D.world_extras call")
+	T.eq(live_mc._world_extras, nil, "worlds.lua clears live._world_extras after consumption to free memory")
+end)
+
 T.finish()

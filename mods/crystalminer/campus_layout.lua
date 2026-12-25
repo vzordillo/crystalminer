@@ -745,7 +745,7 @@ local function build_south_park(W)
 	-- Central 4mm crystal obelisk at (0, -90), rising to y = 10.
 	local obelisk_meta = {
 		interact = "specimen",
-		specimen = "amber",
+		specimen = "fluorite",
 		infotext = "Crystal Monument: Bragg Obelisk (click for mineral card)",
 	}
 	for dx = -1, 1 do
@@ -1271,8 +1271,8 @@ local function build_amphitheatre(W)
 			end
 		end
 	end
-	-- Rim lanterns along the upper parapet.
-	for _, pos in ipairs({ { -117, 73 }, { -112, 81 }, { -103, 86 }, { -89, 86 }, { -80, 81 }, { -75, 73 } }) do
+	-- Rim lanterns along the upper parapet (all resting solidly on y = 6 tier-6 marble parapet).
+	for _, pos in ipairs({ { -117, 73 }, { -112, 81 }, { -103, 87 }, { -89, 87 }, { -80, 81 }, { -75, 73 } }) do
 		W.set(pos[1], 7, pos[2], "lantern")
 	end
 	-- Approach path from East (West Park Spine) into Amphitheatre orchestra.
@@ -1644,10 +1644,15 @@ local function build_royal_library(W)
 		end
 		W.sign_wall((st.x0 + st.x1) / 2, 4.5, st.z, st.dir, "plaque", st.plaque, st.where)
 	end
-	-- Warm ground-floor aisle ceiling lanterns (strictly outside every plaque viewing corridor).
+	-- Warm ground-floor aisle & corner ceiling lanterns (strictly outside every 3-block plaque corridor,
+	-- atrium X=82..98 Z=-23..-7, and stairwell X=102..105 Z=-22..-17).
 	for _, lp in ipairs({
 		{ 84, -30 }, { 84, -25 }, { 84, -5 }, { 84, 0 },
 		{ 98, -30 }, { 98, -5 }, { 74, -19 }, { 74, -11 },
+		{ 74, -32 }, { 74, -27 }, { 74, -3 }, { 74, 2 },
+		{ 80, -32 }, { 80, 2 }, { 92, -32 }, { 92, 2 },
+		{ 100, -15 }, { 103, -31 }, { 103, -25 }, { 103, -5 }, { 103, 1 },
+		{ 106, -29 }, { 106, -15 }, { 106, -1 },
 	}) do
 		W.set(lp[1], 5, lp[2], "lantern")
 	end
@@ -1778,6 +1783,16 @@ local function build_royal_library(W)
 	W.lectern(77, 7, -20, "e", "hauy_dropped_calcite",      "Haüy's Dropped Calcite")
 	W.lectern(77, 7, -10, "e", "shechtman_impossible_spot", "Shechtman's Impossible Spot")
 
+	-- 2F Mezzanine ceiling lamps/lanterns at y = 13 (attached directly under y = 14 copper_roof, outside cupola).
+	for _, lp in ipairs({
+		{ 76, -30 }, { 84, -30 }, { 92, -30 }, { 100, -30 }, { 105, -28 },
+		{ 76, -24 }, { 76, -15 }, { 76, -6 },
+		{ 103, -24 }, { 103, -15 }, { 103, -6 },
+		{ 76, 0 }, { 84, 0 }, { 92, 0 }, { 100, 0 }, { 105, -2 },
+	}) do
+		W.set(lp[1], 13, lp[2], "lantern")
+	end
+
 	-- Library signs (exterior entrance banner + rare folio frieze plaque).
 	W.sign_wall(72, 5.5, -15.5, "w", "banner", "# ROYAL CRYSTALLOGRAPHIC LIBRARY\nTwo floors · Six stacks · Click shelves to read", "library entrance banner")
 	W.sign_wall(80, 10.5, 2, "s", "plaque",
@@ -1856,11 +1871,14 @@ local function build_observatory(W)
 		end
 	end
 
-	-- Stepped patinated copper_roof dome (y = 11..21) pierced by exact 4-fold Laue skylight.
+	-- Stepped patinated copper_roof dome (y = 11..21) pierced by exact 4-fold Laue skylight
+	-- (annular inner radius overlaps rd_next + 0.45 at y + 1 so zero sky gaps or floating crowns occur).
 	for y = 11, 21 do
 		local frac = (y - 10) / 11
 		local rd = R * math.sqrt(math.max(0, 1 - frac * frac * 0.90))
-		local inner = y == 21 and 0 or math.max(0, rd - 1.55)
+		local next_frac = (y - 9) / 11
+		local rd_next = (y < 21) and (R * math.sqrt(math.max(0, 1 - next_frac * next_frac * 0.90))) or 0
+		local inner = (y == 21) and 0 or math.max(0, math.min(rd - 1.55, rd_next + 0.15))
 		for dx = -16, 16 do
 			for dz = -16, 16 do
 				local r = math.sqrt(dx * dx + dz * dz)
@@ -1897,12 +1915,15 @@ local function build_observatory(W)
 	W.set(cx, 4, cz, "crystal_amber")
 	W.meta(cx, 3, cz, diff_meta)
 	W.meta(cx, 4, cz, diff_meta)
-	-- Vertical goniometer cradle arc along E-W plane.
+	-- Vertical goniometer cradle arc along E-W plane (100% face-connected).
 	for _, sx in ipairs({ -3, 3 }) do
 		W.set(cx + sx, 1, cz, "slate")
-		for y = 2, 5 do W.set(cx + sx, y, cz, "wood_beam") end
+		for y = 2, 6 do W.set(cx + sx, y, cz, "wood_beam") end
 	end
-	for _, sx in ipairs({ -2, 2 }) do W.set(cx + sx, 6, cz, "wood_beam") end
+	for _, sx in ipairs({ -2, 2 }) do
+		W.set(cx + sx, 6, cz, "wood_beam")
+		W.set(cx + sx, 7, cz, "slate")
+	end
 	for dx = -1, 1 do W.set(cx + dx, 7, cz, "slate") end
 	W.set(cx, 6, cz, "lantern")
 	-- Collimator source arm (-X) & detector arm (+X).
@@ -2000,7 +2021,8 @@ local function build_hauy_courtyard(W)
 		end
 	end
 
-	-- Stepped rhombohedral / octahedral Calcite Fountain centered at (98, -52).
+	-- Stepped 4mm marble fountain basin centered at (98, -52) crowning a true [111] -3m
+	-- rhombohedral Calcite crystal centerpiece (exact point group -3m, order 12!).
 	for dx = -5, 5 do
 		for dz = -5, 5 do
 			local x, z = cx + dx, cz + dz
@@ -2015,36 +2037,37 @@ local function build_hauy_courtyard(W)
 			end
 		end
 	end
+	for dx = -1, 1 do
+		for dz = -1, 1 do
+			if math.abs(dx) + math.abs(dz) <= 1 then
+				W.set(cx + dx, 1, cz + dz, "marble")
+			end
+		end
+	end
+	W.set(cx, 2, cz, "marble")
+	W.set(cx, 3, cz, "marble")
 	local calcite_meta = {
 		interact = "specimen",
 		specimen = "calcite",
-		infotext = "Calcite Cleavage Fountain (-3m) (click for mineral card)",
+		infotext = "Calcite Cleavage Rhombohedron (-3m along [111]) in 4mm Basin (click for mineral card)",
 	}
+	-- Exact 39-block, 6-face-connected [111] -3m rhombohedron centered at (cx, 5, cz):
+	-- |2x - y - z| <= 3, |-x + 2y - z| <= 3, |-x - y + 2z| <= 3, |x + y + z| <= 4.
 	for dx = -2, 2 do
-		for dz = -2, 2 do
-			if math.abs(dx) + math.abs(dz) <= 2 then
-				W.set(cx + dx, 1, cz + dz, "marble")
-				if math.abs(dx) + math.abs(dz) <= 1 then
-					W.set(cx + dx, 2, cz + dz, "calcite_snow")
-					W.meta(cx + dx, 2, cz + dz, calcite_meta)
+		for dy = -2, 2 do
+			for dz = -2, 2 do
+				if math.abs(2 * dx - dy - dz) <= 3
+					and math.abs(-dx + 2 * dy - dz) <= 3
+					and math.abs(-dx - dy + 2 * dz) <= 3
+					and math.abs(dx + dy + dz) <= 4 then
+					local polar = math.abs(dx + dy + dz) >= 3
+					local mat = polar and "crystal_block_cyan" or "calcite_snow"
+					W.set(cx + dx, 5 + dy, cz + dz, mat)
+					W.meta(cx + dx, 5 + dy, cz + dz, calcite_meta)
 				end
 			end
 		end
 	end
-	for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
-		W.set(cx + d[1], 3, cz + d[2], "crystal_block_cyan")
-		W.meta(cx + d[1], 3, cz + d[2], calcite_meta)
-		W.set(cx + d[1], 4, cz + d[2], "crystal_cyan")
-		W.meta(cx + d[1], 4, cz + d[2], calcite_meta)
-	end
-	for y = 3, 5 do
-		W.set(cx, y, cz, y == 4 and "calcite_snow" or "crystal_block_amber")
-		W.meta(cx, y, cz, calcite_meta)
-	end
-	W.set(cx, 6, cz, "crystal_block_cyan")
-	W.meta(cx, 6, cz, calcite_meta)
-	W.set(cx, 7, cz, "crystal_cyan")
-	W.meta(cx, 7, cz, calcite_meta)
 
 	-- 4 Specimen Vitrines in the diagonal bays + wooden benches + perimeter greenery.
 	W.vitrine(84, -45, "cyan",    "calcite",  "Calcite (-3m)")
@@ -2075,7 +2098,7 @@ local function build_hauy_courtyard(W)
 	end
 
 	W.stele(88, -52, "w",
-		"# Haüy Cleavage Courtyard\nCalcite breaks into identical rhombohedra (-3m)",
+		"# Calcite Cleavage Fountain\n[111] -3m rhombohedron in a 4mm basin · Click crystal",
 		"hauy cleavage courtyard plaque")
 end
 
@@ -2413,16 +2436,16 @@ local function build_north_promenade(W)
 		W.set(pmx, 3, 112, "crystal_cyan")
 	end
 
-	-- 3 Outdoor Crystal Monuments: (-32, 114) emerald, (0, 118) amber, (32, 114) purple (amethyst quartz).
+	-- 3 Outdoor Monuments: (-32, 114) emerald, (0, 118) amorphous amber mineraloid, (32, 114) amethyst quartz.
 	build_monument(W, -32, 114, "emerald", false, "emerald", "Crystal Monument: Emerald")
-	build_monument(W, 0,   118, "amber",   true,  "amber",   "Crystal Monument: Golden Unit Cell")
+	build_monument(W, 0,   118, "amber",   true,  "amber",   "Amber Monument (Amorphous Mineraloid)")
 	build_monument(W, 32,  114, "purple",  false, "quartz",  "Crystal Monument: Amethyst Quartz")
 
 	W.sign_wall(-32, 1.32, 112, "s", "plaque",
 		"# Emerald Monument (6/mmm)\nHexagonal beryl prism · Click crystal for card",
 		"north monument emerald")
 	W.sign_wall(0, 1.32, 115, "s", "plaque",
-		"# The Golden Unit Cell\nPeriodic order in blocks · Click crystal for card",
+		"# Amber Monument (Mineraloid)\nAmorphous resin: no lattice · Contrast quartz & emerald",
 		"north monument amber")
 	W.sign_wall(32, 1.32, 112, "s", "plaque",
 		"# Amethyst Quartz (3₁ / 3₂)\nChiral crystal helices · Click crystal for card",

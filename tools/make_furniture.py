@@ -1,4 +1,5 @@
 """Textures for the museum's furniture: carpet, marble plinths, plant pots, plants and brass."""
+import math
 import os
 import random
 
@@ -24,10 +25,27 @@ def main():
         d.point([(i + 1, 3), (i + 3, 11)], fill=(212, 176, 84, 255))
     carpet.save(os.path.join(OUT, "crystalminer_carpet.png"))
 
-    marble = noise((232, 230, 224), 6, 2)
-    d = ImageDraw.Draw(marble)
-    d.line([(0, 4), (5, 7), (9, 6), (15, 11)], fill=(180, 178, 172, 255))
-    d.line([(3, 15), (7, 12), (12, 14)], fill=(190, 188, 182, 255))
+    # Seamlessly tileable Carrara marble (period-16 trigonometric veining, zero tile-edge hair seams).
+    marble = Image.new("RGBA", (16, 16))
+    rnd_m = random.Random(2)
+    m_grid = [[rnd_m.uniform(-3.5, 3.5) for _ in range(16)] for _ in range(16)]
+    for y in range(16):
+        for x in range(16):
+            # Smooth 2x2 wrapped noise + exact period-16 abs(sin(pi * (...) / 16)) marble veins.
+            k = 0.5 * m_grid[y][x] + 0.25 * m_grid[y][(x + 1) % 16] + 0.25 * m_grid[(y + 1) % 16][x]
+            tau = 2.0 * math.pi
+            v1 = abs(math.sin(math.pi * (x + y) / 16.0 + 0.42 * math.sin(tau * y / 16.0)))
+            v2 = abs(math.sin(math.pi * (x - 2 * y) / 16.0 + 0.35 * math.cos(tau * x / 16.0)))
+            vein = 0.0
+            if v1 < 0.22:
+                vein = max(vein, (1.0 - v1 / 0.22) * 38.0)
+            if v2 < 0.14:
+                vein = max(vein, (1.0 - v2 / 0.14) * 22.0)
+            cloud = 3.5 * math.sin(tau * x / 16.0) * math.cos(tau * y / 16.0)
+            r = max(0, min(255, int(round(234 - vein + cloud + k))))
+            g = max(0, min(255, int(round(232 - vein + cloud + k))))
+            b = max(0, min(255, int(round(226 - vein * 0.92 + cloud + k))))
+            marble.putpixel((x, y), (r, g, b, 255))
     marble.save(os.path.join(OUT, "crystalminer_marble.png"))
 
     noise((178, 92, 52), 10, 3).save(os.path.join(OUT, "crystalminer_pot.png"))

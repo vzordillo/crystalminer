@@ -276,20 +276,20 @@ local function layout_centred(f, text)
 	h = math.min(h, f.maxh)
 	local y = math.floor((h - f.bar - content) / 2)
 	if f.minh == f.maxh then y = math.max(0, y) end
-	local parts = {}
+	local parts, title_parts, sub_parts = {}, {}, {}
 	for _, l in ipairs(tlines) do
 		if l.w > maxw then fits = false end
-		draw_line(parts, tset, l.cps, (f.w - l.w) / 2, y)
+		draw_line(parts, tset, l.cps, (f.w - l.w) / 2, y, title_parts)
 		y = y + M[tset].lh
 	end
 	y = y + gap
 	for _, l in ipairs(slines) do
 		if l.w > maxw then fits = false end
-		draw_line(parts, f.sub, l.cps, (f.w - l.w) / 2, y)
+		draw_line(parts, f.sub, l.cps, (f.w - l.w) / 2, y, sub_parts)
 		y = y + M[f.sub].lh
 	end
 	if y + f.bar > h then fits = false end
-	return parts, h, fits
+	return parts, h, fits, title_parts, sub_parts
 end
 
 SG.GLOW = { day = 5, night = 9, picture_day = 4, picture_night = 7 }
@@ -305,27 +305,28 @@ end
 --- Computes glyph layout for a sign format and text without theme/tier decoration.
 function SG.layout(format, text)
 	local f = SG.FORMATS[format]
-	local parts, h, fits, rule_pos, text_parts, meta_parts
+	local parts, h, fits, rule_pos, text_parts, meta_parts, sub_parts
 	if f.centred then
-		parts, h, fits = layout_centred(f, text)
-		text_parts, meta_parts = parts, {}
+		parts, h, fits, text_parts, sub_parts = layout_centred(f, text)
+		meta_parts = {}
 	else
 		for _, body in ipairs(f.body) do
 			parts, h, fits, rule_pos, text_parts, meta_parts = layout_block(f, text, body)
 			if fits then break end
 		end
 	end
-	return parts, h, fits, rule_pos, text_parts, meta_parts
+	return parts, h, fits, rule_pos, text_parts, meta_parts, sub_parts
 end
 
 --- Texture string for a sign, whether the text fitted, and the size in px.
 -- opts.tier (1 to 4) colours the side bar of a panel or plaque (or bottom bar of a banner).
 -- opts.theme == "night" builds a Luanti-native adaptive obsidian-navy night texture with
--- luminous champagne-ivory body/title text and glowing cyan meta lines (zero extra glyph PNGs).
+-- luminous champagne-ivory body/title text, warm champagne-gold centred subtitles, and glowing
+-- cyan meta lines (zero extra glyph PNGs).
 -- Daylight (default) always returns a pure [combine:... recipe for web/cmdump compatibility.
 function SG.texture(format, text, opts)
 	local f = SG.FORMATS[format]
-	local parts, h, fits, rule_pos, text_parts, meta_parts = SG.layout(format, text)
+	local parts, h, fits, rule_pos, text_parts, meta_parts, sub_parts = SG.layout(format, text)
 	local tier_parts = {}
 	if opts and opts.tier and f.bar == "left" then
 		local t = math.min(opts.tier, 4)
@@ -349,6 +350,9 @@ function SG.texture(format, text, opts)
 		end
 		if #text_parts > 0 then
 			layers[#layers + 1] = "([combine:" .. size .. ":" .. table.concat(text_parts, ":") .. "^[colorize:#F5F0E4:255)"
+		end
+		if sub_parts and #sub_parts > 0 then
+			layers[#layers + 1] = "([combine:" .. size .. ":" .. table.concat(sub_parts, ":") .. "^[colorize:#D8C49A:255)"
 		end
 		if #meta_parts > 0 then
 			layers[#layers + 1] = "([combine:" .. size .. ":" .. table.concat(meta_parts, ":") .. "^[colorize:#7ADCE6:255)"

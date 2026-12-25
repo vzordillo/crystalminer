@@ -165,10 +165,11 @@ end
 
 local function solid_lower_bay(x, z)
 	if z == Z0 then
-		return (x >= -8 and x <= 10) or (x >= -52 and x <= -36) or (x >= 33 and x <= 47)
+		return (x >= -8 and x <= 10) or (x >= -19 and x <= -14) or (x >= 13 and x <= 18)
+			or (x >= -52 and x <= -36) or (x >= 33 and x <= 47)
 	end
 	if x == X0 then
-		return z >= 0 and z <= 56
+		return z >= 0 and z <= 58
 	end
 	return false
 end
@@ -347,6 +348,8 @@ local function hauy_model(cx, cz)
 			for z = cz - 1, cz + 1 do set(x, y, z, "crystalminer:marble") end
 		end
 	end
+	-- Carved 3-wide marble frontispiece backing the south plinth plaque (zero overhang above y = 1).
+	for x = cx - 1, cx + 1 do set(x, GROUND + 2, cz - 1, "crystalminer:marble") end
 end
 L.HAUY = { x = -38, z = 20 }
 
@@ -382,22 +385,60 @@ function L.portal_text(live)
 end
 
 local function build_portals()
-	for _, p in ipairs(portals()) do
+	local plist = portals()
+	local function write_portal_nodes()
+		for _, p in ipairs(plist) do
+			local x, z = p.x, L.PORTAL_Z
+			local tier = math.max(1, math.min(p.live.area.tier, 4))
+			-- An alcove: two pillars with slate bases, a glowing tier lintel, slate cap and portal pad.
+			set(x - 2, GROUND + 1, z + 1, "crystalminer:slate")
+			set(x + 2, GROUND + 1, z + 1, "crystalminer:slate")
+			for y = GROUND + 2, GROUND + 4 do
+				set(x - 2, y, z + 1, "crystalminer:pillar")
+				set(x + 2, y, z + 1, "crystalminer:pillar")
+			end
+			for xx = x - 2, x + 2 do
+				set(xx, GROUND + 5, z + 1, "crystalminer:tier_lamp_" .. tier)
+				set(xx, GROUND + 6, z + 1, "crystalminer:slate")
+			end
+			set(x, GROUND, z, "crystalminer:border_" .. tier)
+			set(x, GROUND + 1, z, "crystalminer:teleporter")
+		end
+		-- Projecting limestone pier dividers separating Tiers 1, 2, 3, and 4 along the north wall.
+		for _, bx in ipairs({ -33, -13, 12 }) do
+			for y = GROUND + 1, TOP do
+				local name = (y == 1 or y == 6 or y == 9 or y == 18) and "crystalminer:slate" or "crystalminer:stone_brick"
+				set(bx, y, L.PORTAL_Z + 1, name)
+				set(bx, y, L.PORTAL_Z + 2, name)
+			end
+		end
+	end
+
+	if core.get_voxel_manip and core.get_content_id and rawget(_G, "VoxelArea") then
+		local vm = core.get_voxel_manip()
+		local emin, emax = vm:read_from_map(
+			{ x = X0, y = GROUND, z = L.PORTAL_Z },
+			{ x = X1, y = TOP, z = L.PORTAL_Z + 2 }
+		)
+		vm_area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
+		vm_data = vm:get_data(vm_data_buf)
+		local has_p2 = vm.get_param2_data and vm.set_param2_data
+		vm_p2 = has_p2 and vm:get_param2_data(vm_p2_buf) or nil
+		vm_cids = {}
+
+		write_portal_nodes()
+
+		vm:set_data(vm_data)
+		if vm_p2 then vm:set_param2_data(vm_p2) end
+		vm:write_to_map(true)
+		vm_area, vm_data, vm_p2, vm_cids = nil, nil, nil, nil
+		vm_data_buf, vm_p2_buf = {}, {}
+	else
+		write_portal_nodes()
+	end
+
+	for _, p in ipairs(plist) do
 		local x, z = p.x, L.PORTAL_Z
-		local tier = math.max(1, math.min(p.live.area.tier, 4))
-		-- An alcove: two pillars with slate bases, a glowing tier lintel, slate cap and portal pad.
-		set(x - 2, GROUND + 1, z + 1, "crystalminer:slate")
-		set(x + 2, GROUND + 1, z + 1, "crystalminer:slate")
-		for y = GROUND + 2, GROUND + 4 do
-			set(x - 2, y, z + 1, "crystalminer:pillar")
-			set(x + 2, y, z + 1, "crystalminer:pillar")
-		end
-		for xx = x - 2, x + 2 do
-			set(xx, GROUND + 5, z + 1, "crystalminer:tier_lamp_" .. tier)
-			set(xx, GROUND + 6, z + 1, "crystalminer:slate")
-		end
-		set(x, GROUND, z, "crystalminer:border_" .. tier)
-		set(x, GROUND + 1, z, "crystalminer:teleporter")
 		local meta = core.get_meta({ x = x, y = GROUND + 1, z = z })
 		meta:set_string("target", p.live.area.id)
 		meta:set_string("infotext", "Portal to " .. p.live.area.name .. " (punch it)")
@@ -405,14 +446,6 @@ local function build_portals()
 		-- pillars frame it instead of hiding its edges.
 		SG.on_wall({ x = x, y = GROUND + 3, z = z + 1 }, "s", "plaque", L.portal_text(p.live), nil,
 			{ tier = p.live.area.tier })
-	end
-	-- Projecting limestone pier dividers separating Tiers 1, 2, 3, and 4 along the north wall.
-	for _, bx in ipairs({ -33, -13, 12 }) do
-		for y = GROUND + 1, TOP do
-			local name = (y == 1 or y == 6 or y == 9 or y == 18) and "crystalminer:slate" or "crystalminer:stone_brick"
-			set(bx, y, L.PORTAL_Z + 1, name)
-			set(bx, y, L.PORTAL_Z + 2, name)
-		end
 	end
 end
 
@@ -472,7 +505,7 @@ local function build_signs()
 		SG.place_picture({ x = (west and X0 or -16) + d * 0.52, y = GROUND + 6.5, z = slots[k] }, west and "e" or "w",
 			"crystalminer_hist_" .. h.year .. ".png", 3.6, 2.7)
 	end
-	SG.on_wall({ x = L.HAUY.x, y = GROUND + 1.25, z = L.HAUY.z - 1 }, "s", "plaque",
+	SG.on_wall({ x = L.HAUY.x, y = GROUND + 1.32, z = L.HAUY.z - 1 }, "s", "plaque",
 		"# Haüy's idea, in blocks\nIdentical cubes, stacked, make an octahedron with stepped faces. From far away the steps vanish and the faces look flat.")
 	-- Gallery 3 and the Portal Hall.
 	SG.on_wall({ x = 40, y = GROUND + 4.5, z = -4 }, "n", "board", LB.gallery3)

@@ -77,8 +77,9 @@ def hauy(path):
     n = 3
     blocks = [(x, y, z, (230, 220, 200)) for x in range(-n, n + 1) for y in range(-n, n + 1) for z in range(-n, n + 1)
               if abs(x) + abs(y) + abs(z) <= n]
-    pts = [iso((b[0] + s, b[1] + s, b[2] + s)) for b in blocks for s in (-.5, .5)]
-    fr = Frame(pts, (130, 44, 380, H - 80))
+    pts = [iso((b[0] + sx, b[1] + sy, b[2] + sz))
+           for b in blocks for sx in (-.5, .5) for sy in (-.5, .5) for sz in (-.5, .5)]
+    fr = Frame(pts, (130, 46, 380, H - 76))
     draw_cubes(d, fr, blocks)
     note(d, "Haüy: identical small units stacked in steps make the flat faces of a crystal.\n"
             "Seen from far away, the steps vanish.", H - 52)

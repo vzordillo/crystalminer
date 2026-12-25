@@ -205,8 +205,8 @@ T.run("every placed town/mine node stays strictly inside TL.BOXES and uses only 
 	T.ok((counts["crystalminer:crystal_ore_emerald"] or 0) >= 50, "Emerald ore veins")
 	T.ok((counts["crystalminer:pine_bark"] or 0) >= 80, "Pine trees across town")
 	T.ok(#plan.doors >= 16, "8 Academic Townhouses with double clickable doors (" .. #plan.doors .. " leaves)")
-	-- Verify heights of signature towers (Clock Tower 24, NW Lookout 22, NE Bell Tower 26).
-	T.eq(node_at(0, 24, -170), "crystalminer:crystal_amber", "Octahedral Clock Tower apex at y=24")
+	-- Verify heights of signature towers (Clock Tower 26 m-3m crown, NW Lookout 22, NE Bell Tower 26).
+	T.eq(node_at(0, 26, -170), "crystalminer:crystal_block_amber", "Octahedral Clock Tower m-3m crown apex at y=26")
 	T.eq(node_at(-155, 22, 103), "crystalminer:crystal_cyan", "NW Lookout Tower beacon at y=22")
 	T.eq(node_at(156, 26, 76), "crystalminer:crystal_emerald", "NE Crystal Bell Tower peak at y=26")
 end)
@@ -665,6 +665,99 @@ T.run("town.lua wires 7 extra_boxes, VoxelManip (including negative Y), doors, l
 		T.eq(got_pitch, 0, id .. " pitch")
 	end
 	T.eq(cm.on_teleport[1]("tester", "unknown_town_spot", {}), false, "unknown /goto returns false")
+end)
+
+---------------------------------------------------------------------------- 7. 3D Structural Grounding, Clock Tower m-3m Crown, Sightlines & Lighting
+
+T.run("zero floating 3D components, m-3m Clock Tower octahedral crown, clear Synchrotron/Geode sightlines, and interior lighting", function()
+	-- 1. Zero floating 3D components across all surface & underground nodes in town_layout.
+	local solid_map = {}
+	for _, n in ipairs(plan.nodes) do
+		if n.name ~= "air" then
+			solid_map[vkey(n.x, n.y, n.z)] = n.name
+		end
+	end
+	local visited, floating = {}, 0
+	local dirs6 = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }
+	for k in pairs(solid_map) do
+		if not visited[k] then
+			local q, head, grounded = { k }, 1, false
+			visited[k] = true
+			while head <= #q do
+				local cur = q[head]
+				head = head + 1
+				local x, y, z = cur:match("^(-?%d+),(-?%d+),(-?%d+)$")
+				x, y, z = tonumber(x), tonumber(y), tonumber(z)
+				if y == 0 then grounded = true end
+				for _, d in ipairs(dirs6) do
+					local nx, ny, nz = x + d[1], y + d[2], z + d[3]
+					local nk = vkey(nx, ny, nz)
+					if not plan.node_map[nk] and ny <= 0 then
+						grounded = true
+					end
+					if solid_map[nk] and not visited[nk] then
+						visited[nk] = true
+						q[#q + 1] = nk
+					end
+				end
+			end
+			if not grounded then floating = floating + 1 end
+		end
+	end
+	T.eq(floating, 0, "0 floating 3D components across all 7 town & mine boxes")
+
+	-- 2. Clock Tower spire topped by an exact 25-block |dx|+|dy|+|dz| <= 2 octahedral crystal crown (m-3m, order 48).
+	local crown_keys, crown_count = {}, 0
+	for dx = -3, 3 do
+		for dy = -2, 3 do
+			for dz = -3, 3 do
+				local x, y, z = dx, 24 + dy, -170 + dz
+				if node_at(x, y, z) == "crystalminer:crystal_block_amber" then
+					crown_count = crown_count + 1
+					crown_keys[(2 * x + 1) .. "," .. (2 * y + 1) .. "," .. (2 * z + 1)] = "crystal_block_amber"
+				end
+			end
+		end
+	end
+	T.eq(crown_count, 25, "Octahedral Clock Tower crown has 25 crystal_block_amber voxels")
+	local crown_det = S.detect(crown_keys)
+	T.eq(S.identify(crown_det).symbol, "m-3m", "Octahedral Clock Tower crown exact m-3m symmetry")
+	T.eq(#crown_det.ops, 48, "Octahedral Clock Tower crown order 48")
+	T.eq(node_at(0, 1, -170), "crystalminer:slate_pillar", "Clock Tower central shaft grounded at y=1")
+
+	-- 3. Synchrotron Control Atrium lectern moved out of masonry wall to (3, 1, 154) with clear air above and in front.
+	T.eq(node_at(3, 1, 154), "crystalminer:lectern", "Synchrotron lectern at (3,1,154)")
+	T.eq(node_at(3, 2, 154), "air", "open air directly above Synchrotron lectern at (3,2,154)")
+	T.eq(node_at(2, 1, 154), "air", "reader feet clear in front of Synchrotron lectern at (2,1,154)")
+	T.eq(node_at(2, 2, 154), "air", "reader head clear in front of Synchrotron lectern at (2,2,154)")
+
+	-- 4. East Geode Crossroads bollard shifted to x=81 so x=82 sightline to # East Geode Crossroads is unobstructed.
+	T.eq(node_at(81, -18, -73), "crystalminer:slate", "East Geode Crossroads bollard base at (81,-18,-73)")
+	T.eq(node_at(81, -17, -73), "crystalminer:lantern", "East Geode Crossroads bollard lantern at (81,-17,-73)")
+	T.eq(node_at(82, -18, -73), "air", "clear plaque sightline at (82,-18,-73)")
+	T.eq(node_at(82, -17, -73), "air", "clear plaque sightline at (82,-17,-73)")
+
+	-- 5. Key structural seals & mounted lighting checks (Bell Tower, Headframe, Lookout, Townhouses, Glasshouse, Guild Hall, Mine Hub).
+	T.ok(is_solid_floor(node_at(151, 5, 76)) and is_solid_floor(node_at(156, 5, 71)),
+		"Crystal Bell Tower y=5 collar slab sealed")
+	T.eq(node_at(144, 18, -77), "crystalminer:wood_beam", "Mine Headframe y=18 spanning girder")
+	T.eq(node_at(146, -13, -76), "air", "removed floating mid-shaft lamp at (146,-13,-76)")
+	T.eq(node_at(142, -13, -76), "crystalminer:lamp", "Mine Hub portal lintel lamp mounted at (142,-13,-76)")
+	T.eq(node_at(-157, 16, 105), "crystalminer:plaza", "West Lookout Tower y=16 deck supports NW pillar")
+	T.eq(node_at(-157, 20, 105), "crystalminer:copper_roof", "West Lookout Tower 5x5 y=20 roof covers NW pillar")
+	T.eq(node_at(-109, 4, -171), "crystalminer:wood_beam", "Townhouse porch lantern bracket at y=4")
+	T.eq(node_at(-108, 8, -162), "crystalminer:lamp", "Townhouse 2F tie-beam interior lamp at y=8")
+	T.eq(node_at(-150, 11, -78), "crystalminer:post", "Glasshouse ridge lantern suspension rod")
+	T.eq(node_at(133, -17, -81), "crystalminer:lantern", "Mine Hub south perimeter bollard lantern along z=-81")
+	T.eq(node_at(137, -13, -81), "crystalminer:lamp", "Mine Hub south ceiling lamp along z=-81")
+	local guild_lights = 0
+	for _, gx in ipairs({ 140, 148, 156 }) do
+		for _, gz in ipairs({ -110, -103, -96 }) do
+			local gn = node_at(gx, 7, gz)
+			if gn == "crystalminer:lamp" or gn == "crystalminer:lantern" then guild_lights = guild_lights + 1 end
+		end
+	end
+	T.eq(guild_lights, 9, "Mineralogy Guild Hall upgraded 3x3 ceiling light grid")
 end)
 
 T.finish()

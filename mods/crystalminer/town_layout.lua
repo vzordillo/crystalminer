@@ -432,7 +432,7 @@ local function build_clock_tower(W)
 					local mat = "stone_brick"
 					if corner then mat = "slate_pillar"
 					elseif y == 1 or y == 4 then mat = "slate"
-					elseif (adx == 4 and adz == 0 and y >= 2 and y <= 3) then mat = "limestone_raw"
+					elseif ((adx == 4 and adz == 0) or (adz == 4 and adx == 0)) and y >= 2 and y <= 3 then mat = "limestone_raw"
 					end
 					W.set(x, y, z, mat)
 				end
@@ -442,7 +442,13 @@ local function build_clock_tower(W)
 			end
 		end
 	end
-	W.set(cx, 2, cz, "lamp")
+	-- Continuous grounded central shaft column (y = 1..18) integrating internal lancet & dial lamps.
+	for y = 1, 18 do
+		if y ~= 4 then
+			local is_lamp = (y == 8 or y == 12 or y == 16 or y == 17)
+			W.set(cx, y, cz, is_lamp and "lamp" or "slate_pillar")
+		end
+	end
 
 	-- Mid tower shaft (y = 5..14), chamfered octagonal stone & limestone shaft with lit lancets.
 	for y = 5, 14 do
@@ -467,7 +473,6 @@ local function build_clock_tower(W)
 				end
 			end
 		end
-		if y == 8 or y == 12 then W.set(cx, y, cz, "lamp") end
 	end
 
 	-- Clock Belfry (y = 15..18) with 4 glowing clock_face dials on all 4 cardinal facades!
@@ -500,15 +505,13 @@ local function build_clock_tower(W)
 			end
 		end
 	end
-	W.set(cx, 16, cz, "lamp")
-	W.set(cx, 17, cz, "lamp")
 
-	-- Stepped Octahedral Verdigris Copper Spire (y = 19..24) + amber crystal finial.
+	-- Stepped Verdigris Copper Spire (y = 19..21) topped by an exact |dx|+|dy|+|dz| <= 2
+	-- octahedral m-3m amber crystal crown finial centered at (cx, 24, cz) (y = 22..26)!
 	local spire = {
 		{ y = 19, r = 3, lim = 5 },
 		{ y = 20, r = 2, lim = 3 },
 		{ y = 21, r = 2, lim = 2 },
-		{ y = 22, r = 1, lim = 1 },
 	}
 	for _, s in ipairs(spire) do
 		for dx = -s.r, s.r do
@@ -519,13 +522,20 @@ local function build_clock_tower(W)
 			end
 		end
 	end
-	W.set(cx, 23, cz, "crystal_block_amber")
-	W.set(cx, 24, cz, "crystal_amber")
+	for dx = -2, 2 do
+		for dy = -2, 2 do
+			for dz = -2, 2 do
+				if math.abs(dx) + math.abs(dy) + math.abs(dz) <= 2 then
+					W.set(cx + dx, 24 + dy, cz + dz, "crystal_block_amber")
+				end
+			end
+		end
+	end
 
 	-- North & South base plaques (solid backing at Z = -166 and Z = -174, 2+ blocks clear air in front;
 	-- Horatio stands clear at (0, 1, -163)).
 	W.sign_wall(0, 2.5, -166, "n", "plaque",
-		"# Octahedral Clock Tower\n4-fold dials · Talk to Clockmaker Horatio",
+		"# Octahedral Clock Tower\nOctahedral m-3m crown · 4-fold dials · Ask Horatio",
 		"clock tower north plaque")
 	W.sign_wall(0, 2.5, -174, "s", "plaque",
 		"# Symmetry Market Square\nSix craft stalls · Crystal Canal to the north",
@@ -632,7 +642,7 @@ local function build_townhouse(W, x0, x1, z0, z1, door_side, style)
 		W.set(chx + 1, y, chz, y == 15 and "slate" or "brick_warm")
 	end
 
-	-- Clickable double entry door + threshold + entrance lantern on door_side.
+	-- Clickable double entry door + threshold + bracketed entrance lantern on door_side.
 	if door_side == "e" then
 		W.door(x1, 1, mz, "z", false, "townhouse")
 		W.door(x1, 1, mz + 1, "z", true, "townhouse")
@@ -640,6 +650,7 @@ local function build_townhouse(W, x0, x1, z0, z1, door_side, style)
 		W.set(x1, 3, mz + 1, "roof_glass")
 		W.set(x1 + 1, 0, mz, "plaza")
 		W.set(x1 + 1, 0, mz + 1, "plaza")
+		W.set(x1 + 1, 4, mz - 1, "wood_beam")
 		W.set(x1 + 1, 3, mz - 1, "lantern")
 		W.set(x1 + 1, 1, mz - 3, "flower_pink")
 		W.set(x1 + 1, 1, mz + 4, "flower_blue")
@@ -650,6 +661,7 @@ local function build_townhouse(W, x0, x1, z0, z1, door_side, style)
 		W.set(x0, 3, mz + 1, "roof_glass")
 		W.set(x0 - 1, 0, mz, "plaza")
 		W.set(x0 - 1, 0, mz + 1, "plaza")
+		W.set(x0 - 1, 4, mz - 1, "wood_beam")
 		W.set(x0 - 1, 3, mz - 1, "lantern")
 		W.set(x0 - 1, 1, mz - 3, "flower_white")
 		W.set(x0 - 1, 1, mz + 4, "flower_pink")
@@ -660,6 +672,7 @@ local function build_townhouse(W, x0, x1, z0, z1, door_side, style)
 		W.set(mx + 1, 3, z1, "roof_glass")
 		W.set(mx, 0, z1 + 1, "plaza")
 		W.set(mx + 1, 0, z1 + 1, "plaza")
+		W.set(mx - 1, 4, z1 + 1, "wood_beam")
 		W.set(mx - 1, 3, z1 + 1, "lantern")
 		W.set(mx - 3, 1, z1 + 1, "flower_blue")
 		W.set(mx + 4, 1, z1 + 1, "flower_white")
@@ -670,12 +683,13 @@ local function build_townhouse(W, x0, x1, z0, z1, door_side, style)
 		W.set(mx + 1, 3, z0, "roof_glass")
 		W.set(mx, 0, z0 - 1, "plaza")
 		W.set(mx + 1, 0, z0 - 1, "plaza")
+		W.set(mx - 1, 4, z0 - 1, "wood_beam")
 		W.set(mx - 1, 3, z0 - 1, "lantern")
 		W.set(mx - 3, 1, z0 - 1, "flower_pink")
 		W.set(mx + 4, 1, z0 - 1, "flower_white")
 	end
 
-	-- Furnished Ground Floor interior: woven rug, study table + 2 chairs, bookshelves, lamps.
+	-- Furnished Ground Floor & 2F warm lighting: woven rug, study table + 2 chairs, bookshelves, lamps.
 	for x = mx - 2, mx + 2 do
 		for z = mz - 1, mz + 1 do
 			W.set(x, 1, z, rug_mat)
@@ -687,6 +701,14 @@ local function build_townhouse(W, x0, x1, z0, z1, door_side, style)
 	W.set(mx, 4, mz, "lamp")
 	W.set(mx - 3, 4, mz, "lantern")
 	W.set(mx + 3, 4, mz, "lantern")
+	-- 2F warm interior lighting behind y = 6..7 windows (ceiling tie-beam + floor lanterns).
+	for z = z0 + 1, z1 - 1 do
+		W.set(mx, 8, z, (z == mz) and "lamp" or "wood_beam")
+	end
+	W.set(mx - 4, 6, mz, "lantern")
+	W.set(mx + 4, 6, mz, "lantern")
+	W.set(mx - 4, 6, mz - 3, "lantern")
+	W.set(mx + 4, 6, mz + 3, "lantern")
 	-- Bookshelves along a wall opposite the door.
 	if door_side == "e" then
 		for z = mz - 2, mz + 2 do W.shelf(x0 + 1, 1, 3, z, book_id, shelf_lbl) end
@@ -1131,7 +1153,7 @@ local function build_town_north(W)
 		})
 		W.set(sx, 2, 156, "lantern")
 	end
-	W.lectern(5, 1, 153, "w", "xray_invisible_atoms", "Seeing Invisible Atoms with X-Rays")
+	W.lectern(3, 1, 154, "w", "xray_invisible_atoms", "Seeing Invisible Atoms with X-Rays")
 	-- Flat solid 9-wide portico gable fascia at Z = 152, y = 6..8 for crisp entrance banner.
 	for x = -5, 5 do
 		for y = 6, 8 do W.set(x, y, 152, y == 6 and "slate" or "stone_brick") end
@@ -1399,6 +1421,7 @@ local function build_town_sw(W)
 		W.bollard(-142, z)
 	end
 	for _, lz in ipairs({ -96, -78, -60 }) do
+		for y = 11, 13 do W.set(cx, y, lz, "post") end
 		W.set(cx, 10, lz, "lantern")
 	end
 
@@ -1548,7 +1571,7 @@ local function build_town_se(W)
 			for y = 1, 18 do W.set(cx, y, cz, (y <= 2 or y % 6 == 0) and "slate" or "wood_beam") end
 		end
 	end
-	-- Cross-beams & headframe braces at y = 6, 12, 18.
+	-- Cross-beams & headframe braces at y = 6, 12, 18 + spanning y = 18 pulley-house support girders.
 	for _, by in ipairs({ 6, 12, 18 }) do
 		for x = 141, 153 do
 			W.set(x, by, -83, "wood_beam")
@@ -1558,6 +1581,12 @@ local function build_town_se(W)
 			W.set(141, by, z, "wood_beam")
 			W.set(153, by, z, "wood_beam")
 		end
+	end
+	for _, gz in ipairs({ -81, -77, -73 }) do
+		for x = 141, 153 do W.set(x, 18, gz, "wood_beam") end
+	end
+	for _, gx in ipairs({ 143, 147, 151 }) do
+		for z = -83, -71 do W.set(gx, 18, z, "wood_beam") end
 	end
 	-- Winding-wheel Pulley House (y = 19..22) + glowing amber beacon.
 	for x = 143, 151 do
@@ -1651,9 +1680,11 @@ local function build_town_se(W)
 		W.meta(gx1 - 1, 2, z, guild_bragg)
 		W.meta(gx1 - 1, 3, z, guild_bragg)
 	end
-	W.set(gmx, 7, gmz, "lamp")
-	W.set(gmx - 6, 7, gmz, "lantern")
-	W.set(gmx + 6, 7, gmz, "lantern")
+	for _, dx in ipairs({ -8, 0, 8 }) do
+		for _, dz in ipairs({ -7, 0, 7 }) do
+			W.set(gmx + dx, 7, gmz + dz, (dx == 0 and dz == 0) and "lamp" or "lantern")
+		end
+	end
 	W.sign_wall(gmx, 6.0, gz1, "n", "banner", "# MINERALOGY GUILD HALL\nAssay Office · Click counter to test ores", "mineralogy guild banner")
 
 	-- Surface Ore Cart Spur & Ore Sample Yard (X = 143..160, Z = -71..-42).
@@ -1737,11 +1768,12 @@ local function build_town_nw(W)
 	end
 	-- Interior climbable spiral staircase around central lantern pillar (tcx, tcz) from y = 1 to y = 16!
 	for y = 1, 15 do W.set(tcx, y, tcz, (y % 4 == 0) and "lamp" or "slate_pillar") end
-	-- Viewing parapet deck at y = 16 (X = tx0..tx1, Z = tz0..tz1) with open stairwell hatch over the upper stairs
-	-- (X = -161..-157, Z = 105..109) so stepping up y = 12..16 has full open sky headroom!
+	-- Viewing parapet deck at y = 16 (X = tx0..tx1, Z = tz0..tz1) with L-shaped stairwell hatch
+	-- strictly over the upper stairs (keeping NW canopy pillar (-157, 17..19, 105) solidly supported!).
 	for x = tx0, tx1 do
 		for z = tz0, tz1 do
-			local hatch = (x >= -161 and x <= -157 and z >= 105 and z <= 109)
+			local hatch = (x >= -161 and x <= -160 and z >= 105 and z <= 109)
+				or (x >= -159 and x <= -157 and z >= 107 and z <= 109)
 			if not hatch then W.set(x, 16, z, "plaza") end
 		end
 	end
@@ -1779,7 +1811,14 @@ local function build_town_nw(W)
 	end
 	for dx = -2, 2 do
 		for dz = -2, 2 do
-			if math.abs(dx) + math.abs(dz) <= 3 then W.set(tcx + dx, 20, tcz + dz, "copper_roof") end
+			W.set(tcx + dx, 20, tcz + dz, "copper_roof")
+		end
+	end
+	for dx = -1, 1 do
+		for dz = -1, 1 do
+			if math.abs(dx) + math.abs(dz) <= 1 and not (dx == 0 and dz == 0) then
+				W.set(tcx + dx, 21, tcz + dz, "copper_roof")
+			end
 		end
 	end
 	W.set(tcx, 21, tcz, "crystal_block_cyan")
@@ -1851,9 +1890,11 @@ local function build_town_nw(W)
 		W.meta(sx1 - 1, 2, z, nw_bragg)
 		W.meta(sx1 - 1, 3, z, nw_bragg)
 	end
-	W.set(smx, 7, smz, "lamp")
-	W.set(smx - 5, 7, smz, "lantern")
-	W.set(smx + 5, 7, smz, "lantern")
+	for _, dx in ipairs({ -6, 0, 6 }) do
+		for _, dz in ipairs({ -5, 0, 5 }) do
+			W.set(smx + dx, 7, smz + dz, (dx == 0 and dz == 0) and "lamp" or "lantern")
+		end
+	end
 	W.sign_wall(smx, 6.0, sz1, "n", "banner", "# ARTISANS' LAPIDARY STUDIO\nFaceted crystal habits · Meet Master Kaito", "artisans studio banner")
 
 	-- Garden pine/oak trees, flowers & lookout stele (strictly inside town_nw).
@@ -1941,15 +1982,26 @@ local function build_town_ne(W)
 			end
 		end
 	end
+	-- Seal y = 5 masonry collar bridging vestibule walls (150..162, 70..82) to campanile shaft (152..160, 72..80),
+	-- with 4 flush ceiling collar lamps illuminating the vestibule lectern from above.
+	for x = 150, 162 do
+		for z = 70, 82 do
+			local in_collar = (x >= 151 and x <= 161 and z >= 71 and z <= 81)
+				and (x <= 152 or x >= 160 or z <= 72 or z >= 80)
+			if in_collar then
+				local collar_lamp = ((x == 152 or x == 160) and z == cz) or ((z == 72 or z == 80) and x == cx)
+				W.set(x, 5, z, collar_lamp and "lamp" or "slate")
+			end
+		end
+	end
 	-- Solid West Fascia above archway (y = 5..7, Z = 72..80) for Bell Tower Banner.
 	for z = 72, 80 do
 		for y = 5, 7 do W.set(150, y, z, y == 5 and "slate" or "stone_brick") end
 	end
 	W.lectern(cx, 1, cz, "w", "space_groups_230", "Why 230 Space Groups?")
-	W.set(cx, 5, cz, "lamp")
 	W.sign_wall(150, 6.0, cz, "w", "banner", "# CRYSTAL BELL TOWER\n26m campanile · Meet Bellkeeper Sol", "bell tower entrance banner")
 
-	-- Slender Campanile Shaft (y = 6..17, X = 152..160, Z = 72..80).
+	-- Slender Campanile Shaft (y = 6..17, X = 152..160, Z = 72..80) with corner-mounted interior lamps.
 	for y = 6, 17 do
 		for x = 152, 160 do
 			for z = 72, 80 do
@@ -1966,7 +2018,13 @@ local function build_town_ne(W)
 				end
 			end
 		end
-		if y == 10 or y == 14 then W.set(cx, y, cz, "lamp") end
+		if y == 10 then
+			W.set(153, y, 73, "lamp")
+			W.set(159, y, 79, "lamp")
+		elseif y == 14 then
+			W.set(153, y, 79, "lamp")
+			W.set(159, y, 73, "lamp")
+		end
 	end
 
 	-- Open Crystal Belfry (y = 18..21) housing suspended Glowing Crystal Carillon Bell!
@@ -2284,10 +2342,42 @@ local function build_geode_cavern(W, spec, cfg)
 		W.bollard(cx + 10, cz + 2, cy)
 		W.stele(stx, stz, stdir, cfg.plaque, spec.id .. " plaque", cy)
 	end
-	-- Overhead warm cavern glow lamps embedded under ceiling apex.
-	W.set(cx, cy + 9, cz, "lamp")
-	W.set(cx - 5, cy + 7, cz, "lantern")
-	W.set(cx + 5, cy + 7, cz, "lantern")
+	-- Perimeter & bridge-curb floor bollards illuminating all 4 walkable geode quadrants (clear of lanes & steles).
+	for _, sx in ipairs({ -8, 8 }) do
+		for _, sz in ipairs({ -8, 8 }) do
+			W.bollard(cx + sx, cz + sz, cy)
+		end
+	end
+	if spec.entry == "s" then
+		W.bollard(cx - 9, cz + 2, cy); W.bollard(cx + 9, cz + 2, cy)
+		W.bollard(cx + 9, cz - 2, cy); W.bollard(cx - 2, cz + 10, cy); W.bollard(cx + 2, cz + 10, cy)
+	elseif spec.entry == "n" then
+		W.bollard(cx - 9, cz - 2, cy); W.bollard(cx + 9, cz - 2, cy)
+		W.bollard(cx + 9, cz + 2, cy); W.bollard(cx - 2, cz - 9, cy); W.bollard(cx + 2, cz - 9, cy)
+	else
+		W.bollard(cx - 10, cz - 2, cy); W.bollard(cx - 10, cz + 2, cy)
+		W.bollard(cx - 2, cz + 9, cy); W.bollard(cx + 2, cz + 9, cy); W.bollard(cx - 2, cz - 9, cy)
+	end
+	-- Overhead warm cavern glow lamps & post-suspended chandeliers anchored directly into solid vault rock.
+	local function hang_vault_light(lx, lz, drop)
+		local ceil_y = -6
+		for y = -6, cy + 5, -1 do
+			local cur = W.get(lx, y, lz)
+			if cur and cur.name == "air" then break end
+			ceil_y = y
+		end
+		if drop == 0 then
+			W.set(lx, ceil_y - 1, lz, "lamp")
+		else
+			for py = ceil_y - 1, ceil_y - drop + 1, -1 do W.set(lx, py, lz, "post") end
+			W.set(lx, ceil_y - drop, lz, "lantern")
+		end
+	end
+	hang_vault_light(cx, cz, 0)
+	hang_vault_light(cx - 5, cz, 3)
+	hang_vault_light(cx + 5, cz, 3)
+	hang_vault_light(cx, cz - 5, 3)
+	hang_vault_light(cx, cz + 5, 3)
 end
 
 local function build_crystal_mine(W)
@@ -2342,9 +2432,12 @@ local function build_crystal_mine(W)
 	W.lectern(141, -18, -82, "n", "hauy_dropped_calcite", "Haüy's Dropped Calcite")
 	W.vitrine(134, -82, "purple", "quartz", "Amethyst Quartz", -19)
 	W.set(137, -13, -76, "lamp")
-	W.set(146, -13, -76, "lamp")
+	W.set(137, -13, -81, "lamp")
+	W.set(142, -13, -76, "lamp")
 	W.bollard(134, -71, -19)
 	W.bollard(141, -71, -19)
+	W.bollard(133, -81, -19)
+	W.bollard(140, -82, -19)
 	W.sign_wall(137, -15.5, -68, "s", "banner", "# UNDERGROUND CRYSTAL MINE\nFour Giant Geodes · Talk to Dr. Mohs", "mine hub north banner")
 
 	-- 3. Illuminated Timber-Shored Mine Rail Tunnels connecting Hub -> Crossroads -> All 4 Geodes!
@@ -2380,7 +2473,7 @@ local function build_crystal_mine(W)
 	W.set(86, -13, -76, "lamp")
 	W.bollard(82, -80, -19)
 	W.bollard(90, -80, -19)
-	W.bollard(82, -73, -19)
+	W.bollard(81, -73, -19)
 	W.bollard(90, -73, -19)
 	-- Corner plaque on solid NW wall at (82, -16.0, -70) facing south (strictly clear 2-block corridor Z=-71..-72!).
 	W.sign_wall(82, -16.0, -70, "s", "plaque",

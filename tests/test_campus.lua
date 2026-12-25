@@ -531,7 +531,7 @@ T.run("interactive campus metadata covers library shelves, chalkboards, diffract
 	T.eq(meta_at(-93, 3, 60).interact, "stage_demo", "stage console meta")
 	-- Bragg Pool obelisk & North Promenade crystal monuments.
 	T.eq(meta_at(0, 3, -90).interact, "specimen", "Bragg obelisk specimen interact")
-	T.eq(meta_at(0, 4, -90).specimen, "amber", "Bragg obelisk specimen")
+	T.eq(meta_at(0, 4, -90).specimen, "fluorite", "Bragg obelisk specimen")
 	T.eq(meta_at(-32, 3, 114).specimen, "emerald", "North emerald monument specimen")
 	T.eq(meta_at(0, 3, 118).specimen, "amber", "North amber monument specimen")
 	T.eq(meta_at(32, 3, 114).specimen, "quartz", "North amethyst monument specimen")
@@ -583,16 +583,133 @@ T.run("furniture.lua wires sittable benches, raised plinth plaques (y=1.32), and
 	bench_def.on_rightclick({ x = 0, y = 1, z = -9 }, { name = "crystalminer:bench" }, "tester")
 	T.ok(registered._sat and registered._sat.player == "tester", "bench delegates to cm.sit_toggle")
 
-	-- All 9 museum sculpture plaques raised to y = 1.32 (bottom edge >= 0.57, zero floor clipping).
-	local sc_plaques = 0
+	-- All 9 museum sculpture plaques raised to y = 1.32 (bottom edge >= 0.57, zero floor clipping),
+	-- Help Desk plaque sits at y = 4.0 clear of Concierge Aura, and all 7 r >= 2 sculptures place
+	-- 3-wide y = 2 marble frontispieces so zero plaque top overhangs into open air.
+	local sc_plaques, help_y = 0, nil
 	for _, sg in ipairs(signs) do
 		local _, fits, _, h = SG.texture(sg.format, sg.text)
 		T.ok(fits, "furniture sign fits")
 		local bot = sg.wall.y - (h / SG.PX) / 2
 		T.ok(bot >= 0.57, string.format("furniture sign bottom %.2f >= 0.57", bot))
 		if math.abs(sg.wall.y - 1.32) < 1e-6 then sc_plaques = sc_plaques + 1 end
+		if sg.text:find("^# Help & AI Support Desk\n") then help_y = sg.wall.y end
 	end
 	T.eq(sc_plaques, 9, "all 9 sculpture plinth plaques at y = 1.32")
+	T.eq(help_y, 4.0, "Help & AI Support Desk plaque raised to y = 4.0 above Concierge Aura")
+	for _, sc in ipairs(require("sculptures").list) do
+		local scx, scz = sc.at[1], sc.at[2]
+		local r = 1
+		for _, b in ipairs(sc.blocks) do r = math.max(r, math.abs(b[1]), math.abs(b[3])) end
+		r = math.min(r, 3)
+		for dx = -1, 1 do
+			local fn = nodes[vkey(scx + dx, 2, scz - r)]
+			T.ok(fn ~= nil and fn.name ~= "air",
+				"sculpture " .. sc.id .. " plaque top is backed at y=2, dx=" .. dx)
+		end
+	end
+
+	-- Verify furniture.lua VoxelManip batching matches fallback 100% in 1 VM write with 0 set_node/get_node calls.
+	local vm_nodes, vm_metas, vm_writes, vm_sets, vm_gets = {}, {}, 0, 0, 0
+	local cids, cid_to_name, next_cid = { ["air"] = 1 }, { [1] = "air" }, 2
+	local function cid_of(nm)
+		if not cids[nm] then cids[nm] = next_cid; cid_to_name[next_cid] = nm; next_cid = next_cid + 1 end
+		return cids[nm]
+	end
+	local mock_va = {
+		new = function(_, o)
+			local min_e, max_e = o.MinEdge, o.MaxEdge
+			local sx, sy = max_e.x - min_e.x + 1, max_e.y - min_e.y + 1
+			return { index = function(_, x, y, z) return (z - min_e.z) * sy * sx + (y - min_e.y) * sx + (x - min_e.x) + 1 end }
+		end,
+	}
+	local cm_vm = {
+		GROUND_Y = 0, content = content, lobby = { Z0 = -50 }, on_build = {},
+		when_ready = function() end, node_sounds = function() return {} end,
+		load = function(name) return require(name) end, sit_toggle = function() end,
+		SG = { on_wall = function() end, place = function() end, place_picture = function() end },
+	}
+	local saved_va = rawget(_G, "VoxelArea")
+	rawset(_G, "VoxelArea", mock_va)
+	local ok_fvm, err_fvm = pcall(function()
+		local env_vm = setmetatable({
+			crystalminer = cm_vm,
+			core = {
+				get_current_modname = function() return "crystalminer" end,
+				get_modpath = function() return "mods/crystalminer" end,
+				register_node = function() end,
+				get_content_id = cid_of,
+				set_node = function() vm_sets = vm_sets + 1 end,
+				get_node = function() vm_gets = vm_gets + 1; return { name = "air" } end,
+				get_voxel_manip = function()
+					local emin, emax, area, buf, p2buf
+					return {
+						read_from_map = function(_, p1, p2)
+							emin, emax = p1, p2
+							area = mock_va:new({ MinEdge = emin, MaxEdge = emax })
+							buf, p2buf = {}, {}
+							for z = emin.z, emax.z do
+								for y = emin.y, emax.y do
+									for x = emin.x, emax.x do
+										local vi = area:index(x, y, z)
+										buf[vi] = 1
+										p2buf[vi] = 0
+									end
+								end
+							end
+							return emin, emax
+						end,
+						get_data = function() return buf end,
+						get_param2_data = function() return p2buf end,
+						set_data = function(_, d) buf = d end,
+						set_param2_data = function(_, p) p2buf = p end,
+						write_to_map = function(_, light)
+							T.eq(light, true, "furniture VoxelManip calculates lighting")
+							vm_writes = vm_writes + 1
+							for z = emin.z, emax.z do
+								for y = emin.y, emax.y do
+									for x = emin.x, emax.x do
+										local vi = area:index(x, y, z)
+										local nm = cid_to_name[buf[vi]] or "air"
+										if nm ~= "air" then
+											vm_nodes[vkey(x, y, z)] = { name = nm, param2 = p2buf[vi] or 0 }
+										end
+									end
+								end
+							end
+						end,
+					}
+				end,
+				get_meta = function(pos)
+					local k = vkey(pos.x, pos.y, pos.z)
+					vm_metas[k] = vm_metas[k] or {}
+					return {
+						set_string = function(_, mk, mv) vm_metas[k][mk] = mv end,
+						get_string = function(_, mk) return vm_metas[k][mk] or "" end,
+					}
+				end,
+			},
+		}, { __index = _G })
+		setfenv(assert(loadfile("mods/crystalminer/furniture.lua")), env_vm)({})
+		cm_vm.furnish()
+	end)
+	rawset(_G, "VoxelArea", saved_va)
+	T.ok(ok_fvm, "furniture.lua VoxelManip furnish() succeeded: " .. tostring(err_fvm))
+	T.eq(vm_writes, 1, "furniture.lua batches furnish() in 1 VoxelManip write")
+	T.eq(vm_sets, 0, "furniture.lua VoxelManip makes 0 core.set_node calls")
+	T.eq(vm_gets, 0, "furniture.lua VoxelManip makes 0 core.get_node calls")
+	local fchecked = 0
+	for k, n in pairs(nodes) do
+		if n.name ~= "air" then
+			local vn = vm_nodes[k]
+			T.ok(vn ~= nil and vn.name == n.name and (vn.param2 or 0) == (n.param2 or 0),
+				"furniture VoxelManip parity mismatch at " .. k)
+			fchecked = fchecked + 1
+		end
+	end
+	T.ok(fchecked >= 500, "verified " .. fchecked .. " furniture nodes match 100% between VoxelManip and fallback")
+	T.eq(vm_metas[vkey(14, 1, -48)].interact, "support", "furniture VoxelManip flushes deferred Help Desk metadata")
+	T.eq(vm_metas[vkey(-19, 2, -48)].specimen, "pyrite", "furniture VoxelManip flushes deferred vitrine metadata")
 
 	-- Interactive interior metadata: Help Desk, Unit Cell Shop, vitrines, bookshelves, Workshop chalkboards.
 	for x = 14, 17 do
@@ -821,8 +938,37 @@ T.run("filled campus corner lawns (SW Bravais Orchard & p4m Chess, SE Haüy Cour
 	T.eq(node_at(-123, 1, -64), "crystalminer:pine_bark", "SW Bravais Orchard pine tree")
 	T.eq(node_at(-128, 0, -51), "crystalminer:plaza", "SW west connector to town_sw")
 
-	-- 2. SE Haüy Cleavage Courtyard & Calcite Fountain centered at (98, -52).
-	T.eq(node_at(98, 7, -52), "crystalminer:crystal_cyan", "Haüy Calcite Fountain peak")
+	-- 2. SE Haüy Cleavage Courtyard & Calcite Fountain centered at (98, -52):
+	-- [111]-oriented -3m rhombohedral crystal centerpiece (order 12) inside a 4mm stepped basin.
+	T.eq(node_at(98, 5, -52), "crystalminer:calcite_snow", "Haüy Calcite Fountain rhombohedron calcite_snow core")
+	T.eq(node_at(99, 7, -51), "crystalminer:crystal_block_cyan", "Haüy Calcite Fountain [111] rhombohedron apex")
+	local rhomb_keys, rhomb_count = {}, 0
+	for dx = -4, 4 do
+		for dy = -3, 3 do
+			for dz = -4, 4 do
+				local x, y, z = 98 + dx, 5 + dy, -52 + dz
+				local nm = node_at(x, y, z)
+				if nm == "crystalminer:crystal_block_cyan" or nm == "crystalminer:calcite_snow" then
+					rhomb_count = rhomb_count + 1
+					rhomb_keys[(2 * x + 1) .. "," .. (2 * y + 1) .. "," .. (2 * z + 1)] = nm
+				end
+			end
+		end
+	end
+	T.eq(rhomb_count, 39, "Calcite Fountain [111] rhombohedron has 39 crystal/calcite voxels")
+	local rhomb_det = S.detect(rhomb_keys)
+	T.eq(S.identify(rhomb_det).symbol, "-3m", "Calcite Fountain centerpiece exact -3m rhombohedral symmetry")
+	T.eq(#rhomb_det.ops, 12, "Calcite Fountain centerpiece order 12")
+	for y = 0, 2 do
+		for dx = -6, 6 do
+			for dz = -6, 6 do
+				local n0 = node_at(98 + dx, y, -52 + dz)
+				for _, o in ipairs({ { -dx, dz }, { dx, -dz }, { dz, dx }, { -dz, dx }, { dz, -dx }, { -dz, -dx } }) do
+					T.eq(node_at(98 + o[1], y, -52 + o[2]), n0, "Calcite Fountain stepped basin 4mm symmetry")
+				end
+			end
+		end
+	end
 	T.eq(plan.meta_map[vkey(98, 4, -52)].fields.specimen, "calcite", "Haüy Calcite Fountain specimen meta")
 	for _, vp in ipairs({ { 84, -45, "calcite" }, { 112, -45, "dolomite" }, { 84, -59, "fluorite" }, { 112, -59, "halite" } }) do
 		T.eq(node_at(vp[1], 2, vp[2]), "crystalminer:display_case", "Haüy vitrine case")
@@ -869,6 +1015,63 @@ T.run("filled campus corner lawns (SW Bravais Orchard & p4m Chess, SE Haüy Cour
 		end
 	end
 	T.ok(found_chess and found_prom, "verified Bravais Chess plaque and North Promenade banner")
+
+	-- 7. Zero floating 3D components across campus_layout (Observatory dome seal, goniometer arch, Amphitheatre lanterns),
+	-- Royal Library 1F/2F interior lanterns, and Amber Monument (Mineraloid) plaque.
+	local c_map = {}
+	for _, n in ipairs(plan.nodes) do if n.name ~= "air" then c_map[vkey(n.x, n.y, n.z)] = n.name end end
+	for _, n in ipairs(plan.post_nodes or {}) do
+		if n.name == "air" then c_map[vkey(n.x, n.y, n.z)] = nil else c_map[vkey(n.x, n.y, n.z)] = n.name end
+	end
+	local visited, floating = {}, 0
+	local dirs6 = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }
+	for k in pairs(c_map) do
+		if not visited[k] then
+			local q, head, grounded = { k }, 1, false
+			visited[k] = true
+			while head <= #q do
+				local cur = q[head]
+				head = head + 1
+				local x, y, z = cur:match("^(-?%d+),(-?%d+),(-?%d+)$")
+				x, y, z = tonumber(x), tonumber(y), tonumber(z)
+				if y == 0 or (y == 1 and node_at(x, 0, z) ~= "air") then grounded = true end
+				for _, d in ipairs(dirs6) do
+					local nk = vkey(x + d[1], y + d[2], z + d[3])
+					if c_map[nk] and not visited[nk] then
+						visited[nk] = true
+						q[#q + 1] = nk
+					end
+				end
+			end
+			if not grounded then floating = floating + 1 end
+		end
+	end
+	T.eq(floating, 0, "0 floating 3D components across all 4 campus boxes (Observatory dome sealed, goniometer arch connected)")
+	T.eq(node_at(-103, 7, 87), "crystalminer:lantern", "Amphitheatre west lantern rests on z=87 parapet")
+	T.eq(node_at(-89, 7, 87), "crystalminer:lantern", "Amphitheatre east lantern rests on z=87 parapet")
+	T.eq(node_at(-103, 7, 86), "air", "no floating Amphitheatre lantern at z=86")
+
+	-- Royal Library 1F dark-corner lanterns (y=5) and 2F ceiling lanterns (y=13).
+	for _, lp in ipairs({ { 74, -32 }, { 74, 2 }, { 103, -31 }, { 103, 1 }, { 106, -29 }, { 106, -1 } }) do
+		T.eq(node_at(lp[1], 5, lp[2]), "crystalminer:lantern", "Royal Library 1F corner lantern at " .. lp[1] .. ",5," .. lp[2])
+	end
+	local lib_2f_lamps = 0
+	for lx = 73, 106 do
+		for lz = -32, 2 do
+			if node_at(lx, 13, lz) == "crystalminer:lantern" then lib_2f_lamps = lib_2f_lamps + 1 end
+		end
+	end
+	T.eq(lib_2f_lamps, 16, "Royal Library 2F has 16 y=13 ceiling lanterns")
+
+	-- North Promenade (0, 118) amber monument plaque contrasts amorphous mineraloid against crystalline minerals.
+	local found_amber_plaque = false
+	for _, s in ipairs(plan.signs) do
+		if s.text:find("^# Amber Monument %(Mineraloid%)\n") then
+			found_amber_plaque = true
+			T.ok(s.text:lower():find("amorphous", 1, true), "Amber monument plaque explains amorphous resin structure")
+		end
+	end
+	T.ok(found_amber_plaque, "North Promenade Amber Monument (Mineraloid) plaque present")
 end)
 
 T.finish()

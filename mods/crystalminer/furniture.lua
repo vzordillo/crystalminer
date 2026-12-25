@@ -64,11 +64,38 @@ node("post", "Brass post", { "crystalminer_brass.png" }, {
 	{ -0.08, -0.5, -0.08, 0.08, 0.35, 0.08 }, { -0.14, 0.35, -0.14, 0.14, 0.5, 0.14 }, { -0.2, -0.5, -0.2, 0.2, -0.4, 0.2 },
 })
 
-local function set(x, y, z, name, p2) core.set_node({ x = x, y = y, z = z }, { name = name, param2 = p2 or 0 }) end
+local vm_data_buf, vm_p2_buf = {}, {}
+local vm_area, vm_data, vm_p2, vm_cids, vm_c_air, pending_meta
+
+local function set(x, y, z, name, p2)
+	if vm_data then
+		local cid = vm_cids[name]
+		if not cid then
+			cid = core.get_content_id(name)
+			vm_cids[name] = cid
+		end
+		local vi = vm_area:index(x, y, z)
+		vm_data[vi] = cid
+		if vm_p2 then vm_p2[vi] = p2 or 0 end
+	else
+		core.set_node({ x = x, y = y, z = z }, { name = name, param2 = p2 or 0 })
+	end
+end
+
+local function is_air(x, y, z)
+	if vm_data then
+		return vm_data[vm_area:index(x, y, z)] == vm_c_air
+	end
+	return core.get_node({ x = x, y = y, z = z }).name == "air"
+end
 
 local function set_meta(x, y, z, fields)
-	local meta = core.get_meta({ x = x, y = y, z = z })
-	for k, v in pairs(fields) do meta:set_string(k, v) end
+	if pending_meta then
+		pending_meta[#pending_meta + 1] = { x = x, y = y, z = z, fields = fields }
+	else
+		local meta = core.get_meta({ x = x, y = y, z = z })
+		for k, v in pairs(fields) do meta:set_string(k, v) end
+	end
 end
 
 -- facedir for a bench whose sitter faces north (0), east (1), south (2) or west (3).
@@ -86,7 +113,7 @@ end
 local function carpet(x0, x1, z0, z1)
 	for x = x0, x1 do
 		for z = z0, z1 do
-			if core.get_node({ x = x, y = GROUND + 1, z = z }).name == "air" then set(x, GROUND + 1, z, "crystalminer:carpet") end
+			if is_air(x, GROUND + 1, z) then set(x, GROUND + 1, z, "crystalminer:carpet") end
 		end
 	end
 end
@@ -95,7 +122,7 @@ local function rug(x0, x1, z0, z1, kind)
 	local node_name = "crystalminer:rug_" .. kind
 	for x = x0, x1 do
 		for z = z0, z1 do
-			if core.get_node({ x = x, y = GROUND + 1, z = z }).name == "air" then set(x, GROUND + 1, z, node_name) end
+			if is_air(x, GROUND + 1, z) then set(x, GROUND + 1, z, node_name) end
 		end
 	end
 end
@@ -148,19 +175,19 @@ local function bookshelf_stack(x, z, height, book_id, shelf_name)
 end
 
 local function lectern(x, z, face, book_id, fallback_title)
-	local pos = { x = x, y = GROUND + 1, z = z }
 	set(x, GROUND + 1, z, "crystalminer:lectern", FACE[face])
-	local meta = core.get_meta(pos)
-	meta:set_string("book_id", book_id)
 	local book = cm.BOOKS and cm.BOOKS.get and cm.BOOKS.get(book_id)
 	local title = (book and book.title) or fallback_title or book_id
-	meta:set_string("infotext", "Book: " .. title .. " (right-click to read)")
+	set_meta(x, GROUND + 1, z, {
+		book_id = book_id,
+		infotext = "Book: " .. title .. " (right-click to read)",
+	})
 end
 
 local INTERIOR_PLAQUES = {
 	{
 		id = "help_desk",
-		wall = { x = 15.5, y = GROUND + 3.6, z = -50 },
+		wall = { x = 15.5, y = GROUND + 4.0, z = -50 },
 		dir = "n",
 		format = "plaque",
 		text = "# Help & AI Support Desk\nClick the counter or type /support for warps & AI.",
@@ -175,13 +202,16 @@ local INTERIOR_PLAQUES = {
 }
 cm.interior_plaques = INTERIOR_PLAQUES
 
---- A sculpture on a 3 x 3 marble plinth (or 5 x 5 for a wide one), with its plaque in front (south).
+--- A sculpture on a 3 x 3 marble plinth (or 5 x 5 / 7 x 7 for a wide one), with its plaque in front (south).
 local function sculpture(s)
 	local cx, cz = s.at[1], s.at[2]
 	local r = 1
 	for _, b in ipairs(s.blocks) do r = math.max(r, math.abs(b[1]), math.abs(b[3])) end
 	r = math.min(r, 3)
 	for x = cx - r, cx + r do for z = cz - r, cz + r do set(x, GROUND + 1, z, "crystalminer:marble") end end
+	if r >= 2 then
+		for dx = -1, 1 do set(cx + dx, GROUND + 2, cz - r, "crystalminer:marble") end
+	end
 	for _, b in ipairs(s.blocks) do set(cx + b[1], GROUND + 2 + b[2], cz + b[3], "crystalminer:" .. b[4]) end
 	SG.on_wall({ x = cx, y = GROUND + 1.32, z = cz - r }, "s", "plaque", s.plaque)
 	-- Brass posts at the corners keep visitors at a respectful distance.
@@ -190,7 +220,7 @@ local function sculpture(s)
 	end
 end
 
-local function furnish()
+local function furnish_body()
 	-- Foyer: red carpet from the front door to Gallery 1, inlaid Symmetry Compass Rose mosaic island,
 	-- symmetrical slate-plinth crystal vitrines, topiaries, warm lanterns, oak reading benches,
 	-- Help & AI Support Desk (east-south), The Unit Cell Shop (west-south), and primer lectern.
@@ -487,6 +517,39 @@ local function furnish()
 	SG.place_picture({ x = 5.5, y = GROUND + 3.4, z = cm.lobby.Z0 + 0.52 }, "n", "crystalminer_art_plan.png", 4, 3)
 	-- Framed pictures: the four kinds of symmetry, in the foyer opposite the welcome board.
 	SG.place_picture({ x = 8, y = GROUND + 4.5, z = -30 - 0.52 }, "s", "crystalminer_art_four.png", 4.4, 4.4)
+end
+
+local function furnish()
+	if core.get_voxel_manip and core.get_content_id and rawget(_G, "VoxelArea") then
+		local vm = core.get_voxel_manip()
+		local emin, emax = vm:read_from_map(
+			{ x = -60, y = GROUND, z = -50 },
+			{ x = 60, y = GROUND + 19, z = 90 }
+		)
+		vm_area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
+		vm_data = vm:get_data(vm_data_buf)
+		local has_p2 = vm.get_param2_data and vm.set_param2_data
+		vm_p2 = has_p2 and vm:get_param2_data(vm_p2_buf) or nil
+		vm_cids = {}
+		vm_c_air = core.get_content_id("air")
+		pending_meta = {}
+
+		furnish_body()
+
+		vm:set_data(vm_data)
+		if vm_p2 then vm:set_param2_data(vm_p2) end
+		vm:write_to_map(true)
+
+		local metas = pending_meta
+		vm_area, vm_data, vm_p2, vm_cids, vm_c_air, pending_meta = nil, nil, nil, nil, nil, nil
+		vm_data_buf, vm_p2_buf = {}, {}
+		for _, m in ipairs(metas) do
+			local meta = core.get_meta({ x = m.x, y = m.y, z = m.z })
+			for k, v in pairs(m.fields) do meta:set_string(k, v) end
+		end
+	else
+		furnish_body()
+	end
 end
 cm.furnish = furnish
 

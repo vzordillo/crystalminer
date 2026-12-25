@@ -215,14 +215,200 @@ def planks(seed):
 
 
 def flower(petal):
+    """5-petal rounded wildflower blossom with shaded cup, golden stamen, and curved leafy stem."""
     px = [(0, 0, 0, 0)] * 256
     for y in range(8, 16):
-        px[y * 16 + 7] = (60, 130, 40, 255)
-    for x, y in [(6, 11), (5, 10), (8, 12), (9, 11)]:
-        px[y * 16 + x] = (70, 145, 45, 255)
-    for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1)]:
-        px[(5 + dy) * 16 + 7 + dx] = (*petal, 255)
-    px[5 * 16 + 7] = (250, 220, 60, 255)
+        sx = 7 if y < 13 else 8
+        px[y * 16 + sx] = (54, 124, 38, 255)
+    for x, y in [(6, 11), (5, 10), (8, 12), (9, 11), (6, 13)]:
+        px[y * 16 + x] = (74, 148, 48, 255)
+    deep = tuple(max(0, int(v * 0.80)) for v in petal)
+    bright = tuple(min(255, int(v * 1.08 + 10)) for v in petal)
+    # Inner shaded corolla ring around (7, 5).
+    for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)]:
+        px[(5 + dy) * 16 + (7 + dx)] = (*deep, 255)
+    # Rounded outer petal tips (forming a natural 4-lobed / 5-petal blossom silhouette instead of a 3x3 square).
+    for dx, dy in [(0, -2), (-1, -2), (-2, -1), (-2, 0), (2, -1), (2, 0), (0, 2), (1, 2)]:
+        px[(5 + dy) * 16 + (7 + dx)] = (*bright, 255)
+    for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
+        px[(5 + dy) * 16 + (7 + dx)] = (*petal, 255)
+    px[5 * 16 + 7] = (252, 218, 56, 255)
+    px[4 * 16 + 7] = (255, 236, 120, 255) if petal[0] > 220 and petal[1] > 220 else (*bright, 255)
+    return px
+
+
+def meadow_ground(seed=1):
+    """Clustered meadow turf with soft 2x2 organic grass tufts (seamlessly tileable 16x16)."""
+    rnd = random.Random(seed)
+    tufts = [[rnd.choice([(80, 134, 52), (92, 150, 62), (94, 152, 64), (104, 164, 72)]) for _ in range(8)] for _ in range(8)]
+    px = []
+    for y in range(16):
+        for x in range(16):
+            gx = ((x + (y // 2) % 2) // 2) % 8
+            gy = (y // 2) % 8
+            base = tufts[gy][gx]
+            blade = 7 if ((x * 3 + y * 5) % 11 == 0) else (-7 if ((x * 5 + y * 2) % 13 == 0) else 0)
+            k = rnd.uniform(-4.5, 4.5)
+            px.append((*_clamp_rgb(base[0] + blade + k, base[1] + blade + k, base[2] + blade * 0.8 + k), 255))
+    return px
+
+
+def oak_bark(seed=11):
+    """Warm golden-brown furrowed oak bark, vertically ridged and distinct from reddish pine_bark (16x16)."""
+    rnd = random.Random(seed)
+    px = []
+    for y in range(16):
+        for x in range(16):
+            wobble = (y // 4 + x) % 2
+            col_mod = (x + wobble) % 4
+            if col_mod == 0:
+                base = (72, 50, 32)       # deep vertical bark furrow
+            elif col_mod == 1:
+                base = (118, 88, 58)      # sunlit oak ridge
+            else:
+                base = (102, 74, 48)      # mid oak bark plate
+            if (y + x * 3) % 8 == 0 and col_mod != 0:
+                base = (84, 60, 38)       # horizontal bark fissure
+            k = rnd.uniform(-5.5, 5.5)
+            px.append((*_clamp_rgb(base[0] + k, base[1] + k * 0.85, base[2] + k * 0.7), 255))
+    return px
+
+
+def oak_leaves(seed=10):
+    """Clustered 2x2 / 3px sunlit and shaded oak leaf tufts (seamlessly tileable 16x16)."""
+    rnd = random.Random(seed)
+    clusters = [[rnd.choice([(48, 102, 38), (68, 136, 56), (72, 142, 60), (90, 162, 70)]) for _ in range(8)] for _ in range(8)]
+    px = []
+    for y in range(16):
+        for x in range(16):
+            gx = ((x + (y % 4 == 2)) // 2) % 8
+            gy = ((y + (x % 4 == 1)) // 2) % 8
+            base = clusters[gy][gx]
+            if (x * 5 + y * 3) % 12 == 0:
+                base = (38, 86, 32)       # deep canopy gap shadow
+            elif (x * 3 + y * 7) % 13 == 0:
+                base = (100, 174, 78)     # sunlit leaf tip
+            k = rnd.uniform(-5.0, 5.0)
+            px.append((*_clamp_rgb(base[0] + k, base[1] + k, base[2] + k * 0.85), 255))
+    return px
+
+
+def boxwood_hedge(seed=9):
+    """Trimmed manicured boxwood hedge clusters matching topiary foliage (seamlessly tileable 16x16)."""
+    rnd = random.Random(seed)
+    clusters = [[rnd.choice([(38, 88, 34), (50, 110, 44), (54, 116, 48), (68, 136, 58)]) for _ in range(8)] for _ in range(8)]
+    px = []
+    for y in range(16):
+        for x in range(16):
+            gx = ((x + (y // 2) % 2) // 2) % 8
+            gy = (y // 2) % 8
+            base = clusters[gy][gx]
+            if (x + y * 2) % 9 == 0:
+                base = (32, 76, 28)
+            elif (x * 3 + y * 5) % 11 == 0:
+                base = (76, 146, 64)
+            k = rnd.uniform(-4.5, 4.5)
+            px.append((*_clamp_rgb(base[0] + k, base[1] + k, base[2] + k * 0.85), 255))
+    return px
+
+
+def glow_lamp(core_rgb, mid_rgb, edge_rgb, seed=25):
+    """Framed architectural lamp with bevelled muntin and smooth warm radial glow (16x16)."""
+    rnd = random.Random(seed)
+    bevel = tuple(int(edge_rgb[i] * 0.55 + mid_rgb[i] * 0.45) for i in range(3))
+    px = []
+    for y in range(16):
+        for x in range(16):
+            if x in (0, 15) or y in (0, 15):
+                px.append((*edge_rgb, 255))
+            elif x in (1, 14) or y in (1, 14):
+                px.append((*bevel, 255))
+            else:
+                d = math.hypot(x - 7.5, y - 7.5) / 8.5
+                t = max(0.0, min(1.0, 1.0 - d))
+                t2 = t * t
+                k = rnd.uniform(-2.5, 2.5)
+                r = mid_rgb[0] + (core_rgb[0] - mid_rgb[0]) * t2 + k
+                g = mid_rgb[1] + (core_rgb[1] - mid_rgb[1]) * t2 + k
+                b = mid_rgb[2] + (core_rgb[2] - mid_rgb[2]) * t2 + k
+                px.append((*_clamp_rgb(r, g, b), 255))
+    return px
+
+
+def crystal_block(rgb, alpha_edge=232, alpha_inner=164):
+    """Translucent cut-crystal block with diagonal facets and internal specular glints (16x16)."""
+    rim = tuple(min(255, int(v * 1.12 + 18)) for v in rgb)
+    deep_edge = tuple(max(0, int(v * 0.58)) for v in rgb)
+    lit_facet = tuple(min(255, int(v * 1.04 + 14)) for v in rgb)
+    mid_facet = tuple(max(0, int(v * 0.86)) for v in rgb)
+    dark_facet = tuple(max(0, int(v * 0.70)) for v in rgb)
+    glint = tuple(min(255, int(v * 0.45 + 165)) for v in rgb)
+    px = []
+    for y in range(16):
+        for x in range(16):
+            if x == 0 or y == 0:
+                px.append((*rim, alpha_edge))
+            elif x == 15 or y == 15:
+                px.append((*deep_edge, alpha_edge))
+            elif x in (1, 14) or y in (1, 14):
+                col = lit_facet if (x == 1 or y == 1) else dark_facet
+                px.append((*col, min(245, alpha_inner + 36)))
+            else:
+                # Diagonal gemstone facets + crisp specular highlight streak.
+                if (x + y in (7, 8) and 3 <= x <= 7) or (x == 4 and y == 4) or (x + y == 18 and 9 <= x <= 11):
+                    px.append((*glint, min(245, alpha_inner + 48)))
+                elif x + y < 14:
+                    px.append((*lit_facet, alpha_inner))
+                elif x + y <= 17:
+                    px.append((*mid_facet, alpha_inner))
+                else:
+                    px.append((*dark_facet, min(235, alpha_inner + 16)))
+    return px
+
+
+def door_panel(half):
+    """16x16 warm oak paneled door leaf (top glazed muntins; bottom recessed panel + lowered brass knob)."""
+    dark = (96, 64, 36, 255)
+    oak = (150, 104, 60, 255)
+    oak_hi = (166, 118, 70, 255)
+    oak_sh = (128, 86, 48, 255)
+    glass = (170, 210, 230, 230)
+    glass_hi = (206, 234, 246, 235)
+    px = []
+    for y in range(16):
+        for x in range(16):
+            if x in (0, 15) or (half == "top" and y == 0) or (half == "bottom" and y == 15):
+                px.append(dark)
+            elif half == "top":
+                if 2 <= y <= 12 and 3 <= x <= 12:
+                    if y in (2, 7, 12) or x in (3, 7, 12):
+                        px.append(dark)
+                    else:
+                        px.append(glass_hi if (x + y) % 5 == 0 else glass)
+                else:
+                    px.append(oak_hi if x in (1, 13) else oak)
+            else:
+                if 2 <= y <= 13 and 3 <= x <= 12:
+                    if y in (2, 13) or x in (3, 12):
+                        px.append(dark)
+                    elif y == 3 or x == 4:
+                        px.append(oak_sh)
+                    elif y == 12 or x == 11:
+                        px.append(oak_hi)
+                    else:
+                        px.append(oak)
+                else:
+                    px.append(oak_hi if x == 1 else oak)
+    if half == "bottom":
+        # Lowered brass escutcheon backplate (y = 2..5, x = 13..14) & doorknob (y = 3..4, x = 13..14),
+        # cleanly separated from the y = 0 top seam between door_bottom and door_top!
+        for ky in range(2, 6):
+            px[ky * 16 + 13] = (156, 122, 52, 255)
+            px[ky * 16 + 14] = (140, 108, 44, 255)
+        px[3 * 16 + 13] = (238, 208, 108, 255)
+        px[3 * 16 + 14] = (214, 182, 82, 255)
+        px[4 * 16 + 13] = (214, 182, 82, 255)
+        px[4 * 16 + 14] = (182, 148, 62, 255)
     return px
 
 
@@ -1285,7 +1471,7 @@ def main():
     png(os.path.join(OUT, "crystalminer_frame.png"), framed((170, 220, 255), 1.0, 220, 0))
     png(os.path.join(OUT, "crystalminer_floor.png"), framed((225, 222, 214), 0.92))
     png(os.path.join(OUT, "crystalminer_floor_alt.png"), framed((196, 210, 228), 0.92))
-    png(os.path.join(OUT, "crystalminer_ground.png"), noisy((92, 150, 62), 0.12, 1, ((70, 120, 45), 0.12)))
+    png(os.path.join(OUT, "crystalminer_ground.png"), meadow_ground(1))
     png(os.path.join(OUT, "crystalminer_dirt.png"), noisy((115, 84, 58), 0.12, 2))
     png(os.path.join(OUT, "crystalminer_path.png"), noisy((168, 160, 146), 0.10, 3, ((135, 128, 116), 0.15)))
     png(os.path.join(OUT, "crystalminer_brick.png"), bricks((120, 112, 104), (176, 104, 84), 4))
@@ -1298,19 +1484,25 @@ def main():
     png(os.path.join(OUT, "crystalminer_slate_grid.png"), framed_rgb((54, 59, 68), (152, 160, 172)))
     png(os.path.join(OUT, "crystalminer_slate_pillar.png"), pillar(24, (72, 78, 88), (44, 48, 56), (54, 59, 68)))
     png(os.path.join(OUT, "crystalminer_light_strip.png"), light_strip())
-    for i, rgb in enumerate([(85, 215, 232), (92, 205, 118), (245, 174, 62), (188, 110, 238)], start=1):
-        png(os.path.join(OUT, f"crystalminer_tier_lamp_{i}.png"), framed_rgb(rgb, (44, 48, 56)))
+    for i, (core_c, mid_c) in enumerate([
+        ((196, 250, 255), (72, 198, 220)),
+        ((204, 252, 210), (80, 188, 106)),
+        ((255, 236, 174), (232, 154, 48)),
+        ((238, 204, 255), (170, 94, 224)),
+    ], start=1):
+        png(os.path.join(OUT, f"crystalminer_tier_lamp_{i}.png"), glow_lamp(core_c, mid_c, (44, 48, 56), 25 + i))
     png(os.path.join(OUT, "crystalminer_planks.png"), planks(8))
-    png(os.path.join(OUT, "crystalminer_hedge.png"), noisy((52, 112, 46), 0.22, 9, ((34, 82, 30), 0.25)))
-    png(os.path.join(OUT, "crystalminer_leaves.png"), noisy((70, 140, 58), 0.25, 10, ((44, 98, 36), 0.25)))
-    png(os.path.join(OUT, "crystalminer_bark.png"), noisy((104, 76, 50), 0.15, 11, ((80, 58, 38), 0.2)))
-    png(os.path.join(OUT, "crystalminer_lamp.png"), framed_rgb((255, 228, 165), (76, 80, 90)))
+    png(os.path.join(OUT, "crystalminer_hedge.png"), boxwood_hedge(9))
+    png(os.path.join(OUT, "crystalminer_leaves.png"), oak_leaves(10))
+    png(os.path.join(OUT, "crystalminer_bark.png"), oak_bark(11))
+    png(os.path.join(OUT, "crystalminer_lamp.png"), glow_lamp((255, 250, 224), (244, 204, 126), (76, 80, 90), 25))
+    png(os.path.join(OUT, "crystalminer_door_top.png"), door_panel("top"))
+    png(os.path.join(OUT, "crystalminer_door_bottom.png"), door_panel("bottom"))
     for name, rgb in {"flower_pink": (236, 110, 170), "flower_blue": (110, 150, 240), "flower_white": (245, 245, 245)}.items():
         png(os.path.join(OUT, f"crystalminer_{name}.png"), flower(rgb))
     for name, rgb in {"crystal_cyan": (90, 220, 240), "crystal_purple": (180, 110, 240), "crystal_pink": (245, 130, 200)}.items():
         png(os.path.join(OUT, f"crystalminer_{name}.png"), crystal(rgb))
-        png(os.path.join(OUT, f"crystalminer_{name.replace('crystal', 'crystal_block')}.png"),
-            framed(tuple(int(v * 0.8) for v in rgb), 1.25, 230, 150))
+        png(os.path.join(OUT, f"crystalminer_{name.replace('crystal', 'crystal_block')}.png"), crystal_block(rgb))
     png(os.path.join(OUT, "crystalminer_dot.png"), [(255, 255, 255, 255)] * 256)
     png(os.path.join(OUT, "crystalminer_blank.png"), [(0, 0, 0, 0)] * 256)
     png(os.path.join(OUT, "crystalminer_hand.png"), framed((214, 170, 140), 0.85))
@@ -1378,8 +1570,8 @@ def main():
     png(os.path.join(OUT, "crystalminer_st_m6.png"),
         sized(13, lambda u, v: open_hexagon(u, v, 0.74, 1.0) or inner_triangle(u, v, 0.23), purple), 13)
     png(os.path.join(OUT, "crystalminer_hud_bg.png"), [(15, 18, 30, 200)] * 256)
-    # Clue crystal (gold, translucent) and teleporter pad (a glowing ring on dark stone).
-    png(os.path.join(OUT, "crystalminer_clue.png"), framed((255, 200, 40), 0.8, 240, 170))
+    # Clue crystal (gold, faceted translucent) and teleporter pad (a glowing ring on dark stone).
+    png(os.path.join(OUT, "crystalminer_clue.png"), crystal_block((255, 204, 48), 240, 174))
     tele = []
     for y in range(16):
         for x in range(16):
@@ -1406,8 +1598,7 @@ def main():
     png(os.path.join(OUT, "crystalminer_copper_roof.png"), copper_roof())
     for name, rgb in {"crystal_amber": (245, 180, 50), "crystal_emerald": (52, 200, 118)}.items():
         png(os.path.join(OUT, f"crystalminer_{name}.png"), crystal(rgb))
-        png(os.path.join(OUT, f"crystalminer_{name.replace('crystal', 'crystal_block')}.png"),
-            framed(tuple(int(v * 0.8) for v in rgb), 1.25, 230, 150))
+        png(os.path.join(OUT, f"crystalminer_{name.replace('crystal', 'crystal_block')}.png"), crystal_block(rgb))
     # World-scale expansion terrain, pine, crystal ore, town, mine, beamline, and waystone textures (16x16).
     png(os.path.join(OUT, "crystalminer_basalt.png"), basalt())
     png(os.path.join(OUT, "crystalminer_limestone_raw.png"), limestone_raw())

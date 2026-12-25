@@ -358,9 +358,10 @@ T.run("lobby.lua VoxelManip batch matches set_node fallback, upgrades Display A-
 	end
 
 	local map_fb, doors_fb, signs_fb = run_lobby(false)
-	local map_vm, doors_vm, _, vm_writes, vm_gets = run_lobby(true)
-	T.eq(vm_writes, 1, "lobby before_build runs in 1 single VoxelManip write")
+	local map_vm, doors_vm, _, vm_writes, vm_gets, vm_sets = run_lobby(true)
+	T.eq(vm_writes, 2, "lobby before_build + build_portals run in 2 VoxelManip writes")
 	T.eq(vm_gets, 0, "lobby VoxelManip batch eliminates 34k core.get_node calls")
+	T.eq(vm_sets, 49, "only the 7x7 Try-it Pad sign wall in build_signs uses direct set_node (build_portals is VM-batched)")
 	T.eq(table.concat(doors_vm, "|"), table.concat(doors_fb, "|"), "doors placed identically after VoxelManip flush")
 	T.eq(map_vm["0,0,-20"], "crystalminer:floor", "display floor preserved by VoxelManip pass")
 	T.eq(map_vm["-1,1,-50"], "crystalminer:door_bottom", "front door not overwritten by VoxelManip")
@@ -371,7 +372,30 @@ T.run("lobby.lua VoxelManip batch matches set_node fallback, upgrades Display A-
 			checked = checked + 1
 		end
 	end
-	T.ok(checked > 30000, "verified 30k+ museum nodes match 100% between VoxelManip and fallback")
+	T.ok(checked > 30000, "verified 30k+ museum & portal nodes match 100% between VoxelManip and fallback")
+
+	-- Verify solid_lower_bay eliminates roof_glass behind Foyer south wall plaques (-19..-14, 13..18)
+	-- and Gallery 2 west wall 1982 history panel/diagram (z <= 58), and Haüy plinth has y=2 marble frontispiece.
+	for _, x in ipairs({ -19, -18, -17, -16, -15, -14, 13, 14, 15, 16, 17, 18 }) do
+		for y = 1, 8 do
+			T.ok(map_vm[x .. "," .. y .. ",-50"] ~= "crystalminer:roof_glass",
+				"Foyer south wall solid backing (no roof_glass) at x=" .. x .. ",y=" .. y)
+		end
+	end
+	for z = 51, 58 do
+		for y = 1, 8 do
+			T.ok(map_vm["-60," .. y .. "," .. z] ~= "crystalminer:roof_glass",
+				"Gallery 2 west wall 1982 bay solid backing (no roof_glass) at z=" .. z .. ",y=" .. y)
+		end
+	end
+	for x = -39, -37 do
+		T.eq(map_vm[x .. ",2,19"], "crystalminer:marble", "Haüy plinth y=2 marble frontispiece at x=" .. x)
+	end
+	local hauy_y
+	for _, s in ipairs(signs_fb) do
+		if s.txt and s.txt:find("^# Haüy's idea, in blocks\n") then hauy_y = s.wall.y end
+	end
+	T.eq(hauy_y, 1.32, "Haüy plinth plaque raised to y = 1.32 backed by y=1..2 marble")
 
 	-- Verify Gallery 1 Display A-D use "panel" and Portal Hall TIER 1..4 banners sit at y = 10.0.
 	local display_panels, tier_at_10 = 0, 0
@@ -527,11 +551,22 @@ T.run("SG.theme_for_time, SG.GLOW, and adaptive night texture structure", functi
 	T.ok(not plain:find("#7ADCE6", 1, true), "no empty cyan layer when no meta lines")
 	T.ok(plain:find("crystalminer_sign_bar_3.png", 1, true), "night plaque keeps vivid vertical tier bar")
 
-	-- Night banner with tier bar uses horizontal tier hbar + obsidian background + ivory text.
+	-- Night banner with tier bar uses horizontal tier hbar + obsidian background + ivory title + warm champagne-gold subtitle.
 	local banner = SG.texture("banner", "# TIER 2\nCombining symmetries", { theme = "night", tier = 2 })
 	T.ok(banner:find("^crystalminer_nsign_banner_%d+%.png%^"), "night banner uses nsign base")
 	T.ok(banner:find("crystalminer_sign_hbar_2.png", 1, true), "night banner keeps vivid horizontal tier bar")
-	T.ok(banner:find("^[colorize:#F5F0E4:255)", 1, true), "night banner text colorized ivory")
+	T.ok(banner:find("^[colorize:#F5F0E4:255)", 1, true), "night banner title colorized ivory")
+	T.ok(banner:find("^[colorize:#D8C49A:255)", 1, true), "night banner subtitle colorized warm champagne-gold")
+	local b_ivory = banner:match("%(%[combine:[^%(%)]+%^%[colorize:#F5F0E4:255%)")
+	local b_sub = banner:match("%(%[combine:[^%(%)]+%^%[colorize:#D8C49A:255%)")
+	local t_prefix = "crystalminer_" .. SG.FORMATS.banner.title[1] .. "_"
+	local s_prefix = "crystalminer_" .. SG.FORMATS.banner.sub .. "_"
+	T.ok(b_ivory and b_ivory:find(t_prefix, 1, true) and not b_ivory:find(s_prefix, 1, true),
+		"night banner ivory layer carries title glyphs only")
+	T.ok(b_sub and b_sub:find(s_prefix, 1, true) and not b_sub:find(t_prefix, 1, true),
+		"night banner champagne-gold layer carries subtitle glyphs only")
+	local title_only_banner = SG.texture("banner", "# GALLERY 1", { theme = "night" })
+	T.ok(not title_only_banner:find("#D8C49A", 1, true), "single-line night banner omits empty subtitle layer")
 end)
 
 T.run("adaptive Luanti globalstep, /signtheme, glow, and removed-sign pruning", function()
