@@ -320,6 +320,31 @@ T.run("Reader's Passport tracking, persistence, and cm.open_shelf with 5-dialog 
 	T.ok(shown[#shown].fs:find("Reader's Passport: 14 / 14 books read", 1, true) ~= nil, "shows 14 / 14")
 end)
 
+T.run("Book Reader final-page Done Reading exit button, aligned passport/page_num, and spoiler-free Mystery Lab note", function()
+	local book = B.get("portal_field_guide")
+	local total = #book.pages
+	-- Non-final page shows Next > and not Done Reading.
+	local fs_first = B.book_formspec("portal_field_guide", 1, { read_count = 14 })
+	T.ok(fs_first:find("button[12.45,9.16;2.80,0.80;next;Next >]", 1, true) ~= nil, "page 1 shows Next >")
+	T.eq(fs_first:find("Done Reading", 1, true), nil, "page 1 omits Done Reading")
+	T.ok(fs_first:find("hypertext[10.95,1.74;4.10,0.44;book_pass;", 1, true) ~= nil, "book_pass aligned at y=1.74 w=4.10")
+	T.ok(fs_first:find("hypertext[5.05,9.38;5.50,0.48;page_num;", 1, true) ~= nil, "page_num centered at modal midpoint")
+
+	-- Final page shows primary Done Reading button_exit and no Next >.
+	local fs_last = B.book_formspec("portal_field_guide", total, { read_count = 14 })
+	T.ok(fs_last:find("style[done;bgcolor=#0F766EFF;", 1, true) ~= nil, "Done Reading uses primary button style")
+	T.ok(fs_last:find("button_exit[12.45,9.16;2.80,0.80;done;Done Reading]", 1, true) ~= nil, "final page shows Done Reading exit button")
+	T.eq(fs_last:find(";next;Next >]", 1, true), nil, "final page omits Next >")
+	T.eq(B.step_fields({ id = "portal_field_guide", page = total }, { done = "Done Reading" }).action, "close",
+		"Done Reading field closes cleanly")
+
+	-- Portal Field Guide Mystery Lab note points to /quiz first (not /whatsymmetry to spoil) with zero 4/m.
+	local p_last = book.pages[total]
+	T.ok(p_last:find("/quiz", 1, true) ~= nil, "Mystery Lab note recommends checking via /quiz")
+	T.ok(p_last:find("afterward", 1, true) ~= nil, "Mystery Lab note defers /whatsymmetry until afterward")
+	T.eq(p_last:find("4/m", 1, true), nil, "zero 4/m literal in portal_field_guide")
+end)
+
 T.run("all 9 sculptures (including 4 new) have exact point groups, counts, coordinates, and valid plaques", function()
 	T.eq(#SC.list, 9, "9 total sculptures")
 	local expected_new = {

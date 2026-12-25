@@ -236,11 +236,36 @@ T.run("zero Mystery Lab leaks and lowercase crystalminer across all 37 NPCs and 
 		T.ok(r_4m:lower():find("mystery", 1, true) == nil, pid .. " 4/m probe must not mention mystery")
 		T.ok(r_422:lower():find("mystery", 1, true) == nil, pid .. " 422 probe must not mention mystery")
 	end
-	-- Spot-check deterministic offline knowledge accuracy.
+	-- Spot-check deterministic offline knowledge accuracy & warm conversational fallbacks.
 	T.ok(Support.offline_reply("librarian", "Shelf 231"):find("230", 1, true))
 	T.ok(Support.offline_reply("barista", "5-fold croissants"):find("1-, 2-, 3-, 4-, and 6-fold", 1, true))
 	T.ok(Support.offline_reply("scout", "/step"):find("/byhand", 1, true))
 	T.ok(Support.offline_reply("support", "ollama"):find("Connect AI", 1, true))
+	for _, pid in ipairs({ "support", "librarian", "barista", "scout" }) do
+		local r_hi = Support.offline_reply(pid, "Hi!")
+		local r_thx = Support.offline_reply(pid, "Thanks!")
+		local r_mir = Support.offline_reply(pid, "What is a mirror?")
+		local r_fb = Support.offline_reply(pid, "zxqjv unknown phrase")
+		T.ok(r_hi ~= r_fb, pid .. " handles greeting warmly instead of fallback")
+		T.ok(r_thx ~= r_fb, pid .. " handles thanks warmly instead of fallback")
+		T.ok(r_mir ~= r_fb, pid .. " handles mirror concept instead of fallback")
+		T.eq(r_fb:match("^Offline "), nil, pid .. " fallback omits robotic 'Offline X:' prefix")
+	end
+	T.ok(Support.OFFLINE_FALLBACK.support:find("Controls & Landmarks", 1, true) ~= nil,
+		"Support fallback matches Tab 1 'Controls & Landmarks' title")
+	-- Word-boundary greeting matching must not intercept "Which world should I try?" via "hi" in "which".
+	T.ok(Support.offline_reply("scout", "Which world should I try?"):find("Tier 1", 1, true) ~= nil,
+		"Scout 'Which world' matches world rule, not 'hi' greeting")
+
+	-- Voice de-duplication: Sol vs Barnaby and Maya vs Renee speak distinct lines.
+	local sol_l2 = Roster.by_id("bellkeeper_sol").lines[2]
+	local barnaby_l2 = Roster.by_id("tourist_barnaby").lines[2]
+	T.ok(sol_l2 ~= barnaby_l2 and sol_l2:find("bellbook", 1, true) ~= nil and barnaby_l2:find("napkin", 1, true) ~= nil,
+		"Bellkeeper Sol and Tourist Barnaby have distinct voices")
+	local maya_l2 = Roster.by_id("gem_cutter_maya").lines[2]
+	local renee_l1 = Roster.by_id("sculptor_renee").lines[1]
+	T.ok(maya_l2 ~= renee_l1 and maya_l2:find("cleavage", 1, true) ~= nil,
+		"Gem Cutter Maya focuses on faceting & cleavage rather than repeating Sculptor Renee")
 
 	-- BUG-04: Astronomer Astrid distinguishes ZOLZ hk.0 6-fold quartz slice from 3-fold 3D Laue.
 	local astrid = Roster.by_id("astronomer_astrid")
@@ -532,13 +557,30 @@ T.run("mocked Luanti runtime: npc.lua spawns 37 immortal NPCs, rotates lines, sw
 		T.ok(toby_fs1:find("crystalminer_npc_shop_front.png", 1, true), "Toby portrait sprite")
 		T.ok(toby_fs1:find("Open Unit Cell Shop", 1, true), "Toby contextual action button")
 		T.ok(toby_fs1:find("Tip 1 / 4", 1, true), "Toby starts on Tip 1 / 4")
-		-- Click Next inside dialog to advance without closing.
+		-- Click Next inside dialog to advance without closing, then < Back to return and wrap around.
+		T.ok(toby_fs1:find("npc_prev", 1, true) ~= nil, "dialog card includes < Back (npc_prev) button")
+		T.ok(toby_fs1:find("Next Tip >", 1, true) ~= nil, "dialog card uses concise Next Tip > label")
+		T.ok(toby_fs1:find("style[npc_next;bgcolor=#9A6712FF;", 1, true) ~= nil, "spec.action branch styles npc_next with accent")
+		T.ok(toby_fs1:find("hypertext[9.55,0.76;2.05,0.55;npc_pg;", 1, true) ~= nil, "npc_pg aligned vertically at y=0.76")
 		for _, cb in ipairs(receive_cbs) do cb(fake_player, "crystalminer:npc_dialog", { npc_next = "1" }) end
 		T.eq(shown_forms[#shown_forms].form, "crystalminer:npc_dialog", "Next keeps npc_dialog open")
 		T.ok(shown_forms[#shown_forms].fs:find("Tip 2 / 4", 1, true), "Next advances to Tip 2 / 4")
 		T.ok(chats[1][2]:find("[Shopkeeper Toby]:", 1, true))
 		T.ok(chats[1][2] ~= chats[2][2], "Next advances character line")
-		-- Click contextual action button -> invokes cm.open_unit_cell_shop.
+		-- Click < Back: returns from Tip 2 / 4 to Tip 1 / 4, then wraps from Tip 1 / 4 to Tip 4 / 4.
+		for _, cb in ipairs(receive_cbs) do cb(fake_player, "crystalminer:npc_dialog", { npc_prev = "1" }) end
+		T.ok(shown_forms[#shown_forms].fs:find("Tip 1 / 4", 1, true), "< Back returns to Tip 1 / 4")
+		for _, cb in ipairs(receive_cbs) do cb(fake_player, "crystalminer:npc_dialog", { npc_prev = "1" }) end
+		T.ok(shown_forms[#shown_forms].fs:find("Tip 4 / 4", 1, true), "< Back wraps from Tip 1 / 4 to Tip 4 / 4")
+		-- **bold** speech renders as <b>...</b> in npc_dialog and is stripped cleanly in chat.
+		local bold_fs = cm_mock.npc_dialog_formspec({
+			id = "bold_test", kind = "character", name = "Bold Guide", skin = "npc_shop",
+			lines = { "Try a **mirror plane** today!" },
+		}, 1)
+		T.ok(bold_fs:find("<b>mirror plane</b>", 1, true) ~= nil and bold_fs:find("**mirror", 1, true) == nil,
+			"npc_dialog renders **bold** as <b>...</b>")
+		-- Return to Toby and click contextual action button -> invokes cm.open_unit_cell_shop.
+		toby_entry.def.on_rightclick(toby_entry.ent, fake_player)
 		action_calls = {}
 		for _, cb in ipairs(receive_cbs) do cb(fake_player, "crystalminer:npc_dialog", { npc_action = "1" }) end
 		T.eq(#action_calls, 1)
@@ -613,7 +655,7 @@ T.run("mocked Luanti runtime: npc.lua spawns 37 immortal NPCs, rotates lines, sw
 		end
 		active_window = nil
 
-		-- /support opens 4 tabs; tab 3 shows offline badge and NEVER leaks secret_token.
+		-- /support opens 4 tabs; tab 3 shows zero outbound HTTP requests and NEVER leaks secret_token.
 		T.ok(cmds.support ~= nil, "/support command registered")
 		cmds.support.func("tester", "")
 		T.eq(shown_forms[#shown_forms].form, "crystalminer:support")
@@ -621,6 +663,10 @@ T.run("mocked Luanti runtime: npc.lua spawns 37 immortal NPCs, rotates lines, sw
 			for _, cb in ipairs(receive_cbs) do cb(fake_player, "crystalminer:support", { ["tab_" .. tab] = "1" }) end
 			local fs = shown_forms[#shown_forms].fs
 			T.ok(not fs:find(secret_token, 1, true), "tab " .. tab .. " never leaks secret")
+			if tab == 3 then
+				T.ok(fs:find("zero outbound HTTP requests", 1, true) ~= nil,
+					"Tab 3 preserves exact 'zero outbound HTTP requests' statement")
+			end
 		end
 		-- Clicking a campus or new town/mine warp button closes form and teleports.
 		for _, cb in ipairs(receive_cbs) do cb(fake_player, "crystalminer:support", { warp_library = "1" }) end

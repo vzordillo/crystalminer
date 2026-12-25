@@ -213,8 +213,9 @@ B.list = {
 				.. "4-step helix analogous to quartz's 3_1/3_2 screws and matched in proteins like lysozyme, P4_3 2_1 2).\n"
 				.. "- **Floor Tilings**: Mirror Tiles (pmm), Glide Tiles (pgg), Pinwheel Tiles (p4), Weave Tiles (p4g).\n"
 				.. "- **Free Lab (1)**: dial in any grid-compatible symmetry with /symmetry <symbol>.\n"
-				.. "- **Mystery Lab (?)**: its point group is strictly classified! Place a block near the centre, "
-				.. "then off-axis, count the copies, and use /whatsymmetry to crack the case yourself.",
+				.. "- **Mystery Lab (?)**: its point group is strictly classified! Place a lopsided shape away "
+				.. "from the centre, count the copies, deduce the axes and mirrors, and check your answer via "
+				.. "/quiz (then use /whatsymmetry afterward to verify your builds!).",
 		},
 	},
 	{
@@ -724,12 +725,12 @@ function B.book_formspec(book_id, page, opts)
 			close_name = "close", hdr_id = "book_hdr",
 		}),
 		"box[0.35,1.65;14.90,0.62;" .. UI.PANEL .. "]",
-		"hypertext[0.55,1.74;10.90,0.48;book_meta;<global size=12 color=" .. UI.SUB .. ">" .. meta_left .. "]",
-		"hypertext[11.55,1.82;3.50,0.36;book_pass;<global halign=right size=12 color=" .. UI.OK_TEXT .. "><b>"
+		"hypertext[0.55,1.74;10.25,0.48;book_meta;<global size=12 color=" .. UI.SUB .. ">" .. meta_left .. "]",
+		"hypertext[10.95,1.74;4.10,0.44;book_pass;<global halign=right size=12 color=" .. UI.OK_TEXT .. "><b>"
 			.. ht_escape(passport) .. "</b>]",
 		"box[0.35,2.40;14.90,6.54;" .. UI.WELL .. "]",
 		"hypertext[0.65,2.60;14.30,6.14;book_body;" .. format_page_hypertext(book.pages[p]) .. "]",
-		"hypertext[6.60,9.38;5.50,0.48;page_num;<global halign=center size=14 color=" .. UI.SUB .. "><b>"
+		"hypertext[5.05,9.38;5.50,0.48;page_num;<global halign=center size=14 color=" .. UI.SUB .. "><b>"
 			.. ht_escape("Page " .. p .. " of " .. total) .. "</b>]",
 	}
 	if p > 1 then
@@ -739,6 +740,9 @@ function B.book_formspec(book_id, page, opts)
 	if p < total then
 		fs[#fs + 1] = UI.style_primary("next")
 		fs[#fs + 1] = "button[12.45,9.16;2.80,0.80;next;Next >]"
+	else
+		fs[#fs + 1] = UI.style_primary("done")
+		fs[#fs + 1] = "button_exit[12.45,9.16;2.80,0.80;done;Done Reading]"
 	end
 	return table.concat(fs)
 end
@@ -746,7 +750,7 @@ end
 --- Pure state transition for fields submitted from "crystalminer:book".
 function B.step_fields(state, fields)
 	if type(fields) ~= "table" then return { action = "ignore" } end
-	if fields.quit then return { action = "close" } end
+	if fields.quit or fields.done then return { action = "close" } end
 	if fields.catalog then return { action = "catalog" } end
 	for k in pairs(fields) do
 		local id = type(k) == "string" and k:match("^open_([%w_]+)$")

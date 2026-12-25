@@ -214,6 +214,10 @@ function T.chat_system_prompt()
 		"How to answer:",
 		"- Use only the reference below. If it does not cover the question, say you are not sure and "
 			.. "suggest asking their teacher. Never guess or invent facts.",
+		"- Sound warm, encouraging, and conversational — like a friendly museum guide talking directly "
+			.. "to the learner, never like a stiff textbook.",
+		"- Never mention 'the reference', 'provided text', or 'system prompt'; answer directly in 2 to "
+			.. "4 natural sentences and invite one concrete in-game action.",
 		"- Plain text, at most 120 words. You may use **bold** for a key word; no other markdown, no "
 			.. "headings, no tables. Short paragraphs.",
 		"- Explain with things the student can do or see in the game when you can: a world to visit, "
@@ -296,6 +300,10 @@ function T.persona_system_prompt(persona_id, compact)
 		"How to answer:",
 		"- Use only the reference below. If it does not cover the question, say you are not sure and "
 			.. "suggest asking their teacher or checking /guide. Never guess or invent facts.",
+		"- Sound warm, encouraging, and conversational — like a friendly museum guide talking directly "
+			.. "to the learner, never like a stiff textbook.",
+		"- Never mention 'the reference', 'provided text', or 'system prompt'; answer directly in 2 to "
+			.. "4 natural sentences and invite one concrete in-game action.",
 		"- Plain text, at most 120 words. You may use **bold** for a key word; no other markdown, no "
 			.. "headings, no tables. Short paragraphs.",
 		p.extra,
@@ -1011,6 +1019,341 @@ function T.strip_persona_label(text, persona_name)
 		end
 	end
 	return text
+end
+
+---------------------------------------------------------------------------------------------------
+-- Pure, zero-HTTP offline notes for Prism (/ask when crystalminer.tutor_enabled = false).
+-- Grounded in content.glossary, content.regions, guides, and content.museum; strictly blocks any
+-- Mystery Lab spoiler or side-channel oracle.
+
+local OFFLINE_MYSTERY_REPLY = "The **Mystery Lab** keeps its symmetry secret so you can crack the case yourself! "
+	.. "Fly inside, place a lopsided shape away from the centre, count every copy, and look for rotation axes, "
+	.. "mirror planes, or an inversion centre — then test your deduction with /quiz."
+
+local function has_any_sub(s, list)
+	for i = 1, #list do
+		if s:find(list[i], 1, true) then return true end
+	end
+	return false
+end
+
+local function has_any_word(s, list)
+	for i = 1, #list do
+		if s:find("%f[%a]" .. list[i] .. "%f[%A]") then return true end
+	end
+	return false
+end
+
+local function find_region(live_area, place)
+	if type(live_area) == "table" then
+		local a = type(live_area.area) == "table" and live_area.area or live_area
+		if type(a.id) == "string" or type(a.name) == "string" then return a end
+	elseif type(live_area) == "string" and live_area ~= "" then
+		local lid = live_area:lower()
+		for _, a in ipairs(content.regions or {}) do
+			if a.id == lid or a.name:lower() == lid then return a end
+		end
+	end
+	if type(place) == "string" and place ~= "" then
+		local pl = place:lower()
+		for _, a in ipairs(content.regions or {}) do
+			if a.name:lower() == pl or a.id == pl then return a end
+		end
+	end
+	return nil
+end
+
+local function explain_region_offline(area, tier, gmap)
+	if not area then return nil end
+	if area.hidden or area.id == "mystery_lab" then
+		return OFFLINE_MYSTERY_REPLY
+	end
+	local g = area.id and type(gmap) == "table" and gmap[area.id] or nil
+	local sym = (not area.hidden and type(area.symbol) == "string" and area.symbol ~= "")
+		and (" (" .. area.symbol .. ")") or ""
+	local parts = {}
+	if type(g) == "table" and type(g.what) == "string" then
+		parts[#parts + 1] = "**" .. (area.name or g.title or "This world") .. sym .. "**: " .. g.what
+		if type(g.see) == "string" then parts[#parts + 1] = g.see end
+		if type(g.example) == "string" then parts[#parts + 1] = "In the real world: " .. g.example end
+	else
+		local best_t
+		for rt in pairs(area.explain or {}) do
+			if rt <= tier and (not best_t or rt > best_t) then best_t = rt end
+		end
+		if not best_t then
+			for rt in pairs(area.explain or {}) do
+				if not best_t or rt < best_t then best_t = rt end
+			end
+		end
+		local lines = {}
+		for _, l in ipairs((area.explain and best_t and area.explain[best_t]) or {}) do
+			lines[#lines + 1] = l
+			if #lines >= 2 then break end
+		end
+		parts[#parts + 1] = "**" .. (area.name or "This world") .. sym .. "**: " .. table.concat(lines, " ")
+	end
+	parts[#parts + 1] = "Try /step to watch each copy arrive, or /explain for the full guide!"
+	return table.concat(parts, " ")
+end
+
+local function glossary_body(prefix)
+	local low = prefix:lower()
+	for _, g in ipairs(content.glossary or {}) do
+		if g:lower():sub(1, #low) == low then
+			return trim(g:sub(#prefix + 1))
+		end
+	end
+	return nil
+end
+
+local function exhibit_reply(ex)
+	local facts = table.concat(ex.facts or {}, " ")
+	return "**" .. (ex.name or ex.id) .. "**: " .. facts
+		.. " Visit Gallery 3 and punch its gold clue crystal to test your neighbour count!"
+end
+
+--- Pure, zero-HTTP offline answer for Prism (/ask) grounded in content.glossary, content.regions,
+-- guides, and content.museum. Covers all 15 Tier 0-4 suggestion chips, "Explain this world",
+-- greetings/thanks, controls, named worlds/crystals, and a spoiler-free Mystery Lab refusal.
+function T.offline_reply(question, tier, place, live_area, guides_arg)
+	local q = trim(question):lower()
+	local t = math.max(0, math.min(4, math.floor(tonumber(tier) or 0)))
+	local gmap = type(guides_arg) == "table" and guides_arg or (type(guides) == "table" and guides or {})
+	local area = find_region(live_area, place)
+
+	if q == "" then
+		return "Ask me anything about symmetry, crystals, or this museum — or tap one of the question buttons below!"
+	end
+
+	-- 1. Spoiler-free Mystery Lab refusal (never triggered by raw point-group probes).
+	if has_any_sub(q, { "mystery", "hidden symmetry", "secret symmetry" })
+		or (has_any_sub(q, { "hidden", "secret" }) and has_any_sub(q, { "lab", "world", "room", "symmetry", "group" })) then
+		return OFFLINE_MYSTERY_REPLY
+	end
+
+	-- 2. "Explain this world" / where the learner is standing right now.
+	local here_chip = (content.tutor and content.tutor.here or "Explain this world"):lower()
+	if q == here_chip
+		or has_any_sub(q, { "explain this", "this world", "this room", "this place", "where am i", "what is this place" }) then
+		if area then
+			return explain_region_offline(area, t, gmap)
+		end
+		return "You're exploring the **Museum of Crystals and Symmetry**! Head west to the Workshop for the "
+			.. "hands-on Try-it Pad, north through Galleries 1 to 3 into the Portal Hall for all 23 symmetry "
+			.. "worlds, or type /map, /tour, or /explain anytime."
+	end
+
+	-- 3. Combined / comparative questions (all 15 Tier 0-4 suggestion chips + core concepts).
+	if has_any_sub(q, { "mirror", "reflect" }) and has_any_sub(q, { "inversion", "invert" }) then
+		return "A **mirror plane (m)** reflects across a flat sheet, flipping left and right across that plane. "
+			.. "An **inversion centre (-1)** sends every point (x, y, z) straight through one centre point to "
+			.. "(-x, -y, -z) — flipping up/down, east/west, and north/south all at once! Try levers M and I at "
+			.. "the Workshop Try-it Pad to compare them."
+	end
+
+	if has_any_sub(q, { "glide" }) then
+		local gl = (glossary_body("Glide plane:") or "reflect, then translate parallel to the plane by half a repeat"):gsub("%.$", "")
+		return "**Glide plane vs mirror**: a plain mirror reflects straight across a plane, whereas a **glide plane** "
+			.. "reflects AND slides forward along the plane — like left-right footprints in snow (" .. gl .. "). "
+			.. "Visit Glide Hall (Pa) or Glide Tiles (pgg) to watch one in action!"
+	end
+
+	if (has_any_sub(q, { "mirror" }) and has_any_sub(q, { "combin", "two", "three", "together", "meet" }))
+		or has_any_sub(q, { "mm2", "mmm" }) then
+		return "When two **mirror planes** meet at an angle, combining them creates a rotation by **twice** that angle! "
+			.. "Two mirrors at 90 degrees create a 2-fold axis (**mm2**, Twin Mirrors), and three perpendicular "
+			.. "mirrors create **mmm** (Orthorhombic Cube) with three 2-fold axes and an inversion centre."
+	end
+
+	if has_any_sub(q, { "2/m", "two over m", "monoclinic" }) then
+		return "**2/m** (say 'two over m') means a **2-fold rotation axis** with a **mirror plane** perpendicular to it "
+			.. "('/' means perpendicular). Put those two together and an **inversion centre (-1)** appears for free "
+			.. "where the axis meets the mirror — fly into Monoclinic Cube to see all 4 copies!"
+	end
+
+	if has_any_sub(q, { "48", "m-3m", "kaleidoscope" }) then
+		return "**Why 48 copies in m-3m?** A cube has **24** proper rotations that map it onto itself, and combining "
+			.. "every one of those with inversion (or mirrors) doubles the count to **48 operations** — the highest "
+			.. "point symmetry a crystal can have! Copper, iron, and rock salt share m-3m; try placing one block in Kaleidoscope."
+	end
+
+	if has_any_sub(q, { "fivefold", "5-fold", "five-fold", "pentagon", "restriction", "quasicrystal", "shechtman", "sixfold", "6-fold", "impossible" }) then
+		local gl = glossary_body("Crystallographic restriction:")
+			or "a periodic lattice can only have 1-, 2-, 3-, 4- or 6-fold rotation axes."
+		return "**Why no fivefold axis?** By the crystallographic restriction, " .. gl .. " Regular pentagons leave gaps "
+			.. "when tiling space periodically, and on our cubic block grid 6-fold turns step off the blocks too — while "
+			.. "Dan Shechtman's **quasicrystals** sneak past the ban by being ordered without repeating periodically! Visit Impossible Room."
+	end
+
+	if has_any_sub(q, { "rotoinversion", "bar four", "bar three", "-4", "-3" }) then
+		local gl = glossary_body("Rotoinversion:")
+			or "a rotation followed by an inversion, written -n (-1, -3, -4, -6)."
+		return "**Rotoinversion**: " .. gl .. " In **-4** (Rotoinversion Room), turning 90 degrees and inverting "
+			.. "twice makes a plain 2-fold axis without a plain 4-fold or -1; in **-3** (Bar-Three Room), you get "
+			.. "both a 3-fold axis and -1! Try /step inside either room."
+	end
+
+	if has_any_sub(q, { "screw", "2_1", "4_1", "spiral" }) then
+		local gl = glossary_body("Screw axis:")
+			or "rotate, then translate along the axis by a fraction of a cell."
+		return "**Screw axis**: " .. gl .. " Because it shifts along a repeating lattice, screw axes only appear in "
+			.. "crystals — like 2_1 staircases in Screw Hall, 4_1 spirals in Spiral Tower, and left/right 3_1 or 3_2 "
+			.. "helices in quartz!"
+	end
+
+	if has_any_sub(q, { "space group", "230", "231" }) then
+		return "A **space group** is the full 3D symmetry recipe of a crystal: it combines a **Bravais lattice** with "
+			.. "point operations, screw axes, and glide planes. There are exactly **230** space groups (telling apart "
+			.. "copper Fm-3m, iron Im-3m, and caesium chloride Pm-3m even though all share point group m-3m) — explore Gallery 3!"
+	end
+
+	if has_any_sub(q, { "point group", "crystal class", "32 " }) then
+		local gl = glossary_body("Point group:")
+			or "the set of all symmetry operations of an object that leave one point fixed."
+		return "**Point group**: " .. gl .. " Crystals have exactly **32** crystallographic point groups, and **25** "
+			.. "fit our cubic block grid. At Tier 4, build anything in Free Lab and run /whatsymmetry to detect its point group!"
+	end
+
+	if has_any_sub(q, { "twofold", "2-fold", "two-fold", "half turn", "half-turn" }) then
+		return "A **2-fold rotation axis** (written **2**) copies every block half a turn — **180 degrees** — around "
+			.. "the axis, so two half turns bring you back to the start. Unlike a mirror, it keeps left and right "
+			.. "handedness the same! Try building a propeller blade in Twofold Yard."
+	end
+
+	if has_any_sub(q, { "inversion", "invert", "bar one", "-1" }) then
+		local gl = glossary_body("Inversion centre:")
+			or "written -1 (say 'bar one'). Sends (x, y, z) to (-x, -y, -z)."
+		return "**Inversion (-1)**: " .. gl .. " Up becomes down, east becomes west, and north becomes south — and like "
+			.. "a mirror, it swaps left- and right-handed shapes! Fly into Inversion Core to build near a corner."
+	end
+
+	if has_any_sub(q, { "repeat", "unit cell" }) then
+		local gl = glossary_body("Unit cell:")
+			or "the repeating box of a crystal. Copying it along the lattice translations fills space."
+		return "**Why crystals repeat**: atoms lock into their lowest-energy arrangement, forming one tiny **unit cell** — "
+			.. gl .. " Visit Translation Hall to see one build echo across 27 unit cells!"
+	end
+
+	if has_any_sub(q, { "lattice", "bravais" }) then
+		local gl = glossary_body("Lattice:")
+			or "an infinite array of points, each with identical surroundings."
+		return "**Lattice**: " .. gl .. " In 3D there are exactly **14 Bravais lattices**. Step into Translation Hall "
+			.. "to build inside a 3x3x3 lattice, or visit Gallery 3 to compare primitive, body-centred, and face-centred crystals!"
+	end
+
+	if has_any_sub(q, { "what is symmetry", "symmetry operation", "symmetry element" }) then
+		local op = glossary_body("Symmetry operation:") or "a move that leaves an object indistinguishable from how it started."
+		local el = glossary_body("Symmetry element:") or "the point, line or plane an operation acts about."
+		return "**Symmetry** is the language of repeating patterns! A **symmetry operation** is " .. op
+			.. " A **symmetry element** is " .. el
+			.. " Start in Gallery 1 to spot all four moves, then test them yourself at the Workshop Try-it Pad."
+	end
+
+	if has_any_sub(q, { "mirror", "reflect" }) then
+		local gl = glossary_body("Mirror plane:") or "written m. It swaps left- and right-handed shapes."
+		return "**Mirror plane (m)**: " .. gl .. " Place a block off the blue dotted sheet in Mirror Plaza to see its "
+			.. "twin appear — or place one right on the plane to see it stay single!"
+	end
+
+	if has_any_sub(q, { "chiral", "handed", "left hand", "right hand", "enantiomorph" }) then
+		local gl = glossary_body("Chiral:")
+			or "a shape that cannot be moved to match its own mirror image, like a hand."
+		return "**Chirality**: a chiral shape is " .. gl .. " Build a lopsided L-shape at the Workshop Try-it Pad and "
+			.. "punch lever M or I to see an opposite-handed twin!"
+	end
+
+	if has_any_sub(q, { "plane group", "wallpaper", "tiling", "tile garden", "pmm", "pgg", "p4g" }) then
+		local gl = glossary_body("Plane group:")
+			or "the symmetry of a repeating pattern on a flat surface; 12 of the 17 fit a square grid."
+		return "**Plane groups**: " .. gl .. " Explore Tier 4's four Tile Gardens (Mirror Tiles pmm, Glide Tiles pgg, "
+			.. "Pinwheel Tiles p4, and Weave Tiles p4g)!"
+	end
+
+	if has_any_sub(q, { "fourfold", "4-fold", "four-fold", "4mm" }) then
+		return "A **4-fold axis (4)** turns copies by **90 degrees** (four quarter turns make a full circle — visit "
+			.. "Fourfold Tower). Add mirrors through the axis and you get **4mm** (Square Court), with 8 copies!"
+	end
+
+	if has_any_sub(q, { "threefold", "3-fold", "three-fold", "diagonal" }) then
+		return "A **3-fold axis (3)** turns copies by **120 degrees** — three turns make a full circle! On a cube it "
+			.. "runs straight along the body diagonal, cycling (x, y, z) to (z, x, y). Fly into Diagonal Cube to try it!"
+	end
+
+	if has_any_sub(q, { "hermann", "mauguin", "notation", "symbol" }) then
+		local gl = glossary_body("Hermann-Mauguin symbol:")
+			or "the standard short name of a group, such as 4mm or 2/m."
+		return "**Hermann-Mauguin notation**: " .. gl .. " Numbers (2, 3, 4, 6) are rotation axes, **m** is a mirror, "
+			.. "and **-n** is rotoinversion. Open /books and read Hermann-Mauguin Without Tears for a pocket guide!"
+	end
+
+	-- 4. Gallery 3 crystal exhibits (grounded in content.museum.exhibits).
+	local ex_lookup = {
+		{ keys = { "copper", "fcc" }, id = "copper" },
+		{ keys = { "iron", "bcc" }, id = "iron" },
+		{ keys = { "rock salt", "nacl", "halite", "salt" }, id = "rocksalt" },
+		{ keys = { "caesium", "cesium", "cscl" }, id = "cscl" },
+		{ keys = { "perovskite", "srtio3", "titanium" }, id = "perovskite" },
+		{ keys = { "diamond", "fd-3m" }, id = "diamond" },
+	}
+	for _, spec in ipairs(ex_lookup) do
+		if has_any_sub(q, spec.keys) then
+			for _, ex in ipairs((content.museum and content.museum.exhibits) or {}) do
+				if ex.id == spec.id then return exhibit_reply(ex) end
+			end
+		end
+	end
+
+	-- 5. Named symmetry world lookup (grounded in content.regions + guides, skipping hidden worlds).
+	for _, a in ipairs(content.regions or {}) do
+		if not a.hidden and a.id ~= "mystery_lab" then
+			if q:find(a.name:lower(), 1, true) or q:find(a.id:gsub("_", " "), 1, true) then
+				return explain_region_offline(a, t, gmap)
+			end
+		end
+	end
+
+	-- 6. History figures (grounded in content.lobby.history).
+	for _, h in ipairs((content.lobby and content.lobby.history) or {}) do
+		local who_low = h.who:lower()
+		local last = who_low:match("(%S+)$") or who_low
+		if q:find(who_low, 1, true) or (#last >= 4 and q:find(last, 1, true))
+			or (who_low:find("ha", 1, true) and q:find("hauy", 1, true)) then
+			return "**" .. h.who .. " (" .. h.year .. ")**: " .. h.text
+				.. " Walk along Gallery 2's timeline to see the full display!"
+		end
+	end
+
+	-- 7. Controls, navigation, tiers, commands, and AI setup.
+	if has_any_sub(q, { "control", "fly", "fast", "walk", "move", "key", "command", "guide", "map", "minimap",
+		"track", "goto", "warp", "teleport", "lost", "support", "help desk", "tier", "unlock", "quiz",
+		"step", "byhand", "whatsymmetry", "stereogram", "book", "tour", "ollama", "connect" }) then
+		return "**Quick controls & commands**: walk with **W A S D**, press **K** to fly, **J** for fast, **V** for "
+			.. "minimap, and **I** for your progress board. Type **/quiz** to unlock tiers, **/map** for clickable "
+			.. "travel, **/explain** for where you are, **/books** for 14 field guides, or open **Help Desk (/support)**!"
+	end
+
+	if has_any_sub(q, { "rotation", "axis", "axes" }) then
+		local gl = glossary_body("n-fold rotation axis:")
+			or "rotating by 360/n degrees leaves the object unchanged."
+		return "**Rotation axes**: " .. gl .. " Rotations are proper symmetries — they never flip left and right! "
+			.. "Visit Twofold Yard (2), Fourfold Tower (4), or Diagonal Cube (3) to try them."
+	end
+
+	-- 8. Warm greetings & thanks (whole-word matching so words like "which" never trigger "hi").
+	if has_any_word(q, { "hi", "hello", "hey", "ciao", "greetings", "howdy" }) then
+		return "Hi there! I'm **Prism** — even in offline mode my crystal notes are wide open. Tap one of the "
+			.. "question buttons below, or ask me about mirrors, inversion, lattices, any symmetry world, or controls!"
+	end
+	if has_any_word(q, { "thanks", "thank", "thx", "cheers" }) then
+		return "You're very welcome! Keep experimenting in the galleries and worlds — type /ask anytime you want "
+			.. "a quick crystal note."
+	end
+
+	-- 9. Warm, helpful offline fallback (never repeats content.tutor.off or leaks Mystery Lab).
+	return "My offline notes cover **symmetry operations** (mirrors, rotations, inversion, rotoinversion), "
+		.. "**lattices, screw axes, glides, point & space groups**, all **Gallery 3 crystals**, any named world, "
+		.. "and **controls**! Tap a question below, type /explain where you are, or open **Help Desk (/support)**."
 end
 
 return T

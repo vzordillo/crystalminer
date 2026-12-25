@@ -103,7 +103,7 @@ local RAW_LIST = {
 		zone = "information",
 		infotext = "Information desk: click or punch to ask Prism",
 		lines = {
-			"I can help you find your way around the museum. Ask Prism, the AI tutor, anything.",
+			"Welcome to Visitor Information! Ask Prism anything about symmetry or crystals — instant offline notes are always ready.",
 			"Visit Concierge Aura at the Foyer Help Desk or type /support for controls, campus warps, and AI setup.",
 			"Press I for your progress board, or /tour for a ten-minute guided walk through crystalminer.",
 		},
@@ -128,7 +128,7 @@ local RAW_LIST = {
 		infotext = "Museum visitor: click or punch to talk",
 		action = { label = "Read Museum Primer", fn = "open_book", arg = "museum_primer" },
 		lines = {
-			"The Workshop is west of here. Try the Try-it Pad before you visit the galleries.",
+			"I just came from the Workshop out west — definitely test the Try-it Pad before you head into the galleries!",
 			"Have you browsed The Unit Cell Shop? Toby insists a mole of souvenirs is a bulk discount.",
 			"Concierge Aura at the east foyer desk can warp you anywhere on campus — or just type /support.",
 		},
@@ -151,7 +151,7 @@ local RAW_LIST = {
 		infotext = "Museum visitor: click or punch to talk",
 		action = { label = "Read Symmetry Cheat Sheet", fn = "open_book", arg = "symmetry_cheat_sheet" },
 		lines = {
-			"This is Gallery 1. Work out which operation made each copy, then try the quiz.",
+			"I'm stumped on Display D! Once you figure out which move made each copy in Gallery 1, type /quiz to unlock the portals.",
 			"I tested a chiral shape against Display A: no amount of spinning makes a left hand match a right hand!",
 			"Look out the west and east Gallery 1 doors — they open right onto Bravais Park and the Royal Library.",
 		},
@@ -174,7 +174,7 @@ local RAW_LIST = {
 		infotext = "Museum visitor: click or punch to talk",
 		action = { label = "Read Chirality Guide", fn = "open_book", arg = "chirality_hands" },
 		lines = {
-			"The Workshop has four levers: slide, turn, mirror and send a shape through its centre.",
+			"I've been pulling all four levers on the Try-it Pad — slide, turn, mirror, and invert through the centre. Lever I always surprises me!",
 			"Fun puzzle: build an achiral shape and pull lever M — its mirror twin matches after all!",
 			"Every block in your inventory is free, and right-clicking empty air inside a region places blocks in mid-air.",
 		},
@@ -197,7 +197,7 @@ local RAW_LIST = {
 		infotext = "Museum visitor: click or punch to talk",
 		action = { label = "Open 14-Book Library", fn = "open_book", arg = "" },
 		lines = {
-			"The information desk can point you to the galleries, the Workshop and the guided tour.",
+			"Prism over at the desk just helped me untangle mirrors and inversions — and the info desk points you straight to the galleries or /tour!",
 			"Even when Prism is offline, the Words to Know wall and /books lecterns are packed with crystal lore.",
 			"Try typing /guide to see every command in crystalminer, from /step to /whatsymmetry.",
 		},
@@ -220,7 +220,7 @@ local RAW_LIST = {
 		infotext = "Museum visitor: click or punch to talk",
 		action = { label = "Open Café Espresso Menu", fn = "open_cafe_menu" },
 		lines = {
-			"Look closely at the copies in Gallery 1. Can you name the symmetry operation that made each one?",
+			"I love comparing the pairs in Gallery 1 side by side — can you spot which symmetry move made each copy?",
 			"That regular tetrahedron sculpture nearby has point group -43m — the same site symmetry as carbon in diamond.",
 			"Step through the west side doors to grab a Bravais espresso at Cafe Lattice!",
 		},
@@ -243,7 +243,7 @@ local RAW_LIST = {
 		infotext = "Museum visitor: click or punch to talk",
 		action = { label = "Open 14-Book Library", fn = "open_book", arg = "" },
 		lines = {
-			"I am collecting examples of translation, rotation, reflection and inversion. Which is your favourite?",
+			"I'm sketching translation, rotation, reflection, and inversion in my notebook — which of the four is your favourite so far?",
 			"The -4 sculpture over here blows my mind: achiral, yet it has neither a mirror plane nor an inversion centre!",
 			"Through the east side doors you will find the two-story Royal Crystallographic Library.",
 		},
@@ -266,7 +266,7 @@ local RAW_LIST = {
 		infotext = "Museum visitor: click or punch to talk",
 		action = { label = "Read Timeline Footnotes", fn = "open_book", arg = "timeline_footnotes" },
 		lines = {
-			"Gallery 2 tells the story of how people discovered crystal symmetry. Read the timeline from south to north.",
+			"What a story along this Gallery 2 wall — start at the south end and walk north to trace how people cracked crystal symmetry!",
 			"From Steno's quartz angles in 1669 to Shechtman's quasicrystals in 1982 — three centuries of geometry!",
 			"Wait until you see the glowing crystal holograms further north in this gallery.",
 		},
@@ -289,7 +289,7 @@ local RAW_LIST = {
 		infotext = "Museum visitor: click or punch to talk",
 		action = { label = "Read Space Groups Guide", fn = "open_book", arg = "space_groups_guide" },
 		lines = {
-			"After Gallery 2, visit Gallery 3 to see crystal models, then continue north to the Portal Hall.",
+			"Standing inside giant atomic models in Gallery 3 is wild — and the Portal Hall is right through the north arch!",
 			"Punch the gold clue crystal in front of each atomic model to test your neighbour counts!",
 			"Copper, iron, rock salt and caesium chloride all share point group m-3m, yet their lattices differ.",
 		},
@@ -316,7 +316,7 @@ local RAW_LIST = {
 		lines = {
 			"Welcome to crystalminer! Click me or type /support for controls, campus warps, offline FAQ, and AI setup.",
 			"Everything here works 100% offline by default — zero accounts or API keys needed to explore all 23 worlds.",
-			"Want to visit the outdoor campus? Use /goto park, /goto cafe, /goto library, /goto observatory, /goto amphitheatre, or /goto promenade!",
+			"Want to explore the Campus, Town, or Underground Mine? Try /map, or warp straight with /goto park, /goto cafe, /goto library, /goto market, /goto synchrotron, /goto mine, or /goto geodes!",
 			"Instructors can optionally connect Ollama, LM Studio, llama.cpp, hosted APIs, or tools/ai_bridge.py via the Connect AI tab.",
 		},
 	},
@@ -464,7 +464,7 @@ local RAW_LIST = {
 		action = { label = "Read Space Groups Guide", fn = "open_book", arg = "space_groups_guide" },
 		lines = {
 			"Spot the classic trap in caesium chloride: it looks body-centred, but Cs and Cl are different ions, so corner-to-centre is NOT a lattice translation — its lattice is primitive Pm-3m!",
-			"All six Gallery 3 models share point group m-3m, yet their space groups differ: copper (Fm-3m, 12 neighbours), iron (Im-3m, 8), NaCl (Fm-3m, 6), SrTiO3 (Pm-3m), and diamond (Fd-3m, 4 tetrahedral bonds).",
+			"Every model in Gallery 3 shares the cubic point group m-3m, yet their space groups set them apart. Copper (Fm-3m, 12 neighbours), iron (Im-3m, 8), and rock salt (Fm-3m, 6) pack differently — and so do perovskite SrTiO3 (Pm-3m) and diamond (Fd-3m, 4 tetrahedral bonds).",
 			"Crystallographers label crystal planes with Miller indices (hkl) — clean reciprocals of the intercepts along the unit-cell axes that predict both cleavage faces and X-ray reflections.",
 			"Punch the gold clue crystal in front of each Gallery 3 atomic model to check your coordination numbers and complete /hunt!",
 		},
@@ -514,8 +514,8 @@ local RAW_LIST = {
 		action = { label = "Read Why 230 Space Groups?", fn = "open_book", arg = "space_groups_230" },
 		lines = {
 			"Excuse me, have you seen Space Group #231? Archivist Clara laughed when I asked — turns out Fedorov and Schoenflies proved in 1891 that 3D periodic crystals stop dead at 230!",
-			"Here is the math behind the ceiling: 73 symmorphic space groups combine the 32 point groups with the 14 Bravais lattices, and adding screw axes and glide planes unlocks exactly 157 more — 73 + 157 = 230.",
-			"Count up to mirror reflection and you get 219 affine types; distinguish the 11 chiral enantiomorphic screw-axis pairs (like left- and right-handed quartz) and you land right on 230!",
+			"Clara even sketched the math for me on a napkin: 73 symmorphic space groups pair the 32 point groups with 14 Bravais lattices, and adding screw axes and glide planes unlocks 157 more — 73 + 157 = 230!",
+			"Count mirror twins as one and you get 219 affine types; separate the 11 chiral enantiomorphic screw-axis pairs (like left- and right-handed quartz) and you land right on 230!",
 			"Next stop on my itinerary: the 2-fold Hedge Maze west of the museum. Surely nobody can get lost in a symmetric maze — and /goto help_desk always rescues me if I do.",
 		},
 	},
@@ -564,7 +564,7 @@ local RAW_LIST = {
 			"Look straight up! Our dome's skylight mimics a crisp 4-fold Laue diffraction pattern from an X-ray beam passing down a cubic crystal axis.",
 			"Visible light has wavelengths near 5,000 angstroms — thousands of times too broad to resolve atoms. X-rays sit right around 1 angstrom (like Cu-K-alpha at 1.54 A), matching interatomic spacings!",
 			"In 1912 Max von Laue captured the first crystal diffraction spots, and a year later the Braggs turned 2d sin(theta) = n lambda into a microscope for NaCl and diamond.",
-			"Fire our Observatory Diffractometer below to inspect zero-layer (ZOLZ) diffraction slices: 4-fold NaCl and copper, diamond's d-glide absences, quartz's 6-fold hk.0 slice (vs 3-fold 3D Laue!), and a 10-fold SAED quasicrystal!",
+			"Fire up our Observatory Diffractometer below to capture zero-layer ZOLZ diffraction slices! Compare 4-fold NaCl and copper, diamond's d-glide absences, quartz's 6-fold hk.0 slice (even though its 3D Laue symmetry is 3-fold!), and a 10-fold SAED quasicrystal.",
 		},
 	},
 	{
@@ -760,9 +760,9 @@ local RAW_LIST = {
 		infotext = "Chief Geologist Dr. Mohs (Mine Hub): click or punch to talk",
 		action = { label = "Open Underground Mineral Identifier", fn = "open_geode_lab" },
 		lines = {
-			"Welcome down to depth -18! My 1812 scratch scale runs 1 (talc) to 10 (diamond) — ordinal, not linear: halite sits at 2.5, calcite at 3, fluorite at 4, quartz at 7, and emerald beryl at 7.5 to 8.",
+			"Welcome down to depth -18! My 1812 scratch scale runs from 1 (talc) to 10 (diamond) — ordinal, not linear. Halite sits at 2.5, calcite at 3, fluorite at 4, quartz at 7, and emerald beryl near 7.5 to 8.",
 			"Real hardness follows atomic bonding: diamond's 3D covalent network (Fd-3m) reaches Mohs 10, while weak cleavage planes let calcite (R-3c) split cleanly at exact 74.9-degree rhombohedra.",
-			"Four giant walk-in crystal geode caverns branch from this hub: Amethyst Cathedral (SiO2), Fluorite Cube Vault (CaF2), Pyrite Striation Chamber (FeS2), and Emerald Beryl Grotto (Be3Al2Si6O18).",
+			"Follow the timbered mine rails out from this hub and you'll step into four giant walk-in crystal caverns: the Amethyst Cathedral (SiO2), Fluorite Cube Vault (CaF2), Pyrite Striation Chamber (FeS2), and Emerald Beryl Grotto (Be3Al2Si6O18).",
 			"Don't confuse pyrite (Mohs 6–6.5, cubic Pa-3) with soft chalcopyrite (Mohs 3.5–4, tetragonal I-42d)! Open our Underground Mineral Identifier below for the 3-step field challenge.",
 		},
 	},
@@ -809,7 +809,7 @@ local RAW_LIST = {
 		action = { label = "Open Synchrotron Beamline Console", fn = "open_synchrotron" },
 		lines = {
 			"Welcome to the Synchrotron Storage Ring! Relativistic electrons race around our bending magnets, radiating X-rays millions of times brighter than a lab Cu-K-alpha tube.",
-			"Best superpower of a synchrotron: tunable wavelength on demand via lambda = 12.3984198 / E (CODATA 2018)! Dial 12.4 keV and you land right on 1.00 angstrom.",
+			"A synchrotron's best superpower is tunable wavelength on demand via lambda = 12.3984198 / E — dial the beam to 12.4 keV and you land right on 1.00 angstrom!",
 			"Raise photon energy to 20 or 25 keV and lambda shrinks, pulling Bragg scattering cones (2 theta) inward so tiny spacings like lysozyme protein (1.50 A) resolve on the detector!",
 			"Every hutch starts with a silicon (111) double-crystal monochromator (d = 3.1356 A) slicing white undulator light into one crisp energy — try tuning our Beamline Console below!",
 		},
@@ -835,7 +835,7 @@ local RAW_LIST = {
 			"Step into the Botanical Glasshouse, where living geometry meets crystal law! Sunflowers pack seeds at the golden angle 137.508 degrees (360 / phi^2), spinning Fibonacci spirals without a periodic grid.",
 			"Honeybees are unbeatable geometers: Thomas Hales proved in 1999 that 6-fold p6m hexagonal combs divide a flat plane into equal areas with the minimum total wax perimeter — zero gaps at 120-degree corners!",
 			"Snowflakes grow from tetrahedral hydrogen bonds in hexagonal ice Ih (6/mmm, P6_3/mmc), while marine radiolarians build 5-fold icosahedral shells (m-3-5) because finite skeletons never have to tile space!",
-			"Don't let flat spirals fool you: a chambered Nautilus shell is planispiral with a bilateral mirror plane m (3D-achiral — flip it over to match its mirror twin!), whereas helicospiral snail shells and alpha-quartz (P3_1 2 1 / P3_2 2 1) are genuinely 3D-chiral. Open my Conservatory Guide below to explore all five phenomena!",
+			"Flat spirals can fool you! A chambered Nautilus shell is planispiral with a mirror plane m, making it 3D-achiral — flip it over to match its mirror twin. Helicospiral snail shells and alpha-quartz (P3_1 2 1 / P3_2 2 1), though, are genuinely 3D-chiral! Open my Conservatory Guide below to explore all five.",
 		},
 	},
 	{
@@ -881,7 +881,7 @@ local RAW_LIST = {
 		action = { label = "Open Unit Cell Shop", fn = "open_unit_cell_shop" },
 		lines = {
 			"Welcome to Symmetry Market Square! Faceting a crystal means respecting its hidden atomic planes — nick fluorite along a {111} cleavage direction and your stone splits straight into an octahedron!",
-			"The exact same cubic crystal class m-3m produces cubes in halite, octahedra in fluorite and diamond, and rhombic dodecahedra in garnet — different crystal habits, identical point symmetry!",
+			"A gem's facets follow its hidden atomic planes: calcite splits along three tilted cleavage directions into crisp rhombohedra, while quartz has zero cleavage planes and fractures in smooth glass curves.",
 			"Optical symmetry mirrors crystal symmetry too: cubic gems bend light identically along every direction (isotropic), while trigonal quartz and hexagonal emerald split light into two rays (birefringence)!",
 			"Want fresh gemstone hues for your next symmetry build? Open The Unit Cell Shop below to swap your free hotbar palette to Gemstone Vault or Earth & Mineral!",
 		},
@@ -953,8 +953,8 @@ local RAW_LIST = {
 		action = { label = "Read Why 230 Space Groups?", fn = "open_book", arg = "space_groups_230" },
 		lines = {
 			"Hear the Crystal Bell Tower ring over Symmetry Town! Fourteen bronze bells for the 14 Bravais lattices, 32 chimes for the 32 point groups — and I flatly refuse to cast Bell #231!",
-			"Why exactly 230? In 1891 Fedorov and Schoenflies proved that pairing 3D lattices with point symmetries, screw axes, and glide planes gives 73 symmorphic plus 157 nonsymmorphic space groups — 230 in all.",
-			"Count mirror-image pairs together and you get 219 affine types; separate the 11 chiral enantiomorphic screw-axis pairs (like left- and right-handed quartz) and the chime lands right on 230!",
+			"Fedorov and Schoenflies composed the full 3D bellbook in 1891: 73 symmorphic chimes from plain lattices and point groups, plus 157 more when screws and glides join the chorus — 230 harmonies in all.",
+			"Listen for the tower's 11 twin-bell pairs! Left- and right-handed screw crystals (like chiral quartz) ring as mirror twins, turning 219 mirror-grouped families into the full 230 space groups.",
 			"Enjoy the panorama of the Crystal Highlands from our tower plaza, or read Why 230 Space Groups? right below!",
 		},
 	},

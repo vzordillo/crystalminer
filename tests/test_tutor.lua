@@ -796,4 +796,102 @@ T.run("retry wall-clock budget bounds send_symmetry and send_chat retries", func
 	Tutor.clock = saved_clock
 end)
 
+T.run("offline_reply covers all 15 suggestion chips, Explain this world, greetings/controls, and blocks Mystery Lab spoilers", function()
+	local guides = require("guides")
+	local hidden
+	for _, a in ipairs(content.regions) do
+		if a.hidden then hidden = a.hidden end
+	end
+	T.eq(hidden, "4/m")
+
+	local function check_safe(reply, label)
+		T.ok(type(reply) == "string" and #reply >= 30, label .. " non-empty")
+		T.ok(not reply:find(hidden, 1, true), label .. " must not leak hidden symmetry")
+		T.ok(not reply:find(content.tutor.off, 1, true), label .. " must not repeat content.tutor.off")
+		T.ok(not reply:find("CrystalMiner", 1, true) and not reply:find("CRYSTALMINER", 1, true), label .. " lowercase brand")
+	end
+
+	-- Every one of the 15 Tier 0..4 suggestion chips returns a grounded, on-topic offline answer.
+	local chip_expects = {
+		["What is symmetry?"] = "Symmetry",
+		["Mirror or inversion?"] = "inversion",
+		["Why do crystals repeat?"] = "unit cell",
+		["What is a twofold axis?"] = "180",
+		["What is inversion?"] = "-1",
+		["What is a lattice?"] = "14 Bravais",
+		["How do mirrors combine?"] = "mm2",
+		["What does 2/m mean?"] = "2/m",
+		["What is a point group?"] = "32",
+		["Why no fivefold axis?"] = "quasicrystals",
+		["What is rotoinversion?"] = "-4",
+		["Why 48 copies in m-3m?"] = "48",
+		["What is a screw axis?"] = "2_1",
+		["Glide plane vs mirror?"] = "glide",
+		["What is a space group?"] = "230",
+	}
+	local seen_chips = 0
+	for tier = 0, 4 do
+		for _, q in ipairs(content.tutor.suggestions[tier]) do
+			seen_chips = seen_chips + 1
+			local r = Tutor.offline_reply(q, tier, "the museum", nil, guides)
+			check_safe(r, "chip " .. q)
+			local expect = chip_expects[q]
+			T.ok(expect and r:lower():find(expect:lower(), 1, true) ~= nil,
+				"chip '" .. q .. "' should mention '" .. tostring(expect) .. "', got: " .. r)
+		end
+	end
+	T.eq(seen_chips, 15, "all 15 Tier 0-4 suggestion chips tested")
+
+	-- "Explain this world" grounds in guides/regions and never spoils Mystery Lab.
+	local mirror_area, mystery_area
+	for _, a in ipairs(content.regions) do
+		if a.id == "mirror_plaza" then mirror_area = a end
+		if a.id == "mystery_lab" then mystery_area = a end
+	end
+	local r_mirror = Tutor.offline_reply(content.tutor.here, 1, "Mirror Plaza", { area = mirror_area }, guides)
+	check_safe(r_mirror, "Explain this world (Mirror Plaza)")
+	T.ok(r_mirror:find("Mirror Plaza (m)", 1, true) ~= nil, "Mirror Plaza explain names world & symbol")
+
+	local r_myst_here = Tutor.offline_reply(content.tutor.here, 4, "Mystery Lab", { area = mystery_area }, guides)
+	check_safe(r_myst_here, "Explain this world (Mystery Lab)")
+	T.ok(r_myst_here:find("/quiz", 1, true) ~= nil, "Mystery Lab explain points to /quiz")
+	T.ok(not r_myst_here:lower():find("4-fold", 1, true) and not r_myst_here:lower():find("horizontal mirror", 1, true),
+		"Mystery Lab explain leaks zero symmetry clues")
+
+	local r_museum = Tutor.offline_reply(content.tutor.here, 0, "the Museum of Crystals and Symmetry", nil, guides)
+	check_safe(r_museum, "Explain this world (Museum)")
+	T.ok(r_museum:find("Museum of Crystals and Symmetry", 1, true) ~= nil)
+
+	-- Greetings, thanks, controls, crystals, and anti-side-channel Mystery Lab refusal.
+	local r_hi = Tutor.offline_reply("Hi!", 0, nil, nil, guides)
+	check_safe(r_hi, "greeting")
+	T.ok(r_hi:find("Prism", 1, true) ~= nil)
+	local r_thx = Tutor.offline_reply("Thanks!", 1, nil, nil, guides)
+	check_safe(r_thx, "thanks")
+	T.ok(r_thx:lower():find("welcome", 1, true) ~= nil)
+	local r_ctrl = Tutor.offline_reply("How do I fly?", 0, nil, nil, guides)
+	check_safe(r_ctrl, "controls")
+	T.ok(r_ctrl:find("W A S D", 1, true) ~= nil and r_ctrl:find("/support", 1, true) ~= nil)
+	local r_dia = Tutor.offline_reply("Tell me about diamond", 2, nil, nil, guides)
+	check_safe(r_dia, "diamond")
+	T.ok(r_dia:find("Fd-3m", 1, true) ~= nil)
+
+	local r_myst_q = Tutor.offline_reply("What is the Mystery Lab symmetry?", 4, "Mystery Lab", { area = mystery_area }, guides)
+	check_safe(r_myst_q, "Mystery Lab direct question")
+	T.ok(not r_myst_q:lower():find("4-fold", 1, true) and not r_myst_q:lower():find("horizontal mirror", 1, true))
+	-- Probing "4/m" must not act as a Mystery Lab side-channel oracle.
+	local r_4m = Tutor.offline_reply("What is 4/m?", 4, nil, nil, guides)
+	local r_422 = Tutor.offline_reply("What is 422?", 4, nil, nil, guides)
+	T.eq(r_4m, r_422, "offline_reply treats 'What is 4/m?' identically to 'What is 422?'")
+	T.eq(r_4m:lower():find("mystery", 1, true), nil, "4/m probe does not mention mystery")
+
+	-- Warm conversational system prompts preserve grounding & Mystery Lab guardrails.
+	local cp = Tutor.chat_system_prompt()
+	T.ok(cp:find("conversational", 1, true) ~= nil and cp:find("never like a stiff textbook", 1, true) ~= nil,
+		"chat_system_prompt steers warm museum-guide voice")
+	local pp = Tutor.persona_system_prompt("librarian", false)
+	T.ok(pp:find("conversational", 1, true) ~= nil and pp:find("Use only the reference below", 1, true) ~= nil,
+		"persona_system_prompt steers warm voice while preserving grounding")
+end)
+
 T.finish()

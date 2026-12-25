@@ -411,4 +411,120 @@ T.run("R2-07: set_focus precedes field in /support Tab 4, persona chat, and /ask
 	end)
 end)
 
+T.run("Prism offline replies, Help Desk button, field styling, and closed-window chat delivery", function()
+	-- Offline mode: clicking quick-question chip or Send appends user+assistant replies with 0 HTTP.
+	with_ui_harness({ tier = 0, tutor_on = false }, function(env)
+		T.eq(env.cm.open_tutor("alice"), true)
+		local fs0 = env.forms[#env.forms].fs
+		T.ok(fs0:find("open_support;Help Desk (/support)", 1, true) ~= nil, "Prism sidebar has Help Desk (/support) button")
+		T.ok(fs0:find("style[msg;border=false;bgcolor=#0B1120FF;", 1, true) ~= nil, "Prism msg field has #0B1120FF bgcolor")
+
+		env.send_fields("alice", "crystalminer:tutor", { q1 = "1" })
+		T.eq(#env.http_reqs, 0, "offline Prism chip makes zero HTTP calls")
+		local msgs = env.cm.tutor_chats.alice.msgs
+		T.eq(#msgs, 2, "offline chip appends user + assistant bubbles")
+		T.eq(msgs[1].role, "user")
+		T.eq(msgs[2].role, "assistant")
+		T.ok(msgs[2].text:find("Symmetry", 1, true) ~= nil, "offline reply answers What is symmetry?")
+
+		-- Keep exactly 1 top content.tutor.off notice card after multiple offline questions.
+		env.send_fields("alice", "crystalminer:tutor", { send = "Send", msg = "What is the Mystery Lab symmetry?" })
+		T.eq(#msgs, 4, "second offline question appends user + assistant bubbles")
+		T.eq(msgs[4].text:find("4/m", 1, true), nil, "offline Mystery Lab reply has zero 4/m leak")
+		local fs_after = env.forms[#env.forms].fs
+		local needle, count, pos = UI.esc(content.tutor.off), 0, 1
+		while true do
+			local s = fs_after:find(needle, pos, true)
+			if not s then break end
+			count = count + 1
+			pos = s + #needle
+		end
+		T.eq(count, 1, "still exactly 1 top offline notice card")
+
+		-- Help Desk button opens /support cleanly.
+		env.send_fields("alice", "crystalminer:tutor", { open_support = "1" })
+		T.eq(env.forms[#env.forms].form, "crystalminer:support", "Help Desk button opens /support")
+	end)
+
+	-- Online mode: closing /ask mid-request delivers the reply directly in chat.
+	with_ui_harness({ tier = 1, tutor_on = true }, function(env)
+		T.eq(env.cm.open_tutor("alice"), true)
+		env.send_fields("alice", "crystalminer:tutor", { send = "Send", msg = "What is inversion?" })
+		T.eq(#env.http_reqs, 1)
+		env.send_fields("alice", "crystalminer:tutor", { quit = "true" })
+		local forms_before = #env.forms
+		local chats_before = #env.chats
+		env.http_reqs[1].cb({
+			succeeded = true,
+			code = 200,
+			data = "An **inversion centre** sends every point through the middle.",
+		})
+		T.eq(#env.forms, forms_before, "closed /ask window is not forcibly reopened")
+		T.ok(#env.chats > chats_before, "reply delivered in chat when /ask closed mid-request")
+		local msg = env.chats[#env.chats].msg
+		T.ok(msg:find("inversion centre", 1, true) ~= nil, "chat reply contains actual answer text")
+		T.eq(msg:find("**", 1, true), nil, "chat reply strips markdown bold asterisks")
+		T.ok(msg:find("(Type /ask to keep chatting)", 1, true) ~= nil, "chat reply invites /ask")
+	end)
+end)
+
+T.run("Support Tab 4 & Persona Chat auto-scroll containers, header portraits, field bgcolor, and Tab 1-3 async notification", function()
+	-- Offline auto-scroll, header portraits, and field bgcolor.
+	with_ui_harness({ tier = 2, tutor_on = false }, function(env)
+		T.eq(env.cm.open_support("alice", 4), true)
+		local sfs0 = env.forms[#env.forms].fs
+		T.ok(sfs0:find("crystalminer_npc_support_front.png", 1, true) ~= nil, "Support header renders Aura portrait")
+		T.ok(sfs0:find("scroll_container[", 1, true) ~= nil and sfs0:find("scroll_container_end[]", 1, true) ~= nil,
+			"Support Tab 4 wraps chat log in scroll_container")
+		T.ok(sfs0:find("style[sup_msg;border=false;bgcolor=#0B1120FF;", 1, true) ~= nil,
+			"Support Tab 4 styles sup_msg field with #0B1120FF")
+
+		for i = 1, 5 do
+			env.send_fields("alice", "crystalminer:support", { sup_send = "Send", sup_msg = "How do I fly? #" .. i })
+		end
+		local sfs_many = env.forms[#env.forms].fs
+		local sup_max = tonumber(sfs_many:match("scrollbar%[[^%]]*;sup_scroll;(%d+)%]"))
+		T.ok(sup_max ~= nil and sup_max > 0, "Support Tab 4 scrollbar auto-scrolls to max > 0 (" .. tostring(sup_max) .. ")")
+
+		-- Persona chat auto-scroll & portrait.
+		T.eq(env.cm.open_persona_chat("alice", "librarian", "Archivist Clara"), true)
+		local pfs0 = env.forms[#env.forms].fs
+		T.ok(pfs0:find("crystalminer_npc_librarian_front.png", 1, true) ~= nil, "Persona header renders Clara portrait")
+		T.ok(pfs0:find("scroll_container[", 1, true) ~= nil and pfs0:find("scroll_container_end[]", 1, true) ~= nil,
+			"Persona Chat wraps chat log in scroll_container")
+		T.ok(pfs0:find("style[p_msg;border=false;bgcolor=#0B1120FF;", 1, true) ~= nil,
+			"Persona Chat styles p_msg field with #0B1120FF")
+		for i = 1, 5 do
+			env.send_fields("alice", "crystalminer:persona_chat", { p_send = "Send", p_msg = "Tell me about Shelf 231 #" .. i })
+		end
+		local pfs_many = env.forms[#env.forms].fs
+		local p_max = tonumber(pfs_many:match("scrollbar%[[^%]]*;p_scroll;(%d+)%]"))
+		T.ok(p_max ~= nil and p_max > 0, "Persona Chat scrollbar auto-scrolls to max > 0 (" .. tostring(p_max) .. ")")
+	end)
+
+	-- Tab 1-3 must NOT swallow async Tab 4 AI replies (#174 #7).
+	with_ui_harness({ tier = 2, tutor_on = true }, function(env)
+		T.eq(env.cm.open_support("alice", 4), true)
+		env.send_fields("alice", "crystalminer:support", { sup_send = "Send", sup_msg = "Where is the campus?" })
+		T.eq(#env.http_reqs, 1, "Tab 4 HTTP request dispatched")
+
+		-- Player switches to Tab 1 while waiting for Aura's async reply.
+		env.send_fields("alice", "crystalminer:support", { tab_1 = "1" })
+		local forms_before = #env.forms
+		local chats_before = #env.chats
+
+		env.http_reqs[1].cb({
+			succeeded = true,
+			code = 200,
+			data = "Step through Gallery 1's side doors to visit the campus!",
+		})
+
+		T.eq(#env.forms, forms_before, "Tab 1 stays undisturbed when Tab 4 async reply arrives")
+		T.ok(#env.chats > chats_before, "chat notification delivered when Tab 1-3 is open during Tab 4 reply")
+		local note = env.chats[#env.chats].msg
+		T.ok(note:find("Concierge Aura", 1, true) ~= nil and note:find("side doors", 1, true) ~= nil,
+			"chat notification contains Aura attribution and reply text")
+	end)
+end)
+
 T.finish()

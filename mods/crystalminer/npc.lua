@@ -52,7 +52,7 @@ local PROTECTED_FORMS = {
 
 local WALK_SPEED = 0.6
 local STEP_INTERVAL = 0.25
-local DESK_GREETING = "I can help you find your way around the museum. Ask Prism, the AI tutor, anything."
+local DESK_GREETING = "Welcome to Visitor Information! Ask Prism anything about symmetry or crystals — instant offline notes are always ready."
 
 -- The NPCs are not saved in the map (static_save = false): they exist only while a player is near
 -- and are added again when one comes back. Saved NPCs from earlier versions remove themselves.
@@ -69,6 +69,14 @@ end
 
 local function esc_ht(t)
 	return core.formspec_escape((tostring(t or ""):gsub("\\", "\\\\"):gsub("<", "\\<")))
+end
+
+local function rich_speech(t)
+	return (esc_ht(t):gsub("%*%*(.-)%*%*", "<b>%1</b>"))
+end
+
+local function plain_speech(t)
+	return (tostring(t or ""):gsub("%*%*(.-)%*%*", "%1"))
 end
 
 local function next_line_with_index(player_name, spec)
@@ -253,25 +261,26 @@ function cm.npc_dialog_formspec(spec, line_idx)
 		UI.header(14.2, title, sub, {
 			title_color = accent, close_name = "npc_close", reserve_right = 2.25, hdr_id = "npc_hdr",
 		}),
-		"hypertext[9.55,0.68;2.05,0.55;npc_pg;<global halign=right size=14 color=" .. UI.MUTED .. ">"
+		"hypertext[9.55,0.76;2.05,0.55;npc_pg;<global halign=right size=14 color=" .. UI.MUTED .. ">"
 			.. esc_ht("Tip " .. idx .. " / " .. total) .. "]",
 		"box[0.35,1.68;2.35,3.70;" .. UI.PANEL .. "]",
 		img_elem,
 		"box[2.88,1.68;10.97,3.70;" .. UI.WELL .. "]",
-		"hypertext[3.18,1.95;10.37,3.15;npc_speech;<global size=17 color=" .. UI.TEXT .. ">" .. esc_ht(text) .. "]",
+		"hypertext[3.18,1.95;10.37,3.15;npc_speech;<global size=17 color=" .. UI.TEXT .. ">" .. rich_speech(text) .. "]",
 	}
 
 	if spec.action and spec.action.label then
 		fs[#fs + 1] = UI.style_primary("npc_action")
-		fs[#fs + 1] = "button[0.35,5.65;8.60,0.90;npc_action;" .. core.formspec_escape(spec.action.label) .. "]"
-		fs[#fs + 1] = "button[9.15,5.65;4.70,0.90;npc_next;"
-			.. core.formspec_escape("Next (" .. idx .. "/" .. total .. ") >") .. "]"
+		fs[#fs + 1] = UI.style_accent("npc_next")
+		fs[#fs + 1] = "button[0.35,5.65;6.90,0.90;npc_action;" .. core.formspec_escape(spec.action.label) .. "]"
+		fs[#fs + 1] = "button[7.45,5.65;2.60,0.90;npc_prev;" .. core.formspec_escape("< Back") .. "]"
+		fs[#fs + 1] = "button[10.25,5.65;3.60,0.90;npc_next;" .. core.formspec_escape("Next Tip >") .. "]"
 	else
 		fs[#fs + 1] = UI.style_primary("npc_next")
-		fs[#fs + 1] = "hypertext[0.45,5.92;8.40,0.55;npc_hint;<global size=13 color=" .. UI.MUTED
-			.. ">Click Next for another remark, or Close above to return to the world.]"
-		fs[#fs + 1] = "button[9.15,5.65;4.70,0.90;npc_next;"
-			.. core.formspec_escape("Next (" .. idx .. "/" .. total .. ") >") .. "]"
+		fs[#fs + 1] = "hypertext[0.45,5.92;6.80,0.55;npc_hint;<global size=13 color=" .. UI.MUTED
+			.. ">Browse tips with Back or Next Tip, or Close above to keep exploring.]"
+		fs[#fs + 1] = "button[7.45,5.65;2.60,0.90;npc_prev;" .. core.formspec_escape("< Back") .. "]"
+		fs[#fs + 1] = "button[10.25,5.65;3.60,0.90;npc_next;" .. core.formspec_escape("Next Tip >") .. "]"
 	end
 
 	return table.concat(fs)
@@ -308,7 +317,7 @@ local function interact_visitor(self, clicker)
 		or spec_at_pos(self.object:get_pos(), VISITOR_NAME)
 	local message, idx = next_line_with_index(name, spec)
 	if not spec then message = "Have you visited the Workshop yet?" end
-	core.chat_send_player(name, "[Visitor]: " .. message)
+	core.chat_send_player(name, "[Visitor]: " .. plain_speech(message))
 	if spec then cm.open_npc_dialog(name, spec, idx) end
 end
 
@@ -320,7 +329,7 @@ local function interact_support(self, clicker)
 	if cm.open_support then
 		cm.open_support(name)
 	else
-		core.chat_send_player(name, "[" .. (spec and spec.name or "Concierge Aura") .. "]: " .. next_line(name, spec))
+		core.chat_send_player(name, "[" .. (spec and spec.name or "Concierge Aura") .. "]: " .. plain_speech(next_line(name, spec)))
 	end
 end
 
@@ -333,7 +342,7 @@ local function interact_persona(self, clicker)
 	if spec and cm.open_persona_chat then
 		cm.open_persona_chat(name, spec.persona, spec.name)
 	elseif spec then
-		core.chat_send_player(name, "[" .. spec.name .. "]: " .. next_line(name, spec))
+		core.chat_send_player(name, "[" .. spec.name .. "]: " .. plain_speech(next_line(name, spec)))
 	end
 end
 
@@ -345,7 +354,7 @@ local function interact_character(self, clicker)
 		or spec_at_pos(self.object:get_pos(), CHARACTER_NAME)
 	if not spec then return end
 	local message, idx = next_line_with_index(name, spec)
-	core.chat_send_player(name, "[" .. spec.name .. "]: " .. message)
+	core.chat_send_player(name, "[" .. spec.name .. "]: " .. plain_speech(message))
 	cm.open_npc_dialog(name, spec, idx)
 end
 
@@ -528,6 +537,21 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		return true
 	end
 
+	if fields.npc_prev then
+		local lines = spec.lines or { "Welcome to crystalminer!" }
+		local prev_idx = (((st.idx or 1) - 2) % #lines) + 1
+		local bag = line_cursor[name]
+		if not bag then
+			bag = {}
+			line_cursor[name] = bag
+		end
+		bag[spec.id] = (prev_idx % #lines) + 1
+		local prefix = spec.kind == "visitor" and "Visitor" or spec.name
+		core.chat_send_player(name, "[" .. prefix .. "]: " .. plain_speech(lines[prev_idx] or lines[1]))
+		cm.open_npc_dialog(name, spec, prev_idx)
+		return true
+	end
+
 	if fields.npc_next then
 		local lines = spec.lines or { "Welcome to crystalminer!" }
 		local next_idx = ((st.idx or 1) % #lines) + 1
@@ -538,7 +562,7 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		end
 		bag[spec.id] = (next_idx % #lines) + 1
 		local prefix = spec.kind == "visitor" and "Visitor" or spec.name
-		core.chat_send_player(name, "[" .. prefix .. "]: " .. (lines[next_idx] or lines[1]))
+		core.chat_send_player(name, "[" .. prefix .. "]: " .. plain_speech(lines[next_idx] or lines[1]))
 		cm.open_npc_dialog(name, spec, next_idx)
 		return true
 	end
@@ -553,7 +577,7 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 			if type(fn) == "function" then
 				fn(name)
 			else
-				core.chat_send_player(name, "[" .. (spec.name or "Guide") .. "]: That landmark activity is nearby — explore the area!")
+				core.chat_send_player(name, "[" .. (spec.name or "Guide") .. "]: Step right over to the nearby marker to get started!")
 			end
 		elseif fn_name == "open_synchrotron" or fn_name == "open_geode_lab"
 			or fn_name == "open_glasshouse" or fn_name == "open_continent_atlas" then
@@ -561,7 +585,7 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 				fn(name)
 			else
 				core.close_formspec(name, DIALOG_FORM)
-				core.chat_send_player(name, "[" .. (spec.name or "Guide") .. "]: That console is right nearby — click it to begin!")
+				core.chat_send_player(name, "[" .. (spec.name or "Guide") .. "]: The lab console is right nearby — click it whenever you're ready!")
 			end
 		elseif type(fn) == "function" then
 			if act.arg ~= nil then
@@ -571,7 +595,7 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 			end
 		else
 			core.close_formspec(name, DIALOG_FORM)
-			core.chat_send_player(name, "[" .. (spec.name or "Guide") .. "]: That landmark activity is nearby — explore the room!")
+			core.chat_send_player(name, "[" .. (spec.name or "Guide") .. "]: That activity is right nearby — have a look around!")
 		end
 		return true
 	end
@@ -607,16 +631,14 @@ end
 local function alive(object) return object ~= nil and object:get_pos() ~= nil end
 
 local NEAR = math.max(8, ((tonumber(core.settings:get("active_block_range")) or 4) - 2) * 16)
-local function player_near(pos)
-	for _, player in ipairs(core.get_connected_players()) do
-		local p = player:get_pos()
-		if p and vector.distance(p, pos) <= NEAR then return true end
-	end
-	return false
+local NPC_HOMES = {}
+for _, spec in ipairs(R.list) do
+	NPC_HOMES[spec.id] = { x = spec.x, y = cm.GROUND_Y + spec.y, z = spec.z }
 end
 
 local function spawn(spec)
-	local home = { x = spec.x, y = cm.GROUND_Y + spec.y, z = spec.z }
+	local h = NPC_HOMES[spec.id]
+	local home = { x = h.x, y = h.y, z = h.z }
 	local payload = core.serialize({ id = spec.id, slot = spec.slot, home = home })
 	spawning = true
 	local object = core.add_entity(home, spec.entity, payload)
@@ -628,10 +650,30 @@ end
 --- Adds each NPC that is missing and has a player near its place (or every missing one with always).
 local function ensure_npcs(always)
 	if not world_built then return end
+	local player_positions
+	if not always then
+		local players = core.get_connected_players()
+		if #players == 0 then return end
+		player_positions = {}
+		for i = 1, #players do
+			local p = players[i]:get_pos()
+			if p then player_positions[#player_positions + 1] = p end
+		end
+		if #player_positions == 0 then return end
+	end
 	for _, spec in ipairs(R.list) do
-		local home = { x = spec.x, y = cm.GROUND_Y + spec.y, z = spec.z }
-		if not alive(live[spec.id]) and (always or player_near(home)) then
-			spawn(spec)
+		if not alive(live[spec.id]) then
+			if always then
+				spawn(spec)
+			else
+				local home = NPC_HOMES[spec.id]
+				for i = 1, #player_positions do
+					if vector.distance(player_positions[i], home) <= NEAR then
+						spawn(spec)
+						break
+					end
+				end
+			end
 		end
 	end
 end

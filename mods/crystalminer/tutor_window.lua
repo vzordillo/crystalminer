@@ -125,7 +125,7 @@ function cm.tutor_formspec(name)
 	local items = { { role = "assistant", text = string.format(TC.welcome, name) } }
 	if not tutor.on then
 		items[#items + 1] = { role = "error", text = TC.off }
-		items[#items + 1] = { role = "note", text = "Offline help: type /explain for the guide where you are, /guide for all commands, or check the Words to Know board in Visitor Information." }
+		items[#items + 1] = { role = "note", text = "Offline notes are ready! Tap a question below or type your own for instant answers — or use /explain, /books, and /support." }
 	end
 	for _, m in ipairs(c.msgs) do items[#items + 1] = m end
 	if c.waiting then items[#items + 1] = { role = "note", text = TC.thinking, italic = true } end
@@ -151,7 +151,7 @@ function cm.tutor_formspec(name)
 	local svc = service()
 	local badge = tutor.on
 		and ("<style color=" .. UI.OK_TEXT .. "><b>Online</b></style>  ·  " .. esc(svc or TC.role))
-		or ("<style color=" .. UI.WARN_TEXT .. "><b>Offline mode</b></style>  ·  Zero HTTP requests  ·  Type /support to connect optional AI")
+		or ("<style color=" .. UI.WARN_TEXT .. "><b>Offline mode</b></style>  ·  Instant notes ready  ·  Help Desk (/support) for optional AI")
 	local info = "<global size=14 color=" .. UI.TEXT .. ">"
 		.. "<center><style size=19 color=" .. UI.ACCENT.prism .. "><b>" .. esc(TC.name) .. "</b></style>\n"
 		.. "<style color=" .. UI.SUB .. ">" .. esc(TC.role) .. "</style></center>\n"
@@ -169,7 +169,8 @@ function cm.tutor_formspec(name)
 		-- Left Prism sidebar
 		"box[0.35,1.65;4.65,9.00;" .. UI.PANEL .. "]",
 		"image[0.95,1.80;3.45,3.45;crystalminer_tutor_avatar.png]",
-		"hypertext[0.55,5.35;4.25,4.25;about;" .. info .. "]",
+		"hypertext[0.55,5.35;4.25,3.35;about;" .. info .. "]",
+		"button[0.60,8.84;4.15,0.74;open_support;Help Desk (/support)]",
 		"button[0.60,9.72;4.15,0.75;new;New chat]",
 		-- Right conversation well
 		"box[5.20,1.65;12.75,6.55;" .. UI.WELL .. "]",
@@ -186,7 +187,7 @@ function cm.tutor_formspec(name)
 			5.20 + (i - 1) * 4.28, i, core.formspec_escape(s))
 	end
 	fs[#fs + 1] = "box[5.20,9.25;10.10,0.85;" .. UI.WELL .. "]"
-	fs[#fs + 1] = "style[msg;border=false;textcolor=" .. UI.TEXT .. "]"
+	fs[#fs + 1] = "style[msg;border=false;bgcolor=" .. UI.WELL .. ";textcolor=" .. UI.TEXT .. "]"
 	fs[#fs + 1] = "set_focus[msg;true]"
 	fs[#fs + 1] = "field[5.35,9.25;9.9,0.85;msg;;]"
 	fs[#fs + 1] = "field_close_on_enter[msg;false]"
@@ -242,7 +243,16 @@ function cm.tutor_ask(name, text, is_suggested)
 	if text == "" then return show(name) end
 	c.notice = nil
 	if not tutor.on then
-		c.notice = TC.off
+		local too_long = T.check_length(text)
+		if too_long then
+			c.notice = too_long
+			return show(name)
+		end
+		local place, live = place_of(name)
+		local tier = cm.progress(name).tier
+		local reply = T.offline_reply(text, tier, place, live, cm.GUIDES)
+		push(c, "user", text)
+		push(c, "assistant", reply)
 		return show(name)
 	end
 	local too_long = T.check_length(text)
@@ -286,8 +296,23 @@ function cm.tutor_ask(name, text, is_suggested)
 			if cm.window_open(name) == FORM then
 				show(name)
 			else
-				cm.say(name, core.colorize("#D080FF", TC.name .. ": ")
-					.. (cleaned and "I've answered your question. Type /ask to read it." or err))
+				local body
+				if cleaned then
+					local plain = cleaned:gsub("%*%*(.-)%*%*", "%1"):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+					if T.char_count(plain) > 200 then
+						local kept, n = {}, 0
+						for ch in plain:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+							if n >= 197 then break end
+							n = n + 1
+							kept[n] = ch
+						end
+						plain = table.concat(kept):gsub("%s+%S*$", "") .. "..."
+					end
+					body = plain .. " (Type /ask to keep chatting)"
+				else
+					body = err
+				end
+				cm.say(name, core.colorize("#D080FF", TC.name .. ": ") .. body)
 			end
 		end)
 end
@@ -305,6 +330,14 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	local name = player:get_player_name()
 	if not can_open_tutor(name) then return true end
 	local c = chat(name)
+	if fields.open_support then
+		if cm.open_support then
+			cm.open_support(name, 1)
+		else
+			core.close_formspec(name, FORM)
+		end
+		return true
+	end
 	if fields.new or fields.clear then
 		if not c.waiting then c.msgs, c.notice = {}, nil end
 		show(name)
@@ -385,6 +418,24 @@ core.register_globalstep(function(dtime)
 	spark_timer = spark_timer + dtime
 	if spark_timer < 2 then return end
 	spark_timer = 0
+	local players = core.get_connected_players and core.get_connected_players()
+	if players then
+		if #players == 0 then return end
+		for i = 1, #players do
+			local obj = players[i]
+			local p = obj:get_pos()
+			if p and vector.distance(p, SPARK) <= 20 then
+				core.add_particlespawner({
+					amount = 5, time = 2, playername = obj:get_player_name(),
+					minpos = vector.subtract(SPARK, 1.1), maxpos = vector.add(SPARK, 1.1),
+					minvel = { x = 0, y = 0.15, z = 0 }, maxvel = { x = 0, y = 0.4, z = 0 },
+					minexptime = 1.2, maxexptime = 2, minsize = 0.8, maxsize = 1.6, glow = 14,
+					texture = "crystalminer_dot.png^[colorize:#E0C8FF:255",
+				})
+			end
+		end
+		return
+	end
 	for _, obj in ipairs(core.get_objects_inside_radius(SPARK, 20)) do
 		if obj:is_player() then
 			core.add_particlespawner({

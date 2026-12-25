@@ -70,52 +70,56 @@ SP.PERSONA_META = {
 		name = "Concierge Aura",
 		title = "Museum Help Desk & AI Setup Guide",
 		accent = UI.ACCENT.support,
+		portrait = "crystalminer_npc_support_front.png",
 		suggestions = {
 			"How do I unlock tiers?",
 			"Where is the campus?",
 			"How do I connect AI?",
 		},
-		welcome = "Hi %s! I am **Concierge Aura**. Ask me about controls, campus /goto warps, "
-			.. "offline play, commands, or connecting an optional local or hosted AI backend.",
+		welcome = "Hi %s! I'm **Concierge Aura** at the Foyer Help Desk. Need controls, a quick /goto "
+			.. "warp, a crystal term explained, or optional AI setup? Ask away or tap a prompt below!",
 	},
 	librarian = {
 		name = "Archivist Clara",
 		title = "Royal Crystallographic Library (East Campus)",
 		accent = UI.ACCENT.library,
+		portrait = "crystalminer_npc_librarian_front.png",
 		action = { label = "Open 14-Book Library", fn = "open_book", arg = "" },
 		suggestions = {
 			"Tell me about Shelf 231",
 			"How did Hauy drop calcite?",
 			"Give me a crystal riddle!",
 		},
-		welcome = "Welcome, %s! I am **Archivist Clara**. Ask me about crystallography history, "
-			.. "the 14 interactive books (/books), space groups, or a library riddle.",
+		welcome = "Welcome to the quiet stacks, %s! I'm **Archivist Clara**. Ask me about crystal "
+			.. "history, our 14 illustrated books (/books), why Shelf 231 stays empty, or a library riddle!",
 	},
 	barista = {
 		name = "Barista Matteo",
 		title = "Cafe Lattice (West Bravais Park)",
 		accent = UI.ACCENT.cafe,
+		portrait = "crystalminer_npc_barista_front.png",
 		action = { label = "Open 14 Bravais Espresso Menu", fn = "open_cafe_menu" },
 		suggestions = {
 			"Why no 5-fold pastries?",
 			"What is chirality?",
 			"Serve a symmetry riddle!",
 		},
-		welcome = "Ciao, %s! I am **Barista Matteo** at Cafe Lattice — 14 Bravais blends brewed fresh. "
-			.. "Ask me about lattices, chirality, screw axes, or today's espresso riddle.",
+		welcome = "Ciao, %s! Pull up a chair — I'm **Barista Matteo**, brewing 14 Bravais blends fresh. "
+			.. "Ask me about lattices, chirality, screw axes, or today's espresso riddle!",
 	},
 	scout = {
 		name = "Scout Nova",
 		title = "Portal Hall Expedition Guide",
 		accent = UI.ACCENT.scout,
+		portrait = "crystalminer_npc_scout_front.png",
 		action = { label = "Open Bragg's Law Lab", fn = "open_bragg_lab" },
 		suggestions = {
 			"Which world should I try?",
 			"Mystery Lab hint please!",
 			"How do /step & /byhand work?",
 		},
-		welcome = "Ready to explore, %s? I am **Scout Nova**. Ask which symmetry world to visit next, "
-			.. "how to use /step or /whatsymmetry, or for a spoiler-free expedition hint!",
+		welcome = "Hey %s, ready for an expedition? I'm **Scout Nova**. Ask which symmetry world to "
+			.. "explore next, how /step and /whatsymmetry work, or ask for a spoiler-free hint!",
 	},
 }
 
@@ -177,6 +181,31 @@ SP.OFFLINE_RULES = {
 			reply = "Gallery 3 holds 6 atomic crystal models (punch each gold clue crystal for /hunt), and the Portal "
 				.. "Hall sides open 6 Crystal Exhibit rooms that show built-in offline structures by default.",
 		},
+		{
+			keys = { "mirror", "reflect" },
+			reply = "A **mirror plane (m)** reflects everything across a flat sheet and flips left and right handedness! "
+				.. "Try lever M at the Workshop Try-it Pad or visit Mirror Plaza in Tier 1.",
+		},
+		{
+			keys = { "inversion", "invert" },
+			reply = "An **inversion centre (-1)** sends every point (x, y, z) straight through the centre to (-x, -y, -z) — "
+				.. "flipping up/down, east/west, and north/south! Fly into Inversion Core or test lever I in the Workshop.",
+		},
+		{
+			keys = { "rotation", "rotoinversion", "lattice", "point group", "space group", "chiral" },
+			reply = "Crystals combine proper moves (translations and 1-, 2-, 3-, 4-, or 6-fold rotations) with improper "
+				.. "moves (mirrors, inversion, and rotoinversions) to form 32 point groups and 230 space groups. "
+				.. "Ask Prism (/ask) or open /books for a deeper dive!",
+		},
+		{
+			words = { "hi", "hello", "hey", "ciao", "greetings", "howdy" },
+			reply = "Hi there! Welcome to the Museum Help Desk — ask me about controls, /goto landmarks, unlocking tiers, "
+				.. "crystals, or connecting optional AI, or click Controls & Landmarks above to warp right away!",
+		},
+		{
+			words = { "thanks", "thank", "thx", "cheers" },
+			reply = "You're very welcome! Enjoy exploring crystalminer — type /support anytime you need a hand.",
+		},
 	},
 	librarian = {
 		{
@@ -220,6 +249,31 @@ SP.OFFLINE_RULES = {
 			reply = "Library riddle: I am achiral, so I match my own mirror twin, yet I contain NO mirror plane and NO "
 				.. "inversion centre. Which 4-operation crystal point group am I? (Hint: inspect the sculpture in Gallery 1 — it is -4!)",
 		},
+		{
+			keys = { "mirror", "inversion", "rotation", "rotoinversion", "point group", "chiral" },
+			reply = "Every crystal class blends proper moves (rotations) and improper moves (mirrors m, inversion -1, "
+				.. "or rotoinversions -3, -4, -6) — Johann Hessel proved in 1830 there are exactly 32 crystallographic "
+				.. "point groups! Browse Hermann-Mauguin Without Tears in /books for a pocket decoder.",
+		},
+		{
+			keys = { "lattice", "bravais", "crystal", "mine", "geode" },
+			reply = "In 1848 Auguste Bravais counted all 14 three-dimensional lattices! You can inspect real atomic "
+				.. "lattices in Gallery 3 or ride the Mine Elevator (/goto geodes) to walk inside four giant crystal caverns.",
+		},
+		{
+			keys = { "map", "lost", "goto", "help" },
+			reply = "Looking for a landmark? Type /map for the 3-tab World Map, /support for quick /goto buttons, "
+				.. "or /books to read all 14 Royal Library volumes from anywhere!",
+		},
+		{
+			words = { "hi", "hello", "hey", "ciao", "greetings", "howdy" },
+			reply = "Hello, fellow reader! Welcome to the Royal Crystallographic Library — ask me about Steno, Hauy, "
+				.. "Shelf 231, quasicrystals, or click Open 14-Book Library above!",
+		},
+		{
+			words = { "thanks", "thank", "thx", "cheers" },
+			reply = "My pleasure! The stacks are always open — happy reading, and remember: Shelf 231 is still empty!",
+		},
 	},
 	barista = {
 		{
@@ -257,6 +311,26 @@ SP.OFFLINE_RULES = {
 			reply = "Espresso riddle: Two mirror walls meet at 90 degrees like the corner of Cafe Lattice. Without "
 				.. "pouring anything extra, what third symmetry appears right along the corner? (A 2-fold half-turn — mm2!)",
 		},
+		{
+			keys = { "inversion", "rotation", "rotoinversion", "point group", "space group", "crystal", "symmetry" },
+			reply = "Think of a crystal like my pastry tray: rotations and translations keep left and right intact, "
+				.. "while mirrors, inversion (-1), and rotoinversions flip handedness — combining into 32 point groups "
+				.. "and 230 space groups! Click the Espresso Menu above to see our 14 Bravais blends.",
+		},
+		{
+			keys = { "mine", "geode", "map", "lost", "goto" },
+			reply = "Exploring beyond the patio? Type /map to spot every landmark — from the 2-Fold Hedge Maze right "
+				.. "outside to the Underground Crystal Mine (/goto geodes) — or /support for instant warps!",
+		},
+		{
+			words = { "hi", "hello", "hey", "ciao", "greetings", "howdy", "buongiorno" },
+			reply = "Ciao! Welcome to Cafe Lattice — pull up a stool! Ask me about our 14 Bravais blends, chirality, "
+				.. "why we never bake 5-fold croissants, or ask for a symmetry riddle!",
+		},
+		{
+			words = { "thanks", "thank", "thx", "cheers" },
+			reply = "Prego — anytime! Come back whenever you need a fresh Bravais roast or another symmetry riddle.",
+		},
 	},
 	scout = {
 		{
@@ -291,18 +365,41 @@ SP.OFFLINE_RULES = {
 			reply = "Tier 4's four Tile Gardens showcase pmm (mirrors), pgg (glides only, no mirrors), p4 (chiral "
 				.. "pinwheels), and p4g (interlaced mirrors and glides) — 12 of the 17 plane groups fit our square grid!",
 		},
+		{
+			keys = { "mirror", "inversion", "rotation", "rotoinversion", "screw", "glide", "chiral", "lattice", "crystal", "point group", "space group" },
+			reply = "Best way to learn any symmetry is to build inside it! Try Tier 1 for single moves (m, 2, 4, -1, P1), "
+				.. "Tier 2 to combine mirrors and axes, Tier 3 for 3D rotoinversions (-4, -3) and m-3m, and Tier 4 for "
+				.. "screws, glides, and tile gardens — toggle /step on to watch each copy arrive!",
+		},
+		{
+			keys = { "map", "mine", "geode", "bragg", "lost", "goto", "compass" },
+			reply = "Never lose the trail! Type /map to inspect all 23 worlds, Town & Campus, and the Underground "
+				.. "Crystal Mine (/goto geodes), use /track <place> for a glowing beacon, or open Bragg's Law Lab above!",
+		},
+		{
+			words = { "hi", "hello", "hey", "ciao", "greetings", "howdy" },
+			reply = "Hey explorer! Ready to dive through a Portal Hall gate? Ask me which world to try next, how "
+				.. "/step and /byhand work, or ask for an expedition tip!",
+		},
+		{
+			words = { "thanks", "thank", "thx", "cheers" },
+			reply = "Anytime, explorer! Safe travels across the 23 worlds — check back whenever you want a fresh route!",
+		},
 	},
 }
 
 SP.OFFLINE_FALLBACK = {
-	support = "Offline Help Desk: check Controls & Waypoints for /goto campus warps, Offline FAQ for quick answers, "
-		.. "or Connect AI to hook up Ollama, LM Studio, llama.cpp, hosted APIs, or tools/ai_bridge.py. Type /guide for all commands.",
-	librarian = "Offline Library: ask me about Steno (1669), Hauy's calcite, Hessel's 32 point groups, Bravais's 14 "
-		.. "lattices, Shelf 231 (230 space groups), Bragg's law, Shechtman's quasicrystals, or type /books for all 14 volumes!",
-	barista = "Offline Cafe Lattice: ask me about the 14 Bravais blends, why periodic 5-fold pastries are impossible, "
-		.. "chirality and handedness, screw axes in sugar and quartz, or ask for a symmetry riddle!",
-	scout = "Offline Portal Hall: ask which Tier 1–4 world to explore next, how /step, /byhand, /elements, and "
-		.. "/whatsymmetry work, about the 6 crystal exhibit rooms, or for an expedition tip!",
+	support = "I'm happy to help! Check the Controls & Landmarks tab above for /goto warps, browse Offline FAQ "
+		.. "for quick answers, or open Connect AI to hook up Ollama, LM Studio, llama.cpp, hosted APIs, or "
+		.. "tools/ai_bridge.py. You can also ask me about mirrors, inversion, crystals, or commands!",
+	librarian = "Hmm, let me check the stacks! Ask me about Steno (1669), Hauy's calcite, Hessel's 32 point groups, "
+		.. "Bravais's 14 lattices, Shelf 231 (230 space groups), Bragg's law, or Shechtman's quasicrystals — "
+		.. "or type /books to browse all 14 volumes!",
+	barista = "Let's chat crystal symmetry over a fresh roast! Ask me about the 14 Bravais blends, why periodic "
+		.. "5-fold pastries are impossible, chirality and handedness, screw axes in sugar and quartz, or ask "
+		.. "for a symmetry riddle!",
+	scout = "Great question, explorer! Ask me which Tier 1–4 world to visit next, how /step, /byhand, /elements, "
+		.. "and /whatsymmetry work, about the 6 crystal exhibit rooms, or ask for an expedition tip!",
 }
 
 --- Deterministic offline reply for a persona ("support", "librarian", "barista", "scout").
@@ -311,9 +408,18 @@ function SP.offline_reply(persona_id, text)
 	local rules = SP.OFFLINE_RULES[id] or SP.OFFLINE_RULES.support
 	local q = type(text) == "string" and text:lower() or ""
 	for _, rule in ipairs(rules) do
-		for _, kw in ipairs(rule.keys) do
-			if q:find(kw, 1, true) then
-				return rule.reply
+		if rule.keys then
+			for _, kw in ipairs(rule.keys) do
+				if q:find(kw, 1, true) then
+					return rule.reply
+				end
+			end
+		end
+		if rule.words then
+			for _, w in ipairs(rule.words) do
+				if q:find("%f[%a]" .. w .. "%f[%A]") then
+					return rule.reply
+				end
 			end
 		end
 	end
@@ -364,9 +470,9 @@ end
 local function ai_status_text()
 	if tutor and tutor.on and tutor.model and tutor.model ~= "" then
 		local svc = tutor.provider == "anthropic" and "Claude" or (tutor.service or "OpenAI-compatible")
-		return true, "AI Status: ONLINE — " .. svc .. " (" .. tutor.model .. ")"
+		return true, "Online · " .. svc .. " (" .. tutor.model .. ")"
 	end
-	return false, "AI Status: OFFLINE (default zero-HTTP mode) — all lessons, quizzes, books, and NPCs work offline"
+	return false, "Offline mode · ready to play — all lessons, books, and NPCs work offline"
 end
 
 local function place_of(name)
@@ -420,27 +526,80 @@ local function get_persona(name, persona_id, npc_name)
 	return cur
 end
 
-local function render_chat_log(msgs, welcome, speaker_name, accent, waiting, notice)
-	local parts = { "<global size=15 color=#F0F0F0>" }
-	parts[#parts + 1] = "<style color=" .. accent .. "><b>" .. esc(speaker_name) .. ":</b></style> "
-		.. rich(welcome) .. "\n\n"
-	for _, m in ipairs(msgs) do
-		if m.role == "user" then
-			parts[#parts + 1] = "<style color=#93C5FD><b>You:</b></style> " .. esc(m.text) .. "\n\n"
-		elseif m.role == "error" then
-			parts[#parts + 1] = "<style color=#FCA5A5><b>Notice:</b></style> " .. esc(m.text) .. "\n\n"
-		else
-			parts[#parts + 1] = "<style color=" .. accent .. "><b>" .. esc(speaker_name) .. ":</b></style> "
-				.. rich(m.text) .. "\n\n"
-		end
-	end
+local function utf8_chars(s)
+	local _, n = tostring(s or ""):gsub("[^\128-\191]", "")
+	return n
+end
+
+-- Renders a scrollable, bottom-aligned chat conversation inside a scroll_container + scrollbar
+-- initialized to `max` so every redraw shows the newest reply without resetting to scroll-top.
+local CHAT_CHARS_PER_UNIT, CHAT_LINE_H, CHAT_PAD = 6.2, 0.37, 0.16
+local function render_chat_scroll(prefix, vx, vy, vw, vh, scroll_name, msgs, welcome, speaker_name, accent, waiting, notice)
+	local entries = { { role = "assistant", text = welcome } }
+	for _, m in ipairs(msgs) do entries[#entries + 1] = m end
 	if waiting then
-		parts[#parts + 1] = "<i><style color=#A8B3CF>" .. esc(speaker_name) .. " is thinking...</style></i>\n"
+		entries[#entries + 1] = { role = "note", text = speaker_name .. " is thinking...", italic = true }
 	end
 	if notice then
-		parts[#parts + 1] = "<style color=#FCA5A5>" .. esc(notice) .. "</style>\n"
+		entries[#entries + 1] = { role = "error", text = notice }
 	end
-	return table.concat(parts)
+
+	local max_card_w = vw - 0.90
+	local per_line = math.max(20, math.floor((max_card_w - 2 * CHAT_PAD) * CHAT_CHARS_PER_UNIT))
+	local view, y = {}, 0.12
+	for i, m in ipairs(entries) do
+		local label_plain, label_ht, bg, body_ht
+		if m.role == "user" then
+			label_plain = "You: "
+			label_ht = "<style color=#93C5FD><b>You:</b></style> "
+			bg = UI.CARD_USER
+			body_ht = esc(m.text)
+		elseif m.role == "error" then
+			label_plain = "Notice: "
+			label_ht = "<style color=" .. UI.ERR_TEXT .. "><b>Notice:</b></style> "
+			bg = UI.CARD_ERR
+			body_ht = esc(m.text)
+		elseif m.italic then
+			label_plain = ""
+			label_ht = ""
+			bg = UI.CARD_DARK
+			body_ht = "<i><style color=" .. UI.SUB .. ">" .. esc(m.text) .. "</style></i>"
+		else
+			label_plain = speaker_name .. ": "
+			label_ht = "<style color=" .. accent .. "><b>" .. esc(speaker_name) .. ":</b></style> "
+			bg = UI.CARD_DARK
+			body_ht = rich(m.text)
+		end
+
+		local plain_text = tostring(m.text or ""):gsub("%*%*(.-)%*%*", "%1")
+		local lines, longest, first = 0, 0, true
+		for para in (plain_text .. "\n"):gmatch("(.-)\n") do
+			local n = utf8_chars(para) + (first and utf8_chars(label_plain) or 0)
+			first = false
+			if n > longest then longest = n end
+			lines = lines + math.max(1, math.ceil(n / per_line))
+		end
+		local w = math.min(max_card_w, math.max(4.0, longest / CHAT_CHARS_PER_UNIT + 2 * CHAT_PAD + 0.45))
+		local h = lines * CHAT_LINE_H + 2 * CHAT_PAD + 0.08
+		local x = m.role == "user" and (vw - 0.15 - w) or 0.12
+		view[#view + 1] = string.format("box[%.2f,%.2f;%.2f,%.2f;%s]", x, y, w, h, bg)
+		view[#view + 1] = string.format(
+			"hypertext[%.2f,%.2f;%.2f,%.2f;%s_%d;<global size=15 color=%s valign=top>%s%s]",
+			x + CHAT_PAD, y + CHAT_PAD * 0.7, w - 2 * CHAT_PAD, h + 0.42,
+			prefix, i, UI.TEXT, label_ht, body_ht
+		)
+		y = y + h + 0.18
+	end
+
+	local max = math.max(0, math.ceil((y - vh) * 10))
+	local step_big = math.floor(vh * 10)
+	return table.concat({
+		string.format("scroll_container[%.2f,%.2f;%.2f,%.2f;%s;vertical;0.1]", vx, vy, vw, vh, scroll_name),
+		table.concat(view),
+		"scroll_container_end[]",
+		string.format("scrollbaroptions[min=0;max=%d;smallstep=6;largestep=%d;thumbsize=%d]", max, step_big, step_big),
+		string.format("scrollbar[%.2f,%.2f;0.30,%.2f;vertical;%s;%d]", vx + vw + 0.10, vy, vh, scroll_name, max),
+	})
 end
 
 ---------------------------------------------------------------------------- /support formspec (4 tabs)
@@ -460,8 +619,10 @@ function cm.support_formspec(name)
 	local fs = {
 		UI.preamble(18.0, 11.2),
 		UI.header(18.0, "Concierge Aura · crystalminer Support", badge_ht, {
-			title_color = UI.ACCENT.support, sub_raw = true, close_name = "close",
+			title_color = UI.ACCENT.support, sub_raw = true, close_name = "close", left_pad = 1.62,
 		}),
+		"box[0.55,0.41;1.04,1.04;" .. UI.WELL .. "]",
+		"image[0.82,0.42;0.50,1.00;" .. core.formspec_escape(SP.PERSONA_META.support.portrait) .. "]",
 	}
 	-- 4 navigation tab buttons
 	for i, label in ipairs(TAB_NAMES) do
@@ -550,7 +711,8 @@ function cm.support_formspec(name)
 		local guide = "<global size=15 color=" .. UI.TEXT .. ">"
 			.. "<style size=18 color=" .. UI.ACCENT.support .. "><b>Connect Optional AI (Prism, Aura, Clara, Matteo, Nova)</b></style>\n"
 			.. "<style color=" .. (online and UI.OK_TEXT or UI.WARN_TEXT) .. "><b>" .. esc(badge) .. "</b></style>\n\n"
-			.. "By default <b>crystalminer.tutor_enabled = false</b> (zero network calls). Server admins who want live "
+			.. "Just here to play? You can skip this tab — crystalminer works 100% offline with zero outbound HTTP requests! "
+			.. "By default <b>crystalminer.tutor_enabled = false</b>. Server admins who want live "
 			.. "AI chat can add <b>secure.http_mods = crystalminer</b> and <b>crystalminer.tutor_enabled = true</b> in "
 			.. "minetest.conf, then choose one backend below (never paste API keys or tokens into game chat):\n\n"
 			.. "<style color=" .. UI.INFO_TEXT .. "><b>1. Free Local AI Servers (no API key)</b></style>\n"
@@ -574,16 +736,16 @@ function cm.support_formspec(name)
 		fs[#fs + 1] = "hypertext[0.80,2.88;16.40,7.58;aiguide;" .. guide .. "]"
 	else
 		local meta = SP.PERSONA_META.support
-		local log = render_chat_log(st.msgs, string.format(meta.welcome, name), meta.name, meta.accent, st.waiting, st.notice)
 		fs[#fs + 1] = "box[0.55,2.68;16.90,5.55;" .. UI.WELL .. "]"
-		fs[#fs + 1] = "hypertext[0.80,2.84;16.40,5.25;sup_log;" .. log .. "]"
+		fs[#fs + 1] = render_chat_scroll("sup_m", 0.68, 2.78, 16.25, 5.35, "sup_scroll",
+			st.msgs, string.format(meta.welcome, name), meta.name, meta.accent, st.waiting, st.notice)
 		for i, q in ipairs(meta.suggestions) do
 			local x = 0.55 + (i - 1) * 5.72
 			fs[#fs + 1] = string.format("button[%.2f,8.38;5.45,0.68;sq_%d;%s]",
 				x, i, core.formspec_escape(q))
 		end
 		fs[#fs + 1] = "box[0.55,9.20;12.25,0.82;" .. UI.WELL .. "]"
-		fs[#fs + 1] = "style[sup_msg;border=false;textcolor=" .. UI.TEXT .. "]"
+		fs[#fs + 1] = "style[sup_msg;border=false;bgcolor=" .. UI.WELL .. ";textcolor=" .. UI.TEXT .. "]"
 		fs[#fs + 1] = "set_focus[sup_msg;true]"
 		fs[#fs + 1] = "field[0.70,9.20;11.95,0.82;sup_msg;;]"
 		fs[#fs + 1] = "field_close_on_enter[sup_msg;false]"
@@ -591,8 +753,8 @@ function cm.support_formspec(name)
 		fs[#fs + 1] = "button[13.00,9.20;2.20,0.82;sup_send;Send]"
 		fs[#fs + 1] = "button[15.38,9.20;2.07,0.82;sup_clear;Clear]"
 		fs[#fs + 1] = "hypertext[0.55,10.16;16.90,0.52;sup_foot;<global size=12 color=" .. UI.MUTED .. ">"
-			.. esc(online and "Live AI support active (grounded in crystalminer docs; Mystery Lab spoilers blocked)."
-				or "Offline deterministic support active (zero HTTP requests). Connect AI in Tab 3 for live chat.") .. "]"
+			.. esc(online and "Live AI chat active — grounded in crystalminer docs (Mystery Lab spoilers blocked)."
+				or "Chatting offline with instant replies — tap a suggestion above or ask a question!") .. "]"
 	end
 
 	return table.concat(fs)
@@ -620,19 +782,20 @@ function cm.persona_formspec(name)
 	local st = get_persona(name)
 	local meta = SP.PERSONA_META[st.persona] or SP.PERSONA_META.librarian
 	local online = ai_status_text()
-	local log = render_chat_log(st.msgs, string.format(meta.welcome, name), st.npc_name, meta.accent, st.waiting, st.notice)
 	local has_act = meta.action and meta.action.label ~= nil
 	local short_loc = meta.title:gsub("%s*%b()", "")
 	local short_badge = online
 		and ("Online · " .. (tutor and tutor.model or "AI"))
-		or "Offline (zero HTTP)"
+		or "Offline · Instant Replies"
 	local sub_ht = esc(short_loc) .. "  ·  <style color=" .. (online and UI.OK_TEXT or UI.WARN_TEXT) .. ">" .. esc(short_badge) .. "</style>"
 	local fs = {
 		UI.preamble(17.0, 10.8),
 		UI.header(17.0, st.npc_name, sub_ht, {
 			title_color = meta.accent, sub_size = 12, sub_raw = true, close_name = "p_close",
-			reserve_right = has_act and 5.55 or 0,
+			reserve_right = has_act and 5.55 or 0, left_pad = 1.62,
 		}),
+		"box[0.55,0.41;1.04,1.04;" .. UI.WELL .. "]",
+		"image[0.82,0.42;0.50,1.00;" .. core.formspec_escape(meta.portrait or "crystalminer_npc_librarian_front.png") .. "]",
 		UI.style_primary("p_send"),
 		UI.style_accent("p_action"),
 	}
@@ -640,22 +803,23 @@ function cm.persona_formspec(name)
 		fs[#fs + 1] = "button[9.05,0.55;5.35,0.75;p_action;" .. core.formspec_escape(meta.action.label) .. "]"
 	end
 	fs[#fs + 1] = "box[0.35,1.65;16.30,6.45;" .. UI.WELL .. "]"
-	fs[#fs + 1] = "hypertext[0.65,1.85;15.70,6.05;p_log;" .. log .. "]"
+	fs[#fs + 1] = render_chat_scroll("p_m", 0.48, 1.75, 15.65, 6.25, "p_scroll",
+		st.msgs, string.format(meta.welcome, name), st.npc_name, meta.accent, st.waiting, st.notice)
 	for i, q in ipairs(meta.suggestions) do
 		local x = 0.35 + (i - 1) * 5.50
 		fs[#fs + 1] = string.format("button[%.2f,8.28;5.30,0.68;pq_%d;%s]",
 			x, i, core.formspec_escape(q))
 	end
 	fs[#fs + 1] = "box[0.35,9.12;11.65,0.82;" .. UI.WELL .. "]"
-	fs[#fs + 1] = "style[p_msg;border=false;textcolor=" .. UI.TEXT .. "]"
+	fs[#fs + 1] = "style[p_msg;border=false;bgcolor=" .. UI.WELL .. ";textcolor=" .. UI.TEXT .. "]"
 	fs[#fs + 1] = "set_focus[p_msg;true]"
 	fs[#fs + 1] = "field[0.50,9.12;11.35,0.82;p_msg;;]"
 	fs[#fs + 1] = "field_close_on_enter[p_msg;false]"
 	fs[#fs + 1] = "button[12.18,9.12;2.15,0.82;p_send;Send]"
 	fs[#fs + 1] = "button[14.50,9.12;2.15,0.82;p_new;New chat]"
 	fs[#fs + 1] = "hypertext[0.35,10.08;16.30,0.52;p_foot;<global size=12 color=" .. UI.MUTED .. ">"
-		.. esc(online and "Grounded in crystalminer reference text; quiz answers and Mystery Lab spoilers are blocked."
-			or "Offline chat active (zero HTTP requests). Ask any question or tap a prompt above!") .. "]"
+		.. esc(online and "Live AI chat active — grounded in museum lessons (quiz answers & Mystery Lab spoilers blocked)."
+			or "Chatting offline with instant replies — tap a suggestion above or ask a question!") .. "]"
 	return table.concat(fs)
 end
 
@@ -746,6 +910,7 @@ local function dispatch_chat(name, st, persona_id, speaker_name, form_id, redraw
 			if not core.get_player_by_name(name) then return end
 			local same_open = cm.window_open and cm.window_open(name) == form_id
 				and (form_id ~= SP.PERSONA_FORM or active_persona[name] == persona_id)
+				and (form_id ~= SP.SUPPORT_FORM or (target_state and target_state.tab == 4))
 			if same_open then
 				redraw(name)
 			else
