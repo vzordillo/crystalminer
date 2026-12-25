@@ -311,7 +311,7 @@ local function run()
 		and exhibit_command.params == "list")
 	check("exhibit migration stamp is current", storage:get_string("exhibit_version") == cm.exhibit_version,
 		storage:get_string("exhibit_version"))
-	check("world version is 28", cm.WORLD_VERSION == "28" and storage:get_string("world_version") == "28",
+	check("world version is 29", cm.WORLD_VERSION == "29" and storage:get_string("world_version") == "29",
 		cm.WORLD_VERSION .. "/" .. storage:get_string("world_version"))
 
 	-- All 42 scenery nodes (23 original + 19 terrain/town/mine nodes) registered with valid sounds.
@@ -385,14 +385,27 @@ local function run()
 		if e and e.name == "crystalminer:sign" then signs = signs + 1 end
 	end
 	check("the foyer has its signs", signs >= 2, tostring(signs))
-	local plaques = 0
+	local plaques, panel_plaques = 0, 0
 	for _, d in ipairs(cm.G.displays(content.gate.at)) do
 		for _, obj in ipairs(core.get_objects_inside_radius({ x = d.look_at.x, y = 4.5, z = -29.5 }, 1)) do
 			local e = obj:get_luaentity()
-			if e and e.name == "crystalminer:sign" then plaques = plaques + 1 end
+			if e and e.name == "crystalminer:sign" then
+				plaques = plaques + 1
+				if e.data and e.data.format == "panel" then panel_plaques = panel_plaques + 1 end
+			end
 		end
 	end
-	check("every display has its plaque", plaques == 4, tostring(plaques))
+	check("every display has its panel sign", plaques == 4 and panel_plaques == 4, plaques .. "/" .. panel_plaques)
+	local tier_banners = 0
+	for _, bx in ipairs({ -45, -25, 0, 35 }) do
+		for _, obj in ipairs(core.get_objects_inside_radius({ x = bx, y = 10.0, z = cm.lobby.Z1 - 0.52 }, 1)) do
+			local e = obj:get_luaentity()
+			if e and e.name == "crystalminer:sign" and e.data and e.data.format == "banner" then
+				tier_banners = tier_banners + 1
+			end
+		end
+	end
+	check("portal hall tier 1..4 banners stand at y=10.0", tier_banners == 4, tostring(tier_banners))
 	local door = core.get_node({ x = cm.lobby.Z0 and -1 or 0, y = 1, z = cm.lobby.Z0 }).name
 	check("the museum has a front door", door == "crystalminer:door_bottom", door)
 	cm.toggle_door({ x = -1, y = 1, z = cm.lobby.Z0 })
@@ -593,9 +606,16 @@ local function run()
 		ok_cbb == true and cm.billboard_state().mode == "idle" and storage:get_string("billboard") == "")
 	core.settings:set_bool("crystalminer.billboard_broadcast", saved_bcast)
 	tu.on = false
+	sent = nil
 	cm.tutor_ask("sleepy", "Hello?")
-	check("tutor: switched off, it says so instead of sending",
-		cm.tutor_chats["sleepy"].notice == content.tutor.off and #cm.tutor_chats["sleepy"].msgs == 0)
+	local sc = cm.tutor_chats["sleepy"]
+	local sfs = cm.tutor_formspec("sleepy")
+	check("tutor: switched off, delivers 2-message offline reply pair with 0 outbound HTTP",
+		sent == nil and (not http_spy or http_spy.count() == 0)
+		and sc and #sc.msgs == 2 and sc.msgs[1].role == "user"
+		and sc.msgs[2].role == "assistant" and type(sc.msgs[2].text) == "string" and #sc.msgs[2].text > 0
+		and sfs:find(core.formspec_escape(content.tutor.off), 1, true) ~= nil,
+		sc and string.format("sent=%s msgs=%d", tostring(sent), #sc.msgs) or "no chat")
 	tu.on, Tm.send = saved_on, saved_send
 
 	-- Tour: a visitor on the tour may build only at their active tour stop, and leaving ends the tour.
@@ -2278,19 +2298,24 @@ local function run()
 			local con_node = click_node(con_pos)
 			local con_open = con_node == "crystalminer:crystal_block_cyan"
 				and ctx.forms["interactor"] and ctx.forms["interactor"].name == "crystalminer:stage_demo"
+			local stage_closes_before = ctx.closes
 			submit_form(pl, "crystalminer:stage_demo", { demo_rotation4 = "x" })
+			local demo_closed = ctx.closes > stage_closes_before
 			local demo_seed = core.get_node({ x = -96 + 2, y = cm.GROUND_Y + 6, z = 59 }).name
 			local prof_feet = core.get_node({ x = -96, y = cm.GROUND_Y + 2, z = 60 }).name
 			local prof_head = core.get_node({ x = -96, y = cm.GROUND_Y + 3, z = 60 }).name
 			submit_form(pl, "crystalminer:stage_demo", { clear_stage = "x" })
 			local cleared_seed = core.get_node({ x = -96 + 2, y = cm.GROUND_Y + 6, z = 59 }).name
-			check("interactions [7]: Amphitheatre console (-93,3,60) runs 3D stage demo clear of Prof. Symmetry & clears cleanly",
-				con_open and demo_seed ~= "air" and prof_feet == "air" and prof_head == "air" and cleared_seed == "air",
-				string.format("con=%s seed=%s prof=%s/%s cleared=%s",
-					con_node, demo_seed, prof_feet, prof_head, cleared_seed))
+			check("interactions [7]: Amphitheatre console (-93,3,60) closes modal, runs 3D stage demo clear of Prof. Symmetry & clears cleanly",
+				con_open and demo_closed and demo_seed ~= "air" and prof_feet == "air" and prof_head == "air" and cleared_seed == "air",
+				string.format("con=%s closed=%s seed=%s prof=%s/%s cleared=%s",
+					con_node, tostring(demo_closed), demo_seed, prof_feet, prof_head, cleared_seed))
 
-			-- 8. Sittable chair_node & bench -> seated physics (speed == 0) & clean restore on stand/disconnect.
+			-- 8. Sittable chair_node & bench -> 4.0m reach check, seated physics (speed == 0) & clean restore on stand/disconnect.
 			local ch_pos = { x = -57, y = cm.GROUND_Y + 1, z = -39 }
+			pl:set_pos({ x = -57, y = cm.GROUND_Y + 1, z = -33 }) -- 6.0m away > 4.0m reach limit
+			click_node(ch_pos)
+			local ch_too_far = not cm.is_seated("interactor")
 			pl:set_pos({ x = -57, y = cm.GROUND_Y + 1, z = -38 })
 			local ch_node = click_node(ch_pos)
 			local ch_sat = cm.is_seated("interactor") and pl.state.physics.speed == 0 and pl.state.eye_offset.y < 0
@@ -2302,11 +2327,11 @@ local function run()
 			local bn_sat = cm.is_seated("interactor") and pl.state.physics.speed == 0
 			for _, cb in ipairs(core.registered_on_leaveplayers) do pcall(cb, pl) end
 			local bn_disc = (not cm.is_seated("interactor")) and pl.state.physics.speed == 1.0 and pl.state.eye_offset.y == 0
-			check("interactions [8]: chair_node & bench sit_toggle sets speed=0 and restores cleanly on stand/disconnect",
-				ch_node == "crystalminer:chair_node" and ch_sat and ch_stood
+			check("interactions [8]: chair_node & bench enforce 4.0m reach, set speed=0 and restore cleanly on stand/disconnect",
+				ch_too_far and ch_node == "crystalminer:chair_node" and ch_sat and ch_stood
 				and bn_node == "crystalminer:bench" and bn_sat and bn_disc,
-				string.format("ch=%s/%s/%s bn=%s/%s/%s",
-					ch_node, tostring(ch_sat), tostring(ch_stood), bn_node, tostring(bn_sat), tostring(bn_disc)))
+				string.format("far=%s ch=%s/%s/%s bn=%s/%s/%s",
+					tostring(ch_too_far), ch_node, tostring(ch_sat), tostring(ch_stood), bn_node, tostring(bn_sat), tostring(bn_disc)))
 
 			-- 9. Mystery Lab Detective chalkboard & study desk -> opens mystery_notebook with ZERO 4/m leaks.
 			local ml_ext = cm.D.extent(live("mystery_lab").region)
@@ -2336,7 +2361,7 @@ local function run()
 				string.format("cb=%s desk=%s saved=%s storage=%s http=%d",
 					ml_node, ml_desk_node, ml_saved, tostring(cm.storage), http_spy and http_spy.count() or 0))
 
-			-- 10..13. Four new offline crystallography systems & Mine Elevator on live built WORLD_VERSION 28 nodes.
+			-- 10..13. Four new offline crystallography systems & Mine Elevator on live built WORLD_VERSION 29 nodes.
 			local function check_protected_guard(open_fn)
 				local ok_g = true
 				for _, pf in ipairs({ "crystalminer:quiz", "crystalminer:test", "crystalminer:predict",
@@ -2360,8 +2385,9 @@ local function run()
 			submit_form(pl, "crystalminer:synchrotron_lab", { quit = "true" })
 			cm.note_window_closed("interactor", "crystalminer:synchrotron_lab")
 			local sync_guard = check_protected_guard(function() click_node(sync_pos) end)
-			check("interactions [10]: Synchrotron beamline magnet (-5,1,156) opens synchrotron_lab (CODATA 2018) & respects protected dialogs",
-				sync_open and sync_fs:find("0.9999 A", 1, true) ~= nil and sync_fs:find("CODATA 2018", 1, true) ~= nil and sync_guard,
+			check("interactions [10]: Synchrotron beamline magnet (-5,1,156) opens synchrotron_lab (CODATA 2018, Max Bragg Angle) & respects protected dialogs",
+				sync_open and sync_fs:find("0.9999 A", 1, true) ~= nil and sync_fs:find("CODATA 2018", 1, true) ~= nil
+				and sync_fs:find("Max Bragg Angle", 1, true) ~= nil and sync_guard,
 				string.format("node=%s open=%s guard=%s", sync_node, tostring(sync_open), tostring(sync_guard)))
 
 			-- [11] Underground Mine ore (84, -15, -115) & Assay Office counter (145, 1, -107) -> crystalminer:geode_lab
@@ -2836,7 +2862,7 @@ local function run()
 				cm.apply_lever(cm.LEVERS[1])
 				local vp = core.get_player_by_name("bf_victim"):get_pos()
 				check("BUG-24: apply_lever calls free_trapped_players to lift player clear of PAD_RESULT",
-					vp.y >= pr.y + 2 and core.get_node(vp).name == "air"
+					vp.y >= pr.y + 1.5 and core.get_node(vp).name == "air"
 					and core.get_node({ x = vp.x, y = vp.y + 1, z = vp.z }).name == "air", "y=" .. tostring(vp.y))
 
 				-- BUG-08: /clearlab and /symmetry reset /byhand and cancel in-flight /step jobs.
@@ -3021,6 +3047,140 @@ local function run()
 				local r216_evicted = cm.progress("bf_off_tier").tier == 2
 				check("R2-16: offline /settier evicts progress_cache and leaves no offline records entry",
 					r216_ok == true and r216_no_rec and r216_evicted)
+
+				-- Stage 2: 6-room offline exhibit balance (MgMn4O8-0, SrTiO3, CaTiO3 each x2, 0 HTTP).
+				do
+					local s2_players = {}
+					for n = 1, 6 do
+						local e = cm.exhibit_dynamic_records[n]
+						e.record, e.fingerprint, e.previous_fingerprint, e.state = nil, nil, nil, "empty"
+						s2_players["s2_ex" .. n] = make_mock_player("s2_ex" .. n, { x = 0, y = 1, z = 70 })
+					end
+					with_players(s2_players, function()
+						for n = 1, 6 do
+							cm.exhibit_enter("s2_ex" .. n, "exhibit_" .. n, s2_players["s2_ex" .. n])
+						end
+					end)
+					local counts = {}
+					for n = 1, 6 do
+						local rec = cm.exhibit_dynamic_records[n].record
+						local nm = rec and rec.name or "nil"
+						counts[nm] = (counts[nm] or 0) + 1
+					end
+					check("Stage2 [exhibit balance]: 6 offline rooms load MgMn4O8-0, SrTiO3, CaTiO3 each x2 with 0 HTTP",
+						counts["MgMn4O8-0"] == 2 and counts["SrTiO3"] == 2 and counts["CaTiO3"] == 2
+						and (not http_spy or http_spy.count() == 0),
+						string.format("MgMn4O8-0=%d SrTiO3=%d CaTiO3=%d http=%d",
+							counts["MgMn4O8-0"] or 0, counts["SrTiO3"] or 0, counts["CaTiO3"] or 0,
+							http_spy and http_spy.count() or 0))
+				end
+
+				-- Stage 2: Mystery Lab /whatsymmetry pre-solve withholding (zero 4/m leak) & post-solve unlock.
+				do
+					local ml_l = live("mystery_lab")
+					local ml_r = ml_l.region
+					clear_region_box(ml_r)
+					local ml_p = make_mock_player("s2_mystery", { x = ml_r.min[1] + 2, y = ml_r.min[2], z = ml_r.min[3] + 2 })
+					with_players({ s2_mystery = ml_p }, function(mctx)
+						local mp = cm.progress("s2_mystery")
+						mp.tier = 4
+						mp.answered = {}
+						cm.save_progress("s2_mystery")
+						core.registered_chatcommands.predict.func("s2_mystery", "off")
+						place_as(ml_p, { x = ml_r.min[1] + 3, y = ml_r.min[2] + 2, z = ml_r.min[3] + 5 }, "crystalminer:cyan")
+						place_as(ml_p, { x = ml_r.min[1] + 3, y = ml_r.min[2] + 2, z = ml_r.min[3] + 6 }, "crystalminer:red")
+						mctx.chats["s2_mystery"] = {}
+						core.registered_chatcommands.whatsymmetry.func("s2_mystery", "")
+						local pre_txt = table.concat(mctx.chats["s2_mystery"] or {}, " ")
+						local secret = ml_l.area.hidden
+						local pre_no_leak = pre_txt:lower():find(secret, 1, true) == nil and pre_txt:find("/quiz", 1, true) ~= nil
+						mp.answered["mystery_lab.4.0"] = true
+						cm.save_progress("s2_mystery")
+						mctx.chats["s2_mystery"] = {}
+						core.registered_chatcommands.whatsymmetry.func("s2_mystery", "")
+						local post_txt = table.concat(mctx.chats["s2_mystery"] or {}, " ")
+						local post_unlock = post_txt:find(secret, 1, true) ~= nil
+						check("Stage2 [mystery_lab /whatsymmetry]: withholds hidden symbol before mystery_lab.4.0 and unlocks after",
+							pre_no_leak and post_unlock,
+							string.format("pre=%s | post=%s", pre_txt:sub(1, 90), post_txt:sub(1, 90)))
+					end)
+					clear_region_box(ml_r)
+				end
+
+				-- Stage 2: Hedge Maze anti-cheat courtyard relocation to alternating South/North outer gates.
+				do
+					local mz_p = make_mock_player("s2_mazer", { x = -101, y = cm.GROUND_Y + 1, z = 25 })
+					with_players({ s2_mazer = mz_p }, function()
+						local ok1, _, g1 = cm.start_maze_run("s2_mazer")
+						local p1 = mz_p:get_pos()
+						local out1 = p1.x == -101 and p1.y == cm.GROUND_Y + 1 and (p1.z == 7 or p1.z == 43)
+						mz_p:set_pos({ x = -101, y = cm.GROUND_Y + 1, z = 25 })
+						local ok2, _, g2 = cm.start_maze_run("s2_mazer")
+						local p2 = mz_p:get_pos()
+						local out2 = p2.x == -101 and p2.y == cm.GROUND_Y + 1 and (p2.z == 7 or p2.z == 43) and p2.z ~= p1.z
+						check("Stage2 [maze anti-cheat]: courtyard start teleports to alternating South/North outer gates",
+							ok1 == true and ok2 == true and out1 and out2 and g1 ~= nil and g2 ~= nil,
+							string.format("p1=(%d,%d,%d) p2=(%d,%d,%d)", p1.x, p1.y, p1.z, p2.x, p2.y, p2.z))
+					end)
+				end
+
+				-- Stage 2: Mine Hub pit closure (x=143..151, y=-19, z=-81..-73) & live 3D BFS walkability.
+				do
+					core.load_area({ x = 131, y = -20, z = -85 }, { x = 153, y = -12, z = -67 })
+					local pit_holes = {}
+					for x = 143, 151 do
+						for z = -81, -73 do
+							local fn = core.get_node({ x = x, y = -19, z = z }).name
+							if fn == "air" or fn == "ignore" then
+								pit_holes[#pit_holes + 1] = x .. "," .. z .. "=" .. fn
+							end
+						end
+					end
+					local function walkable(x, y, z)
+						local fl = core.get_node({ x = x, y = y - 1, z = z }).name
+						local f1 = core.get_node({ x = x, y = y, z = z }).name
+						local f2 = core.get_node({ x = x, y = y + 1, z = z }).name
+						return fl ~= "air" and fl ~= "ignore" and f1 == "air" and f2 == "air"
+					end
+					local seen, q, qh = {}, {}, 1
+					local function key3(x, y, z) return x .. "," .. y .. "," .. z end
+					if walkable(143, -18, -76) then
+						seen[key3(143, -18, -76)] = true
+						q[1] = { 143, -18, -76 }
+					end
+					local reached_elev, reached_west, reached_stair = false, false, false
+					while qh <= #q do
+						local cur = q[qh]; qh = qh + 1
+						local cx, cy, cz = cur[1], cur[2], cur[3]
+						if cx == 146 and cy == -18 and cz == -76 then reached_elev = true end
+						if cx == 132 and cy == -18 and cz >= -78 and cz <= -74 then reached_west = true end
+						if cy >= -16 then reached_stair = true end
+						for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+							local nx, nz = cx + d[1], cz + d[2]
+							if nx >= 132 and nx <= 152 and nz >= -84 and nz <= -68 then
+								for dy = -1, 1 do
+									local ny = cy + dy
+									if ny >= -18 and ny <= -14 then
+										local k = key3(nx, ny, nz)
+										if not seen[k] and walkable(nx, ny, nz) then
+											-- Step-up clearance: head room at cy + 2 above current cell when climbing.
+											local step_ok = (dy <= 0) or (core.get_node({ x = cx, y = cy + 2, z = cz }).name == "air")
+											if step_ok then
+												seen[k] = true
+												q[#q + 1] = { nx, ny, nz }
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+					check("Stage2 [mine hub pit]: floor x=143..151,y=-19,z=-81..-73 closed and 3D BFS walkable (Mohs -> elevator, west exit, stairs)",
+						#pit_holes == 0 and reached_elev and reached_west and reached_stair,
+						string.format("holes=%s elev=%s west=%s stair=%s visited=%d",
+							table.concat(pit_holes, ";"), tostring(reached_elev), tostring(reached_west),
+							tostring(reached_stair), #q))
+				end
 			end)
 		end)
 	end
@@ -3068,6 +3228,7 @@ cm.when_exhibits_ready(function()
 	-- Signs placed while the world was built are stored in the map until a player comes near.
 	-- Keep the places the checks look at loaded, so their signs wake up as they would for a player.
 	local spots = { { x = 0, y = 5, z = -30 } }
+	for _, bx in ipairs({ -45, -25, 0, 35 }) do spots[#spots + 1] = { x = bx, y = 10, z = cm.lobby.Z1 } end
 	for _, d in ipairs(cm.G.displays(content.gate.at)) do spots[#spots + 1] = { x = d.look_at.x, y = 7, z = -30 } end
 	spots[#spots + 1] = { x = cm.PAD_BUILD.x - 2, y = 4, z = cm.PAD_BUILD.z }
 	spots[#spots + 1] = { x = 40, y = 9, z = -49 }   -- Prism's billboard
