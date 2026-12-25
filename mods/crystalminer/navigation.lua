@@ -444,8 +444,10 @@ local function add_map_rect(fs, bounds, x0, z0, x1, z1, color)
 	fs[#fs + 1] = string.format("box[%.2f,%.2f;%.2f,%.2f;%s]", lx, ty, w, h, color)
 end
 
-local function add_map_pin_btn(fs, bounds, lm, x, z, bw, bh, bg, fg, caption)
+local function add_map_pin_btn(fs, bounds, lm, x, z, bw, bh, bg, fg, caption, dx, dy)
 	local px, py = N.map_coords(x, z, bounds, MAP_X, MAP_Y, MAP_W, MAP_H)
+	px = px + (dx or 0)
+	py = py + (dy or 0)
 	local bx = math.max(MAP_X, math.min(MAP_X + MAP_W - bw, px - bw / 2))
 	local by = math.max(MAP_Y, math.min(MAP_Y + MAP_H - bh, py - bh / 2))
 	fs[#fs + 1] = "style[sel_" .. lm.id .. ";bgcolor=" .. bg .. ";textcolor=" .. fg .. "]"
@@ -525,10 +527,11 @@ local TOWN_ZONES_DRAW = {
 local TOWN_MAP_PINS = {
 	{ id = "synchrotron",  w = 2.25, h = 0.44, bg = "#5C3D8C" },
 	{ id = "promenade",    w = 1.95, h = 0.40, bg = "#2B6A7D" },
-	{ id = "portal_hall",  w = 2.25, h = 0.40, bg = "#3B5B99" },
-	{ id = "museum",       w = 2.40, h = 0.44, bg = "#1F6E5C" },
-	{ id = "park",         w = 2.10, h = 0.40, bg = "#246B55" },
-	{ id = "market",       w = 2.10, h = 0.42, bg = "#8A6228" },
+	{ id = "portal_hall",  w = 2.25, h = 0.40, bg = "#3B5B99", dx = 1.58 },
+	{ id = "museum",       w = 2.40, h = 0.44, bg = "#1F6E5C", dx = 1.68 },
+	{ id = "park",         w = 2.10, h = 0.40, bg = "#246B55", dx = -1.55 },
+	{ id = "market",       w = 2.10, h = 0.42, bg = "#8A6228", dx = -1.35, dy = -0.10 },
+	{ id = "clocktower",   w = 2.25, h = 0.40, bg = "#A67624", dx = 1.40,  dy = 0.28 },
 	{ id = "cafe",         w = 1.95, h = 0.40, bg = "#945B26", pin_x = -82,  pin_z = -16 },
 	{ id = "amphitheatre", w = 1.65, h = 0.40, bg = "#3E5B94", pin_x = -96,  pin_z = 58 },
 	{ id = "library",      w = 1.65, h = 0.40, bg = "#825828" },
@@ -574,7 +577,7 @@ local TIER_BG = {
 	[4] = "#1F694E",
 }
 
-local function draw_continent_schematic(fs, bounds, tier, selected_id)
+local function draw_continent_schematic(fs, bounds, tier, selected_id, is_locked_fn)
 	-- Connecting Crystal Avenues along the 5x5 grid (X, Z in {400, 560, 720, 880, 1040}).
 	local coords = { 400, 560, 720, 880, 1040 }
 	for row = 1, 5 do
@@ -600,7 +603,7 @@ local function draw_continent_schematic(fs, bounds, tier, selected_id)
 	-- All 23 Symmetry Worlds plotted cleanly by (cx, cz).
 	for _, lm in ipairs(N.BY_TAB[3]) do
 		if lm.category == "world" then
-			local open = (lm.tier <= tier)
+			local open = not (is_locked_fn and is_locked_fn(lm) or ((lm.tier or 0) > tier))
 			local is_sel = (selected_id == lm.id)
 			local bg = is_sel and "#9C6919" or (open and (TIER_BG[lm.tier] or "#244862") or "#1E2536")
 			local fg = is_sel and "#FFFCE0" or (open and "#F2F8FF" or "#7C8AA3")
@@ -612,7 +615,8 @@ end
 
 --- Pure formspec builder for the 3-tab interactive visual World Map (`crystalminer:world_map`).
 -- `state`: { pos = {x,y,z}, yaw = rad, tab = 1|2|3, tier = 0..4, tracked_id = id|nil,
---            selected_id = id|nil, zone = str|nil, notice = str|nil }
+--            selected_id = id|nil, zone = str|nil, notice = str|nil, scroll = num|nil,
+--            is_unlocked = fn(lm)|nil }
 function N.map_formspec(state)
 	local st = type(state) == "table" and state or {}
 	local pos = type(st.pos) == "table" and st.pos or { x = 0, y = 1, z = -44 }
@@ -622,6 +626,11 @@ function N.map_formspec(state)
 	local bounds = N.MAP_BOUNDS[tab]
 	local tracked_lm = st.tracked_id and N.LANDMARK_BY_ID[st.tracked_id] or nil
 	local tab_list = N.BY_TAB[tab] or {}
+	local function is_world_locked(lm)
+		if not lm or lm.category ~= "world" then return false end
+		if type(st.is_unlocked) == "function" then return not st.is_unlocked(lm) end
+		return (lm.tier or 0) > tier
+	end
 
 	-- Resolve focused landmark for the right-hand info card.
 	local sel_lm = st.selected_id and N.LANDMARK_BY_ID[st.selected_id] or nil
@@ -695,7 +704,7 @@ function N.map_formspec(state)
 			if lm then
 				local is_sel = (sel_lm and sel_lm.id == lm.id)
 				local bg = is_sel and UI.BTN_ACCENT or pin.bg
-				add_map_pin_btn(fs, bounds, lm, pin.pin_x or lm.pos.x, pin.pin_z or lm.pos.z, pin.w, pin.h, bg, UI.BTN_TEXT, lm.short)
+				add_map_pin_btn(fs, bounds, lm, pin.pin_x or lm.pos.x, pin.pin_z or lm.pos.z, pin.w, pin.h, bg, UI.BTN_TEXT, lm.short, pin.dx, pin.dy)
 			end
 		end
 	elseif tab == 2 then
@@ -712,7 +721,7 @@ function N.map_formspec(state)
 			end
 		end
 	else
-		draw_continent_schematic(fs, bounds, tier, sel_lm and sel_lm.id or nil)
+		draw_continent_schematic(fs, bounds, tier, sel_lm and sel_lm.id or nil, is_world_locked)
 	end
 
 	add_player_and_waypoint_pins(fs, bounds, pos, tab, tracked_lm)
@@ -727,8 +736,8 @@ function N.map_formspec(state)
 	end
 
 	-- Selected landmark summary + notice card
-	fs[#fs + 1] = "box[11.35,3.32;6.37,1.42;" .. UI.CARD_DARK .. "]"
-	local sel_locked = (sel_lm.category == "world" and (sel_lm.tier or 0) > tier)
+	fs[#fs + 1] = "box[11.35,3.32;6.37,1.62;" .. UI.CARD_DARK .. "]"
+	local sel_locked = is_world_locked(sel_lm)
 	local sel_extra = sel_lm.symbol
 		and ht_escape("  [" .. sel_lm.symbol .. ", Tier " .. tostring(sel_lm.tier or 0)
 			.. (sel_locked and ", Locked" or "") .. "]")
@@ -740,26 +749,26 @@ function N.map_formspec(state)
 	if type(st.notice) == "string" and st.notice ~= "" then
 		sel_info = sel_info .. "\n<style size=12 color=" .. UI.WARN_TEXT .. ">" .. ht_escape(st.notice) .. "</style>"
 	end
-	fs[#fs + 1] = "hypertext[11.50,3.40;6.08,0.76;sel_card;" .. sel_info .. "]"
-	fs[#fs + 1] = "button[11.50,4.20;3.12,0.46;card_track;★ Track Waypoint]"
+	fs[#fs + 1] = "hypertext[11.50,3.40;6.08,0.96;sel_card;" .. sel_info .. "]"
+	fs[#fs + 1] = "button[11.50,4.40;3.12,0.46;card_track;★ Track Waypoint]"
 	if sel_locked then
 		fs[#fs + 1] = UI.style_disabled("card_go")
-		fs[#fs + 1] = "button[14.76,4.20;2.80,0.46;card_go;Locked (T" .. tostring(sel_lm.tier) .. ")]"
+		fs[#fs + 1] = "button[14.76,4.40;2.80,0.46;card_go;Locked (T" .. tostring(sel_lm.tier) .. ")]"
 	else
 		fs[#fs + 1] = UI.style_primary("card_go")
-		fs[#fs + 1] = "button[14.76,4.20;2.80,0.46;card_go;Go There Now]"
+		fs[#fs + 1] = "button[14.76,4.40;2.80,0.46;card_go;Go There Now]"
 	end
 
 	-- Scrollable Quick Jump & Track list for all landmarks on this tab
-	fs[#fs + 1] = "label[11.38,4.92;Quick Jump & Track (" .. #tab_list .. " places):]"
-	local view_h = 6.18
+	fs[#fs + 1] = "label[11.38,5.12;Quick Jump & Track (" .. #tab_list .. " places):]"
+	local view_h = 5.98
 	local row_h = 0.78
 	local rows_fs = {}
 	for i, lm in ipairs(tab_list) do
 		local ry = (i - 1) * row_h
 		local is_trk = (tracked_lm and tracked_lm.id == lm.id)
 		local is_sel = (sel_lm and sel_lm.id == lm.id)
-		local is_locked = (lm.category == "world" and (lm.tier or 0) > tier)
+		local is_locked = is_world_locked(lm)
 		local rbg = is_trk and UI.CARD_WARN or (is_sel and UI.CARD_USER or UI.CARD_DARK)
 		rows_fs[#rows_fs + 1] = string.format("box[0,%.2f;6.04,0.70;%s]", ry, rbg)
 		local subtitle
@@ -792,12 +801,13 @@ function N.map_formspec(state)
 	end
 	local content_h = #tab_list * row_h
 	local scroll_max = math.max(0, math.ceil((content_h - view_h) * 10))
-	fs[#fs + 1] = string.format("scroll_container[11.32,5.12;6.12,%.2f;nav_scroll;vertical;0.1]", view_h)
+	local scroll_val = math.max(0, math.min(scroll_max, math.floor(tonumber(st.scroll) or 0)))
+	fs[#fs + 1] = string.format("scroll_container[11.32,5.32;6.12,%.2f;nav_scroll;vertical;0.1]", view_h)
 	fs[#fs + 1] = table.concat(rows_fs)
 	fs[#fs + 1] = "scroll_container_end[]"
 	fs[#fs + 1] = string.format("scrollbaroptions[min=0;max=%d;smallstep=6;largestep=%d;thumbsize=%d]",
 		scroll_max, math.floor(view_h * 10), math.max(10, math.floor(view_h * 10)))
-	fs[#fs + 1] = string.format("scrollbar[17.50,5.12;0.28,%.2f;vertical;nav_scroll;0]", view_h)
+	fs[#fs + 1] = string.format("scrollbar[17.50,5.32;0.28,%.2f;vertical;nav_scroll;%d]", view_h, scroll_val)
 
 	return table.concat(fs)
 end
@@ -878,6 +888,13 @@ function N.bind(engine_core, cm_table)
 				map_tab = nil,
 				map_sel = nil,
 				map_notice = nil,
+				map_scroll = 0,
+				last_rx = nil,
+				last_ry = nil,
+				last_rz = nil,
+				last_dir = nil,
+				last_tracked = nil,
+				last_minimap = nil,
 			}
 			nav_state[name] = st
 		end
@@ -921,6 +938,7 @@ function N.bind(engine_core, cm_table)
 			if st.hud2 then player:hud_remove(st.hud2) end
 		end
 		st.hud1, st.hud2, st.line1, st.line2, st.color2, st.offset_y1 = nil, nil, nil, nil, nil, nil
+		st.last_rx = nil
 	end
 
 	local function update_compass_hud(player)
@@ -934,8 +952,22 @@ function N.bind(engine_core, cm_table)
 		if not player.hud_add or not player.hud_change then return end
 		local pos = player:get_pos()
 		if not pos then return end
+		local yaw = get_yaw(player)
+		local rx = math.floor(pos.x + 0.5)
+		local ry = math.floor(pos.y + 0.5)
+		local rz = math.floor(pos.z + 0.5)
+		local dir = N.compass_dir(yaw)
+		local tracked_id = st.tracked and st.tracked.id or ""
+		if st.hud1 and st.hud2
+			and st.last_rx == rx and st.last_ry == ry and st.last_rz == rz
+			and st.last_dir == dir and st.last_tracked == tracked_id
+			and st.last_minimap == st.minimap_mode then
+			return
+		end
+		st.last_rx, st.last_ry, st.last_rz = rx, ry, rz
+		st.last_dir, st.last_tracked, st.last_minimap = dir, tracked_id, st.minimap_mode
 		local zone = place_label(pos)
-		local line1, line2, color2 = N.format_compass_hud(pos, get_yaw(player), zone, st.tracked)
+		local line1, line2, color2 = N.format_compass_hud(pos, yaw, zone, st.tracked)
 		local off1, off2 = N.compass_offsets(st.minimap_mode)
 		if not st.hud1 then
 			st.hud1 = player:hud_add({
@@ -1032,7 +1064,7 @@ function N.bind(engine_core, cm_table)
 		end
 		local lm = N.find_landmark(q)
 		if not lm then
-			return false, "Unknown landmark '" .. tostring(landmark_id) .. "'. Type /map to browse all landmarks."
+			return false, "I couldn't find a landmark called '" .. tostring(landmark_id) .. "'. Type /map to browse all places."
 		end
 		local st = get_state(name)
 		if st.wp_hud_id and player.hud_remove then
@@ -1057,6 +1089,16 @@ function N.bind(engine_core, cm_table)
 			.. "). Follow the gold 3D marker or type /track off."
 	end
 
+	local function is_world_locked(name, lm)
+		if not lm or lm.category ~= "world" then return false end
+		if type(cm_table.unlocked) == "function" and type(cm_table.live_by_id) == "function" then
+			local live = cm_table.live_by_id(lm.id)
+			if live then return not cm_table.unlocked(name, live) end
+		end
+		local tier = (cm_table.progress and cm_table.progress(name) and cm_table.progress(name).tier) or 0
+		return (lm.tier or 0) > tier
+	end
+
 	local function step_player(player)
 		local name = player_name_of(player)
 		if not name then return end
@@ -1066,10 +1108,23 @@ function N.bind(engine_core, cm_table)
 		local ground = cm_table.GROUND_Y or 0
 		local rel_y = pos.y - ground
 
-		-- 1. Check 3D waypoint auto-arrival within 8 blocks.
+		-- 1. Check 3D waypoint auto-arrival within 8 blocks (or inside the tracked Symmetry World / arrival plaza).
 		if st.tracked then
 			local target = { x = st.tracked.pos.x, y = ground + st.tracked.pos.y, z = st.tracked.pos.z }
-			if N.distance_3d(pos, target) <= N.ARRIVAL_RADIUS then
+			local arrived = N.distance_3d(pos, target) <= N.ARRIVAL_RADIUS
+			if not arrived and st.tracked.category == "world" then
+				local near_live = cm_table.region_near and cm_table.region_near(pos) or nil
+				if near_live and near_live.area and near_live.area.id == st.tracked.id then
+					arrived = true
+				elseif cm_table.live_by_id and cm_table.D and cm_table.D.plaza then
+					local tlive = cm_table.live_by_id(st.tracked.id)
+					local arrive = tlive and tlive.region and cm_table.D.plaza(tlive.region).arrive or nil
+					if arrive and N.distance_3d(pos, { x = arrive.x, y = ground + 1, z = arrive.z }) <= N.ARRIVAL_RADIUS then
+						arrived = true
+					end
+				end
+			end
+			if arrived then
 				local arrived_label = st.tracked.label
 				clear_waypoint(player, true)
 				play_sound("crystalminer_right", name)
@@ -1115,6 +1170,8 @@ function N.bind(engine_core, cm_table)
 			selected_id = st.map_sel,
 			zone = place_label(pos),
 			notice = st.map_notice,
+			scroll = st.map_scroll or 0,
+			is_unlocked = function(lm) return not is_world_locked(name, lm) end,
 		})
 		engine_core.show_formspec(name, N.MAP_FORM, fs)
 		return true
@@ -1210,16 +1267,30 @@ function N.bind(engine_core, cm_table)
 			if not name then return true end
 			if type(fields) ~= "table" or fields.quit then
 				local st = nav_state[name]
-				if st then st.map_notice = nil; st.map_tab = nil end
+				if st then st.map_notice = nil; st.map_tab = nil; st.map_scroll = 0 end
 				return true
 			end
 			if not can_open_map(name) then return true end
 			local st = get_state(name)
 
+			if fields.nav_scroll then
+				local ev
+				if engine_core.explode_scrollbar_event then
+					ev = engine_core.explode_scrollbar_event(fields.nav_scroll)
+				else
+					local etype, eval = tostring(fields.nav_scroll):match("^([^:]+):(%-?%d+)$")
+					if etype then ev = { type = etype, value = tonumber(eval) } end
+				end
+				if ev and type(ev.value) == "number" then
+					st.map_scroll = math.max(0, math.floor(ev.value))
+				end
+			end
+
 			for i = 1, 3 do
 				if fields["tab_" .. i] then
 					st.map_notice = nil
 					st.map_sel = nil
+					st.map_scroll = 0
 					open_map(name, i)
 					return true
 				end
@@ -1234,6 +1305,7 @@ function N.bind(engine_core, cm_table)
 			if fields.go_foyer or fields.top_foyer or fields.go_home then
 				st.map_notice = nil
 				st.map_tab = nil
+				st.map_scroll = 0
 				if engine_core.close_formspec then engine_core.close_formspec(name, N.MAP_FORM) end
 				if cm_table.teleport then cm_table.teleport(name, "foyer") end
 				return true
@@ -1259,8 +1331,8 @@ function N.bind(engine_core, cm_table)
 
 			if fields.card_go then
 				local lm = current_sel_landmark()
-				local tier = (cm_table.progress and cm_table.progress(name) and cm_table.progress(name).tier) or 0
-				if lm.category == "world" and (lm.tier or 0) > tier then
+				if is_world_locked(name, lm) then
+					local tier = (cm_table.progress and cm_table.progress(name) and cm_table.progress(name).tier) or 0
 					st.map_sel = lm.id
 					open_map(name, st.map_tab, string.format(
 						"Locked until Tier %d (you are Tier %d). Answer /quiz to unlock, or click Track!",
@@ -1269,6 +1341,7 @@ function N.bind(engine_core, cm_table)
 				end
 				st.map_notice = nil
 				st.map_tab = nil
+				st.map_scroll = 0
 				if engine_core.close_formspec then engine_core.close_formspec(name, N.MAP_FORM) end
 				if cm_table.teleport then
 					local ok_tp, err_tp = cm_table.teleport(name, lm.teleport or lm.id)
@@ -1298,8 +1371,8 @@ function N.bind(engine_core, cm_table)
 				local go_id = k:match("^go_(.+)$")
 				if go_id and N.LANDMARK_BY_ID[go_id] then
 					local lm = N.LANDMARK_BY_ID[go_id]
-					local tier = (cm_table.progress and cm_table.progress(name) and cm_table.progress(name).tier) or 0
-					if lm.category == "world" and (lm.tier or 0) > tier then
+					if is_world_locked(name, lm) then
+						local tier = (cm_table.progress and cm_table.progress(name) and cm_table.progress(name).tier) or 0
 						st.map_sel = go_id
 						open_map(name, st.map_tab, string.format(
 							"Locked until Tier %d (you are Tier %d). Answer /quiz to unlock, or click Track!",
@@ -1308,6 +1381,7 @@ function N.bind(engine_core, cm_table)
 					end
 					st.map_notice = nil
 					st.map_tab = nil
+					st.map_scroll = 0
 					if engine_core.close_formspec then engine_core.close_formspec(name, N.MAP_FORM) end
 					if cm_table.teleport then
 						local ok_tp, err_tp = cm_table.teleport(name, lm.teleport or lm.id)

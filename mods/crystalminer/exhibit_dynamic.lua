@@ -365,7 +365,7 @@ local function failure_message(stats)
 	return "No suitable structure found" .. (#text > 0 and " (rejected: " .. table.concat(text, ", ") .. ")" or "")
 end
 
-local in_flight, last_entry = 0, {}
+local in_flight, last_entry, next_load_token = 0, {}, 0
 
 local function add_waiter(entry, name)
 	entry.waiters = entry.waiters or {}
@@ -380,11 +380,12 @@ local function update_notice(entry, stage, detail)
 	for _, waiter_name in ipairs(entry.waiters or {}) do notice.update(waiter_name, stage, detail) end
 end
 
-local function teleport_player(name, room)
+local function teleport_player(name, room, silent)
 	local player = core.get_player_by_name(name)
 	if not player then return end
 	player:set_pos({ x = room.min[1] + 17, y = 1, z = room.min[3] + 2 })
 	player:set_look_horizontal(0); player:set_look_vertical(0)
+	if not silent and cm.sound then cm.sound("crystalminer_portal", name) end
 end
 
 local function relocate_overlapping_players(room, skip_names)
@@ -396,7 +397,7 @@ local function relocate_overlapping_players(room, skip_names)
 			local feet = core.get_node(rp).name
 			local head = core.get_node({ x = rp.x, y = rp.y + 1, z = rp.z }).name
 			if feet ~= "air" or head ~= "air" then
-				teleport_player(pname, room)
+				teleport_player(pname, room, true)
 			end
 		end
 	end
@@ -405,6 +406,7 @@ end
 local function finish_load(entry, record, reason, offline)
 	if not entry.loading_active then return end
 	entry.loading_active = false
+	entry.load_token = nil
 	local waiters = entry.waiters or {}
 	entry.waiters = {}
 	local was_live = entry.loading_live
@@ -473,22 +475,45 @@ end
 --- Offline choice among the baked records: first one not similar to what the other rooms show.
 local function fallback(entry)
 	local excluded = fingerprints_for(entry)
+	local start = entry.fallback_index or (((entry.slot or 1) - 1) % #baked)
 	for offset = 0, #baked - 1 do
-		local index = ((entry.fallback_index or 0) + offset) % #baked + 1
+		local index = (start + offset) % #baked + 1
 		local record = baked[index]
-		if not pipeline.similar(record, excluded) then entry.fallback_index = index; return record end
+		if not pipeline.similar(record, excluded) then
+			if offset == 0 then entry.fallback_index = index end
+			return record
+		end
 	end
 	-- Six rooms but only three baked records (two of them perovskites): the pool runs out. A room must
-	-- never stay empty, so repeat the next record that this room is not already showing.
+	-- never stay empty, so choose the least-shown baked structure across rooms that this room is not
+	-- already showing, breaking ties by cursor / slot offset.
+	local counts = {}
+	for _, other in ipairs(records) do
+		local md5 = other.record and other.record.md5
+		if md5 then counts[md5] = (counts[md5] or 0) + 1 end
+	end
+	local best_record, best_index, best_offset, best_count = nil, nil, nil, math.huge
 	for offset = 0, #baked - 1 do
-		local index = ((entry.fallback_index or 0) + offset) % #baked + 1
+		local index = (start + offset) % #baked + 1
 		local record = baked[index]
-		if not (entry.record and entry.record.md5 == record.md5) then entry.fallback_index = index; return record end
+		if not (entry.record and entry.record.md5 == record.md5) then
+			local c = counts[record.md5] or 0
+			if c < best_count then
+				best_record, best_index, best_offset, best_count = record, index, offset, c
+			end
+		end
+	end
+	if best_record then
+		if best_offset == 0 then entry.fallback_index = best_index end
+		return best_record
 	end
 	return baked[1]
 end
 
-local function request_structure(entry)
+local function request_structure(entry, token)
+	local function active()
+		return entry.loading_active and entry.load_token == token
+	end
 	if not live_exhibits_enabled() then
 		finish_load(entry, fallback(entry), nil, true)
 		return
@@ -505,7 +530,10 @@ local function request_structure(entry)
 	local names = {}
 	for element in pairs(elements) do names[#names + 1] = element end
 	local function reject(err) local reason = rejection_reason(err); stats.rejections[reason] = (stats.rejections[reason] or 0) + 1 end
-	local function failed() finish_load(entry, fallback(entry), failure_message(stats), true) end
+	local function failed()
+		if not active() then return end
+		finish_load(entry, fallback(entry), failure_message(stats), true)
+	end
 	-- With no network, a wrong key or the API down, every request fails the same way: stop after
 	-- three failures in a row instead of sending up to 90 requests for each room load.
 	local function network_down(err)
@@ -515,16 +543,17 @@ local function request_structure(entry)
 		return false
 	end
 	local function safe_step(fn)
+		if not active() then return end
 		local ok, err = pcall(fn)
 		if not ok then
 			if core.log then
 				core.log("warning", "[crystalminer] live exhibit loader error: " .. tostring(err))
 			end
-			finish_load(entry, fallback(entry), "Could not load a new structure", true)
+			if active() then finish_load(entry, fallback(entry), "Could not load a new structure", true) end
 		end
 	end
 	local function next_list()
-		if not entry.loading_active then return end
+		if not active() then return end
 		if stats.lists >= 30 or stats.details >= 60 or os.time() - stats.started >= 60 then failed(); return end
 		local choices = {}
 		for _, element in ipairs(names) do if not stats.tried_elements[element] then choices[#choices + 1] = element end end
@@ -533,7 +562,7 @@ local function request_structure(entry)
 		update_notice(entry, "searching", "Searching list " .. stats.lists .. " of up to 30")
 		fetch_json(api_base() .. "/structures/?name__icontains=" .. element .. "&_limit=100&_fields=id,name", key, function(list, err)
 			safe_step(function()
-				if not entry.loading_active then return end
+				if not active() then return end
 				if not list then reject(err); if network_down(err) then return end next_list(); return end
 				stats.network_errors = 0
 				list = list.data or list
@@ -544,7 +573,7 @@ local function request_structure(entry)
 				for _, item in ipairs(list) do if type(item) == "table" and item.id then stats.tried_ids[item.id] = true end end
 				for _ = 1, (similar or 0) do reject("similar") end
 				local function next_detail(index)
-					if not entry.loading_active then return end
+					if not active() then return end
 					if index > math.min(3, #candidates) then next_list(); return end
 					if stats.details >= 60 or os.time() - stats.started >= 60 then failed(); return end
 					local candidate = candidates[index]
@@ -556,7 +585,7 @@ local function request_structure(entry)
 					update_notice(entry, "checking", "Checking record " .. stats.details .. " of up to 60")
 					fetch_json(api_base() .. "/structures/" .. cid .. "/?_fields=id,name,md5,lattice,sites", key, function(raw, detail_err)
 						safe_step(function()
-							if not entry.loading_active then return end
+							if not active() then return end
 							if not raw then reject(detail_err); if network_down(detail_err) then return end next_detail(index + 1); return end
 							stats.network_errors = 0
 							local ok_prep, prepared, prepare_err = pcall(pipeline.prepare, raw)
@@ -585,17 +614,27 @@ local function start_load(entry, player_name)
 	entry.state, entry.last_player = "loading", player_name
 	add_waiter(entry, player_name)
 	if not entry.loading_active then
+		next_load_token = next_load_token + 1
+		local token = next_load_token
+		entry.load_token = token
 		entry.loading_active = true
 		entry.loading_live = live_exhibits_enabled()
 		if entry.loading_live then in_flight = in_flight + 1 end
 		notice.begin(player_name, entry.slot)
 		entry.previous_fingerprint = entry.record and (entry.fingerprint or pipeline.fingerprint(entry.record)) or entry.previous_fingerprint
-		request_structure(entry)
+		request_structure(entry, token)
+		if entry.loading_active and entry.load_token == token and core.after then
+			core.after(70, function()
+				if entry.loading_active and entry.load_token == token then
+					finish_load(entry, fallback(entry), "The request timed out", true)
+				end
+			end)
+		end
 	else
 		notice.join(player_name, entry.slot, { stage = entry.notice_stage or "searching", detail = entry.notice_detail })
 		say(player_name, "This exhibit is already loading; you will enter when it is ready.")
 	end
-	save_records()
+	if entry.loading_active then save_records() end
 end
 
 local function now_seconds()
@@ -746,7 +785,7 @@ core.register_on_leaveplayer(function(player)
 end)
 
 table.insert(cm.on_teleport, function(name, id, player)
-	if id:match("^exhibit_%d+$") then return enter(name, id, player) end
+	if id:match("^exhibit_%d+$") then return enter(name, id, player) and "handled" or false end
 end)
 
 cm.exhibit_in_flight = function() return in_flight end

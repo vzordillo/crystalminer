@@ -44,6 +44,7 @@ local function with_server(fn, opts)
 		on_dignodes = {},
 		on_receive_fields = {},
 		on_mods_loaded = {},
+		on_prot_violations = {},
 		globalsteps = {},
 		after_queue = {},
 		storage_data = {},
@@ -265,8 +266,10 @@ local function with_server(fn, opts)
 			srv.commands[name] = cur
 		end,
 		register_on_generated = function() end,
-		register_on_protection_violation = function() end,
-		record_protection_violation = function() end,
+		register_on_protection_violation = function(fn) srv.on_prot_violations[#srv.on_prot_violations + 1] = fn end,
+		record_protection_violation = function(pos, name)
+			for _, fn in ipairs(srv.on_prot_violations) do fn(pos, name) end
+		end,
 		is_protected = function() return false end,
 		handle_node_drops = function() end,
 		item_drop = function(itemstack) return itemstack end,
@@ -889,9 +892,10 @@ T.run("BUG-24: apply_lever frees players trapped by solid blocks placed in prote
 		T.eq(env.core.is_protected(target, "padvictim"), true, "PAD_RESULT stays protected for students")
 
 		local vp = victim:get_pos()
-		T.ok(vp.y >= pr.y + 2, "trapped player lifted clear of placed blocks (y=" .. tostring(vp.y) .. ")")
-		T.eq(env.core.get_node(vp).name, "air", "player feet in air after apply_lever")
-		T.eq(env.core.get_node({ x = vp.x, y = vp.y + 1, z = vp.z }).name, "air", "player head in air after apply_lever")
+		T.eq(vp.y, pr.y + 1.5, "trapped player feet placed flush on top of highest placed block (y=" .. tostring(vp.y) .. ")")
+		local foot_node_y = math.floor(vp.y + 0.5001)
+		T.eq(env.core.get_node({ x = vp.x, y = foot_node_y, z = vp.z }).name, "air", "player feet in air after apply_lever")
+		T.eq(env.core.get_node({ x = vp.x, y = foot_node_y + 1, z = vp.z }).name, "air", "player head in air after apply_lever")
 	end)
 end)
 
@@ -1430,6 +1434,160 @@ T.run("R3-06 & R3-07: hologram_logic.thin terminates when atoms > cap and /tour 
 		env.srv.commands.tour.func("bob", "end")
 		T.eq(has_stereo(), false, "/tour end immediately clears stereogram for locked Tier-0 visitor")
 	end)
+end)
+
+T.run("Stage2 core: free_trapped_players AABB + ceiling clearance, command normalization, rate-limited hints, guide queue & tour guard, HUD plates, hologram cache, Mystery Lab /whatsymmetry guard, concise /guide & /regions, and Gallery 3 ion-colour hints", function()
+	with_server(function(env)
+		local cm = env.cm
+		local teacher = env.connect("teacher1", { x = 0, y = 1, z = -44 }, true)
+
+		-- 1. free_trapped_players checks full [pos.x+/-0.3, pos.y..pos.y+1.7, pos.z+/-0.3] and places feet at y - 0.5 without ceiling jam.
+		local edge_p = env.connect("edgep", { x = 10.35, y = 0.5, z = 10 }) -- overlaps x=11!
+		env.core.set_node({ x = 11, y = 1, z = 10 }, { name = "crystalminer:red" })
+		env.core.set_node({ x = 11, y = 4, z = 10 }, { name = "crystalminer:slate" }) -- ceiling at y=4 ([3.5, 4.5])
+		cm.free_trapped_players({ ["11,1,10"] = true })
+		T.eq(edge_p:get_pos().y, 1.5, "AABB edge overlap detected and feet placed at y=2-0.5=1.5 (head at 3.2 < ceiling 3.5)")
+
+		-- 2. Command case/trim normalization & invalid-token rejection (/predict, /tour, /hint, /settier).
+		local alice = env.connect("alice", { x = 0, y = 1, z = -44 })
+		T.eq(env.srv.commands.predict.func("alice", " OFF "), true, "/predict ' OFF ' succeeds")
+		T.eq(env.srv.commands.predict.func("alice", "bogus"), false, "/predict bogus rejected")
+		T.eq(env.srv.commands.predict.func("alice", " ON "), true, "/predict ' ON ' succeeds")
+		T.eq(env.srv.commands.hint.func("alice", " OFF "), true, "/hint ' OFF ' succeeds")
+		T.eq(env.srv.commands.hint.func("alice", " ON "), true, "/hint ' ON ' succeeds")
+		T.eq(env.srv.commands.tour.func("alice", " START "), true, "/tour ' START ' succeeds")
+		T.eq(env.srv.commands.tour.func("alice", " END "), true, "/tour ' END ' succeeds")
+		T.eq(env.srv.commands.settier.func("teacher1", "  4  alice "), true, "/settier with whitespace trims cleanly and preserves name")
+		T.eq(cm.progress("alice").tier, 4, "alice promoted to tier 4")
+
+		-- 3. Rate-limited hints on border/museum protection violations and air-place misses.
+		local mp = cm.live_by_id("mirror_plaza")
+		env.srv.chats["alice"] = {}
+		env.core.record_protection_violation({ x = mp.region.min[1] - 1, y = 0, z = mp.region.min[3] }, "alice")
+		T.eq(#env.srv.chats["alice"], 1, "border click sends helpful hint")
+		T.ok(env.srv.chats["alice"][1]:find("border", 1, true) ~= nil, "hint mentions region border")
+		-- Immediate repeat within 3s is rate-limited.
+		env.core.record_protection_violation({ x = 0, y = 0, z = -44 }, "alice")
+		T.eq(#env.srv.chats["alice"], 1, "second violation within 3s rate-limited")
+		env.srv.us_time = env.srv.us_time + 4000000
+		env.core.record_protection_violation({ x = 0, y = 0, z = -44 }, "alice")
+		T.eq(#env.srv.chats["alice"], 2, "violation after 3s sends museum hint")
+		T.ok(env.srv.chats["alice"][2]:find("Museum", 1, true) ~= nil, "hint mentions museum protection")
+
+		-- 4. guide_window: tour counts as busy, stale queued guides discarded when player leaves, footer deduplicated, image centered.
+		env.srv.commands.tour.func("alice", "")
+		T.eq(cm.guide_busy("alice"), true, "guide_busy returns true during active /tour")
+		env.srv.commands.tour.func("alice", "end")
+		cm.progress("alice").guided = { mirror_plaza = true }
+		cm.guide_enqueue("alice", "mirror_plaza", 0)
+		local shown_calls = 0
+		local picked, why = cm.guide_flush("alice", "", 100, function() shown_calls = shown_calls + 1 end)
+		T.eq(picked, nil, "guide_flush returns nil when player already left queued area")
+		T.eq(why, "left", "guide_flush reason is 'left'")
+		T.eq(shown_calls, 0, "stale queued guide not shown")
+		T.eq(cm.progress("alice").guided.mirror_plaza, nil, "discarded guide unmarked so next arrival shows it")
+		local gfs = cm.guide_formspec("mirror_plaza")
+		T.ok(gfs:find("image[0.50,2.58;5.60,5.60;", 1, true) ~= nil, "guide left diagram vertically centered at y=2.58")
+		T.ok(gfs:find("/step", 1, true) ~= nil and gfs:find("Type <b>/explain</b> to see this again", 1, true) == nil,
+			"duplicate /explain footer replaced with /step & /quiz tip")
+
+		-- 5. Stereogram offset.y=-86 + hud_bg backing plates on stereogram & next_hint.
+		cm.teleport("alice", "mirror_plaza")
+		local st_img_y, st_bg_found = nil, false
+		for _, h in pairs(alice._huds) do
+			if type(h.text) == "string" and h.text:find("crystalminer_st_", 1, true) then st_img_y = h.offset and h.offset.y end
+			if h.text == "crystalminer_hud_bg.png" and h.z_index == 49 then st_bg_found = true end
+		end
+		T.eq(st_img_y, -86, "stereogram image moved up to offset.y=-86 clear of 2-line caption")
+		T.eq(st_bg_found, true, "stereogram caption has crystalminer_hud_bg.png backing plate")
+		cm.update_hint("alice")
+		local hint_bg_found = false
+		for _, h in pairs(alice._huds) do
+			if h.text == "crystalminer_hud_bg.png" and h.z_index == 19 then hint_bg_found = true end
+		end
+		T.eq(hint_bg_found, true, "next_hint has crystalminer_hud_bg.png backing plate")
+
+		-- 6. Mystery Lab /whatsymmetry withholds symbol before mystery_lab.4.0 is solved, and unlocks afterward!
+		local ml = cm.live_by_id("mystery_lab")
+		local r = ml.region
+		alice:set_pos({ x = r.min[1] + 5, y = r.min[2], z = r.min[3] + 5 })
+		env.srv.commands.predict.func("alice", "off")
+		local ml_seed = { x = r.min[1] + 10 + 3, y = r.min[2] + 10 + 2, z = r.min[3] + 10 + 1 }
+		env.place(alice, ml_seed, "crystalminer:red")
+		env.srv.chats["alice"] = {}
+		env.srv.commands.whatsymmetry.func("alice", "")
+		local ml_chat = table.concat(env.srv.chats["alice"] or {}, "\n")
+		T.eq(ml_chat:find("4" .. "/m", 1, true), nil, "unsolved Mystery Lab /whatsymmetry leaks ZERO 4/m")
+		T.eq(ml_chat:find("m-3m", 1, true), nil, "unsolved Mystery Lab /whatsymmetry leaks ZERO false holohedry")
+		T.ok(ml_chat:find("/quiz", 1, true) ~= nil, "unsolved Mystery Lab /whatsymmetry prompts /quiz")
+		-- Solve mystery_lab.4.0 -> /whatsymmetry unlocks!
+		cm.progress("alice").answered["mystery_lab.4.0"] = true
+		env.srv.chats["alice"] = {}
+		env.srv.commands.whatsymmetry.func("alice", "")
+		local ml_solved = table.concat(env.srv.chats["alice"] or {}, "\n")
+		T.ok(ml_solved:find("4" .. "/m", 1, true) ~= nil, "solved Mystery Lab unlocks full /whatsymmetry verification")
+
+		-- 7. Concise /guide and /regions (<= 8 chat lines each, pointing to /support and /map).
+		env.srv.chats["alice"] = {}
+		env.srv.commands.guide.func("alice", "")
+		T.ok(#env.srv.chats["alice"] <= 8, "/guide stays concise (<= 8 lines, got " .. #env.srv.chats["alice"] .. ")")
+		local g_txt = table.concat(env.srv.chats["alice"], "\n")
+		T.ok(g_txt:find("/support", 1, true) ~= nil and g_txt:find("/map", 1, true) ~= nil, "/guide points to /support and /map")
+
+		env.srv.chats["alice"] = {}
+		env.srv.commands.regions.func("alice", "")
+		T.ok(#env.srv.chats["alice"] <= 8, "/regions stays concise (<= 8 lines, got " .. #env.srv.chats["alice"] .. ")")
+		T.ok(table.concat(env.srv.chats["alice"], "\n"):find("/map", 1, true) ~= nil, "/regions points to /map")
+
+		-- 8. Gallery 3 wrong clue guess shows target ion-colour hint; Try-it Pad & /predict play sounds.
+		local rs = cm.museum_layout[3] -- rocksalt
+		env.core.get_meta(rs.clue):set_string("exhibit", "rocksalt")
+		env.srv.nodes["crystalminer:clue"].on_punch(rs.clue, { name = "crystalminer:clue" }, alice)
+		env.submit("alice", "crystalminer:clue", { c_0 = "x" }) -- wrong answer
+		T.ok(env.srv.forms["alice"] and env.srv.forms["alice"].fs:find("purple sodium", 1, true) ~= nil
+			and env.srv.forms["alice"].fs:find("green chloride", 1, true) ~= nil,
+			"Gallery 3 rocksalt wrong clue shows purple Na / green Cl hint")
+
+		-- Try-it Pad lever prediction plays sound.
+		local pb = cm.PAD_BUILD
+		env.core.set_node({ x = pb.x + 2, y = pb.y, z = pb.z + 2 }, { name = "crystalminer:red" })
+		env.srv.nodes["crystalminer:lever_T"].on_punch({ x = 0, y = 0, z = 0 }, { name = "crystalminer:lever_T" }, alice)
+		local snd_before_pad = #env.srv.sounds
+		env.submit("alice", "crystalminer:predict", { yes = "x" })
+		T.ok(#env.srv.sounds > snd_before_pad and env.srv.sounds[#env.srv.sounds].spec == "crystalminer_right",
+			"Try-it Pad correct prediction plays crystalminer_right")
+
+		-- /predict count prediction plays sound.
+		env.srv.commands.predict.func("alice", "on")
+		cm.progress("alice").predicted = {}
+		local mpr = mp.region
+		env.place(alice, { x = mpr.min[1] + 2, y = mpr.min[2], z = mpr.min[3] + 2 }, "crystalminer:red")
+		local snd_before_pred = #env.srv.sounds
+		env.submit("alice", "crystalminer:predict_count", { n_2 = "2" })
+		T.ok(#env.srv.sounds > snd_before_pred and env.srv.sounds[#env.srv.sounds].spec == "crystalminer_right",
+			"correct /predict plays crystalminer_right")
+
+		-- 9. Hologram points cache reuses cached points across multiple viewers and invalidates on exhibit_changed.
+		local orig_points = cm.hologram_logic.points
+		local points_calls = 0
+		cm.hologram_logic.points = function(...)
+			points_calls = points_calls + 1
+			return orig_points(...)
+		end
+		cm.exhibit_dynamic_records[1].record = cm.exhibit_data[1]
+		local g2_a = env.connect("g2_a", { x = -38, y = 1, z = 28 })
+		local g2_b = env.connect("g2_b", { x = -38, y = 1, z = 28 })
+		cm.hologram_step_player(g2_a)
+		local calls_after_a = points_calls
+		cm.hologram_step_player(g2_b)
+		T.eq(points_calls, calls_after_a, "second viewer in Gallery 2 hits cached logic.points (0 extra calls)")
+		cm.exhibit_changed[#cm.exhibit_changed](1, cm.exhibit_data[2])
+		cm.exhibit_dynamic_records[1].record = cm.exhibit_data[2]
+		cm.hologram_step_player(g2_a)
+		T.ok(points_calls > calls_after_a, "exhibit_changed invalidated hologram points cache cleanly")
+		cm.hologram_logic.points = orig_points
+		T.ok(teacher ~= nil)
+	end, { settings_bool = { ["crystalminer.pretest"] = false } })
 end)
 
 T.finish()

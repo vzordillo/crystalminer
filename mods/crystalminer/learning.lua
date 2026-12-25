@@ -20,6 +20,10 @@ local function trim(s)
 	return tostring(s or ""):match("^%s*(.-)%s*$")
 end
 
+local function plural(n, one, many)
+	return n .. " " .. (n == 1 and one or (many or (one .. "s")))
+end
+
 --- Normalizes a scope string ("full" or "intro"). Empty input returns `fallback` ("full" default).
 --- Unknown values return nil.
 function M.normalize_scope(raw, fallback)
@@ -597,12 +601,12 @@ local function intro_lines(kind, scope, count)
 			return {
 				"Before you start: " .. count .. " quick questions about mirrors, turns and inversion, to see what you already know.",
 				"This is not a test of you, and nobody expects you to know the answers yet. If you are not sure, choose 'I don't know yet' instead of guessing.",
-				"At the end of the lesson you will see the same " .. count .. " questions again. Your answers are exported without your name.",
+				"At the end of the lesson you will see the same " .. count .. " questions again. Your answers are anonymous and saved without your name.",
 			}
 		end
 		return {
 			"Here are the " .. count .. " introductory questions from the start again.",
-			"Answer them as well as you can now. Your answers are exported without your name.",
+			"Answer them as well as you can now. Your answers are anonymous and saved without your name.",
 		}
 	end
 	return kind == "pre" and content.assessment.intro or content.assessment.post_intro
@@ -614,7 +618,7 @@ local function intro_formspec(kind, scope, count)
 	local title = kind == "pre"
 		and (scope == "intro" and "Before You Start (Intro Assessment)" or "Before You Start (Pre-Test)")
 		or (scope == "intro" and "After the Introductory Lesson (Post-Test)" or "Now That You Have Played (Post-Test)")
-	local sub = count .. " questions  ·  Pseudonymous (exported without your name)"
+	local sub = count .. " questions  ·  Anonymous · saved without your name"
 	return table.concat({
 		UI.preamble(14.6, 7.4),
 		UI.header(14.6, title, sub, { close_name = "close" }),
@@ -661,7 +665,7 @@ local function predict_formspec(options)
 		.. "how many blocks will there be in all, counting the one you just placed?"
 	local fs = {
 		UI.preamble(w, 4.15, { compact = true }),
-		UI.compact_header(w, "Predict Before You See", "Count total copies including your seed"),
+		UI.compact_header(w, "Predict Before You See", "Include the block you just placed"),
 		"box[0.35,1.24;10.90,1.40;" .. UI.WELL .. "]",
 		"hypertext[0.55,1.38;10.50,1.14;pred_q;<global size=15 color=" .. UI.TEXT .. ">" .. UI.ht_esc(body) .. "]",
 	}
@@ -814,12 +818,16 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		testing[name] = nil
 		core.close_formspec(name, "crystalminer:test")
 		if res.kind == "pre" then
-			say(name, "Thank you! Now explore. You will see these questions again at the end.", "#60FF60")
+			say(name, "Thanks for answering! Go explore and build — you'll see these questions again at the end to see how much you've learned.", "#60FF60")
 		elseif res.has_pre then
-			say(name, "Thank you! At the start you got " .. res.pre_score .. " of " .. res.total
-				.. "; now " .. res.score .. " of " .. res.total .. ".", "#60FF60")
+			local gain = res.score - res.pre_score
+			local cheer = gain > 0
+				and (" That's +" .. gain .. " more than when you started — awesome progress!")
+				or (res.score == res.total and " A perfect score — well done!" or " Great job sticking with it!")
+			say(name, "Well done! You went from " .. res.pre_score .. " of " .. res.total
+				.. " at the start to " .. res.score .. " of " .. res.total .. " now." .. cheer, "#60FF60")
 		else
-			say(name, "Thank you! You got " .. res.score .. " of " .. res.total .. ".", "#60FF60")
+			say(name, "Well done! You scored " .. res.score .. " of " .. res.total .. ".", "#60FF60")
 		end
 	elseif res.action == "dismiss" then
 		testing[name] = nil
@@ -964,24 +972,24 @@ end)
 local function explain_count(name, pd, guess)
 	local symbol = pd.live.symbol
 	if guess then
-		say(name, guess == pd.n and core.colorize("#60FF60", "Right: " .. pd.n .. " blocks.")
-			or core.colorize("#FF9060", "You predicted " .. guess .. "; there are " .. pd.n .. "."))
+		say(name, guess == pd.n and core.colorize("#60FF60", "Spot on — " .. pd.n .. " blocks!")
+			or core.colorize("#FF9060", "Good guess (" .. guess .. ") — there are actually " .. pd.n .. " blocks here."))
 	end
 	local full = pd.ops * pd.cells
 	if pd.cells > 1 then
 		if pd.n == full then
-			say(name, "This place has " .. pd.ops .. " symmetry move(s) (" .. symbol .. ") in each of its " .. pd.cells
+			say(name, "This place has " .. plural(pd.ops, "symmetry move") .. " (" .. symbol .. ") in each of its " .. pd.cells
 				.. " boxes, and each one makes a copy: " .. pd.ops .. " x " .. pd.cells .. " = " .. full .. ".")
 		else
-			say(name, "This place has " .. pd.ops .. " symmetry move(s) in each of its " .. pd.cells .. " boxes, but your "
+			say(name, "This place has " .. plural(pd.ops, "symmetry move") .. " in each of its " .. pd.cells .. " boxes, but your "
 				.. "block sits right on a pole, mirror or centre point, so some copies land on top of each other: "
 				.. pd.n .. " different places.")
 		end
 	elseif pd.n == pd.ops then
-		say(name, "This place has " .. pd.ops .. " symmetry moves (" .. symbol .. "), and each one puts a copy in a "
+		say(name, "This place has " .. plural(pd.ops, "symmetry move") .. " (" .. symbol .. "), and each one puts a copy in a "
 			.. "different place.")
 	else
-		say(name, "This place has " .. pd.ops .. " symmetry moves (" .. symbol .. "), but your block sits right on a "
+		say(name, "This place has " .. plural(pd.ops, "symmetry move") .. " (" .. symbol .. "), but your block sits right on a "
 			.. "pole, mirror or centre point, so some copies land on top of each other: " .. pd.n
 			.. " different places. Try a block further from the middle.")
 	end
@@ -1003,6 +1011,9 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	p.predicted[pd.live.area.id] = true
 	cm.save_progress(name)
 	if res.guess ~= nil then
+		if cm.sound then
+			cm.sound(res.guess == pd.n and "crystalminer_right" or "crystalminer_wrong", name)
+		end
 		A.record_prediction(record(name), pd.live.area.id, res.guess, pd.n, pd.ops * pd.cells, os.time())
 		save_record(name)
 	end
@@ -1026,17 +1037,18 @@ core.register_chatcommand("predict", {
 	params = "[on|off]",
 	description = "Predict again in this region (or turn predictions on or off)",
 	func = function(name, param)
-		param = param:trim()
-		if param == "off" then predict_disabled[name] = true return true, "Predictions off." end
-		if param == "on" then predict_disabled[name] = nil return true, "Predictions on." end
+		param = param:trim():lower()
+		if param == "off" then predict_disabled[name] = true return true, "Predictions are off. Type /predict on whenever you want them back." end
+		if param == "on" then predict_disabled[name] = nil return true, "Predictions are on!" end
+		if param ~= "" then return false, "Usage: /predict [on|off]" end
 		local player = core.get_player_by_name(name)
 		local live = player and cm.region_near(player:get_pos())
-		if not live then return false, "Stand in a region first." end
+		if not live then return false, "Stand in a symmetry region first, then type /predict." end
 		local p = cm.progress(name)
 		p.predicted = p.predicted or {}
 		p.predicted[live.area.id] = nil
 		predict_disabled[name] = nil
-		return true, "Place a block in " .. live.area.name .. " and predict how many there will be."
+		return true, "Place a block in " .. live.area.name .. " and predict how many copies will appear!"
 	end,
 })
 
@@ -1193,7 +1205,7 @@ core.register_chatcommand("cleardata", {
 		for w in trim(param):gmatch("%S+") do args[#args + 1] = w end
 		if #args == 1 and args[1] == "confirm" then
 			local n = clear_records(nil)
-			return true, "Cleared " .. n .. " stored assessment record(s) from mod_storage."
+			return true, "Cleared " .. plural(n, "stored assessment record") .. " from mod_storage."
 		elseif #args == 2 and args[2] == "confirm" then
 			local n = clear_records(args[1])
 			if n == 0 then return false, "No stored assessment record found for " .. args[1] .. "." end

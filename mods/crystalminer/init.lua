@@ -152,6 +152,10 @@ local function title_case(s)
 	return (s:gsub("_", " "):gsub("^%l", string.upper))
 end
 
+local function plural(n, one, many)
+	return n .. " " .. (n == 1 and one or (many or (one .. "s")))
+end
+
 local function air_place(itemstack, user)
 	if place_in_air then place_in_air(itemstack, user) end
 end
@@ -611,13 +615,35 @@ function core.is_protected(pos, name)
 	return true
 end
 
+local last_build_hint = {}
+
+local function say_build_hint(name, msg, colour)
+	local t = core.get_us_time() / 1e6
+	if last_build_hint[name] and t - last_build_hint[name] < 3 then return end
+	last_build_hint[name] = t
+	core.chat_send_player(name, core.colorize(colour or "#FFFF60", msg))
+end
+
 core.register_on_protection_violation(function(pos, name)
 	local live = region_at(pos)
 	if live then
-		core.chat_send_player(name, core.colorize("#FF6060", "Locked: reach tier " .. live.area.tier
-			.. " to build in " .. live.area.name .. ". Type /quiz to progress."))
+		say_build_hint(name, "This world is still locked — reach Tier " .. live.area.tier
+			.. " to build in " .. live.area.name .. ". Try /quiz in your unlocked worlds!", "#FF6060")
 	elseif in_box(pos, PAD_RESULT) then
-		core.chat_send_player(name, core.colorize("#FFFF60", "Build in the box on the left marked YOUR SHAPE; COPY shows the lever's result."))
+		say_build_hint(name, "Build in the box on the left marked YOUR SHAPE; COPY shows the lever's result.")
+	else
+		local near = region_near(pos, 2)
+		if near then
+			if unlocked(name, near) then
+				say_build_hint(name, "That's the border of " .. near.area.name .. " — place blocks inside the pale floor or glass frame!")
+			else
+				say_build_hint(name, "You can look around " .. near.area.name .. " now; building inside opens at Tier " .. near.area.tier .. " (/quiz).")
+			end
+		elseif near_pad(pos) then
+			say_build_hint(name, "Build inside the glass box marked YOUR SHAPE on the left, then punch a lever.")
+		else
+			say_build_hint(name, "Museum halls and grounds are protected. Step into an unlocked symmetry world (or the Try-it Pad) to build!")
+		end
 	end
 end)
 
@@ -627,29 +653,55 @@ local function is_solid_node(name)
 	return not def or def.walkable ~= false
 end
 
---- Moves any player whose body a new copy (or newly built world geometry) would trap up to the first
---- free space above, falling back to SPAWN if the column is solid.
+--- Moves any player whose hitbox [pos.x±0.3, pos.y..pos.y+1.7, pos.z±0.3] overlaps newly placed
+--- blocks (or solid world geometry) up to the first free space, placing feet flush at y - 0.5
+--- so heads never jam into ceilings, falling back to SPAWN if the column is solid.
 free_trapped_players = function(changed)
+	local eps = 1e-4
 	for _, player in ipairs(core.get_connected_players()) do
-		local p = vector.round(player:get_pos())
-		local hit
-		if changed then
-			hit = changed[p.x .. "," .. p.y .. "," .. p.z] or changed[p.x .. "," .. (p.y + 1) .. "," .. p.z]
-		else
-			hit = is_solid_node(core.get_node(p).name) or is_solid_node(core.get_node({ x = p.x, y = p.y + 1, z = p.z }).name)
-		end
-		if hit then
-			local moved = false
-			for y = p.y + 1, p.y + 40 do
-				local a = core.get_node({ x = p.x, y = y, z = p.z }).name
-				local b = core.get_node({ x = p.x, y = y + 1, z = p.z }).name
-				if not is_solid_node(a) and not is_solid_node(b) then
-					player:set_pos({ x = player:get_pos().x, y = y, z = player:get_pos().z })
-					moved = true
-					break
+		local pos = player:get_pos()
+		if pos then
+			local x0 = math.floor(pos.x - 0.3 + eps + 0.5)
+			local x1 = math.floor(pos.x + 0.3 - eps + 0.5)
+			local y0 = math.floor(pos.y + eps + 0.5)
+			local y1 = math.floor(pos.y + 1.7 - eps + 0.5)
+			local z0 = math.floor(pos.z - 0.3 + eps + 0.5)
+			local z1 = math.floor(pos.z + 0.3 - eps + 0.5)
+			local hit = false
+			for x = x0, x1 do
+				for y = y0, y1 do
+					for z = z0, z1 do
+						if changed then
+							if changed[x .. "," .. y .. "," .. z] then hit = true; break end
+						elseif is_solid_node(core.get_node({ x = x, y = y, z = z }).name) then
+							hit = true; break
+						end
+					end
+					if hit then break end
 				end
+				if hit then break end
 			end
-			if not moved then player:set_pos(SPAWN) end
+			if hit then
+				local moved = false
+				for y = y0, y0 + 40 do
+					local clear = true
+					for x = x0, x1 do
+						for z = z0, z1 do
+							if is_solid_node(core.get_node({ x = x, y = y, z = z }).name)
+								or is_solid_node(core.get_node({ x = x, y = y + 1, z = z }).name) then
+								clear = false; break
+							end
+						end
+						if not clear then break end
+					end
+					if clear then
+						player:set_pos({ x = pos.x, y = y - 0.5, z = pos.z })
+						moved = true
+						break
+					end
+				end
+				if not moved then player:set_pos(SPAWN) end
+			end
 		end
 	end
 end
@@ -708,9 +760,15 @@ end)
 place_in_air = function(itemstack, user)
 	if not user or not user:is_player() then return end
 	local name = user:get_player_name()
-	local eye = vector.add(user:get_pos(), { x = 0, y = user:get_properties().eye_height or 1.625, z = 0 })
+	local upos = user:get_pos()
+	local eye = vector.add(upos, { x = 0, y = user:get_properties().eye_height or 1.625, z = 0 })
 	local p = vector.round(vector.add(eye, vector.multiply(user:get_look_dir(), 3)))
-	if not region_at(p) and not in_box(p, PAD_BUILD) then return end
+	if not region_at(p) and not in_box(p, PAD_BUILD) then
+		if region_near(upos) or near_pad(upos) then
+			say_build_hint(name, "Aim into the open space inside the glass frame to place a floating block in mid-air.")
+		end
+		return
+	end
 	if core.get_node(p).name ~= "air" then return end
 	if core.is_protected(p, name) then
 		core.record_protection_violation(p, name)
@@ -825,16 +883,6 @@ local function build_pad()
 	end
 end
 
---- Every decoration: each region's architecture and the landscape of its world.
-local function decor_placements()
-	local list = {}
-	for _, live in ipairs(regions) do
-		for _, p in ipairs(D.region(live.region, live.area.style)) do list[#list + 1] = p end
-		for _, p in ipairs(D.island(live.region, live.area.style, live.area.id)) do list[#list + 1] = p end
-	end
-	return list
-end
-
 --- The part of the map one region's world uses (region, architecture, plaza and landscape).
 -- Centred on the continent grid centre (gcx, gcz) with R = ISLAND_RADIUS + 1 = 69 (<= WORLD_FLAT_R = 70)
 -- so every decor.lua placement (<= +/-68) is emerged while inter-world avenues (d >= 69),
@@ -854,12 +902,59 @@ world_box_of = function(live)
 	return live.world_box
 end
 
-local function build_decor(list)
-	for _, p in ipairs(list) do
-		core.set_node({ x = p.x, y = p.y, z = p.z }, {
-			name = "crystalminer:" .. (p.n == "glass" and "roof_glass" or p.n),
-			param2 = p.p2 or 0,
-		})
+local fill_data_buf, fill_p2_buf = {}, {}
+
+--- Writes one world's decor placements through a single VoxelManip pass, reusing scratch buffers.
+local function write_decor_batch(list)
+	if #list == 0 then return end
+	if core.get_voxel_manip and core.get_content_id and rawget(_G, "VoxelArea") then
+		local x0, y0, z0 = list[1].x, list[1].y, list[1].z
+		local x1, y1, z1 = x0, y0, z0
+		for i = 2, #list do
+			local p = list[i]
+			if p.x < x0 then x0 = p.x elseif p.x > x1 then x1 = p.x end
+			if p.y < y0 then y0 = p.y elseif p.y > y1 then y1 = p.y end
+			if p.z < z0 then z0 = p.z elseif p.z > z1 then z1 = p.z end
+		end
+		local vm = core.get_voxel_manip()
+		local emin, emax = vm:read_from_map({ x = x0, y = y0, z = z0 }, { x = x1, y = y1, z = z1 })
+		local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
+		local data = vm:get_data(fill_data_buf)
+		local has_p2 = vm.get_param2_data and vm.set_param2_data
+		local p2data = has_p2 and vm:get_param2_data(fill_p2_buf) or nil
+		local cid_cache = {}
+		for _, p in ipairs(list) do
+			local nname = "crystalminer:" .. (p.n == "glass" and "roof_glass" or p.n)
+			local cid = cid_cache[nname]
+			if not cid then
+				cid = core.get_content_id(nname)
+				cid_cache[nname] = cid
+			end
+			local vi = area:index(p.x, p.y, p.z)
+			data[vi] = cid
+			if p2data then p2data[vi] = p.p2 or 0 end
+		end
+		vm:set_data(data)
+		if p2data then vm:set_param2_data(p2data) end
+		vm:write_to_map(true)
+	else
+		for _, p in ipairs(list) do
+			core.set_node({ x = p.x, y = p.y, z = p.z }, {
+				name = "crystalminer:" .. (p.n == "glass" and "roof_glass" or p.n),
+				param2 = p.p2 or 0,
+			})
+		end
+	end
+end
+
+local function build_decor()
+	for _, live in ipairs(regions) do
+		local list = D.region(live.region, live.area.style)
+		for _, p in ipairs(D.island(live.region, live.area.style, live.area.id)) do
+			list[#list + 1] = p
+		end
+		write_decor_batch(list)
+		collectgarbage("step", 200)
 	end
 end
 
@@ -880,8 +975,6 @@ local function flush_world_ready()
 	on_world_ready = {}
 	for _, f in ipairs(cbs) do f() end
 end
-
-local fill_data_buf = {}
 
 --- Fills a box with one node quickly, through a VoxelManip.
 local function fill_fast(x0, x1, y0, y1, z0, z1, name)
@@ -904,12 +997,12 @@ local function fill_fast(x0, x1, y0, y1, z0, z1, name)
 end
 cm.fill_fast = fill_fast
 
-local function build_world(decor)
+local function build_world()
 	-- First clear what must be empty (the museum's volume), then build.
 	for _, f in ipairs(cm.on_clear) do f() end
-	fill_data_buf = {}
+	fill_data_buf, fill_p2_buf = {}, {}
 	collectgarbage("collect")
-	build_decor(decor)
+	build_decor()
 	-- The gate and the Try-it Pad first: the museum's walls are then built around them.
 	build_gate()
 	build_pad()
@@ -917,7 +1010,7 @@ local function build_world(decor)
 	collectgarbage("collect")
 	for _, live in ipairs(regions) do build_region(live) end
 	for _, f in ipairs(cm.on_build) do f() end
-	fill_data_buf = {}
+	fill_data_buf, fill_p2_buf = {}, {}
 	collectgarbage("collect")
 	storage:set_string("world_version", WORLD_VERSION)
 	world_ready = true
@@ -954,7 +1047,6 @@ core.after(0, function()
 	local boxes = {}
 	for _, live in ipairs(regions) do boxes[#boxes + 1] = world_box(live) end
 	for _, b in ipairs(cm.extra_boxes) do boxes[#boxes + 1] = b end
-	local decor = decor_placements()
 	-- Every block of every box must really exist before the build. A block comes back CANCELLED
 	-- when another emerge thread is still generating its map chunk (Luanti runs up to 4 of them for a
 	-- singlenode map), for instance for a player who has just joined; that chunk would then be
@@ -989,7 +1081,7 @@ core.after(0, function()
 			outstanding = outstanding - 1
 			if outstanding == 0 then
 				built_boxes = boxes
-				build_world(decor)
+				build_world()
 			end
 		end)
 	end
@@ -1159,6 +1251,7 @@ local function update_stereogram(player, live)
 	local name = player:get_player_name()
 	local cur = stereo_hud[name]
 	if cur then
+		if cur.bg then player:hud_remove(cur.bg) end
 		player:hud_remove(cur.image)
 		player:hud_remove(cur.text)
 		stereo_hud[name] = nil
@@ -1166,9 +1259,13 @@ local function update_stereogram(player, live)
 	if not live or not live.stereogram or stereo_off[name] or not unlocked(name, live) then return end
 	local n = #S.linear_parts(live.region.group).ops
 	stereo_hud[name] = {
+		bg = player:hud_add({
+			hud_elem_type = "image", type = "image", position = { x = 1, y = 1 }, alignment = { x = -1, y = -1 },
+			offset = { x = -10, y = -34 }, scale = { x = 29, y = 3 }, text = "crystalminer_hud_bg.png", z_index = 49,
+		}),
 		image = player:hud_add({
 			hud_elem_type = "image", type = "image", position = { x = 1, y = 1 }, alignment = { x = -1, y = -1 },
-			offset = { x = -16, y = -64 }, scale = { x = 1.6, y = 1.6 }, text = live.stereogram, z_index = 50,
+			offset = { x = -16, y = -86 }, scale = { x = 1.6, y = 1.6 }, text = live.stereogram, z_index = 50,
 		}),
 		text = player:hud_add({
 			hud_elem_type = "text", type = "text", position = { x = 1, y = 1 }, alignment = { x = -1, y = -1 },
@@ -1293,7 +1390,7 @@ core.register_globalstep(function(dtime)
 			end
 			update_labels(player)
 			-- Sends packets only when what the player should see changed.
-			sync_markers(name, region_near(pos) or (crystalminer.exhibit_live_at and crystalminer.exhibit_live_at(pos)))
+			sync_markers(name, live or (crystalminer.exhibit_live_at and crystalminer.exhibit_live_at(pos)))
 		end
 	end
 end)
@@ -1324,7 +1421,8 @@ local function board_formspec(name)
 	local h = inv_y + inv_h + 0.35
 	local w = 12.6
 
-	local sub = (content.tiers[p.tier] or "") .. "  ·  " .. L.remaining(content, p) .. " question(s) left"
+	local rem = L.remaining(content, p)
+	local sub = (content.tiers[p.tier] or "") .. "  ·  " .. (rem == 0 and "All questions complete!" or (plural(rem, "question") .. " left"))
 	local fs = {
 		UI.preamble(w, h),
 		UI.header(w, "Progress Board · Tier " .. p.tier, sub, { close_name = "close" }),
@@ -1335,13 +1433,13 @@ local function board_formspec(name)
 		fs[#fs + 1] = "box[0.50," .. string.format("%.2f", y) .. ";11.60,0.56;" .. UI.CARD_DARK .. "]"
 		fs[#fs + 1] = "hypertext[0.70," .. string.format("%.2f", y + 0.14)
 			.. ";11.20,0.36;empty_row;<global size=14 color=" .. UI.SUB
-			.. ">No questions at this tier. Try <b>/challenge</b> in the Free Lab.]"
+			.. ">You've finished every question here! Head to the Free Lab for <b>/challenge</b> or explore with <b>/map</b>.]"
 	else
 		for i, r in ipairs(rows) do
 			local done_all = (r.done == r.total)
 			local row_bg = done_all and UI.CARD_OK or UI.CARD_DARK
 			local st_col = done_all and UI.OK_TEXT or UI.WARN_TEXT
-			local st_txt = done_all and "done" or (r.done .. " of " .. r.total)
+			local st_txt = done_all and "Done" or (r.done .. " of " .. r.total)
 			fs[#fs + 1] = string.format("box[0.50,%.2f;11.60,0.56;%s]", y, row_bg)
 			fs[#fs + 1] = string.format("hypertext[0.70,%.2f;5.40,0.40;rn_%d;<global size=14 color=%s><b>%s</b>]",
 				y + 0.12, i, UI.TEXT, UI.ht_esc(r.a.name))
@@ -1402,7 +1500,7 @@ core.register_on_joinplayer(function(player)
 		building_hud[name] = player:hud_add({
 			hud_elem_type = "text", type = "text",
 			position = { x = 0.5, y = 0.35 }, alignment = { x = 0, y = 0 },
-			text = "Building the museum... please wait a moment.",
+			text = "Building the Museum of Crystals and Symmetry... ready in just a moment!",
 			number = 0xFFD700, size = { x = 2, y = 0 }, z_index = 120,
 		})
 	end
@@ -1422,7 +1520,7 @@ core.register_on_leaveplayer(function(player)
 	sync_markers(name, nil)
 	shown_labels[name], current_area[name], element_filter[name] = nil, nil, nil
 	stereo_hud[name], stereo_off[name] = nil, nil
-	pending_lever[name], building_hud[name] = nil, nil
+	pending_lever[name], building_hud[name], last_build_hint[name] = nil, nil, nil
 end)
 
 ---------------------------------------------------------------------------- quiz
@@ -1554,10 +1652,10 @@ local function show_quiz(name, no_review)
 		end
 	end
 	if #open == 0 then
-		say(name, "No questions left at your tier.", "#60FF60")
+		say(name, "You've answered every question for your current tier — nicely done!", "#60FF60")
 		return false
 	end
-	say(name, "Questions for tier " .. p.tier .. " are waiting in (press I for your progress board):", "#FFFF60")
+	say(name, "You still have Tier " .. p.tier .. " questions waiting here (or press I to jump right in):", "#FFFF60")
 	for _, a in ipairs(open) do say(name, "  " .. a.name .. "   (/goto " .. a.id .. ")") end
 	return false
 end
@@ -1582,10 +1680,10 @@ local function answer(name, id, choice)
 	if levelled then
 		local player = core.get_player_by_name(name)
 		if player then show_title(player, "Tier " .. p.tier .. " unlocked", content.tiers[p.tier]) end
-		say(name, "You finished tier " .. before .. ". New regions are open: press I or type /regions.", "#60FF60")
+		say(name, "You finished Tier " .. before .. "! New symmetry worlds are now open — press I or open /map to visit them.", "#60FF60")
 		hook("on_levelled", name)
 	else
-		say(name, L.remaining(content, p) .. " question(s) left in tier " .. p.tier .. ".", "#A0A0A0")
+		say(name, plural(L.remaining(content, p), "question") .. " left in Tier " .. p.tier .. ".", "#A0A0A0")
 	end
 	return true
 end
@@ -1644,8 +1742,11 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 			return true
 		end
 		local predicted = fields.yes ~= nil
+		if crystalminer.sound then
+			crystalminer.sound((predicted == matches) and "crystalminer_right" or "crystalminer_wrong", name)
+		end
 		say(name, (predicted == matches) and core.colorize("#60FF60", "Your guess was right. ")
-			or core.colorize("#FF9060", "Not what you guessed. "))
+			or core.colorize("#FF9060", "Good try — not quite what happened this time! "))
 		if lever.op == "translation" or lever.op == "rotation" then
 			say(name, "The copy could be turned back to match: " .. (lever.op == "translation" and "sliding" or "turning")
 				.. " only moves a shape, it never changes it.")
@@ -1691,7 +1792,7 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 			elseif q then
 				crystalminer.sound("crystalminer_wrong", name)
 				state.wrong[choice] = true
-				state.feedback = "Not quite. " .. (q.hint or "Look at the copies again, then try another option.")
+				state.feedback = "Almost! " .. (q.hint or "Take another look at the copies and try a different option.")
 				ask_question(name, q, state)
 			end
 			return true
@@ -1710,36 +1811,12 @@ end
 cmd("guide", {
 	description = "List what you can do",
 	func = function(name)
-		local rows = {
-			{ "I", "open your progress board (with World Map, Return to Museum, and region buttons)" },
-			{ "/map", "open the interactive visual World Map (Town & Campus, Underground Mine, 23 Worlds)" },
-			{ "V / /minimap [on|wide|radar|off]", "cycle or switch the live corner minimap / underground radar" },
-			{ "/track <place|off>", "set or clear a glowing 3D waypoint beacon toward any landmark" },
-			{ "/compass [on|off]", "show or hide the below-minimap compass & location bar" },
-			{ "/home, /spawn", "go straight back to the Museum Foyer" },
-			{ "/tour", "a ten-minute guided tour" },
-			{ "/hint on|off", "show or hide the 'Next:' line above the hotbar" },
-			{ "/step, /byhand", "see each copy appear with its name, or place the copies yourself" },
-			{ "/hunt", "the clue crystals you have solved in the Crystal Museum" },
-			{ "/stereogram on|off", "the textbook diagram of the region's symmetry" },
-			{ "/quiz", "answer questions to unlock the next tier" },
-			{ "/explain", "repeat the explanation for the region you are in" },
-			{ "/regions", "list all regions" },
-			{ "/goto <place>", "teleport to a region, campus, or town landmark (park, cafe, library, observatory, amphitheatre, promenade, market, clocktower, synchrotron, glasshouse, mine, geodes, belltower, artisans, help_desk)" },
-			{ "/books [id]", "browse or read the 14 crystallography books" },
-			{ "/support", "open the Help Desk (controls, campus warps, offline FAQ, AI setup)" },
-			{ "/progress", "see your tier" },
-			{ "/elements <all|axes|mirrors|centres|cells|none>", "choose which symmetry elements to show" },
-			{ "/ask", "chat with Prism, the AI tutor (also at the information desk)" },
-			{ "/whatsymmetry", "work out the exact symmetry of what you built in a region" },
-			{ "/symmetry <description>", "give the Free Lab a symmetry (tier 4)" },
-			{ "/challenge", "get a build challenge for the Free Lab (tier 4)" },
-			{ "/clearlab", "empty the Free Lab" },
-			{ "/spawn", "go back to the start" },
-		}
-		for _, r in ipairs(rows) do say(name, core.colorize("#40C0FF", r[1]) .. "  " .. r[2]) end
-		say(name, "Press K to fly (with J for fast). Right-click while pointing at nothing places a block in mid-air "
-			.. "inside a region. Every block in your inventory is free.", "#A0A0A0")
+		say(name, "-- Quick Guide --  (open /support for full help or /map for visual travel)", "#FFD700")
+		say(name, core.colorize("#40C0FF", "Explore & Travel: ") .. "/map (visual map), /track <place|off>, /home (/spawn), /regions, /goto <place>, /tour, V (minimap)")
+		say(name, core.colorize("#40C0FF", "Learn & Quiz: ") .. "I (progress board), /quiz, /explain, /hint on|off, /progress, /books, /hunt, /ask (Prism)")
+		say(name, core.colorize("#40C0FF", "Build & Inspect: ") .. "/step, /byhand, /predict, /elements <kind>, /stereogram on|off, /whatsymmetry")
+		say(name, core.colorize("#40C0FF", "Free Lab (Tier 4): ") .. "/symmetry <desc|symbol>, /challenge, /clearlab")
+		say(name, "Controls: K to fly (J for fast), left-click portals/crystals, right-click in mid-air inside a frame to place floating blocks. Every block is free!", "#A0A0A0")
 		return true
 	end,
 })
@@ -1771,16 +1848,22 @@ cmd("regions", {
 	description = "List all regions",
 	func = function(name)
 		local tier = progress(name).tier
-		say(name, "Regions (you are tier " .. tier .. "). Teleport with /goto <id>:", "#FFD700")
-		say(name, "  " .. content.gate.id .. ": Symmetry Gate (tier 0)")
-		say(name, "  " .. PAD.id .. ": " .. PAD.name .. " (tier 0)")
-		for _, live in ipairs(regions) do
-			local a = live.area
-			local line = "  " .. a.id .. ": " .. a.name .. " (" .. live.symbol .. ", tier " .. a.tier .. ")"
-			say(name, line, tier >= a.tier and nil or "#707070")
+		say(name, "-- Worlds & Landmarks (Tier " .. tier .. ") --  Use /goto <id> or click any spot on /map:", "#FFD700")
+		say(name, core.colorize("#40C0FF", "Tier 0: ") .. "symmetry_gate, tryit_pad, crystal_museum")
+		for t = 1, L.max_tier(content) do
+			local items = {}
+			for _, live in ipairs(regions) do
+				if live.area.tier == t then
+					items[#items + 1] = live.area.id .. " (" .. live.symbol .. ")"
+				end
+			end
+			if #items > 0 then
+				local tag = "Tier " .. t .. (tier >= t and ": " or " (locked): ")
+				say(name, (tier >= t and core.colorize("#40C0FF", tag) or tag) .. table.concat(items, ", "),
+					tier >= t and nil or "#707070")
+			end
 		end
-		say(name, "Campus: /goto park | cafe | library | observatory | amphitheatre | promenade | help_desk", "#40C0FF")
-		say(name, "Symmetry Town & Mine: /goto market | clocktower | synchrotron | glasshouse | mine | geodes | belltower | artisans", "#40C0FF")
+		say(name, core.colorize("#40C0FF", "Campus & Town: ") .. "park, cafe, library, observatory, amphitheatre, promenade, market, clocktower, synchrotron, glasshouse, mine, geodes, belltower, artisans, help_desk", "#80E0FF")
 		return true
 	end,
 })
@@ -1824,20 +1907,21 @@ teleport = function(name, id)
 			return true
 		end
 	end
-	if hook("on_teleport", name, id, player) then
+	local hooked = hook("on_teleport", name, id, player)
+	if hooked then
 		local new_id, new_live = area_id_at(player:get_pos())
 		current_area[name] = new_id
 		hook("on_area", name, new_id, new_live)
 		update_stereogram(player, new_live)
-		return true
+		return true, nil, hooked == "handled"
 	end
-	return false, "No place called " .. id .. ". Type /regions for worlds, or /goto park|cafe|library|observatory|amphitheatre|promenade|market|clocktower|synchrotron|glasshouse|mine|geodes|belltower|artisans|help_desk."
+	return false, "I couldn't find a place called '" .. id .. "'. Type /regions to see world ids, or open /map for clickable travel!"
 end
 do -- shimmer for the player who travelled (portal punch, /goto, /spawn, board buttons), only on success
 	local teleport_silent = teleport
 	teleport = function(name, id)
-		local ok, msg = teleport_silent(name, id)
-		if ok and crystalminer.sound then crystalminer.sound("crystalminer_portal", name) end
+		local ok, msg, silent = teleport_silent(name, id)
+		if ok and not silent and crystalminer.sound then crystalminer.sound("crystalminer_portal", name) end
 		return ok, msg
 	end
 end
@@ -1854,8 +1938,10 @@ cmd("progress", {
 	description = "Show your tier",
 	func = function(name)
 		local p = progress(name)
+		local rem = L.remaining(content, p)
+		local left_txt = rem == 0 and "All questions in this tier are complete!" or (plural(rem, "question") .. " left in this tier.")
 		return true, "Tier " .. p.tier .. ": " .. (content.tiers[p.tier] or "") .. ". "
-			.. L.remaining(content, p) .. " question(s) left in this tier. Press I for your progress board."
+			.. left_txt .. " Press I for your progress board."
 	end,
 })
 
@@ -1890,7 +1976,7 @@ cmd("settier", {
 	description = "Set a player's tier (teachers)",
 	privs = { teacher = true },
 	func = function(name, param)
-		local t, who = param:match("^(%d+)%s*(%S*)$")
+		local t, who = param:trim():match("^(%d+)%s*(%S*)$")
 		t = tonumber(t)
 		if not t or t > L.max_tier(content) then return false, "Usage: /settier <0-" .. L.max_tier(content) .. "> [player]" end
 		who = (who and who ~= "") and who or name
@@ -1928,7 +2014,7 @@ cmd("settier", {
 			local pos = online:get_pos()
 			local _, live = area_id_at(pos)
 			update_stereogram(online, live)
-			sync_markers(who, region_near(pos) or (crystalminer.exhibit_live_at and crystalminer.exhibit_live_at(pos)))
+			sync_markers(who, live or (crystalminer.exhibit_live_at and crystalminer.exhibit_live_at(pos)))
 		else
 			progress_cache[who] = nil
 		end
@@ -1994,8 +2080,8 @@ cmd("showcase", {
 		param = param:trim()
 		local n = showcase(param)
 		if n == 0 then return false, "No showcase called " .. param .. ". Type /regions for the ids." end
-		if param == "clear" then return true, "Emptied " .. n .. " showcase region(s), including anything students built there." end
-		return true, "Example builds placed in " .. n .. " region(s); anything built there before was removed. Each was "
+		if param == "clear" then return true, "Emptied " .. plural(n, "showcase region") .. ", including anything students built there." end
+		return true, "Example builds placed in " .. plural(n, "region") .. "; anything built there before was removed. Each was "
 			.. "seeded with one piece; the symmetry made the copies. Walk into a region to see what was built."
 	end,
 })
@@ -2032,7 +2118,7 @@ cmd("class", {
 		local rows = class_rows()
 		local fs = {
 			UI.preamble(12.6, 9.4),
-			UI.header(12.6, "Class Progress", #rows .. " player(s)", { close_name = "close" }),
+			UI.header(12.6, "Class Progress", plural(#rows, "player"), { close_name = "close" }),
 			"box[0.35,1.68;11.90,7.36;" .. UI.WELL .. "]",
 			UI.table_options(),
 			"tablecolumns[text;text,align=center;text,align=center;text,align=center;text]",
@@ -2105,14 +2191,27 @@ local function build_owned_by(live, name, coords)
 	return owns_any or not has_other
 end
 
+local function is_hidden_unsolved(name, live)
+	if not live or not live.area or not live.area.hidden then return false end
+	local p = progress(name)
+	local qid = live.area.id .. "." .. tostring(live.area.tier or 4) .. ".0"
+	return not (p and p.answered and p.answered[qid])
+end
+cm.is_hidden_unsolved = is_hidden_unsolved
+
 local function whatsymmetry(name)
 	local player = core.get_player_by_name(name)
 	local live = player and region_near(player:get_pos())
-	if not live then return false, "Stand in or next to a region first." end
+	if not live then return false, "Step into or next to a symmetry region first, then run /whatsymmetry." end
+	if is_hidden_unsolved(name, live) then
+		say(name, "The Mystery Lab's symmetry is hidden — /whatsymmetry stays locked here until you deduce it yourself!", "#FFFF60")
+		say(name, "Build off-centre blocks, watch how the copies move, and check your answer with /quiz. Once you solve it, /whatsymmetry unlocks here too.", "#A0A0A0")
+		return true
+	end
 	local g, entry, coords = analyse(live)
-	if not g then return true, "Nothing built here yet." end
+	if not g then return true, "There are no blocks here yet — place a few and run /whatsymmetry again!" end
 	local symbol = entry and entry.symbol or "?"
-	say(name, "Your build has point symmetry " .. symbol .. " (" .. #g.ops .. " operation" .. (#g.ops == 1 and "" or "s") .. ").", "#FFD700")
+	say(name, "Your build has point symmetry " .. symbol .. " (" .. plural(#g.ops, "operation") .. ").", "#FFD700")
 	say(name, S.describe(g))
 	if live.region.cell then
 		local flat = live.region.cell[2] == 1
@@ -2129,13 +2228,13 @@ local function whatsymmetry(name)
 			if not build_owned_by(live, name, coords) then
 				say(name, "Another player placed the blocks here. Build your own shape in the Free Lab to claim /challenge credit.", "#FFFF60")
 			else
-				say(name, "Challenge complete: " .. c.text, "#60FF60")
+				say(name, "Challenge complete: " .. c.text .. " — great work!", "#60FF60")
 				p.challenge = p.challenge + 1
 				save_progress(name)
 				say(name, "Type /challenge for the next one.", "#A0A0A0")
 			end
 		else
-			say(name, "Your challenge wants " .. c.target .. ".", "#FFFF60")
+			say(name, "Not a match yet — your current challenge is looking for " .. c.target .. ". Keep experimenting!", "#FFFF60")
 		end
 	end
 	return true

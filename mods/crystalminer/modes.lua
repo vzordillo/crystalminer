@@ -14,41 +14,108 @@ local next_step_seq = 0
 
 local function key(p) return p.x .. "," .. p.y .. "," .. p.z end
 
+local function plural(n, one, many)
+	return n .. " " .. (n == 1 and one or (many or (one .. "s")))
+end
+
+local function is_hidden_unsolved(name, live)
+	if cm.is_hidden_unsolved then return cm.is_hidden_unsolved(name, live) end
+	if not live or not live.area or not live.area.hidden then return false end
+	local p = cm.progress and cm.progress(name) or nil
+	local qid = (live.area.id or "mystery_lab") .. "." .. tostring(live.area.tier or 4) .. ".0"
+	return not (p and p.answered and p.answered[qid])
+end
+
+local function hud_bg_scale(text)
+	local max_len, lines = 0, 0
+	for line in (text .. "\n"):gmatch("(.-)\n") do
+		lines = lines + 1
+		if #line > max_len then max_len = #line end
+	end
+	return {
+		x = math.max(18, math.min(54, math.ceil((max_len * 10 + 36) / 16))),
+		y = math.max(2.5, lines * 1.8 + 1.0),
+	}
+end
+
 local function hud(name, text)
 	local player = core.get_player_by_name(name)
 	if not player then
 		if not text then huds[name] = nil end
 		return
 	end
-	if huds[name] then
-		if text then player:hud_change(huds[name], "text", text) return end
-		player:hud_remove(huds[name])
+	local cur = huds[name]
+	if cur then
+		if text then
+			if cur.bg then player:hud_change(cur.bg, "scale", hud_bg_scale(text)) end
+			player:hud_change(cur.text, "text", text)
+			return
+		end
+		if cur.bg then player:hud_remove(cur.bg) end
+		player:hud_remove(cur.text)
 		huds[name] = nil
 		return
 	end
 	if not text then return end
-	huds[name] = player:hud_add({
+	local bg_id = player:hud_add({
+		hud_elem_type = "image", type = "image", position = { x = 0.5, y = 0.12 }, alignment = { x = 0, y = 0 },
+		scale = hud_bg_scale(text), text = "crystalminer_hud_bg.png", z_index = 89,
+	})
+	local text_id = player:hud_add({
 		hud_elem_type = "text", type = "text", position = { x = 0.5, y = 0.12 }, alignment = { x = 0, y = 0 },
 		text = text, number = 0xFFFFFF, size = { x = 1.4, y = 0 }, z_index = 90,
 	})
+	huds[name] = { bg = bg_id, text = text_id }
 end
 
---- Moves any connected player whose feet or head overlap newly placed blocks up to the first free space.
+local function is_solid_node(name)
+	if name == "air" or name == "ignore" then return false end
+	local reg = core.registered_nodes
+	local def = reg and reg[name]
+	return not def or def.walkable ~= false
+end
+
+--- Moves any connected player whose hitbox overlaps newly placed blocks up to the first free space,
+--- placing feet flush at y - 0.5 so heads never jam into ceilings.
 local function relocate_trapped(changed)
 	if cm.free_trapped_players then
 		cm.free_trapped_players(changed)
 		return
 	end
+	local eps = 1e-4
 	for _, player in ipairs(core.get_connected_players and core.get_connected_players() or {}) do
 		local raw = player:get_pos()
 		if raw then
-			local p = vector.round(raw)
-			if changed[key(p)] or changed[key({ x = p.x, y = p.y + 1, z = p.z })] then
-				for y = p.y + 1, p.y + 40 do
-					local a = core.get_node({ x = p.x, y = y, z = p.z }).name
-					local b = core.get_node({ x = p.x, y = y + 1, z = p.z }).name
-					if a == "air" and b == "air" then
-						player:set_pos({ x = raw.x, y = y, z = raw.z })
+			local x0 = math.floor(raw.x - 0.3 + eps + 0.5)
+			local x1 = math.floor(raw.x + 0.3 - eps + 0.5)
+			local y0 = math.floor(raw.y + eps + 0.5)
+			local y1 = math.floor(raw.y + 1.7 - eps + 0.5)
+			local z0 = math.floor(raw.z - 0.3 + eps + 0.5)
+			local z1 = math.floor(raw.z + 0.3 - eps + 0.5)
+			local hit = false
+			for x = x0, x1 do
+				for y = y0, y1 do
+					for z = z0, z1 do
+						if changed[x .. "," .. y .. "," .. z] then hit = true; break end
+					end
+					if hit then break end
+				end
+				if hit then break end
+			end
+			if hit then
+				for y = y0, y0 + 40 do
+					local clear = true
+					for x = x0, x1 do
+						for z = z0, z1 do
+							if is_solid_node(core.get_node({ x = x, y = y, z = z }).name)
+								or is_solid_node(core.get_node({ x = x, y = y + 1, z = z }).name) then
+								clear = false; break
+							end
+						end
+						if not clear then break end
+					end
+					if clear then
+						player:set_pos({ x = raw.x, y = y - 0.5, z = raw.z })
 						break
 					end
 				end
@@ -134,10 +201,19 @@ table.insert(cm.on_place, function(name, pos, node)
 	local live = cm.region_at(pos)
 	if not live then return false end
 	local ims = described_images(live, pos)
-	local dt = #ims > 12 and 0.25 or 0.7
 	next_step_seq = next_step_seq + 1
 	local seq = next_step_seq
 	step_seq[name] = seq
+	if #ims == 0 then
+		hud(name, "Fixed point: every symmetry move maps this block onto itself (0 extra copies)")
+		say(name, "This block sits on every symmetry element here, so all moves map it right back onto itself — try placing a block off-centre to see copies appear!", "#80E0FF")
+		core.after(3.5, function()
+			if step_seq[name] == seq and not byhand[name] then hud(name, nil) end
+		end)
+		return true
+	end
+	local hide_ops = is_hidden_unsolved(name, live)
+	local dt = #ims > 12 and 0.25 or 0.7
 	local job = { seq = seq, live = live, pos = { x = pos.x, y = pos.y, z = pos.z }, node = { name = node.name },
 		ims = ims, placed = 0, done = false }
 	step_jobs[name] = step_jobs[name] or {}
@@ -157,10 +233,12 @@ table.insert(cm.on_place, function(name, pos, node)
 			end
 			local p = { x = im.x, y = im.y, z = im.z }
 			core.set_node(p, job.node)
+			if cm.sound then cm.sound("crystalminer_copy", name) end
 			job.placed = math.max(job.placed, i)
 			relocate_trapped({ [key(p)] = true })
 			if step_seq[name] == seq then
-				hud(name, "Copy " .. i .. " of " .. #ims .. ": " .. im.text)
+				local label = hide_ops and "a hidden symmetry move (watch how it moved!)" or im.text
+				hud(name, "Copy " .. i .. " of " .. #ims .. ": " .. label)
 			end
 			if i == #ims then
 				job.done = true
@@ -176,30 +254,38 @@ table.insert(cm.on_place, function(name, pos, node)
 	return true
 end)
 
+local function finish(name, text, colour)
+	byhand[name] = nil
+	hud(name, nil)
+	if text then say(name, text, colour) end
+end
+
 table.insert(cm.on_area, function(name, _, live)
 	if step_jobs[name] then flush_step_jobs(name, live) end
+	local st = byhand[name]
+	if st and st.seed and st.live ~= live then
+		finish(name, "You left " .. st.live.area.name .. ", so by-hand mode has ended. Type /byhand whenever you want to try again.", "#A0A0A0")
+	end
 end)
 
 core.register_chatcommand("step", {
 	params = "[on|off]",
 	description = "Make copies appear one at a time, each with the operation that made it",
 	func = function(name, param)
-		param = param:trim()
-		if param == "" then param = step_on[name] and "off" or "on" end
+		param = param:trim():lower()
+		if param == "" then
+			param = step_on[name] and "off" or "on"
+		elseif param ~= "on" and param ~= "off" then
+			return false, "Usage: /step [on|off]"
+		end
 		step_on[name] = param == "on" or nil
 		if not step_on[name] then flush_step_jobs(name) end
-		return true, step_on[name] and "Step mode on: place a block in a region and watch each copy appear, with its name."
-			or "Step mode off: copies appear all at once."
+		return true, step_on[name] and "Step mode is on — place a block in any region to watch each copy appear one by one with its symmetry move!"
+			or "Step mode is off — copies will appear all at once again."
 	end,
 })
 
 ---------------------------------------------------------------------------- by-hand mode
-
-local function finish(name, text, colour)
-	byhand[name] = nil
-	hud(name, nil)
-	if text then say(name, text, colour) end
-end
 
 local function progress_text(st)
 	return "By hand in " .. st.live.area.name .. ": " .. st.found .. " of " .. st.total .. " copies placed"
@@ -214,32 +300,45 @@ table.insert(cm.on_place, 1, function(name, pos, node)
 	if not st.seed then
 		local ims = described_images(live, pos)
 		if #ims == 0 then
-			say(name, "This spot is fixed by every operation: there are no copies to place. Try another spot.", "#FFFF60")
+			say(name, "That spot is fixed by every symmetry move here, so it makes no extra copies. Try placing your seed slightly off-centre!", "#FFFF60")
 			return true
 		end
 		st.live, st.seed, st.node, st.expected, st.found, st.total = live, pos, node, {}, 0, #ims
 		for _, im in ipairs(ims) do st.expected[key(im)] = { pos = { x = im.x, y = im.y, z = im.z }, text = im.text } end
-		say(name, "Seed placed. " .. live.area.name .. " (" .. live.symbol .. ") would make " .. #ims
-			.. " copies of it. Place them yourself, with the same block. /byhand hint shows one.", "#40C0FF")
+		if cm.sound then cm.sound("crystalminer_copy", name) end
+		say(name, "Seed placed! " .. live.area.name .. " (" .. live.symbol .. ") makes " .. plural(#ims, "copy", "copies")
+			.. " of it — try placing them yourself with the same block. Type /byhand hint anytime for a sparkle!", "#40C0FF")
 		hud(name, progress_text(st))
 		return true
 	end
 	if live ~= st.live then return false end
 	local e = st.expected[key(pos)]
+	local hide_ops = is_hidden_unsolved(name, st.live)
 	if e and not e.done and node.name == st.node.name then
 		e.done = true
 		st.found = st.found + 1
-		say(name, core.colorize("#60FF60", "Yes: ") .. e.text .. ".")
+		if cm.sound then cm.sound("crystalminer_right", name) end
+		if hide_ops then
+			say(name, core.colorize("#60FF60", "Nice! ") .. "That copy belongs right there — watch how it relates to your seed.")
+		else
+			say(name, core.colorize("#60FF60", "Spot on: ") .. e.text .. ".")
+		end
 		if st.found == st.total then
-			finish(name, "All " .. st.total .. " copies are in place: you have done what the symmetry " .. st.live.symbol
-				.. " does. /byhand starts another.", "#60FF60")
+			local done_msg = hide_ops
+				and ("All " .. st.total .. " copies are in place! You matched every move of this hidden symmetry. Ready to test your guess with /quiz?")
+				or ("All " .. st.total .. " copies are in place! You matched every move of " .. st.live.symbol .. ". Type /byhand to try another seed.")
+			finish(name, done_msg, "#60FF60")
 		else
 			hud(name, progress_text(st))
 		end
 	else
-		say(name, e and "That is a copy position, but use the same block as your seed." or "No copy belongs there.", "#FF9060")
+		if cm.sound then cm.sound("crystalminer_wrong", name) end
+		say(name, e and "Right spot! Swap to the same block colour as your seed to lock it in."
+			or "Not quite — no copy lands there. Follow the glowing symmetry markers, or type /byhand hint for a sparkle!", "#FF9060")
+		local p = { x = pos.x, y = pos.y, z = pos.z }
+		local nname = node.name
 		core.after(0.8, function()
-			if core.get_node(pos).name == node.name then core.remove_node(pos) end
+			if byhand[name] == st and core.get_node(p).name == nname then core.remove_node(p) end
 		end)
 	end
 	return true
@@ -255,6 +354,36 @@ table.insert(cm.on_dig, function(name, pos)
 	if not own_byhand then
 		for _, im in ipairs(S.images(live.region, pos.x, pos.y, pos.z)) do
 			affected[key(im)] = true
+		end
+	end
+	-- Cancel any in-flight /step jobs whose orbit intersects the dug block(s) so digging and
+	-- quickly replacing the same colour never lets an old job stamp out-of-order copies.
+	local step_names = {}
+	for pname in pairs(step_jobs) do step_names[#step_names + 1] = pname end
+	for _, pname in ipairs(step_names) do
+		local jobs = step_jobs[pname]
+		if jobs then
+			local cleared_latest = false
+			for _, job in ipairs(jobs) do
+				if not job.done and job.live == live then
+					local hit = affected[key(job.pos)] == true
+					if not hit then
+						for _, im in ipairs(job.ims) do
+							if affected[key(im)] then hit = true; break end
+						end
+					end
+					if hit then
+						job.done = true
+						if step_seq[pname] == job.seq then cleared_latest = true end
+					end
+				end
+			end
+			prune_step_jobs(pname)
+			if cleared_latest then
+				next_step_seq = next_step_seq + 1
+				step_seq[pname] = next_step_seq
+				if not byhand[pname] then hud(pname, nil) end
+			end
 		end
 	end
 	local owners = {}
@@ -291,11 +420,11 @@ core.register_chatcommand("byhand", {
 	params = "[hint|off]",
 	description = "Place the copies yourself instead of the region, and have each one checked",
 	func = function(name, param)
-		param = param:trim()
-		if param == "off" then finish(name) return true, "By-hand mode off." end
+		param = param:trim():lower()
+		if param == "off" then finish(name) return true, "By-hand mode is off." end
 		if param == "hint" then
 			local st = byhand[name]
-			if not st or not st.seed then return false, "Start with /byhand, then place a seed block in a region." end
+			if not st or not st.seed then return false, "Start with /byhand, then place a seed block in a region first!" end
 			for _, e in pairs(st.expected) do
 				if not e.done then
 					core.add_particlespawner({
@@ -303,17 +432,23 @@ core.register_chatcommand("byhand", {
 						minexptime = 0.5, maxexptime = 1, minsize = 2, maxsize = 3, glow = 14,
 						texture = "crystalminer_dot.png^[colorize:#FFD700:255", playername = name,
 					})
-					return true, "One missing copy is sparkling. It comes from " .. e.text .. "."
+					if is_hidden_unsolved(name, st.live) then
+						return true, "Look for the gold sparkles! One missing copy sits right there — watch how it relates to your seed."
+					end
+					return true, "Look for the gold sparkles! That missing copy comes from " .. e.text .. "."
 				end
 			end
 			return true
+		end
+		if param ~= "" and param ~= "on" and param ~= "start" then
+			return false, "Usage: /byhand [hint|off]"
 		end
 		flush_step_jobs(name)
 		next_step_seq = next_step_seq + 1
 		step_seq[name] = next_step_seq
 		byhand[name] = {}
 		hud(name, "By hand: place one seed block in a region")
-		return true, "By-hand mode: the next block you place in a region is the seed. Then place its copies yourself."
+		return true, "By-hand mode is ready! Place one seed block in a region, then try placing its symmetry copies yourself."
 	end,
 })
 

@@ -586,4 +586,181 @@ T.run("R2-01: exhibit podium plaques, back-wall panels, and portal plaques never
 	if not ok then error(err) end
 end)
 
+T.run("Stage2 exhibits: even 6-room offline distribution, Room 1 refresh visits all 3, 70s watchdog, single save_records, right-click refresh & portal sound gating", function()
+	local saved_core, saved_cm, saved_vec = rawget(_G, "core"), rawget(_G, "crystalminer"), rawget(_G, "vector")
+	local ok, err = pcall(function()
+		local function new_env(opts)
+			opts = opts or {}
+			local store = {}
+			local save_writes = 0
+			local storage = {
+				get_string = function(_, k) return store[k] or "" end,
+				set_string = function(_, k, v)
+					if k == "dynamic_exhibits" then save_writes = save_writes + 1 end
+					store[k] = v
+				end,
+			}
+			local pending_http, afters, sounds, registered_nodes = {}, {}, {}, {}
+			local players, clock_s = {}, 100
+			local settings_map = opts.settings or {}
+			local function make_player(name, pos)
+				local p = {
+					_pos = { x = pos.x, y = pos.y, z = pos.z },
+					get_player_name = function() return name end,
+					is_player = function() return true end,
+					get_pos = function(self) return { x = self._pos.x, y = self._pos.y, z = self._pos.z } end,
+					set_pos = function(self, np) self._pos = { x = np.x, y = np.y, z = np.z } end,
+					set_look_horizontal = function() end,
+					set_look_vertical = function() end,
+				}
+				players[name] = p
+				return p
+			end
+			local mock_http = {
+				fetch = function(req, cb) pending_http[#pending_http + 1] = { req = req, cb = cb } end,
+			}
+			local fake_core = {
+				get_modpath = function() return "mods/crystalminer" end,
+				get_us_time = function() return clock_s * 1000000 end,
+				settings = {
+					get_bool = function(_, k, def)
+						if settings_map[k] ~= nil then return settings_map[k] end
+						return def
+					end,
+					get = function(_, k) return settings_map[k] end,
+				},
+				deserialize = function() return nil end,
+				serialize = function() return "{}" end,
+				parse_json = function() return nil end,
+				get_connected_players = function()
+					local out = {}
+					for _, p in pairs(players) do out[#out + 1] = p end
+					return out
+				end,
+				get_player_by_name = function(n) return players[n] end,
+				get_objects_inside_radius = function() return {} end,
+				set_node = function() end,
+				get_node = function() return { name = "air" } end,
+				get_meta = function() return { set_string = function() end, set_int = function() end, get_int = function() return 1 end } end,
+				register_node = function(n, def) registered_nodes[n] = def end,
+				register_chatcommand = function() end,
+				register_on_leaveplayer = function() end,
+				chat_send_player = function() end,
+				after = function(delay, fn) afters[#afters + 1] = { delay = delay, fn = fn } end,
+				log = function() end,
+				registered_entities = {},
+			}
+			local fake_cm = {
+				extra_boxes = {}, on_build = {}, on_teleport = {}, sign_validators = {},
+				when_ready = function() end,
+				scenery = function(name, _, _, extra) registered_nodes["crystalminer:" .. name] = extra or {} end,
+				load_region = function() end,
+				fill = function() end,
+				fill_fast = function() end,
+				sound = function(snd, who) sounds[#sounds + 1] = { snd = snd, who = who } end,
+				SG = { on_wall = function() end },
+				exhibit_notice = { begin = function() end, join = function() end, update = function() end, finish = function() end },
+			}
+			rawset(_G, "core", fake_core)
+			rawset(_G, "crystalminer", fake_cm)
+			rawset(_G, "vector", { round = function(v) return { x = math.floor(v.x + 0.5), y = math.floor(v.y + 0.5), z = math.floor(v.z + 0.5) } end })
+			assert(loadfile("mods/crystalminer/exhibits.lua"))({ storage = storage })
+			assert(loadfile("mods/crystalminer/exhibit_dynamic.lua"))({ http = mock_http, storage = storage })
+			return {
+				cm = fake_cm, players = players, make_player = make_player,
+				pending_http = pending_http, afters = afters, sounds = sounds,
+				registered_nodes = registered_nodes,
+				get_saves = function() return save_writes end,
+				reset_saves = function() save_writes = 0 end,
+				advance = function(dt) clock_s = clock_s + dt end,
+			}
+		end
+
+		-- 1. Offline Rooms 1..6 distribute all 3 baked structures evenly (2x each), and each offline load writes save_records once.
+		local env = new_env()
+		local alice = env.make_player("alice", { x = 0, y = 1, z = 70 })
+		local counts = {}
+		for slot = 1, 6 do
+			env.reset_saves()
+			alice:set_pos({ x = 0, y = 1, z = 70 })
+			env.advance(3)
+			env.cm.exhibit_enter("alice", "exhibit_" .. slot, alice)
+			T.eq(env.get_saves(), 1, "offline enter slot " .. slot .. " calls save_records once (no duplicate)")
+			local nm = env.cm.exhibit_dynamic_records[slot].record.name
+			counts[nm] = (counts[nm] or 0) + 1
+		end
+		T.eq(counts["MgMn4O8-0"], 2, "MgMn4O8-0 shown in 2 of 6 rooms")
+		T.eq(counts["SrTiO3"], 2, "SrTiO3 shown in 2 of 6 rooms")
+		T.eq(counts["CaTiO3"], 2, "CaTiO3 shown in 2 of 6 rooms")
+
+		-- 2. Room 1 refresh visits all 3 baked structures (both with all 6 rooms full and with Room 1 alone).
+		local seen_full = { [env.cm.exhibit_dynamic_records[1].record.name] = true }
+		for _ = 1, 5 do
+			env.advance(3)
+			env.cm.exhibit_reload("alice", 1)
+			seen_full[env.cm.exhibit_dynamic_records[1].record.name] = true
+		end
+		T.ok(seen_full["MgMn4O8-0"] and seen_full["SrTiO3"] and seen_full["CaTiO3"],
+			"Room 1 refresh with 6 rooms full visits all 3 baked structures")
+
+		local solo = new_env()
+		local bob = solo.make_player("bob", { x = 0, y = 1, z = 70 })
+		solo.cm.exhibit_enter("bob", "exhibit_1", bob)
+		local seen_solo = { [solo.cm.exhibit_dynamic_records[1].record.name] = true }
+		for _ = 1, 5 do
+			solo.advance(3)
+			solo.cm.exhibit_reload("bob", 1)
+			seen_solo[solo.cm.exhibit_dynamic_records[1].record.name] = true
+		end
+		T.ok(seen_solo["MgMn4O8-0"] and seen_solo["SrTiO3"] and seen_solo["CaTiO3"],
+			"Room 1 solo refresh visits all 3 baked structures including CaTiO3")
+
+		-- 3. exhibit_refresh has both on_punch and on_rightclick.
+		local rdef = solo.registered_nodes["crystalminer:exhibit_refresh"]
+		T.ok(type(rdef.on_punch) == "function" and type(rdef.on_rightclick) == "function",
+			"exhibit_refresh registers both on_punch and on_rightclick")
+		local gen_before = solo.cm.exhibit_dynamic_records[1].gen
+		solo.advance(3)
+		rdef.on_rightclick({ x = 0, y = 1, z = 0 }, nil, bob)
+		T.ok(solo.cm.exhibit_dynamic_records[1].gen > gen_before, "right-clicking exhibit_refresh reloads room")
+
+		-- 4. Portal shimmer sound fires ONLY on actual teleports (not cooldown/already-inside/async-start).
+		local snd_before = #solo.sounds
+		solo.cm.exhibit_enter("bob", "exhibit_1", bob) -- cooldown (< 2s)
+		T.eq(#solo.sounds, snd_before, "no portal sound on cooldown rejection")
+		solo.advance(3)
+		solo.cm.exhibit_enter("bob", "exhibit_1", bob) -- bob is already inside room 1
+		T.eq(#solo.sounds, snd_before, "no portal sound when already inside room")
+		bob:set_pos({ x = 0, y = 1, z = 70 })
+		solo.advance(3)
+		solo.cm.exhibit_enter("bob", "exhibit_1", bob) -- actual teleport into ready room 1
+		T.eq(#solo.sounds, snd_before + 1, "portal sound plays once on actual teleport")
+		T.eq(solo.sounds[#solo.sounds].snd, "crystalminer_portal", "portal shimmer sound played")
+
+		-- 5. Live 70s watchdog recovers a stalled HTTP callback, frees in_flight, plays sound on actual teleport, and ignores zombie callbacks.
+		local live = new_env({ settings = { ["crystalminer.live_exhibits"] = true, ["crystalminer.mp_api_key"] = "k" } })
+		local carol = live.make_player("carol", { x = 0, y = 1, z = 70 })
+		local hook_res = live.cm.on_teleport[1]("carol", "exhibit_1", carol)
+		T.eq(hook_res, "handled", "on_teleport returns 'handled' so init.lua skips premature portal sound")
+		T.eq(#live.sounds, 0, "no portal sound when async live load begins")
+		T.eq(live.cm.exhibit_in_flight(), 1, "in_flight=1 while stalled")
+		T.eq(#live.afters, 1, "watchdog scheduled")
+		T.eq(live.afters[1].delay, 70, "70s watchdog delay")
+		local zombie_cb = live.pending_http[1].cb
+		-- Fire the 70s watchdog (simulating dropped HTTP callback).
+		live.afters[1].fn()
+		T.eq(live.cm.exhibit_in_flight(), 0, "watchdog decremented in_flight back to 0")
+		T.eq(live.cm.exhibit_dynamic_records[1].state, "ready", "watchdog recovered room to ready with baked fallback")
+		T.eq(#live.sounds, 1, "portal sound played when watchdog teleported waiter")
+		-- Late zombie HTTP callback must be ignored even if a new load starts later.
+		local gen_after_wd = live.cm.exhibit_dynamic_records[1].gen
+		zombie_cb({ succeeded = false })
+		T.eq(live.cm.exhibit_dynamic_records[1].gen, gen_after_wd, "zombie HTTP callback ignored after watchdog")
+	end)
+	rawset(_G, "core", saved_core)
+	rawset(_G, "crystalminer", saved_cm)
+	rawset(_G, "vector", saved_vec)
+	if not ok then error(err) end
+end)
+
 T.finish()

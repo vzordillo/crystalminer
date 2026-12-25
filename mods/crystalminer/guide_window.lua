@@ -53,14 +53,14 @@ function cm.guide_formspec(id, extra, locked)
 	}
 	if pic then
 		fs[#fs + 1] = "box[0.35,1.68;5.90,7.40;" .. UI.PANEL .. "]"
-		fs[#fs + 1] = "image[0.50,2.50;5.60,5.60;" .. pic .. "]"
+		fs[#fs + 1] = "image[0.50,2.58;5.60,5.60;" .. pic .. "]"
 		fs[#fs + 1] = "box[6.45,1.68;10.20,7.40;" .. UI.WELL .. "]"
 		fs[#fs + 1] = "hypertext[6.70,1.90;9.70,6.96;guide;" .. table.concat(parts) .. "]"
 	else
 		fs[#fs + 1] = "box[0.35,1.68;16.30,7.40;" .. UI.WELL .. "]"
 		fs[#fs + 1] = "hypertext[0.65,1.90;15.70,6.96;guide;" .. table.concat(parts) .. "]"
 	end
-	fs[#fs + 1] = "hypertext[0.45,9.50;10.80,0.48;gfoot;<global size=13 color=" .. UI.MUTED .. ">Type <b>/explain</b> to see this again.]"
+	fs[#fs + 1] = "hypertext[0.45,9.50;10.80,0.48;gfoot;<global size=13 color=" .. UI.MUTED .. ">Tip: try <b>/step</b> to watch copies appear one by one, or <b>/quiz</b> when you're ready!]"
 	fs[#fs + 1] = "button_exit[11.65,9.28;5.00,0.78;ok;OK, let's go]"
 	return table.concat(fs)
 end
@@ -192,19 +192,20 @@ core.register_on_mods_loaded(function()
 	end)
 end)
 
---- True while a guide must wait: a crystalminer window is open, or the pre-test is about to be
--- offered (learning.lua sets cm.pretest_due).
+--- True while a guide must wait: a crystalminer window is open, a guided /tour is running,
+-- or the pre-test is about to be offered (learning.lua sets cm.pretest_due).
 function cm.guide_busy(name)
 	if cm.window_open(name) then return true end
+	if cm.tour_state and cm.tour_state[name] then return true end
 	return cm.pretest_due ~= nil and cm.pretest_due(name) == true
 end
 
 ---------------------------------------------------------------------------- guide queue
 
 -- First arrival in a place with a guide: the guide is queued and shown once nothing else is open.
--- If the player passed through several places meanwhile, only the guide for where they are now
--- (or, if they are nowhere with a guide, the last place) is shown; the others are marked unseen
--- again, so they show on the next arrival there.
+-- If the player passed through several places meanwhile, only the guide for where they are now is
+-- shown; if they already left all queued places, stale guides are discarded and marked unseen
+-- again so they show on the next arrival there.
 local queue = {}   -- name -> { ids = { id, ... }, ready = seconds }
 local DELAY = 1.5  -- so the arrival title shows first
 cm.guide_queue = queue
@@ -217,10 +218,11 @@ function cm.guide_enqueue(name, id, t)
 	q.ready = (t or now()) + DELAY
 end
 
---- Pure choice: which queued id to show for a player standing in `here`.
+--- Pure choice: which queued id to show for a player standing in `here`, or nil if they left.
 function cm.guide_pick(ids, here)
+	if not here or here == "" then return nil end
 	for _, x in ipairs(ids) do if x == here then return x end end
-	return ids[#ids]
+	return nil
 end
 
 --- Shows the queued guide if nothing is in the way. Returns the id shown, or nil and a reason.
@@ -236,6 +238,7 @@ function cm.guide_flush(name, here, t, show)
 	for _, x in ipairs(q.ids) do if x ~= id then p.guided[x] = nil end end
 	queue[name] = nil
 	cm.save_progress(name)
+	if not id then return nil, "left" end
 	;(show or cm.show_guide)(name, id)
 	return id
 end

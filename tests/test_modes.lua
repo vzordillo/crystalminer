@@ -225,4 +225,125 @@ T.run("BUG-08: reset_region_modes ends /byhand and cancels pending /step jobs on
 	end)
 end)
 
+T.run("Stage2 modes: /step dig-replace cancel, /byhand token guard, case/usage parsing, fixed-point & sounds, AABB relocation, leave-area clear, and Mystery Lab spoiler guard", function()
+	with_env(function(env)
+		local sounds = {}
+		env.cm.sound = function(snd, who) sounds[#sounds + 1] = { snd = snd, who = who } end
+		local alice = env.make_player("alice", { x = 1, y = 1, z = 1 })
+
+		-- 1. Case-insensitive / trimmed parsing & usage on unknown tokens.
+		local ok_on = env.cmds.step.func("alice", "  ON ")
+		T.eq(ok_on, true, "/step '  ON ' enables step mode")
+		T.eq(env.cm.step_on.alice, true, "step_on enabled")
+		local ok_bad_step, err_bad_step = env.cmds.step.func("alice", "bogus")
+		T.eq(ok_bad_step, false, "/step bogus returns usage error")
+		T.ok(err_bad_step:find("Usage:", 1, true) ~= nil, "/step usage message")
+		T.eq(env.cm.step_on.alice, true, "invalid /step token did not toggle step_on off")
+
+		local ok_bad_bh, err_bad_bh = env.cmds.byhand.func("alice", "bogus")
+		T.eq(ok_bad_bh, false, "/byhand bogus returns usage error")
+		T.ok(err_bad_bh:find("Usage:", 1, true) ~= nil, "/byhand usage message")
+		T.eq(env.cm.byhand.alice, nil, "invalid /byhand token did not start session")
+
+		-- 2. /step dig-and-replace race: digging seed cancels old job even if same colour is replaced immediately.
+		local s1 = { x = 1, y = 1, z = 1 }
+		local img1 = { x = 5, y = 1, z = 1 }
+		env.core.set_node(s1, { name = "crystalminer:red" })
+		env.cm.on_place[2]("alice", s1, { name = "crystalminer:red" })
+		local old_cb = env.afters[#env.afters - 1].fn
+		-- Dig s1, then immediately re-place the same colour at s1.
+		env.core.remove_node(s1)
+		env.cm.on_dig[1]("alice", s1)
+		env.core.set_node(s1, { name = "crystalminer:red" })
+		-- Firing the old job callback MUST NOT stamp img1 because on_dig cancelled the old job.
+		old_cb()
+		T.eq(env.core.get_node(img1).name, "air", "dig cancelled old /step job even after same-colour replace")
+
+		-- 3. /step on fixed point (mirror plane x = 3) explains fixed point cleanly instead of "Copy 0 of 0".
+		local mid = { x = 3, y = 1, z = 1 }
+		env.core.set_node(mid, { name = "crystalminer:blue" })
+		env.cm.on_place[2]("alice", mid, { name = "crystalminer:blue" })
+		T.ok(env.hud_texts.alice:find("Fixed point", 1, true) ~= nil, "fixed point HUD explains 0 extra copies")
+		T.eq(env.hud_texts.alice:find("Copy 0 of 0", 1, true), nil, "no awkward 'Copy 0 of 0'")
+
+		-- 4. Fallback relocate_trapped checks +/-0.3 AABB edge overlap and places feet at y - 0.5 (never jamming ceiling at y+2).
+		local bob = env.make_player("bob", { x = 4.65, y = 0.5, z = 1 }) -- overlaps x=5 by 0.15!
+		env.core.set_node({ x = 5, y = 4, z = 1 }, { name = "crystalminer:slate" }) -- ceiling at y=4 (covers [3.5, 4.5])
+		local s_edge = { x = 1, y = 2, z = 1 }
+		env.core.set_node(s_edge, { name = "crystalminer:orange" })
+		env.cm.on_place[2]("alice", s_edge, { name = "crystalminer:orange" })
+		local edge_cb = env.afters[#env.afters - 1].fn
+		local snd_before = #sounds
+		edge_cb()
+		-- Only 1 air node (y=3) sits between placed block y=2 and ceiling y=4, so player lifts above y=4 to y=5-0.5=4.5!
+		T.eq(bob._pos.y, 4.5, "edge-overlapping player skips 1-block gap under ceiling y=4 and lands flush at y=4.5")
+		T.ok(#sounds > snd_before and sounds[#sounds].snd == "crystalminer_copy", "/step played crystalminer_copy")
+
+		-- Verify strict 2-block-high ceiling clearance: floor=0, placed at y=1, air at y=2 & y=3, ceiling at y=4 -> feet at y=2-0.5=1.5, head=3.2 < 3.5!
+		local carol = env.make_player("carol", { x = 5.0, y = 0.5, z = 2 })
+		env.core.set_node({ x = 5, y = 4, z = 2 }, { name = "crystalminer:slate" })
+		local s_ceil = { x = 1, y = 1, z = 2 }
+		env.core.set_node(s_ceil, { name = "crystalminer:yellow" })
+		env.cm.on_place[2]("alice", s_ceil, { name = "crystalminer:yellow" })
+		env.afters[#env.afters - 1].fn()
+		T.eq(carol._pos.y, 1.5, "feet at y-0.5=1.5 keeps head (3.2) strictly below ceiling node y=4 ([3.5, 4.5])")
+
+		-- 5. /byhand 0.8s removal timer guarded by active session token + sounds + leave-region clear.
+		env.cmds.step.func("alice", "OFF")
+		T.eq(env.cm.step_on.alice, nil, "/step OFF disables step mode")
+		env.cmds.byhand.func("alice", "  ON ")
+		local bh_seed = { x = 1, y = 3, z = 3 }
+		local wrong_pos = { x = 2, y = 3, z = 3 }
+		env.core.set_node(bh_seed, { name = "crystalminer:red" })
+		env.cm.on_place[1]("alice", bh_seed, { name = "crystalminer:red" })
+		env.core.set_node(wrong_pos, { name = "crystalminer:red" })
+		local snd_w = #sounds
+		env.cm.on_place[1]("alice", wrong_pos, { name = "crystalminer:red" })
+		T.ok(#sounds > snd_w and sounds[#sounds].snd == "crystalminer_wrong", "/byhand wrong placement plays wrong sound")
+		local remove_cb = env.afters[#env.afters].fn
+		-- Player turns /byhand OFF before 0.8s elapses -> timer must NOT remove wrong_pos!
+		env.cmds.byhand.func("alice", "  OFF ")
+		remove_cb()
+		T.eq(env.core.get_node(wrong_pos).name, "crystalminer:red", "guarded 0.8s timer did not delete block after /byhand off")
+
+		-- Leaving st.live clears /byhand cleanly.
+		env.cmds.byhand.func("alice", "")
+		env.core.set_node(bh_seed, { name = "crystalminer:red" })
+		env.cm.on_place[1]("alice", bh_seed, { name = "crystalminer:red" })
+		T.ok(env.cm.byhand.alice ~= nil and env.cm.byhand.alice.seed ~= nil, "byhand seeded in Region A")
+		env.cm.on_area[1]("alice", "reg_b", env.live_b)
+		T.eq(env.cm.byhand.alice, nil, "leaving st.live ended /byhand cleanly")
+		T.eq(env.hud_texts.alice, nil, "leaving st.live cleared /byhand HUD")
+
+		-- 6. Mystery Lab spoiler guard: hidden unsolved region withholds op text in /step, /byhand, and /byhand hint.
+		env.live_a.area.hidden = "secret"
+		env.live_a.area.id = "mystery_lab"
+		env.live_a.area.tier = 4
+		local answered = {}
+		env.cm.progress = function() return { tier = 4, answered = answered } end
+		env.cmds.step.func("alice", "on")
+		local ms = { x = 1, y = 4, z = 4 }
+		env.core.set_node(ms, { name = "crystalminer:cyan" })
+		env.cm.on_place[2]("alice", ms, { name = "crystalminer:cyan" })
+		env.afters[#env.afters - 1].fn()
+		T.eq(env.hud_texts.alice:find("reflection", 1, true), nil, "hidden unsolved /step withholds reflection name")
+		T.ok(env.hud_texts.alice:find("hidden symmetry move", 1, true) ~= nil, "hidden unsolved /step shows spoiler-free label")
+
+		env.cmds.step.func("alice", "off")
+		env.cmds.byhand.func("alice", "")
+		local mbs = { x = 1, y = 5, z = 4 }
+		env.core.set_node(mbs, { name = "crystalminer:cyan" })
+		env.cm.on_place[1]("alice", mbs, { name = "crystalminer:cyan" })
+		local ok_h, msg_h = env.cmds.byhand.func("alice", "HINT")
+		T.eq(ok_h, true, "/byhand HINT case-insensitive works")
+		T.eq(msg_h:find("reflection", 1, true), nil, "hidden unsolved /byhand hint withholds reflection name")
+		-- Once mystery_lab.4.0 is answered, full op description unlocks!
+		answered["mystery_lab.4.0"] = true
+		local ok_h2, msg_h2 = env.cmds.byhand.func("alice", "hint")
+		T.eq(ok_h2, true)
+		T.ok(msg_h2:find("reflection", 1, true) ~= nil, "solved Mystery Lab unlocks op description in /byhand hint")
+		T.ok(alice ~= nil)
+	end)
+end)
+
 T.finish()

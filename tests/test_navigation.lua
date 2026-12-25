@@ -709,4 +709,85 @@ T.run("Formspec UI hygiene: zero bgcolor[...;true], zero clipped buttons, zero o
 	T.ok(checked >= 400, "verified >= 400 /map buttons (" .. checked .. ")")
 end)
 
+T.run("Stage2 navigation: world arrival plaza clear, cm.unlocked override, scrollbar persistence, Clock Tower pin, expanded sel_card, and stationary HUD cache", function()
+	local env = make_mock_runtime()
+	-- Track place_label/zone_at calls to verify stationary HUD skip.
+	local zone_calls = 0
+	local orig_zone_at = env.cm.zone_at
+	env.cm.zone_at = function(pos)
+		zone_calls = zone_calls + 1
+		return orig_zone_at(pos)
+	end
+	env.core.explode_scrollbar_event = function(raw)
+		local t, v = tostring(raw):match("^([^:]+):(%-?%d+)$")
+		return { type = t or "INV", value = tonumber(v) or 0 }
+	end
+	local tour_unlocked = false
+	env.cm.live_by_id = function(id)
+		if id == "mystery_lab" then return { area = { id = "mystery_lab", tier = 4, name = "Mystery Lab" } } end
+		if id == "mirror_plaza" then return { area = { id = "mirror_plaza", tier = 1, name = "Mirror Plaza" } } end
+		return nil
+	end
+	env.cm.unlocked = function(name, live)
+		if tour_unlocked and live.area.id == "mystery_lab" then return true end
+		return (env.tiers[name] or 0) >= live.area.tier
+	end
+	env.cm.region_near = function(pos)
+		-- Simulate Mirror Plaza world box (landing plaza is 25m south of (400, 1, 400)).
+		if pos.x >= 350 and pos.x <= 450 and pos.z >= 350 and pos.z <= 450 then
+			return { area = { id = "mirror_plaza", name = "Mirror Plaza", tier = 1 } }
+		end
+		return nil
+	end
+
+	local alice = env.add_player("alice", { x = 0, y = 1, z = -44 }, 0)
+	env.tiers.alice = 1
+	env.join(alice)
+
+	-- 1. Stationary compass HUD skips recompute (zero zone_at/nearest_landmark calls when unchanged).
+	local calls_after_join = zone_calls
+	env.tick(0.5)
+	env.tick(0.5)
+	env.tick(0.5)
+	T.eq(zone_calls, calls_after_join, "stationary ticks skip update_compass_hud recompute")
+
+	-- 2. Tracked Symmetry World waypoint clears at landing plaza (25m south of lm.pos) via region_near.
+	T.eq(env.cmds.track.func("alice", "mirror_plaza"), true, "/track mirror_plaza succeeds")
+	alice.obj:set_pos({ x = 400, y = 1, z = 375 }) -- 25m south of lm.pos (400, 1, 400) -> > 8m!
+	env.tick(0.5)
+	local st = N.get_state("alice")
+	T.eq(st.tracked, nil, "world waypoint cleared upon entering world arrival plaza (25m from centre)")
+	T.ok(env.chats[#env.chats].msg:find("Arrived at Mirror Plaza!", 1, true) ~= nil, "world arrival message sent")
+
+	-- 3. /map respects cm.unlocked override (e.g. during /tour).
+	env.cmds.map.func("alice", "continent")
+	local tp_before = #env.teleports
+	env.submit(alice, N.MAP_FORM, { go_mystery_lab = "1" })
+	T.eq(#env.teleports, tp_before, "mystery_lab blocked when cm.unlocked is false")
+	tour_unlocked = true
+	env.cmds.map.func("alice", "continent")
+	local fs_unlocked = env.shown[#env.shown].fs
+	T.ok(fs_unlocked:find("button[4.94,", 1, true) ~= nil, "tab 3 renders action buttons")
+	env.submit(alice, N.MAP_FORM, { go_mystery_lab = "1" })
+	T.eq(#env.teleports, tp_before + 1, "mystery_lab Go permitted when cm.unlocked override returns true")
+	tour_unlocked = false
+
+	-- 4. Scrollbar position persists across Track clicks and resets on tab switch.
+	env.cmds.map.func("alice", "town")
+	env.submit(alice, N.MAP_FORM, { nav_scroll = "CHG:42", track_belltower = "1" })
+	local fs_scrolled = env.shown[#env.shown].fs
+	T.ok(fs_scrolled:find("scrollbar[17.50,5.32;0.28,5.98;vertical;nav_scroll;42]", 1, true) ~= nil,
+		"nav_scroll persisted value 42 across Track redraw with expanded sel_card geometry")
+	env.submit(alice, N.MAP_FORM, { tab_3 = "1" })
+	local fs_tab3 = env.shown[#env.shown].fs
+	T.ok(fs_tab3:find("scrollbar[17.50,5.32;0.28,5.98;vertical;nav_scroll;0]", 1, true) ~= nil,
+		"switching tabs resets nav_scroll to 0")
+
+	-- 5. Tab 1 has Clock Tower pin and expanded sel_card (h=1.62).
+	local fs_town = N.map_formspec({ pos = { x = 0, y = 1, z = -44 }, yaw = 0, tab = 1, tier = 1 })
+	T.ok(fs_town:find("sel_clocktower", 1, true) ~= nil, "Tab 1 includes clickable Clock Tower pin")
+	T.ok(fs_town:find("box[11.35,3.32;6.37,1.62;", 1, true) ~= nil, "sel_card expanded to h=1.62")
+	T.ok(fs_town:find("scroll_container[11.32,5.32;6.12,5.98;", 1, true) ~= nil, "scroll list shifted to y=5.32, view_h=5.98")
+end)
+
 T.finish()

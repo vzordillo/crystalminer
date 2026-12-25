@@ -48,17 +48,20 @@ for element in pairs(elements) do
 	})
 end
 
+local function use_exhibit_refresh(pos, _, user)
+	if not user or not user:is_player() then return end
+	local slot = core.get_meta(pos):get_int("slot")
+	if slot >= 1 and cm.exhibit_reload then
+		local pname = user:get_player_name()
+		local ok, msg = cm.exhibit_reload(pname, slot)
+		if not ok and msg and cm.say then cm.say(pname, msg, "#FFFF60") end
+	end
+end
+
 cm.scenery("exhibit_refresh", "Load another crystal structure", "crystalminer_border_4.png", {
 	light_source = 8,
-	on_punch = function(pos, _, puncher)
-		if not puncher or not puncher:is_player() then return end
-		local slot = core.get_meta(pos):get_int("slot")
-		if slot >= 1 and cm.exhibit_reload then
-			local pname = puncher:get_player_name()
-			local ok, msg = cm.exhibit_reload(pname, slot)
-			if not ok and msg and cm.say then cm.say(pname, msg, "#FFFF60") end
-		end
-	end,
+	on_punch = use_exhibit_refresh,
+	on_rightclick = use_exhibit_refresh,
 })
 
 local ROOMS = {

@@ -72,10 +72,23 @@ local HUD_DEF = {
 	number = 0xFFE680, z_index = 20,
 }
 
-local huds = {}   -- name -> { id = HUD id, text = text shown }
+local function bg_scale(text)
+	local max_len, lines = 0, 0
+	for line in (text .. "\n"):gmatch("(.-)\n") do
+		lines = lines + 1
+		if #line > max_len then max_len = #line end
+	end
+	return {
+		x = math.max(16, math.min(40, math.ceil((max_len * 8 + 28) / 16))),
+		y = math.max(2, lines * 1.4 + 0.8),
+	}
+end
+
+local huds = {}   -- name -> { bg = HUD id, id = HUD id, text = text shown }
 
 local function remove(player, name)
 	if huds[name] then
+		if huds[name].bg then player:hud_remove(huds[name].bg) end
 		player:hud_remove(huds[name].id)
 		huds[name] = nil
 	end
@@ -92,15 +105,21 @@ function cm.update_hint(name)
 	local cur = huds[name]
 	if cur then
 		if cur.text ~= text then
+			if cur.bg then player:hud_change(cur.bg, "scale", bg_scale(text)) end
 			player:hud_change(cur.id, "text", text)
 			cur.text = text
 		end
 		return
 	end
+	local bg = player:hud_add({
+		hud_elem_type = "image", type = "image",
+		position = { x = 0.5, y = 1 }, alignment = { x = 0, y = -1 }, offset = { x = 0, y = -82 },
+		scale = bg_scale(text), text = "crystalminer_hud_bg.png", z_index = 19,
+	})
 	local def = {}
 	for k, v in pairs(HUD_DEF) do def[k] = v end
 	def.text = text
-	huds[name] = { id = player:hud_add(def), text = text }
+	huds[name] = { bg = bg, id = player:hud_add(def), text = text }
 end
 
 table.insert(cm.on_join, function(name) cm.update_hint(name) end)
@@ -134,7 +153,7 @@ core.register_chatcommand("hint", {
 	params = "[on|off]",
 	description = "Show or hide the \"Next:\" line above the hotbar",
 	func = function(name, param)
-		param = param:trim()
+		param = param:trim():lower()
 		local p = cm.progress(name)
 		if param == "off" then
 			p.hint_off = true
@@ -144,11 +163,11 @@ core.register_chatcommand("hint", {
 			return false, "Usage: /hint on or /hint off"
 		else
 			local text = H.text(content, L, p, cm.current_area[name] or "")
-			return true, (text or "Explore, or type /guide.") .. (p.hint_off and "  (/hint on shows this above the hotbar)" or "")
+			return true, (text or "Keep exploring, or type /guide for ideas!") .. (p.hint_off and "  (Type /hint on to pin this above your hotbar.)" or "")
 		end
 		cm.save_progress(name)
 		cm.update_hint(name)
-		return true, p.hint_off and "Hint line hidden. /hint on shows it again." or "Hint line shown."
+		return true, p.hint_off and "Hint bar hidden. Type /hint on anytime to bring it back." or "Hint bar is back on above your hotbar!"
 	end,
 })
 

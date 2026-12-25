@@ -96,7 +96,7 @@ local function end_tour(name, quiet)
 	end
 	if cm.update_hint then cm.update_hint(name) end
 	if not quiet and cm.say then
-		cm.say(name, "Left the tour stop; tour ended. Type /tour to start again.", "#A0A0A0")
+		cm.say(name, "You wandered off the tour stop, so the tour wrapped up. Type /tour anytime to start again!", "#A0A0A0")
 	end
 end
 
@@ -112,8 +112,8 @@ local function show_stop(name)
 		return false, err
 	end
 	clear_hud(name)
-	local nav = st.i < #STOPS and "/tour next: go on    /tour back: go back    /tour end: stop"
-		or "Last stop. /tour back: go back    /tour end: finish the tour"
+	local nav = st.i < #STOPS and "/tour next · next stop    |    /tour back · previous    |    /tour end · finish"
+		or "Final stop!    /tour back · previous    |    /tour end · finish the tour"
 	st.hud = {
 		bg = player:hud_add({
 			hud_elem_type = "image", type = "image", position = { x = 0.5, y = 0.8 }, alignment = { x = 0, y = 0 },
@@ -170,7 +170,7 @@ core.register_chatcommand("tour", {
 	params = "[next|back|end]",
 	description = "A ten-minute guided tour for visitors",
 	func = function(name, param)
-		param = param:trim()
+		param = param:trim():lower()
 		if param == "" or param == "start" then
 			local prev = state[name]
 			local prev_i = prev and prev.i
@@ -184,16 +184,16 @@ core.register_chatcommand("tour", {
 			return true
 		end
 		local st = state[name]
-		if not st then return false, "Type /tour to start the tour." end
+		if not st then return false, "Type /tour to start the guided tour!" end
 		local prev_i = st.i
 		if param == "next" then
-			if st.i >= #STOPS then return true, "This is the last stop. /tour end finishes the tour." end
+			if st.i >= #STOPS then return true, "You're on the final stop! Type /tour end when you're ready to explore freely." end
 			st.i = st.i + 1
 		elseif param == "back" then
 			st.i = math.max(1, st.i - 1)
 		elseif param == "end" then
 			end_tour(name, true)
-			return true, "Tour finished. Keep exploring: press I for your progress board, or type /guide."
+			return true, "Thanks for taking the tour! Press I for your progress board, open /map to travel anywhere, or type /guide."
 		else
 			return false, "Usage: /tour, /tour next, /tour back or /tour end"
 		end

@@ -120,6 +120,15 @@ local function discoveries(name)
 end
 cm.discoveries = discoveries
 
+local CLUE_HINTS = {
+	copper = "Not quite! Fly close to an orange copper atom near the middle and count the nearest orange atoms touching it across the faces.",
+	iron = "Not quite! Fly close to a silver-grey iron atom at a cube centre and count the nearest iron atoms at the cube corners around it.",
+	rocksalt = "Not quite! Match the plaque colours first: pick a purple sodium (Na) ion near the middle and count its nearest green chloride (Cl) neighbours.",
+	cscl = "Not quite! Match the plaque colours first: pick a blue caesium (Cs) ion at a cube centre and count the green chloride (Cl) ions at the corners around it.",
+	perovskite = "Not quite! Match the plaque colours first: pick a white titanium (Ti) atom at a cube centre and count the nearest red oxygen (O) atoms around it (green Sr sits at the cube corners).",
+	diamond = "Not quite! Fly close to a black carbon atom inside the model and count the nearest black carbons bonded around it in a tetrahedron.",
+}
+
 --- Records an answer to a clue. Returns true if it was right.
 local function answer_clue(name, id, choice)
 	local ex = exhibit_by_id(id)
@@ -133,7 +142,13 @@ local function answer_clue(name, id, choice)
 	if cm.ensure_participant_record then cm.ensure_participant_record(name) end
 	local n, total = discoveries(name)
 	say(name, core.colorize("#60FF60", "Discovery! ") .. ex.clue.why)
-	if new then say(name, "Clue crystals solved: " .. n .. " of " .. total .. ".", n == total and "#60FF60" or "#A0A0A0") end
+	if new then
+		if n == total then
+			say(name, "Amazing! You solved all " .. total .. " of " .. total .. " Gallery 3 clue crystals!", "#60FF60")
+		else
+			say(name, "Clue crystals solved: " .. n .. " of " .. total .. ".", "#A0A0A0")
+		end
+	end
 	return true
 end
 cm.answer_clue = answer_clue
@@ -153,7 +168,7 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 			else
 				cm.sound("crystalminer_wrong", name)
 				core.show_formspec(name, formname, clue_formspec(exhibit_by_id(id),
-					"Not quite. Fly close to the model, pick one atom near the middle and count the atoms nearest to it."))
+					CLUE_HINTS[id] or "Not quite! Fly close to the model, check the ion colours on the plaque, and count the nearest neighbours around one interior atom."))
 			end
 			return true
 		end
@@ -258,8 +273,16 @@ core.register_chatcommand("hunt", {
 	func = function(name)
 		local d = cm.progress(name).discoveries or {}
 		local n, total = discoveries(name)
-		say(name, "Clue crystals solved: " .. n .. " of " .. total .. ". They glow gold in the " .. MU.name .. " (/goto " .. MU.id .. ").", "#FFD700")
-		for _, e in ipairs(EXHIBITS) do say(name, "  " .. (d[e.ex.id] and "solved " or "open   ") .. e.ex.name) end
+		if n == total then
+			say(name, "Amazing — you solved all " .. total .. " of " .. total .. " Gallery 3 clue crystals! Visit the "
+				.. MU.name .. " (/goto " .. MU.id .. ") anytime to inspect the models.", "#60FF60")
+		else
+			say(name, "Gallery 3 Scavenger Hunt: " .. n .. " of " .. total .. " clue crystals solved. Find the glowing gold crystals in the "
+				.. MU.name .. " (/goto " .. MU.id .. "):", "#FFD700")
+		end
+		for _, e in ipairs(EXHIBITS) do
+			say(name, "  " .. (d[e.ex.id] and "[Solved] " or "[Open]   ") .. e.ex.name, d[e.ex.id] and "#60FF60" or nil)
+		end
 		return true
 	end,
 })

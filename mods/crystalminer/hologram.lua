@@ -115,8 +115,26 @@ local function clear_old_pedestals()
 	end
 end
 
+local points_cache = {} -- slot -> { gen = generation, record = record, tiers = { [tier] = points } }
+
+local function cached_points(n, record, centre, tier)
+	local gen = cm.hologram_generations[n]
+	local slot_cache = points_cache[n]
+	if not slot_cache or slot_cache.gen ~= gen or slot_cache.record ~= record then
+		slot_cache = { gen = gen, record = record, tiers = {} }
+		points_cache[n] = slot_cache
+	end
+	local pts = slot_cache.tiers[tier]
+	if not pts then
+		pts = logic.points(record, centre, tier)
+		slot_cache.tiers[tier] = pts
+	end
+	return pts
+end
+
 local function bump_generations()
 	for n = 1, 6 do cm.hologram_generations[n] = (cm.hologram_generations[n] or 1) + 1 end
+	points_cache = {}
 	save_generations()
 end
 
@@ -158,6 +176,7 @@ core.register_alias("crystalminer:holo_right", "air")
 
 local function changed(n, record)
 	cm.hologram_generations[n] = (cm.hologram_generations[n] or 0) + 1
+	points_cache[n] = nil
 	save_generations()
 	refresh_plaque(n, record)
 end
@@ -238,18 +257,18 @@ local function step_player(player)
 			local centre = { x = c.x, y = logic.HOVER_BASE, z = c.z }
 			local tier = logic.lod(distance, state and state.tier)
 			if not state then
-				start_scan(states, n, logic.points(record, centre, tier), tier)
+				start_scan(states, n, cached_points(n, record, centre, tier), tier)
 			elseif state.tier ~= tier then
 				if resends < 2 then
 					delete_state(state, name)
-					states[n] = { points = logic.points(record, centre, tier), index = 0, ids = {}, mode = "full",
+					states[n] = { points = cached_points(n, record, centre, tier), index = 0, ids = {}, mode = "full",
 						tier = tier, generation = cm.hologram_generations[n] }
 					add_all(states[n], name); resends = resends + 1
 				end
 			elseif state.generation ~= cm.hologram_generations[n] then
 				if resends < 2 then
 					delete_state(state, name); states[n] = nil
-					start_scan(states, n, logic.points(record, centre, tier), tier); resends = resends + 1
+					start_scan(states, n, cached_points(n, record, centre, tier), tier); resends = resends + 1
 				end
 			elseif state.mode == "scan" and additions < 60 then
 				local count = logic.reveal_count(#state.points, state.index, 60 - additions)
