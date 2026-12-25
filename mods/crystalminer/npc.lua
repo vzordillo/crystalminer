@@ -52,7 +52,8 @@ local PROTECTED_FORMS = {
 
 local WALK_SPEED = 0.6
 local STEP_INTERVAL = 0.25
-local DESK_GREETING = "Welcome to Visitor Information! Ask Prism anything about symmetry or crystals — instant offline notes are always ready."
+local DESK_GREETING = (R.by_id("guide_desk") and R.by_id("guide_desk").lines[1])
+	or "Need a crystal clue or a quick map? Ask Prism anything about symmetry or crystals — instant offline notes are always ready!"
 
 -- The NPCs are not saved in the map (static_save = false): they exist only while a player is near
 -- and are added again when one comes back. Saved NPCs from earlier versions remove themselves.
@@ -68,7 +69,7 @@ for _, spec in ipairs(R.list) do
 end
 
 local function esc_ht(t)
-	return core.formspec_escape((tostring(t or ""):gsub("\\", "\\\\"):gsub("<", "\\<")))
+	return core.formspec_escape((tostring(t or ""):gsub("\\", "\\\\"):gsub("<", "\\<"):gsub(">", "\\>")))
 end
 
 local function rich_speech(t)

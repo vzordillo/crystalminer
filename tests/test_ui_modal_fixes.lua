@@ -583,4 +583,96 @@ T.run("Stage 3B regressions: support/scout keyword routing and persona/Prism hea
 	end)
 end)
 
+T.run("Round 2 regressions: offline /support length guard (with & without T), Tab 4 'New chat', Café Lattice & calm Prism offline card", function()
+	-- 1. Calm Prism offline card (no error red UI.CARD_ERR, no redundant second offline bubble),
+	--    Tab 4 'New chat' button, Café Lattice consistency, and offline 300-char UTF-8 cap.
+	with_ui_harness({ tier = 1, tutor_on = false }, function(env)
+		-- Prism offline card uses calm note styling (never error red) and omits redundant bubble.
+		T.eq(env.cm.open_tutor("alice"), true)
+		local tfs = env.forms[#env.forms].fs
+		T.ok(tfs:find(UI.esc(content.tutor.off), 1, true) ~= nil, "Prism offline card renders content.tutor.off")
+		T.eq(tfs:find("Offline notes are ready!", 1, true), nil, "Prism omits redundant second offline bubble")
+		T.eq(tfs:find(UI.CARD_ERR, 1, true), nil, "Prism offline status card must not use error red UI.CARD_ERR")
+		T.eq(tfs:find(UI.ERR_TEXT, 1, true), nil, "Prism offline status header must not use error red UI.ERR_TEXT")
+
+		-- /support Tab 1 & Barista persona standardize Café Lattice; Tab 4 renames Clear -> New chat.
+		T.eq(env.cm.open_support("alice", 1), true)
+		local sfs1 = env.forms[#env.forms].fs
+		T.ok(sfs1:find("Café Lattice", 1, true) ~= nil and sfs1:find("Cafe Lattice", 1, true) == nil,
+			"Support Tab 1 uses accented Café Lattice")
+
+		T.eq(env.cm.open_support("alice", 4), true)
+		local sfs4 = env.forms[#env.forms].fs
+		T.ok(sfs4:find("button[15.38,9.20;2.07,0.82;sup_clear;New chat]", 1, true) ~= nil,
+			"Support Tab 4 labels reset button 'New chat'")
+		T.eq(sfs4:find(";sup_clear;Clear]", 1, true), nil, "Support Tab 4 omits old 'Clear' label")
+
+		-- Offline /support rejects 301-char ASCII and 301-char UTF-8 payloads before pushing into st.msgs.
+		local over_ascii = string.rep("x", 301)
+		env.send_fields("alice", "crystalminer:support", { sup_send = "Send", sup_msg = over_ascii })
+		local sfs_over = env.forms[#env.forms].fs
+		T.ok(sfs_over:find("300", 1, true) ~= nil, "offline /support shows 300-char limit notice")
+		T.eq(sfs_over:find(over_ascii, 1, true), nil, "oversized ASCII payload was NOT pushed into offline support msgs")
+
+		local over_utf8 = string.rep("é", 301)
+		env.send_fields("alice", "crystalminer:support", { sup_send = "Send", sup_msg = over_utf8 })
+		local sfs_over_u = env.forms[#env.forms].fs
+		T.eq(sfs_over_u:find(over_utf8, 1, true), nil, "oversized 301-char UTF-8 payload was NOT pushed")
+
+		-- Exactly 300 UTF-8 characters (600 bytes) IS accepted offline, and 'New chat' clears it cleanly.
+		local ok_utf8 = string.rep("é", 300)
+		env.send_fields("alice", "crystalminer:support", { sup_send = "Send", sup_msg = ok_utf8 })
+		local sfs_ok = env.forms[#env.forms].fs
+		T.ok(sfs_ok:find(ok_utf8, 1, true) ~= nil, "300-char UTF-8 message accepted offline")
+		env.send_fields("alice", "crystalminer:support", { sup_clear = "New chat" })
+		T.eq(env.forms[#env.forms].fs:find(ok_utf8, 1, true), nil, "'New chat' clears support chat history")
+
+		-- Offline persona chat (Barista Matteo) also enforces the 300-char cap and uses Café Lattice.
+		T.eq(env.cm.open_persona_chat("alice", "barista", "Barista Matteo"), true)
+		local bfs = env.forms[#env.forms].fs
+		T.ok(bfs:find("Café Lattice", 1, true) ~= nil and bfs:find("Cafe Lattice", 1, true) == nil,
+			"Barista persona header uses accented Café Lattice")
+		env.send_fields("alice", "crystalminer:persona_chat", { p_send = "Send", p_msg = over_ascii })
+		local bfs_over = env.forms[#env.forms].fs
+		T.ok(bfs_over:find("300", 1, true) ~= nil, "offline persona chat shows 300-char limit notice")
+		T.eq(bfs_over:find(over_ascii, 1, true), nil, "oversized payload was NOT pushed into offline persona msgs")
+	end)
+
+	-- 2. Fallback length check when cm.tutor / T is nil inside support.lua.
+	local saved_core, saved_cm = rawget(_G, "core"), rawget(_G, "crystalminer")
+	local forms, field_cbs = {}, {}
+	local player = { is_player = function() return true end, get_player_name = function() return "bob" end,
+		get_pos = function() return { x = 0, y = 1, z = 0 } end }
+	rawset(_G, "core", {
+		get_modpath = function() return "mods/crystalminer" end,
+		formspec_escape = function(s) return UI.esc(s) end,
+		colorize = function(_, s) return tostring(s) end,
+		show_formspec = function(n, f, fs) forms[#forms + 1] = { n = n, f = f, fs = fs } end,
+		close_formspec = function() end,
+		chat_send_player = function() end,
+		get_player_by_name = function(n) return n == "bob" and player or nil end,
+		register_chatcommand = function() end,
+		register_on_player_receive_fields = function(cb) field_cbs[#field_cbs + 1] = cb end,
+		register_on_leaveplayer = function() end,
+	})
+	rawset(_G, "crystalminer", {
+		load = function(m) return require(m:gsub("%.lua$", "")) end,
+		-- tutor intentionally nil so T is nil inside support.lua!
+	})
+	local ok_nil, err_nil = pcall(function()
+		assert(loadfile("mods/crystalminer/support.lua"))({})
+		crystalminer.open_support("bob", 4)
+		local over_u = string.rep("é", 301)
+		field_cbs[1](player, "crystalminer:support", { sup_send = "Send", sup_msg = over_u })
+		T.ok(forms[#forms].fs:find("300", 1, true) ~= nil, "T==nil fallback notices 300-char cap")
+		T.eq(forms[#forms].fs:find(over_u, 1, true), nil, "T==nil fallback blocks 301-char UTF-8 payload")
+		local ok_u = string.rep("é", 300)
+		field_cbs[1](player, "crystalminer:support", { sup_send = "Send", sup_msg = ok_u })
+		T.ok(forms[#forms].fs:find(ok_u, 1, true) ~= nil, "T==nil fallback accepts 300-char UTF-8 payload")
+	end)
+	rawset(_G, "core", saved_core)
+	rawset(_G, "crystalminer", saved_cm)
+	if not ok_nil then error(err_nil) end
+end)
+
 T.finish()

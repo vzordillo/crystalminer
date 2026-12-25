@@ -37,7 +37,7 @@ B.list = {
 		id = "museum_primer",
 		title = "A Field Primer to crystalminer",
 		subtitle = "How to read a museum built out of symmetry",
-		author = "Curatorial Staff, Museum of Crystals and Symmetry",
+		author = "Museum Curatorial Staff",
 		location = "Foyer",
 		pages = {
 			"## Welcome to the Building\n\n"
@@ -49,18 +49,19 @@ B.list = {
 				.. "lies Gallery 1, where four displays test your eye on translation, rotation, reflection, "
 				.. "and inversion.",
 			"## House Rules & Etiquette\n\n"
-				.. "1. Walk with W A S D, press K to fly, J to go fast, and I to check your progress.\n"
+				.. "1. Walk with W A S D, press K to fly, J to go fast, V for the corner minimap, and I for your progress board.\n"
 				.. "2. Every block in your hotbar is free, and none of the museum walls can be pocketed as souvenirs.\n"
 				.. "3. Please do not lick the halite sculpture in Visitor Information. Yes, rock salt is NaCl, "
 				.. "and no, it is not a condiment.\n"
-				.. "4. Need directions, waypoints, or AI setup? Visit Concierge Aura at the Foyer Help Desk "
-				.. "or type /support.",
+				.. "4. Need a visual map, quick warps, or AI setup? Type /map, type /support, or chat with "
+				.. "Concierge Aura at the Foyer Help Desk.",
 			"## Beyond the Front Doors\n\n"
-				.. "Exit south or slip through the side doors in Gallery 1 to explore the wider campus: "
-				.. "South Grand Symmetry Park and the Bragg Reflecting Pool, Café Lattice and the 2-fold Hedge "
-				.. "Maze to the west, the two-story Royal Crystallographic Library and X-Ray Diffraction "
-				.. "Observatory to the east, and the North Crystal Promenade.\n\n"
-				.. "Whenever you want to read any of our 14 volumes from anywhere in crystalminer, type /books.",
+				.. "Slip through Gallery 1's side doors to explore the Campus: South Symmetry Park and the Bragg "
+				.. "Reflecting Pool, Café Lattice and the 2-fold Hedge Maze to the west, the Royal Library and "
+				.. "X-Ray Observatory to the east, and the North Crystal Promenade.\n\n"
+				.. "Keep walking (or use /map) to reach **Symmetry Town** — Market Square, the Clock Tower, "
+				.. "Botanical Glasshouse, Synchrotron Ring Lab, Artisans' Quarter, and Crystal Bell Tower — plus "
+				.. "the **Underground Crystal Mine** and its 4 giant Geode Caverns! Type /books anywhere to read.",
 		},
 	},
 	{
@@ -78,8 +79,9 @@ B.list = {
 				.. "and rotoinversions (-4, -3, -6) are **improper** operations: they reverse handedness.",
 			"## Testing Chirality at the Try-it Pad\n\n"
 				.. "An object is **chiral** if no rotation or translation can ever make it match its own mirror "
-				.. "image. Try building a lopsided L-shape with a sideways bump in the YOUR SHAPE box and punch "
-				.. "lever M (mirror) or I (inversion): the COPY box shows an opposite-handed twin.\n\n"
+				.. "image. Try building a non-planar 3D corner with three unequal arms — forward, sideways, and UP — "
+				.. "in the YOUR SHAPE box, then punch lever M (mirror) or I (inversion): the COPY box shows an "
+				.. "opposite-handed twin.\n\n"
 				.. "Now replace it with a plain straight row of three blocks and punch M again. Because the row "
 				.. "already has an improper symmetry of its own, it is **achiral** — the copy matches the original.",
 			"## The -4 Plot Twist\n\n"
@@ -105,7 +107,7 @@ B.list = {
 				.. "- **m**: a mirror plane.\n"
 				.. "- **-1**: an inversion centre, sending (x, y, z) to (-x, -y, -z).\n"
 				.. "- **-3, -4, -6**: rotoinversion (rotate by 360/n degrees, then invert). Note that -2 is the same as m.\n"
-				.. "- **/** : 'with a mirror perpendicular to', as in **2/m**.",
+				.. "- **/**: 'with a mirror perpendicular to', as in **2/m**.",
 			"## Counting the Families\n\n"
 				.. "In three dimensions, exactly **32 crystallographic point groups** (crystal classes) can "
 				.. "coexist with a periodic lattice. On the cubic block grid of crystalminer, **25** of those "
@@ -118,7 +120,7 @@ B.list = {
 				.. "- **/byhand** turns off automatic copying so you can place every image yourself.\n"
 				.. "- **/whatsymmetry** computes the exact 3D point group of whatever cluster you built.\n"
 				.. "- **/elements** toggles glowing symmetry markers (lenses for 2-fold, triangles for 3-fold, "
-				.. "squares for 4-fold, blue sheets for mirrors, white discs for -1).\n"
+				.. "squares for 4-fold, purple square-with-lens for -4, blue sheets for mirrors, white discs for -1).\n"
 				.. "- **/explain** reopens the guide for your current room or world.",
 		},
 	},
@@ -130,30 +132,22 @@ B.list = {
 		location = "Gallery 2",
 		pages = {
 			"## 1669 to 1891: Angles Before Atoms\n\n"
-				.. "Long before anyone could see an atom, crystallographers had already deduced the complete "
-				.. "geometry of crystal symmetry purely from flat faces and stubbornly constant angles:\n"
-				.. "- **1669, Nicolas Steno**: quartz faces may grow fat or skinny, yet the angles between "
-				.. "matching faces never budge.\n"
-				.. "- **1784, René-Just Haüy**: stacking identical little building blocks explains cleavage.\n"
-				.. "- **1830, Johann Hessel**: proved only **32** point groups fit crystals.\n"
-				.. "- **1848, Auguste Bravais**: proved there are exactly **14** 3D lattices.\n"
-				.. "- **1891, Fedorov & Schoenflies**: independently enumerated all **230** space groups.",
+				.. "Long before anyone saw an atom, crystal detectives cracked the math from flat faces alone:\n"
+				.. "- **1669, Steno**: fat quartz or skinny quartz, matching face angles never budge.\n"
+				.. "- **1784, Haüy**: dropped a friend's prized calcite (~1781), blamed tiny stacked blocks, and invented the unit cell!\n"
+				.. "- **1830, Hessel**: proved only **32** point groups exist (then waited decades to be noticed).\n"
+				.. "- **1848, Bravais**: counted all **14** 3D lattices.\n"
+				.. "- **1891, Fedorov & Schoenflies**: capped space groups at **230** — leaving Shelf 231 empty.",
 			"## 1912 to 1964: X-Rays Turn the Lights On\n\n"
-				.. "- **1912, Max von Laue** (with Friedrich and Knipping) fired X-rays through a crystal and "
-				.. "captured crisp diffraction spots — proving both that X-rays are waves and that crystals are "
-				.. "periodic atomic arrays.\n"
-				.. "- **1913, W. H. & W. L. Bragg** solved the first atomic structures, including NaCl and diamond.\n"
-				.. "- **1935**: the first International Tables standardized Hermann-Mauguin symbols.\n"
-				.. "- **1953**: X-ray diffraction of DNA (including Photo 51 by Rosalind Franklin and Raymond Gosling) "
-				.. "helped reveal the helical double strand.\n"
-				.. "- **1964, Dorothy Crowfoot Hodgkin**: Nobel Prize for solving penicillin and vitamin B12.",
+				.. "- **1912, Max von Laue** (with Friedrich & Knipping) aimed X-rays through a crystal and caught sharp spots — proving X-rays are waves and crystals are atomic grids.\n"
+				.. "- **1913, W. H. & W. L. Bragg**: 22-year-old Lawrence solved table salt (no 'NaCl molecules'!) and diamond with his father.\n"
+				.. "- **1935**: the first International Tables unified Hermann-Mauguin symbols.\n"
+				.. "- **1953**: DNA diffraction (including Photo 51 by Rosalind Franklin & Raymond Gosling) revealed the double helix.\n"
+				.. "- **1964, Dorothy Hodgkin**: Nobel Prize for penicillin and vitamin B12.",
 			"## 1982 to 2014: Breaking the Oldest Rule\n\n"
-				.. "- **1982, Dan Shechtman** recorded a sharp 10-fold electron diffraction pattern from an "
-				.. "aluminium-manganese alloy — revealing 5-fold rotational symmetry in an **ordered but "
-				.. "non-periodic** solid: a **quasicrystal** (Nobel Prize in Chemistry, 2011).\n"
-				.. "- **2014**: UNESCO celebrated the International Year of Crystallography, a full century "
-				.. "after Laue and the Braggs opened the atomic world.\n\n"
-				.. "Walk north along the Gallery 2 carpet to see every panel paired with its own diagram.",
+				.. "- **1982, Dan Shechtman** caught sharp 10-fold spots from an alloy with 5-fold order — an **ordered** yet **non-periodic** **quasicrystal**. Critics scoffed ('only quasi-scientists!'), until experiments proved him right (2011 Nobel Prize).\n"
+				.. "- **2014**: UNESCO marked the International Year of Crystallography, a century after Laue and the Braggs opened the atomic world.\n\n"
+				.. "Stroll north along Gallery 2 to see every milestone paired with its own diagram.",
 		},
 	},
 	{
@@ -210,20 +204,19 @@ B.list = {
 				.. "- **Impossible Room (1)**: why periodic lattices forbid 5-fold turns and cubic grids drop 6-fold.",
 			"## Tier 4: Lattices, Tiles, Free Lab & One Mystery\n\n"
 				.. "- **Screws & Glides**: Screw Hall (P2_1), Glide Hall (Pa), and Spiral Tower (P4_1 — a handed "
-				.. "4-step helix analogous to quartz's 3_1/3_2 screws and matched in proteins like lysozyme, P4_3 2_1 2).\n"
-				.. "- **Floor Tilings**: Mirror Tiles (pmm), Glide Tiles (pgg), Pinwheel Tiles (p4), Weave Tiles (p4g).\n"
-				.. "- **Free Lab (1)**: dial in any grid-compatible symmetry with /symmetry <symbol>.\n"
-				.. "- **Mystery Lab (?)**: its point group is strictly classified! Place a lopsided shape away "
-				.. "from the centre, count the copies, deduce the axes and mirrors, and check your answer via "
-				.. "/quiz (then use /whatsymmetry afterward to verify your builds!).",
+				.. "4-step helix akin to quartz's 3_1/3_2 screws and protein lysozyme).\n"
+				.. "- **Tile Gardens**: Mirror Tiles (pmm), Glide Tiles (pgg), Pinwheel Tiles (p4), and Weave Tiles (p4g).\n"
+				.. "- **Free Lab (1)**: dial any grid-compatible group with /symmetry <symbol>.\n"
+				.. "- **Mystery Lab (?)**: strictly classified! Build a lopsided shape off-centre, count copies, "
+				.. "spot axes and mirrors, and check via /quiz (use /whatsymmetry afterward to verify builds!).",
 		},
 	},
 	{
 		id = "space_groups_230",
 		title = "Why 230 — and Why Shelf 231 Is Empty",
 		subtitle = "A complete census of three-dimensional crystal symmetries",
-		author = "Archivist Clara, Royal Crystallographic Library",
-		location = "Royal Library (Ground Floor) & Translation Hall",
+		author = "Archivist Clara",
+		location = "Royal Library (1F) & Translation Hall",
 		pages = {
 			"## The Pyramid of Crystal Counts\n\n"
 				.. "Tourists in the South Park occasionally ask where to find Space Group #231. Save them the "
@@ -245,8 +238,8 @@ B.list = {
 				.. "inversions) — the **Sohncke groups**, where chiral molecules like proteins and sugars can "
 				.. "crystallize.\n\n"
 				.. "Within those 65 sit **11 enantiomorphic pairs** of opposite-handed screw groups, such as "
-				.. "P4_1 with P4_3 and quartz's P3_1 2 1 with P3_2 2 1. Counted up to mirror reflection, there "
-				.. "are 219 affine types; distinguishing left- from right-handed crystals gives the famous **230**.",
+				.. "P4_1 with P4_3 and quartz's P3_1 2 1 with P3_2 2 1. If mirror twins count as one family, "
+				.. "there are **219 affine types**; keeping left- and right-handed crystals distinct gives the famous **230**.",
 		},
 	},
 	{
@@ -254,7 +247,7 @@ B.list = {
 		title = "The Tragedy of the Regular Pentagon",
 		subtitle = "Why periodic crystals ban 5-fold symmetry",
 		author = "Royal Library Geometry Desk",
-		location = "Royal Library (Ground Floor) & Impossible Room",
+		location = "Royal Library (1F) & Impossible Room",
 		pages = {
 			"## The Tile Layer's Lament\n\n"
 				.. "Try paving your kitchen floor with identical regular pentagons without leaving gaps or "
@@ -284,7 +277,7 @@ B.list = {
 		title = "Bragg's Law at the Dinner Table",
 		subtitle = "How a father and his 22-year-old son read atoms",
 		author = "Bragg Pool & Library Archive",
-		location = "Royal Library (Ground Floor)",
+		location = "Royal Library (1F)",
 		pages = {
 			"## The Simplest Formula in X-Ray Science\n\n"
 				.. "In 1912, Max von Laue's diffraction photographs electrified physics, yet interpreting the "
@@ -300,13 +293,14 @@ B.list = {
 				.. "rock salt (NaCl), startling chemists who expected isolated 'NaCl molecules' inside the salt "
 				.. "crystal: instead, every Na ion sat surrounded symmetrically by 6 Cl ions!\n\n"
 				.. "Soon after, they solved diamond's tetrahedral carbon network. In 1915 father and son shared "
-				.. "the Nobel Prize in Physics — Lawrence remains the youngest science laureate in history.",
+				.. "the Nobel Prize in Physics — Lawrence (at age 25) remains the youngest science laureate in history.",
 			"## Standing by the Reflecting Pool\n\n"
 				.. "Out in South Park, the Bragg Reflecting Pool honours their equation in marble and water. "
 				.. "Visible light ripples nicely on its surface, though its wavelength (4,000 to 7,000 Å) is "
 				.. "thousands of times too wide to satisfy Bragg's law for atomic planes ~2 Å apart.\n\n"
-				.. "When you visit the X-Ray Diffraction Observatory to the east, look up at the dome skylight "
-				.. "inspired by a real Laue spot pattern.",
+				.. "Try the interactive **Bragg's Law Lab** chalkboard beside the pool to tune diffraction peaks "
+				.. "yourself, or visit the east X-Ray Observatory to run the **Observatory Diffractometer** "
+				.. "beneath its Laue-spot skylight!",
 		},
 	},
 	{
@@ -314,28 +308,28 @@ B.list = {
 		title = "Five Symmetry Riddles to Argue Over Coffee",
 		subtitle = "Brain-teasers for Free Lab builders",
 		author = "Café Lattice Napkin Collection",
-		location = "Royal Library (Ground Floor) & Free Lab",
+		location = "Royal Library (1F) & Free Lab",
 		pages = {
 			"## Riddle 1: The Sneaky Bathroom Mirror\n\n"
-				.. "Q: Why does a flat mirror seem to swap left and right, yet leave your head at the top and "
+				.. "**Q:** Why does a flat mirror seem to swap left and right, yet leave your head at the top and "
 				.. "your feet at the bottom?\n\n"
-				.. "A: It does NOT swap left and right! A mirror strictly reverses **front and back** along the "
+				.. "**A:** It does NOT swap left and right! A mirror strictly reverses **front and back** along the "
 				.. "direction perpendicular to the glass. Your east hand stays east and your head stays up; it "
 				.. "is our habit of mentally spinning ourselves around to stand inside the mirror that makes "
 				.. "left and right appear traded.",
 			"## Riddle 2 & 3: Hidden Freebies\n\n"
-				.. "Q2: Stand between two mirror walls meeting at 90 degrees (like Twin Mirrors, mm2). What "
+				.. "**Q2:** Stand between two mirror walls meeting at 90 degrees (like Twin Mirrors, mm2). What "
 				.. "third symmetry operation sneaks in for free?\n"
-				.. "A2: A **2-fold rotation** (180 degrees) around the line where the two mirrors meet! Two "
+				.. "**A2:** A **2-fold rotation** (180 degrees) around the line where the two mirrors meet! Two "
 				.. "reflections compose into a rotation by twice the angle between the planes.\n\n"
-				.. "Q3: Combine a 2-fold axis with a mirror perpendicular to it (2/m). What arrives uninvited?\n"
-				.. "A3: An **inversion centre (-1)** right where the axis pierces the mirror!",
+				.. "**Q3:** Combine a 2-fold axis with a mirror perpendicular to it (2/m). What arrives uninvited?\n"
+				.. "**A3:** An **inversion centre (-1)** right where the axis pierces the mirror!",
 			"## Riddle 4 & 5: Achiral Without Mirrors, Chiral With Three Axes\n\n"
-				.. "Q4: Can a 3D sculpture have NO mirror plane and NO inversion centre, yet still be achiral?\n"
-				.. "A4: YES! Rotoinversion **-4** (see our sculpture in Gallery 1) maps the sculpture onto its "
+				.. "**Q4:** Can a 3D sculpture have NO mirror plane and NO inversion centre, yet still be achiral?\n"
+				.. "**A4:** YES! Rotoinversion **-4** (see our sculpture in Gallery 1) maps the sculpture onto its "
 				.. "own mirror image in a single combined turn-and-invert move.\n\n"
-				.. "Q5: Does **222** (three perpendicular 2-fold axes, Portal Hall) create an inversion centre?\n"
-				.. "A5: NO! Combining proper rotations ONLY ever produces proper rotations, so 222 is purely "
+				.. "**Q5:** Does **222** (three perpendicular 2-fold axes, Portal Hall) create an inversion centre?\n"
+				.. "**A5:** NO! Combining proper rotations ONLY ever produces proper rotations, so 222 is purely "
 				.. "chiral. Test all five riddles in the Free Lab with /whatsymmetry!",
 		},
 	},
@@ -360,14 +354,13 @@ B.list = {
 				.. "Because real atoms are only a few angstroms wide, billions of tiny steps vanish to the "
 				.. "human eye, producing razor-sharp flat faces at fixed rational angles.",
 			"## Calcite (-3m) vs Dolomite (-3)\n\n"
-				.. "Modern crystallography replaced Haüy's solid bricks with a **periodic lattice plus a motif** "
-				.. "of atoms, which even explains subtle symmetry cousins.\n\n"
-				.. "Calcite (CaCO3) crystallizes in space group **R-3c** (macroscopic point group **-3m**): "
-				.. "at the atomic scale it has no pure vertical mirrors, only **c-glide planes** (reflect "
-				.. "plus shift by c/2) that project into macroscopic -3m mirrors. Replace every second "
-				.. "calcium layer with ordered magnesium to get **dolomite** (CaMg(CO3)2, **R-3**), and "
-				.. "those alternating Ca/Mg layers break the c-glide planes (while rotated carbonate groups "
-				.. "remove the perpendicular 2-fold axes), lowering dolomite to point group **-3**!",
+				.. "Modern science replaced Haüy's bricks with a **periodic lattice plus an atomic motif**.\n\n"
+				.. "**Calcite** (CaCO3) crystallizes in space group **R-3c** (macroscopic point group **-3m**). "
+				.. "At the atomic scale it has no pure vertical mirrors — only **c-glide planes** (reflect plus "
+				.. "half-cell shift) that project into macroscopic mirrors.\n\n"
+				.. "Replace every second calcium layer with ordered magnesium to form **dolomite** "
+				.. "(CaMg(CO3)2, **R-3**): alternating Ca/Mg layers break those c-glide planes (and rotated "
+				.. "carbonates remove the sideways 2-fold axes), lowering dolomite to **-3**!",
 		},
 	},
 	{
@@ -405,7 +398,7 @@ B.list = {
 		id = "xray_invisible_atoms",
 		title = "Seeing Invisible Atoms with X-Rays",
 		subtitle = "Why your eyes cannot spot a unit cell",
-		author = "Astronomer Astrid, Diffraction Observatory",
+		author = "Astronomer Astrid",
 		location = "X-Ray Diffraction Observatory",
 		pages = {
 			"## Picking the Right Ruler\n\n"
@@ -419,8 +412,8 @@ B.list = {
 				.. "When Max von Laue's team directed white X-rays through copper sulfate and zinc blende in "
 				.. "1912, the photographic plate caught a symmetric constellation of dots — a **Laue pattern**.\n\n"
 				.. "The geometry of the spot positions reveals the size, shape, and symmetry of the repeating "
-				.. "unit cell (a reciprocal-space fingerprint!), while the **brightness** of each spot encodes "
-				.. "where the atoms sit inside the cell.",
+				.. "unit cell — a reciprocal-space fingerprint where wider atom spacing makes tighter spots — "
+				.. "while each spot's **brightness** encodes where the atoms sit inside the cell.",
 			"## From Spots to Molecules of Life\n\n"
 				.. "To turn diffraction intensities back into a 3D map of electron density, crystallographers "
 				.. "use a mathematical lens called a **Fourier transform** — after solving the subtle 'phase "
@@ -434,7 +427,7 @@ B.list = {
 		title = "A Field Guide to Real Crystal Habits",
 		subtitle = "From fool's gold cubes to handed quartz spirals",
 		author = "Promenade Naturalist Notes",
-		location = "North Promenade & Symmetry Amphitheatre",
+		location = "North Promenade & Amphitheatre",
 		pages = {
 			"## Habit vs Symmetry\n\n"
 				.. "Why does fluorite (CaF2, space group Fm-3m) grow as crisp cubes in one mine and glowing "
@@ -620,25 +613,25 @@ local function wrap_button_label(text, max_chars)
 	if utf8_len(text) <= max_chars then return text end
 	local words = {}
 	for w in text:gmatch("%S+") do words[#words + 1] = w end
-	local line1, line2 = {}, {}
-	local target = math.floor(utf8_len(text) / 2)
-	local cur = 0
-	for _, w in ipairs(words) do
-		local wl = utf8_len(w)
-		local sep = #line1 == 0 and 0 or 1
-		if #line1 == 0 or (#line2 == 0 and cur + sep + wl <= max_chars and cur < target) then
-			line1[#line1 + 1] = w
-			cur = cur + sep + wl
-		else
-			line2[#line2 + 1] = w
+	local n = #words
+	if n < 2 then return text end
+	local best_s1, best_s2, best_score
+	for k = 1, n - 1 do
+		local s1 = table.concat(words, " ", 1, k)
+		local s2 = table.concat(words, " ", k + 1, n)
+		local l1, l2 = utf8_len(s1), utf8_len(s2)
+		local fits = (l1 <= max_chars and l2 <= max_chars) and 0 or 1
+		local orphan = (n >= 3 and (n - k == 1 or k == 1)) and 1 or 0
+		local score = fits * 100000 + orphan * 10000 + math.abs(l1 - l2) * 100 + math.max(l1, l2)
+		if not best_score or score < best_score then
+			best_score, best_s1, best_s2 = score, s1, s2
 		end
 	end
-	if #line2 == 0 then return table.concat(line1, " ") end
-	return table.concat(line1, " ") .. "\n" .. table.concat(line2, " ")
+	return best_s1 .. "\n" .. best_s2
 end
 
 local function ht_escape(text)
-	return B.formspec_escape((tostring(text or ""):gsub("\\", "\\\\"):gsub("<", "\\<")))
+	return B.formspec_escape((tostring(text or ""):gsub("\\", "\\\\"):gsub("<", "\\<"):gsub(">", "\\>")))
 end
 
 local function format_page_hypertext(page_text)
@@ -652,7 +645,9 @@ local function format_page_hypertext(page_text)
 		if h2 or h1 then
 			out[#out + 1] = "<style size=19 color=" .. UI.INFO_TEXT .. "><b>" .. ht_escape(h2 or h1) .. "</b></style>"
 		else
-			local rich = ht_escape(line):gsub("%*%*(.-)%*%*", "<b>%1</b>"):gsub("%*(%S[^%*]-%S)%*", "<i>%1</i>")
+			local bullet = line:match("^%-%s+(.+)$")
+			local body = bullet and ("• " .. bullet) or line
+			local rich = ht_escape(body):gsub("%*%*(.-)%*%*", "<b>%1</b>"):gsub("%*(%S[^%*]-%S)%*", "<i>%1</i>")
 			out[#out + 1] = rich
 		end
 	end
@@ -724,12 +719,12 @@ function B.book_formspec(book_id, page, opts)
 			title_color = UI.ACCENT.library, title_size = 19, sub_size = 13, sub_raw = true,
 			close_name = "close", hdr_id = "book_hdr",
 		}),
-		"box[0.35,1.65;14.90,0.62;" .. UI.PANEL .. "]",
-		"hypertext[0.55,1.74;10.25,0.48;book_meta;<global size=12 color=" .. UI.SUB .. ">" .. meta_left .. "]",
+		"box[0.35,1.65;14.90,0.74;" .. UI.PANEL .. "]",
+		"hypertext[0.55,1.72;10.25,0.62;book_meta;<global size=12 color=" .. UI.SUB .. ">" .. meta_left .. "]",
 		"hypertext[10.95,1.74;4.10,0.44;book_pass;<global halign=right size=12 color=" .. UI.OK_TEXT .. "><b>"
 			.. ht_escape(passport) .. "</b>]",
-		"box[0.35,2.40;14.90,6.54;" .. UI.WELL .. "]",
-		"hypertext[0.65,2.60;14.30,6.14;book_body;" .. format_page_hypertext(book.pages[p]) .. "]",
+		"box[0.35,2.50;14.90,6.44;" .. UI.WELL .. "]",
+		"hypertext[0.65,2.66;14.30,6.12;book_body;" .. format_page_hypertext(book.pages[p]) .. "]",
 		"hypertext[5.05,9.38;5.50,0.48;page_num;<global halign=center size=14 color=" .. UI.SUB .. "><b>"
 			.. ht_escape("Page " .. p .. " of " .. total) .. "</b>]",
 	}

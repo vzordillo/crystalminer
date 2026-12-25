@@ -717,4 +717,59 @@ T.run("mocked Luanti runtime: npc.lua spawns 37 immortal NPCs, rotates lines, sw
 	if not ok_run then error(err_run) end
 end)
 
+T.run("Round 2 regressions: all 37 NPCs human voice, chirality/science accuracy, length bounds & zero dev leaks", function()
+	for _, npc in ipairs(Roster.list) do
+		T.eq(npc.lines[1]:match("^Welcome"), nil, npc.id .. " L1 must not use repetitive 'Welcome...' template")
+		T.eq(npc.infotext:find("Cafe Lattice", 1, true), nil, npc.id .. " infotext uses accented Café Lattice")
+		T.eq(npc.location:find("Cafe Lattice", 1, true), nil, npc.id .. " location uses accented Café Lattice")
+		for i, line in ipairs(npc.lines) do
+			T.ok(#line <= 230, string.format("%s L%d too long (%d chars > 230)", npc.id, i, #line))
+			T.eq(line:lower():find("below", 1, true), nil, npc.id .. " L" .. i .. " must avoid Web-broken 'below' CTA")
+			T.eq(line:lower():find("pull lever", 1, true), nil, npc.id .. " L" .. i .. " must say punch, not pull lever")
+			T.eq(line:lower():find("pulling all four", 1, true), nil, npc.id .. " L" .. i .. " must say punching, not pulling")
+			T.eq(line:find("Cafe Lattice", 1, true), nil, npc.id .. " L" .. i .. " uses accented Café Lattice")
+			for _, leak in ipairs({ "S.detect", "tools/ai_bridge.py", "23-by-23", "160-block", "(480, 480)" }) do
+				T.eq(line:find(leak, 1, true), nil, npc.id .. " L" .. i .. " must not leak dev string: " .. leak)
+			end
+		end
+	end
+
+	-- 3D chirality accuracy: Sam recommends non-planar 3D corner + punch; Leo explains 3D flip / upward block.
+	local sam_l3 = Roster.by_id("phd_student_sam").lines[3]
+	T.eq(sam_l3:find("L-shape", 1, true), nil, "phd_student_sam L3 omits planar L-shape")
+	T.ok(sam_l3:find("3D corner", 1, true) ~= nil and sam_l3:find("three unequal arms", 1, true) ~= nil
+		and sam_l3:find("punch lever M", 1, true) ~= nil, "phd_student_sam L3 specifies non-planar 3D corner and punch")
+	local leo_l4 = Roster.by_id("mirror_leo").lines[4]
+	T.ok(leo_l4:find("3D", 1, true) ~= nil and leo_l4:find("upward block", 1, true) ~= nil,
+		"mirror_leo L4 explains 3D flip and upward block for chirality")
+
+	-- Scientific accuracy: visitor_8, astronomer_astrid, clockmaker_horatio.
+	local v8_l3 = Roster.by_id("visitor_8").lines[3]
+	T.ok(v8_l3:find("space groups and atomic motifs differ", 1, true) ~= nil, "visitor_8 L3 distinguishes motifs & space groups")
+	T.eq(v8_l3:find("lattices differ", 1, true), nil, "visitor_8 L3 does not claim Cu and NaCl have different Bravais lattices")
+	local astrid_l4 = Roster.by_id("astronomer_astrid").lines[4]
+	T.ok(astrid_l4:find("3D Laue class -3m has only a 3-fold axis", 1, true) ~= nil,
+		"astronomer_astrid L4 states exact 3D Laue class -3m with 3-fold axis")
+	local horatio_l1 = Roster.by_id("clockmaker_horatio").lines[1]
+	T.ok(horatio_l1:find("octagonal prism", 1, true) ~= nil and horatio_l1:find("octahedral spire finial", 1, true) ~= nil
+		and horatio_l1:find("m-3m", 1, true) ~= nil,
+		"clockmaker_horatio L1 aligns with Clock Tower octagonal prism + octahedral spire finial")
+
+	-- Refreshed character voices: visitor_4, shopkeeper_toby, dr_lin, miner_pip, master_kaito.
+	T.ok(Roster.by_id("visitor_4").lines[2]:find("Even offline, Prism answers", 1, true) ~= nil,
+		"visitor_4 L2 reflects offline Prism answers")
+	T.eq(Roster.by_id("shopkeeper_toby").lines[4]:find("crystallographic restriction", 1, true), nil,
+		"shopkeeper_toby L4 glosses 5-fold tile restriction plainly")
+	T.ok(Roster.by_id("dr_lin").lines[1]:find("racetrack for electrons", 1, true) ~= nil,
+		"dr_lin L1 opens with plain-English synchrotron hook")
+	T.ok(Roster.by_id("miner_pip").lines[2]:find("curved, glassy", 1, true) ~= nil,
+		"miner_pip L2 glosses conchoidal fracture in plain English")
+	local kaito_all = table.concat(Roster.by_id("master_kaito").lines, "\n")
+	T.ok(kaito_all:find("goniometer", 1, true) ~= nil and kaito_all:find("polishing", 1, true) ~= nil
+		and kaito_all:find("cleavage", 1, true) ~= nil,
+		"master_kaito speaks in a distinct lapidary voice")
+	T.eq(kaito_all:find("pyrite", 1, true), nil, "master_kaito does not recycle pyrite striation lines")
+	T.eq(kaito_all:find("dolomite", 1, true), nil, "master_kaito does not recycle calcite/dolomite lines")
+end)
+
 T.finish()

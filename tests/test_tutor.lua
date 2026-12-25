@@ -987,4 +987,51 @@ T.run("Stage 3B regressions: offline routing, boundary-aware symbols, history su
 		"raw 4/m probe matches raw 422 identically")
 end)
 
+T.run("Round 2 regressions: anthropic_config trims api_key, rejects control chars, and prompts standardize Café Lattice", function()
+	-- Leading/trailing whitespace is trimmed across all three Anthropic key sources.
+	local cfg, off = Tutor.config(settings({
+		["crystalminer.tutor_provider"] = "anthropic",
+		["crystalminer.anthropic_api_key"] = "  sk-ant-trimmed  \n",
+	}), no_env)
+	T.eq(off, nil, "trimmed anthropic_api_key succeeds")
+	T.eq(cfg.api_key, "sk-ant-trimmed", "anthropic_api_key whitespace trimmed")
+
+	-- Whitespace-only setting falls through to ANTHROPIC_API_KEY, then tutor_api_key, else off.
+	cfg, off = Tutor.config(settings({
+		["crystalminer.tutor_provider"] = "anthropic",
+		["crystalminer.anthropic_api_key"] = "   \t  ",
+	}), env({ ANTHROPIC_API_KEY = "  env-ant-key  " }))
+	T.eq(off, nil, "whitespace-only setting falls through to trimmed ANTHROPIC_API_KEY")
+	T.eq(cfg.api_key, "env-ant-key")
+
+	cfg, off = Tutor.config(settings({
+		["crystalminer.tutor_provider"] = "anthropic",
+		["crystalminer.anthropic_api_key"] = "   ",
+		["crystalminer.tutor_api_key"] = "  shared-ant-key ",
+	}), no_env)
+	T.eq(off, nil, "falls through to trimmed tutor_api_key")
+	T.eq(cfg.api_key, "shared-ant-key")
+
+	cfg, off = Tutor.config(settings({
+		["crystalminer.tutor_provider"] = "anthropic",
+		["crystalminer.anthropic_api_key"] = "   ",
+	}), no_env)
+	T.eq(off, "no API key set", "whitespace-only key reports no API key set")
+	T.eq(cfg.api_key, nil, "empty anthropic key sets cfg.api_key = nil")
+
+	-- Embedded control characters (header injection / NUL) are rejected just like openai_config.
+	for _, bad_key in ipairs({ "sk-ant\nX-Inject: 1", "sk-ant\r\nEvil: yes", "sk-ant\0zero", "sk-ant\tkey" }) do
+		local _, why = Tutor.config(settings({
+			["crystalminer.tutor_provider"] = "anthropic",
+			["crystalminer.anthropic_api_key"] = bad_key,
+		}), no_env)
+		T.ok(why and why:find("control", 1, true) ~= nil, "rejects control char in anthropic key: " .. tostring(why))
+	end
+
+	-- Persona prompts standardize accented Café Lattice.
+	local barista_prompt = Tutor.persona_system_prompt("barista", false)
+	T.ok(barista_prompt:find("Café Lattice", 1, true) ~= nil, "barista prompt uses Café Lattice")
+	T.eq(barista_prompt:find("Cafe Lattice", 1, true), nil, "barista prompt omits unaccented Cafe Lattice")
+end)
+
 T.finish()

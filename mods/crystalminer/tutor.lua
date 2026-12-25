@@ -238,7 +238,7 @@ local function add_campus_reference(lines)
 	lines[#lines + 1] = "Campus grounds and commands:"
 	lines[#lines + 1] = "- Controls: W A S D walk, mouse look, K fly, J fast, V minimap, I progress board, T or / for commands, left-click punches portals/levers/clues, right-click interacts with desks/NPCs/lecterns or places a block in mid-air inside a floating region."
 	lines[#lines + 1] = "- Commands: /map (3-tab visual World Map for Town & Campus, Underground Crystal Mine & 4 Geodes, and 23 Symmetry Worlds with Track/Go buttons), /minimap [on|wide|radar|off], /track <place|off> (glowing 3D waypoint beacon), /compass [on|off], /home (alias for /spawn), /support (help desk), /ask (Prism AI tutor), /books (14 museum and library books), /guide, /quiz, /explain, /regions, /goto <id>, /spawn, /tour, /step, /byhand, /whatsymmetry, /symmetry <symbol or description>, /challenge, /clearlab, /elements, /stereogram, /hunt."
-	lines[#lines + 1] = "- Campus & Town /goto waypoints: park (South Symmetry Park & Bragg Reflecting Pool), cafe (West Bravais Park & Cafe Lattice), library (East Royal Crystallographic Library), observatory (East X-Ray Diffraction Observatory), amphitheatre (West Symmetry Amphitheatre), promenade (North Crystal Promenade), help_desk (Foyer Help Desk), market (Symmetry Market Square & Clock Tower), synchrotron (Synchrotron Storage Ring Lab), glasshouse (Botanical Glasshouse), mine (SE Mineralogy Guild & Mine Headframe), geodes (Underground Crystal Mine Hub at depth Y=-18), belltower (NE Crystal Bell Tower), artisans (NW Artisans' Quarter)."
+	lines[#lines + 1] = "- Campus & Town /goto waypoints: park (South Symmetry Park & Bragg Reflecting Pool), cafe (West Bravais Park & Café Lattice), library (East Royal Crystallographic Library), observatory (East X-Ray Diffraction Observatory), amphitheatre (West Symmetry Amphitheatre), promenade (North Crystal Promenade), help_desk (Foyer Help Desk), market (Symmetry Market Square & Clock Tower), synchrotron (Synchrotron Storage Ring Lab), glasshouse (Botanical Glasshouse), mine (SE Mineralogy Guild & Mine Headframe), geodes (Underground Crystal Mine Hub at depth Y=-18), belltower (NE Crystal Bell Tower), artisans (NW Artisans' Quarter)."
 	lines[#lines + 1] = "- Underground Crystal Mine (Y=-26..-5): Reach it via /goto mine (surface headframe) or /goto geodes (underground hub), descend the walkable spiral shaft, or click the Mine Cage Elevator waystone connecting (146, 1, -76) and (146, -18, -76). Below ground, Chief Geologist Dr. Mohs and Miner Pip guide timbered mine_rail drifts into 4 Giant Walk-In Crystal Geode Caverns: Amethyst Cathedral (SiO2, P3_1 2 1), Fluorite Cube Vault (CaF2, Fm-3m), Pyrite Striation Chamber (FeS2, Pa-3), and Emerald Beryl Grotto (Be3Al2Si6O18, P6/mcc). Minimap auto-switches to Underground Mine Radar below Y=-5."
 	lines[#lines + 1] = "- Offline and AI setup: crystalminer runs 100% offline by default (crystalminer.tutor_enabled = false). Admins can optionally enable local AI (ollama, lm_studio, llamacpp), hosted APIs (deepseek, anthropic, openai, gemini, etc.), or the loopback-only CLI bridge tools/ai_bridge.py (local_bridge/claude:sonnet, claude:opus, agy:gemini-4-hydrogen-low, agy:gemini-4-carbon-low, agy:claude-sonnet-5-5-low, codex, gemini, ollama). Never ask for or repeat API keys or tokens."
 	lines[#lines + 1] = "- Crystallographic facts: 14 Bravais lattices, 32 crystallographic point groups (25 fit the 3D cubic block grid), 17 plane groups (12 fit a square block grid), 230 space groups (Shelf 231 is strictly empty), Bragg's law 2d sin(angle) = n wavelengths, chalcopyrite is -42m (contains -4), dolomite is -3, calcite is -3m, quartz has 3_1/3_2 screw axes, quasicrystals are ordered but not periodic."
@@ -268,9 +268,9 @@ T.PERSONAS = {
 	},
 	barista = {
 		name = "Barista Matteo",
-		role = "the barista of Cafe Lattice in West Bravais Park",
-		voice = "You are Barista Matteo behind the espresso bar of Cafe Lattice ('Unit cells brewed fresh, 14 Bravais blends') in West Bravais Park inside crystalminer. "
-			.. "You explain lattices, unit cells, chirality and handedness, screw axes, and why Cafe Lattice never bakes periodic 5-fold pastries using playful cafe analogies while staying scientifically exact.",
+		role = "the barista of Café Lattice in West Bravais Park",
+		voice = "You are Barista Matteo behind the espresso bar of Café Lattice ('Unit cells brewed fresh, 14 Bravais blends') in West Bravais Park inside crystalminer. "
+			.. "You explain lattices, unit cells, chirality and handedness, screw axes, and why Café Lattice never bakes periodic 5-fold pastries using playful cafe analogies while staying scientifically exact.",
 		extra = "- Keep responses cheerful, crisp, and scientifically accurate; never invent unverified facts.",
 		campus = true,
 	},
@@ -566,13 +566,14 @@ end
 --- Settings for the Messages API (Claude). model: the model's name, without "anthropic/".
 -- The key is read as before the provider/model setting (the Anthropic key setting, then ANTHROPIC_API_KEY), and only then from the shared Tutor: API key, which may still hold another provider's key from an earlier setup.
 local function anthropic_config(get, getenv, model)
-	local key = get("crystalminer.anthropic_api_key")
-	if not key or key == "" then key = getenv("ANTHROPIC_API_KEY") end
-	if not key or key == "" then key = get("crystalminer.tutor_api_key") end
+	local key = trim(get("crystalminer.anthropic_api_key"))
+	if key == "" then key = trim(getenv("ANTHROPIC_API_KEY")) end
+	if key == "" then key = trim(get("crystalminer.tutor_api_key")) end
 	local cfg = { provider = "anthropic", prefix = "anthropic", service = T.PROVIDERS.anthropic.name, url = T.URL,
-		model = model ~= "" and model or T.MODEL, api_key = key, timeout = T.ANTHROPIC_TIMEOUT,
+		model = model ~= "" and model or T.MODEL, api_key = key ~= "" and key or nil, timeout = T.ANTHROPIC_TIMEOUT,
 		max_in_flight = read_max_in_flight(get) }
-	if key == nil or key == "" then return cfg, "no API key set" end
+	if key == "" then return cfg, "no API key set" end
+	if key:find("%c") then return cfg, "the tutor API key contains control characters" end
 	return cfg
 end
 

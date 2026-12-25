@@ -49,7 +49,7 @@ SP.MUSEUM_WAYPOINTS = {
 
 SP.CAMPUS_WAYPOINTS = {
 	{ id = "park", label = "South Park & Pool" },
-	{ id = "cafe", label = "Cafe Lattice" },
+	{ id = "cafe", label = "Café Lattice" },
 	{ id = "library", label = "Royal Library" },
 	{ id = "observatory", label = "X-Ray Observatory" },
 	{ id = "amphitheatre", label = "Amphitheatre" },
@@ -95,7 +95,7 @@ SP.PERSONA_META = {
 	},
 	barista = {
 		name = "Barista Matteo",
-		title = "Cafe Lattice (West Bravais Park)",
+		title = "Café Lattice (West Bravais Park)",
 		accent = UI.ACCENT.cafe,
 		portrait = "crystalminer_npc_barista_front.png",
 		action = { label = "Open 14 Bravais Espresso Menu", fn = "open_cafe_menu" },
@@ -302,7 +302,7 @@ SP.OFFLINE_RULES = {
 		{
 			keys = { "bravais", "14", "lattice", "unit cell", "blend", "coffee", "espresso" },
 			reply = "In 1848 Auguste Bravais proved there are exactly 14 three-dimensional lattices — one for each of "
-				.. "Cafe Lattice's house blends! Stack identical unit cells cleanly in 3D and you have a crystal.",
+				.. "Café Lattice's house blends! Stack identical unit cells cleanly in 3D and you have a crystal.",
 		},
 		{
 			keys = { "salt", "nacl", "diamond", "cscl", "copper", "iron" },
@@ -311,7 +311,7 @@ SP.OFFLINE_RULES = {
 		},
 		{
 			keys = { "riddle", "puzzle", "joke" },
-			reply = "Espresso riddle: Two mirror walls meet at 90 degrees like the corner of Cafe Lattice. Without "
+			reply = "Espresso riddle: Two mirror walls meet at 90 degrees like the corner of Café Lattice. Without "
 				.. "pouring anything extra, what third symmetry appears right along the corner? (A 2-fold half-turn — mm2!)",
 		},
 		{
@@ -327,7 +327,7 @@ SP.OFFLINE_RULES = {
 		},
 		{
 			words = { "hi", "hello", "hey", "ciao", "greetings", "howdy", "buongiorno" },
-			reply = "Ciao! Welcome to Cafe Lattice — pull up a stool! Ask me about our 14 Bravais blends, chirality, "
+			reply = "Ciao! Welcome to Café Lattice — pull up a stool! Ask me about our 14 Bravais blends, chirality, "
 				.. "why we never bake 5-fold croissants, or ask for a symmetry riddle!",
 		},
 		{
@@ -766,7 +766,7 @@ function cm.support_formspec(name)
 		fs[#fs + 1] = "field_close_on_enter[sup_msg;false]"
 		fs[#fs + 1] = UI.style_primary("sup_send")
 		fs[#fs + 1] = "button[13.00,9.20;2.20,0.82;sup_send;Send]"
-		fs[#fs + 1] = "button[15.38,9.20;2.07,0.82;sup_clear;Clear]"
+		fs[#fs + 1] = "button[15.38,9.20;2.07,0.82;sup_clear;New chat]"
 		fs[#fs + 1] = "hypertext[0.55,10.16;16.90,0.52;sup_foot;<global size=12 color=" .. UI.MUTED .. ">"
 			.. esc(online and "Live AI chat active — grounded in crystalminer docs (Mystery Lab spoilers blocked)."
 				or "Chatting offline with instant replies — tap a suggestion above or ask a question!") .. "]"
@@ -870,19 +870,31 @@ end
 
 ---------------------------------------------------------------------------- shared send pipeline
 
+local MAX_CHAT_CHARS = 300
+
+local function check_chat_length(text)
+	if T and type(T.check_length) == "function" then
+		return T.check_length(text)
+	end
+	if utf8_chars(text) > MAX_CHAT_CHARS then
+		return "That is too long for the chat. Please keep it under " .. MAX_CHAT_CHARS .. " characters."
+	end
+	return nil
+end
+
 local function dispatch_chat(name, st, persona_id, speaker_name, form_id, redraw, text)
 	text = (text or ""):gsub("^%s+", ""):gsub("%s+$", "")
 	if text == "" then return redraw(name) end
 	st.notice = nil
+	local too_long = check_chat_length(text)
+	if too_long then
+		st.notice = too_long
+		return redraw(name)
+	end
 	-- Offline mode: zero HTTP requests, instant deterministic reply.
 	if not (tutor and tutor.on and T and http and tutor_cfg) then
 		push_msg(st.msgs, "user", text)
 		push_msg(st.msgs, "assistant", SP.offline_reply(persona_id, text))
-		return redraw(name)
-	end
-	local too_long = T.check_length(text)
-	if too_long then
-		st.notice = too_long
 		return redraw(name)
 	end
 	local ok, busy = T.try_start(tutor.limits, name, tutor.now())

@@ -103,9 +103,9 @@ local RAW_LIST = {
 		zone = "information",
 		infotext = "Information desk: click or punch to ask Prism",
 		lines = {
-			"Welcome to Visitor Information! Ask Prism anything about symmetry or crystals — instant offline notes are always ready.",
-			"Visit Concierge Aura at the Foyer Help Desk or type /support for controls, campus warps, and AI setup.",
-			"Press I for your progress board, or /tour for a ten-minute guided walk through crystalminer.",
+			"Need a crystal clue or a quick map? Ask Prism anything about symmetry or crystals — instant offline notes are always ready!",
+			"Drop by Concierge Aura at the Foyer Help Desk — or type /support — for controls, campus warps, and optional AI setup.",
+			"Press I anytime for your progress board, or run /tour for a relaxed ten-minute guided walk through crystalminer.",
 		},
 	},
 
@@ -129,7 +129,7 @@ local RAW_LIST = {
 		action = { label = "Read Museum Primer", fn = "open_book", arg = "museum_primer" },
 		lines = {
 			"I just came from the Workshop out west — definitely test the Try-it Pad before you head into the galleries!",
-			"Have you browsed The Unit Cell Shop? Toby insists a mole of souvenirs is a bulk discount.",
+			"Have you browsed The Unit Cell Shop? Toby insists a mole of souvenirs counts as a bulk discount.",
 			"Concierge Aura at the east foyer desk can warp you anywhere on campus — or just type /support.",
 		},
 	},
@@ -152,8 +152,8 @@ local RAW_LIST = {
 		action = { label = "Read Symmetry Cheat Sheet", fn = "open_book", arg = "symmetry_cheat_sheet" },
 		lines = {
 			"I'm stumped on Display D! Once you figure out which move made each copy in Gallery 1, type /quiz to unlock the portals.",
-			"I tested a chiral shape against Display A: no amount of spinning makes a left hand match a right hand!",
-			"Look out the west and east Gallery 1 doors — they open right onto Bravais Park and the Royal Library.",
+			"I tested a 3D chiral shape against Display A: no amount of spinning makes a left hand match a right hand!",
+			"Peek through the west and east Gallery 1 doors — they open right onto Bravais Park and the Royal Library.",
 		},
 	},
 	{
@@ -174,9 +174,9 @@ local RAW_LIST = {
 		infotext = "Museum visitor: click or punch to talk",
 		action = { label = "Read Chirality Guide", fn = "open_book", arg = "chirality_hands" },
 		lines = {
-			"I've been pulling all four levers on the Try-it Pad — slide, turn, mirror, and invert through the centre. Lever I always surprises me!",
-			"Fun puzzle: build an achiral shape and pull lever M — its mirror twin matches after all!",
-			"Every block in your inventory is free, and right-clicking empty air inside a region places blocks in mid-air.",
+			"I've been punching all four levers on the Try-it Pad — slide, turn, mirror, and invert through the centre. Lever I always surprises me!",
+			"Fun puzzle: build an achiral shape like a straight row and punch lever M — its mirror twin matches right back!",
+			"Every block in your inventory is free, and right-clicking empty air inside a cube world places blocks in mid-air.",
 		},
 	},
 	{
@@ -198,7 +198,7 @@ local RAW_LIST = {
 		action = { label = "Open 14-Book Library", fn = "open_book", arg = "" },
 		lines = {
 			"Prism over at the desk just helped me untangle mirrors and inversions — and the info desk points you straight to the galleries or /tour!",
-			"Even when Prism is offline, the Words to Know wall and /books lecterns are packed with crystal lore.",
+			"Even offline, Prism answers common crystal questions from its notes — and the Words to Know wall and /books lecterns are right here too!",
 			"Try typing /guide to see every command in crystalminer, from /step to /whatsymmetry.",
 		},
 	},
@@ -222,7 +222,7 @@ local RAW_LIST = {
 		lines = {
 			"I love comparing the pairs in Gallery 1 side by side — can you spot which symmetry move made each copy?",
 			"That regular tetrahedron sculpture nearby has point group -43m — the same site symmetry as carbon in diamond.",
-			"Step through the west side doors to grab a Bravais espresso at Cafe Lattice!",
+			"Step through the west side doors to grab a Bravais espresso at Café Lattice!",
 		},
 	},
 	{
@@ -267,7 +267,7 @@ local RAW_LIST = {
 		action = { label = "Read Timeline Footnotes", fn = "open_book", arg = "timeline_footnotes" },
 		lines = {
 			"What a story along this Gallery 2 wall — start at the south end and walk north to trace how people cracked crystal symmetry!",
-			"From Steno's quartz angles in 1669 to Shechtman's quasicrystals in 1982 — three centuries of geometry!",
+			"From Steno's quartz angles in 1669 to Shechtman's quasicrystals in 1982 — three centuries of crystal detectives!",
 			"Wait until you see the glowing crystal holograms further north in this gallery.",
 		},
 	},
@@ -291,7 +291,7 @@ local RAW_LIST = {
 		lines = {
 			"Standing inside giant atomic models in Gallery 3 is wild — and the Portal Hall is right through the north arch!",
 			"Punch the gold clue crystal in front of each atomic model to test your neighbour counts!",
-			"Copper, iron, rock salt and caesium chloride all share point group m-3m, yet their lattices differ.",
+			"Copper, iron, rock salt and caesium chloride all share point group m-3m, yet their space groups and atomic motifs differ.",
 		},
 	},
 
@@ -314,10 +314,10 @@ local RAW_LIST = {
 		zone = "foyer",
 		infotext = "Concierge Aura (Help Desk): click or punch for /support",
 		lines = {
-			"Welcome to crystalminer! Click me or type /support for controls, campus warps, offline FAQ, and AI setup.",
-			"Everything here works 100% offline by default — zero accounts or API keys needed to explore all 23 worlds.",
-			"Want to explore the Campus, Town, or Underground Mine? Try /map, or warp straight with /goto park, /goto cafe, /goto library, /goto market, /goto synchrotron, /goto mine, or /goto geodes!",
-			"Instructors can optionally connect Ollama, LM Studio, llama.cpp, hosted APIs, or tools/ai_bridge.py via the Connect AI tab.",
+			"Lost in the Foyer, or hunting for a shortcut? Click me or type /support for controls, quick warps, offline FAQ, and AI setup!",
+			"Everything in crystalminer works 100% offline out of the box — zero accounts or API keys needed to explore all 23 worlds.",
+			"Ready to roam Campus, Symmetry Town, or the Underground Mine? Open /map or warp straight with /goto park, cafe, library, or geodes!",
+			"Teachers who want live AI chat can pick a local server, hosted API, or subscription bridge anytime in the Connect AI tab.",
 		},
 	},
 	{
@@ -339,9 +339,9 @@ local RAW_LIST = {
 		infotext = "Archivist Clara (Royal Library): click or punch to chat",
 		action = { label = "Open 14-Book Library", fn = "open_book", arg = "" },
 		lines = {
-			"Welcome to the Royal Crystallographic Library! Click any lectern or type /books to browse all 14 volumes.",
-			"Please do not ask for Shelf 231 — Fedorov and Schoenflies settled that in 1891: there are only 230 space groups.",
-			"Head up the east staircase to the mezzanine for our rare monographs on Hauy's calcite and Shechtman's quasicrystals.",
+			"Mind the quiet stacks — our 14 illustrated crystallography volumes are waiting on every lectern, or anytime via /books!",
+			"Please do not ask for Shelf 231 — Fedorov and Schoenflies settled that in 1891: three dimensions hold exactly 230 space groups.",
+			"Head up the east stairs to the mezzanine for our rare monographs on Haüy's dropped calcite and Shechtman's quasicrystals.",
 			"Ask me anything about crystal history, point groups, or our catalog — online or offline!",
 		},
 	},
@@ -361,10 +361,10 @@ local RAW_LIST = {
 		yaw = Y.e,
 		wander_radius = 0,
 		zone = "cafe",
-		infotext = "Barista Matteo (Cafe Lattice): click or punch to chat",
+		infotext = "Barista Matteo (Café Lattice): click or punch to chat",
 		action = { label = "Open 14 Bravais Espresso Menu", fn = "open_cafe_menu" },
 		lines = {
-			"Buongiorno! Cafe Lattice brews 14 Bravais blends fresh — sorry, no 5-fold croissants on a periodic menu!",
+			"Buongiorno! Café Lattice brews 14 Bravais blends fresh — sorry, no 5-fold croissants on a periodic menu!",
 			"Every sugar crystal in my espresso jar has a chiral P2_1 screw axis — try stirring your reflection to match it.",
 			"Grab a seat on the patio and chat with me about unit cells, chirality, or why snowflakes love 6-fold symmetry.",
 			"If PhD Student Sam looks stressed over there, he crystallized the wrong enantiomorph again.",
@@ -415,10 +415,10 @@ local RAW_LIST = {
 		infotext = "Shopkeeper Toby (The Unit Cell Shop): click or punch to talk",
 		action = { label = "Open Unit Cell Shop", fn = "open_unit_cell_shop" },
 		lines = {
-			"Welcome to The Unit Cell Shop! Order one unit cell, or upgrade to a mole — 6.02 x 10^23 formula units, terms by Avogadro.",
-			"Real minerals cleave cleanly along atomic planes where bonds are weakest: rock salt (NaCl) splits into crisp cubes, fluorite into octahedra, and calcite into tilted rhombohedra.",
-			"A crystal's outer shape — its habit — shifts with temperature and impurities, yet Steno's law holds: the interfacial angles between matching lattice faces never budge.",
-			"Customers still beg for periodic 5-fold tile coasters, and I tell them to take it up with the crystallographic restriction! Open the shop below to swap your free mineral building palette.",
+			"Looking for a single unit cell, or brave enough for a whole mole? That's 6.02 x 10^23 formula units — Avogadro's bulk discount!",
+			"Real minerals cleave along weak atomic planes: rock salt splits into crisp cubes, fluorite into octahedra, and calcite into tilted rhombohedra.",
+			"A crystal's outer shape — its habit — shifts with temperature and impurities, yet Steno's law holds: angles between matching faces never budge.",
+			"Customers still beg for 5-fold tile coasters, but periodic tiles just can't fit pentagons without leaving gaps! Try the Unit Cell Shop for fresh free mineral palettes.",
 		},
 	},
 	{
@@ -463,10 +463,10 @@ local RAW_LIST = {
 		infotext = "Dr. Ada Miller (Gallery 3): click or punch to talk",
 		action = { label = "Read Space Groups Guide", fn = "open_book", arg = "space_groups_guide" },
 		lines = {
-			"Spot the classic trap in caesium chloride: it looks body-centred, but Cs and Cl are different ions, so corner-to-centre is NOT a lattice translation — its lattice is primitive Pm-3m!",
-			"Every model in Gallery 3 shares the cubic point group m-3m, yet their space groups set them apart. Copper (Fm-3m, 12 neighbours), iron (Im-3m, 8), and rock salt (Fm-3m, 6) pack differently — and so do perovskite SrTiO3 (Pm-3m) and diamond (Fd-3m, 4 tetrahedral bonds).",
-			"Crystallographers label crystal planes with Miller indices (hkl) — clean reciprocals of the intercepts along the unit-cell axes that predict both cleavage faces and X-ray reflections.",
-			"Punch the gold clue crystal in front of each Gallery 3 atomic model to check your coordination numbers and complete /hunt!",
+			"Spot the classic trap in caesium chloride: it looks body-centred, but Cs and Cl are different ions, so corner-to-centre is NOT a lattice shift — it is primitive Pm-3m!",
+			"Every Gallery 3 model shares cubic point group m-3m, yet their space groups differ: copper (Fm-3m, 12 neighbours), iron (Im-3m, 8), and diamond (Fd-3m, 4 tetrahedral bonds) pack totally differently.",
+			"Crystallographers label crystal faces with Miller indices (hkl) — simple reciprocals of axis intercepts that predict both cleavage planes and X-ray reflections.",
+			"Punch the gold clue crystal in front of each Gallery 3 atomic model to check your neighbour counts and complete /hunt!",
 		},
 	},
 
@@ -489,10 +489,10 @@ local RAW_LIST = {
 		infotext = "Gardener Flora (South Park): click or punch to talk",
 		action = { label = "Open Bragg's Law Lab", fn = "open_bragg_lab" },
 		lines = {
-			"I trimmed both 23-by-23 parterre gardens to exact 4mm symmetry — four 90-degree turns plus four mirror lines. One stray flower petal and the committee sends a memo!",
+			"I trimmed both twin parterre flowerbeds to exact 4mm symmetry — four 90-degree turns plus four mirror lines. One stray petal and the symmetry committee sends a memo!",
 			"Look across the Bragg Reflecting Pool: the rectangular basin obeys mm2 symmetry, while the central obelisk and its four spouts obey 4mm — honouring 2d sin(theta) = n lambda.",
-			"Someone asked me to plant a periodic 5-fold grass border! Regular pentagons leave a 36-degree wedge of weeds, so periodic gardens only allow 2-, 3-, 4-, or 6-fold symmetries.",
-			"The only way to grow 5-fold order without gaps is to ditch periodicity altogether — like Dan Shechtman's quasicrystals! Open Bragg's Law Lab below to tune a real diffraction peak.",
+			"Someone asked me to plant a periodic 5-fold grass border! Regular pentagons leave a 36-degree wedge of weeds, so periodic gardens only allow 2-, 3-, 4-, or 6-fold turns.",
+			"Only non-periodic quasicrystals sneak 5-fold order past that rule — and X-ray diffraction is how Dan Shechtman caught them! Try Bragg's Law Lab to tune a real diffraction peak.",
 		},
 	},
 	{
@@ -534,13 +534,13 @@ local RAW_LIST = {
 		yaw = Y.w,
 		wander_radius = 0,
 		zone = "cafe",
-		infotext = "PhD Student Sam (Cafe Lattice): click or punch to talk",
+		infotext = "PhD Student Sam (Café Lattice): click or punch to talk",
 		action = { label = "Open Café Espresso Menu", fn = "open_cafe_menu" },
 		lines = {
 			"Three weeks growing single crystals, and I crystallized the wrong enantiomorph! No rotation can ever turn a left-handed molecule into its right-handed mirror twin.",
 			"Matteo's 14 Bravais espresso blends keep me awake while I check chiral screw axes: 3_1 vs 3_2 in quartz, and 4_1 vs 4_3 in Spiral Tower.",
-			"If chirality ever tricks you, build a lopsided L-shape with a sideways bump on the Workshop Try-it Pad and pull lever M (mirror) or I (inversion).",
-			"My favourite exam trap: a shape with exact -4 symmetry is achiral even though it has neither a mirror plane nor an inversion centre! Grab a coffee from Matteo's menu below.",
+			"If 3D chirality ever tricks you, build a non-planar 3D corner with three unequal arms — forward, sideways, and UP — on the Workshop Try-it Pad, then punch lever M (mirror) or I (inversion)!",
+			"My favourite exam trap: a shape with exact -4 symmetry is achiral even with zero mirrors and zero inversion centre! Treat yourself to Matteo's 14 Bravais Espresso Menu.",
 		},
 	},
 	{
@@ -562,9 +562,9 @@ local RAW_LIST = {
 		action = { label = "Open X-Ray Diffractometer", fn = "open_diffractometer" },
 		lines = {
 			"Look straight up! Our dome's skylight mimics a crisp 4-fold Laue diffraction pattern from an X-ray beam passing down a cubic crystal axis.",
-			"Visible light has wavelengths near 5,000 angstroms — thousands of times too broad to resolve atoms. X-rays sit right around 1 angstrom (like Cu-K-alpha at 1.54 A), matching interatomic spacings!",
+			"Visible light has wavelengths near 5,000 angstroms — way too coarse to spot atoms. X-rays sit right around 1 angstrom (like Cu-K-alpha at 1.54 A), matching atomic spacing!",
 			"In 1912 Max von Laue captured the first crystal diffraction spots, and a year later the Braggs turned 2d sin(theta) = n lambda into a microscope for NaCl and diamond.",
-			"Fire up our Observatory Diffractometer below to capture zero-layer ZOLZ diffraction slices! Compare 4-fold NaCl and copper, diamond's d-glide absences, quartz's 6-fold hk.0 slice (even though its 3D Laue symmetry is 3-fold!), and a 10-fold SAED quasicrystal.",
+			"Give the Observatory Diffractometer a spin for zero-layer ZOLZ slices! Compare NaCl, diamond, a 10-fold quasicrystal, and quartz's 6-fold slice — even though its 3D Laue class -3m has only a 3-fold axis!",
 		},
 	},
 	{
@@ -585,7 +585,7 @@ local RAW_LIST = {
 		infotext = "Quiet Reader Owen (Library Mezzanine): click or punch to talk",
 		action = { label = "Open 14-Book Library", fn = "open_book", arg = "" },
 		lines = {
-			"Shh — best quiet view in the Royal Library up here! Tap any mezzanine lectern, bookshelf, or the button below to track all 14 volumes in your Reader's Passport.",
+			"Shh — best quiet perch in the Royal Library up here! Browse any mezzanine lectern, bookshelf, or the 14-Book Library to fill your Reader's Passport.",
 			"I just finished Dan Shechtman's chapter: in 1982 he saw sharp 10-fold diffraction spots from 5-fold icosahedral order, doubled to 10 by Friedel's law.",
 			"Quasicrystals proved a solid can be long-range ordered without repeating periodically — dodging the crystallographic restriction and winning the 2011 Nobel Prize.",
 			"Haüy's 1784 calcite monograph is my second favourite: one clumsy drop on a parquet floor around 1781 revealed the modular geometry of crystal cleavage.",
@@ -612,7 +612,7 @@ local RAW_LIST = {
 			"You made it to the emerald heart! Every hedge and corridor here obeys exact 180-degree (2-fold) rotational symmetry — rotate the whole maze half a turn and it maps onto itself.",
 			"Here is the 180-degree maze shortcut: every corridor on the north half has an identical twin rotated 180 degrees across the centre on the south half, with zero mirrors involved!",
 			"Notice how a 2-fold half-turn is a proper rotation: it preserves handedness, so a left turn along a path stays a left turn along its rotated twin.",
-			"Think you can beat your best time from the outer gate back to the centre emerald? Hit Start Timed Maze Run below and race the hedges!",
+			"Think you can beat your best time from the outer gate back to the emerald? Start a Timed Maze Run and race the hedges!",
 		},
 	},
 	{
@@ -635,7 +635,7 @@ local RAW_LIST = {
 		lines = {
 			"Friends, students, lattice-builders! 14 Bravais lattices, 32 point groups, 230 space groups — memorize the trinity of three-dimensional crystal symmetry!",
 			"Precision matters on this stage: dolomite sits in class -3, whereas calcite adds mirror planes to reach -3m; chalcopyrite sits in -42m with a genuine -4 rotoinversion axis!",
-			"Want to watch symmetry operations come alive in mid-air? Trigger our live 3D Amphitheatre Stage Demo right from the console beside me — or click the button below.",
+			"Want to watch symmetry operations leap to life in mid-air? Launch our live 3D Stage Symmetry Demo from the console beside me — or right from this card!",
 			"We perform translation, 4-fold rotation, mirror reflection, inversion (-1), rotoinversion (-4), and a 4_1 screw helix floating cleanly above the stage floor!",
 		},
 	},
@@ -657,10 +657,10 @@ local RAW_LIST = {
 		infotext = "Sculptor Renée (North Promenade): click or punch to talk",
 		action = { label = "Read Field Guide to Habits", fn = "open_book", arg = "field_guide_habits" },
 		lines = {
-			"Welcome to the North Promenade! The same cubic m-3m symmetry can grow as a cube (halite), an octahedron (fluorite), or a dodecahedron (garnet) — different habits, identical point group!",
+			"Mind the marble dust! One cubic symmetry (m-3m) can grow as a cube in halite, an octahedron in fluorite, or a dodecahedron in garnet — different habits, identical point group!",
 			"Compare our three gem neighbours: emerald (beryl) grows in hexagonal 6/mmm prisms, amethyst (quartz) grows in trigonal 32 points, and amber is amorphous fossilized resin with no crystal lattice at all!",
-			"Did you inspect the four exact sculptures in Gallery 1 and the Portal Hall (-4, -43m, 2/m, and chiral 222)? Every single block passes S.detect() strictly.",
-			"Carving a chiral 222 sculpture is pure joy: three perpendicular 2-fold axes, zero mirrors, zero inversion! Open Field Guide to Habits below for more.",
+			"Did you inspect the four crystal sculptures in Gallery 1 and the Portal Hall (-4, -43m, 2/m, and chiral 222)? Every single block was checked by hand against exact crystal rules — zero cheated corners!",
+			"Carving a chiral 222 sculpture is pure joy: three perpendicular 2-fold axes, zero mirrors, zero inversion! Read Field Guide to Habits for more real-mineral stories.",
 		},
 	},
 
@@ -684,10 +684,10 @@ local RAW_LIST = {
 		infotext = "Mirror Twin Leo (Mirror Plaza): click or punch to talk",
 		action = { label = "Read Mirror & Inversion Riddles", fn = "open_book", arg = "mirror_inversion_riddles" },
 		lines = {
-			"Welcome to Mirror Plaza! Build on one side of the mirror plane and watch your twin appear across the glass — reflection m is an improper operation that swaps left and right.",
+			"Wave at the blue glass — your twin always waves back with the wrong hand! Build on one side of Mirror Plaza and reflection m swaps left and right across the plane.",
 			"Place a block right ON the mirror plane and count how many appear: just 1, because a special position on the plane reflects onto itself!",
 			"Notice both twin gazebos keep identical colours across the mirror plane: pure reflection m, no colour swap, yet asymmetric shapes flip handedness.",
-			"Try building a letter like L or R off the plane and see if any rotation can line it up with its reflection — or open Mirror & Inversion Riddles below!",
+			"Watch the 3D twist: a flat floor letter like F can flip upside down in 3D to match its mirror image, so stack an upward block off-centre to keep it mismatched — then browse Mirror & Inversion Riddles!",
 		},
 	},
 	{
@@ -712,7 +712,7 @@ local RAW_LIST = {
 			"I tried to draft a 6-fold pavilion on cubes, then a 5-fold periodic floor — mathematics won both arguments before lunch!",
 			"The crystallographic restriction proves periodic lattices allow only 1-, 2-, 3-, 4-, and 6-fold rotations: regular pentagons have 108-degree corners that never divide 360 cleanly.",
 			"On a 3D cubic block grid, 6-fold rotations step off integer grid points too, leaving 25 of the 32 point groups and 12 of the 17 wallpaper plane groups buildable in blocks.",
-			"Nature only sneaks past the 5-fold ban by giving up periodicity in quasicrystals! Open The Tragedy of the Regular Pentagon below for the full proof.",
+			"Nature only sneaks past the 5-fold ban by giving up periodicity in quasicrystals! Read The Tragedy of the Regular Pentagon for the tidy three-line proof.",
 		},
 	},
 	{
@@ -734,10 +734,10 @@ local RAW_LIST = {
 		infotext = "Studio Mentor Kai (Free Lab): click or punch to talk",
 		action = { label = "Read Symmetry Cheat Sheet", fn = "open_book", arg = "symmetry_cheat_sheet" },
 		lines = {
-			"Welcome to the Free Lab! Type /symmetry <symbol> — like /symmetry 4mm, /symmetry -4, or /symmetry 222 — to switch this entire room's live symmetry rule offline.",
+			"Your lab, your rules! Type /symmetry <symbol> — like /symmetry 4mm, /symmetry -4, or /symmetry 222 — to switch this entire room's live symmetry rule offline.",
 			"Want to test your eye without automatic copies? Set /symmetry 1, sculpt freely in 3D, and run /whatsymmetry to compute the exact point group of your build!",
 			"Up for a classic crystallographic challenge? Type /challenge for curated target groups — crafting pure -4 without sneaking in an accidental mirror plane takes real precision.",
-			"Use /step on to watch operations one by one, /clearlab for a fresh canvas, or open Hermann-Mauguin Without Tears below as your pocket decoder!",
+			"Toggle /step on to watch operations one by one, type /clearlab for a fresh canvas, or consult Hermann-Mauguin Without Tears as your pocket decoder!",
 		},
 	},
 
@@ -760,10 +760,10 @@ local RAW_LIST = {
 		infotext = "Chief Geologist Dr. Mohs (Mine Hub): click or punch to talk",
 		action = { label = "Open Underground Mineral Identifier", fn = "open_geode_lab" },
 		lines = {
-			"Welcome down to depth -18! My 1812 scratch scale runs from 1 (talc) to 10 (diamond) — ordinal, not linear. Halite sits at 2.5, calcite at 3, fluorite at 4, quartz at 7, and emerald beryl near 7.5 to 8.",
-			"Real hardness follows atomic bonding: diamond's 3D covalent network (Fd-3m) reaches Mohs 10, while weak cleavage planes let calcite (R-3c) split cleanly at exact 74.9-degree rhombohedra.",
-			"Follow the timbered mine rails out from this hub and you'll step into four giant walk-in crystal caverns: the Amethyst Cathedral (SiO2), Fluorite Cube Vault (CaF2), Pyrite Striation Chamber (FeS2), and Emerald Beryl Grotto (Be3Al2Si6O18).",
-			"Don't confuse pyrite (Mohs 6–6.5, cubic Pa-3) with soft chalcopyrite (Mohs 3.5–4, tetragonal I-42d)! Open our Underground Mineral Identifier below for the 3-step field challenge.",
+			"Mind your helmet down at depth -18! My 1812 scratch scale runs from 1 (talc) to 10 (diamond) — ordinal, not linear: halite is 2.5, calcite 3, fluorite 4, quartz 7, and emerald beryl 7.5 to 8.",
+			"Real hardness follows atomic bonding: diamond's 3D covalent network (Fd-3m) reaches Mohs 10, while weak cleavage planes let calcite (R-3c) split cleanly into 74.9-degree rhombohedra.",
+			"Follow the mine rails out from this hub to explore four giant walk-in crystal caverns: the Amethyst Cathedral, Fluorite Cube Vault, Pyrite Chamber, and Emerald Beryl Grotto!",
+			"Don't mistake pyrite (Mohs 6–6.5, cubic Pa-3) for soft chalcopyrite (Mohs 3.5–4, tetragonal I-42d)! Try our Underground Mineral Identifier for the 3-step field challenge.",
 		},
 	},
 	{
@@ -784,10 +784,10 @@ local RAW_LIST = {
 		infotext = "Miner Pip (Geode Crossroads): click or punch to talk",
 		action = { label = "Open Underground Mineral Identifier", fn = "open_geode_lab" },
 		lines = {
-			"Watch your headlamp! These timbered drifts lead straight into the Amethyst Cathedral (trigonal quartz, P3_1 2 1 / P3_2 2 1) and the glowing Fluorite Cube Vault (cubic CaF2, Fm-3m).",
-			"Amethyst is pure SiO2 tinted purple by trace Fe3+ ions and natural radiation — zero cleavage planes, so a chipped quartz crystal always leaves glassy curved conchoidal fractures!",
-			"Fluorite grows in crisp cubes, yet tap one along its {111} corners and it cleaves cleanly into an octahedron in four directions — identical m-3m symmetry, two classic habits!",
-			"Pulled a mystery specimen off the tunnel wall? Test its Mohs hardness, cleavage, luster, and crystal habit in our 3-step Field Identification Challenge below!",
+			"Watch your headlamp, friend! Follow these timbered drifts and you'll walk straight into the purple Amethyst Cathedral and the glowing Fluorite Cube Vault!",
+			"Amethyst is quartz (P3_1 2 1 / P3_2 2 1) tinted violet by tiny traces of iron. Quartz has zero weak cleavage planes, so chips break in curved, glassy ripples — conchoidal fracture, never flat splits!",
+			"Fluorite loves to surprise rockhounds: it grows in crisp cubes (Fm-3m), yet one gentle tap along its corners cleaves off all four tips into a shiny octahedron — same symmetry, brand-new shape!",
+			"Pulled a mystery mineral off the tunnel wall? Check its scratch hardness, sparkle, and cleavage with our 3-step Underground Mineral Identifier!",
 		},
 	},
 	{
@@ -808,10 +808,10 @@ local RAW_LIST = {
 		infotext = "Dr. Lin (Synchrotron Ring Lab): click or punch to talk",
 		action = { label = "Open Synchrotron Beamline Console", fn = "open_synchrotron" },
 		lines = {
-			"Welcome to the Synchrotron Storage Ring! Relativistic electrons race around our bending magnets, radiating X-rays millions of times brighter than a lab Cu-K-alpha tube.",
-			"A synchrotron's best superpower is tunable wavelength on demand via lambda = 12.3984198 / E — dial the beam to 12.4 keV and you land right on 1.00 angstrom!",
-			"Raise photon energy to 20 or 25 keV and lambda shrinks, pulling Bragg scattering cones (2 theta) inward so tiny spacings like lysozyme protein (1.50 A) resolve on the detector!",
-			"Every hutch starts with a silicon (111) double-crystal monochromator (d = 3.1356 A) slicing white undulator light into one crisp energy — try tuning our Beamline Console below!",
+			"Think of our Synchrotron as a giant racetrack for electrons — racing near light speed around magnets to shine X-ray flashlights millions of times brighter than any lab tube!",
+			"Our favourite trick is tuning X-ray wavelength on demand via lambda = 12.3984198 / E — dial the beam to 12.4 keV and you land right on 1.00 angstrom!",
+			"Crank the energy up to 20 or 25 keV and the wavelength shrinks, pulling Bragg rings tighter so fine spacings like lysozyme protein (1.50 A) fit cleanly on the detector!",
+			"Every beamline starts with a silicon (111) crystal filter (d = 3.1356 A) slicing white synchrotron light into one crisp colour — give our Synchrotron Beamline Console a spin!",
 		},
 	},
 	{
@@ -835,7 +835,7 @@ local RAW_LIST = {
 			"Step into the Botanical Glasshouse, where living geometry meets crystal law! Sunflowers pack seeds at the golden angle 137.508 degrees (360 / phi^2), spinning Fibonacci spirals without a periodic grid.",
 			"Honeybees are unbeatable geometers: Thomas Hales proved in 1999 that 6-fold p6m hexagonal combs divide a flat plane into equal areas with the minimum total wax perimeter — zero gaps at 120-degree corners!",
 			"Snowflakes grow from tetrahedral hydrogen bonds in hexagonal ice Ih (6/mmm, P6_3/mmc), while marine radiolarians build 5-fold icosahedral shells (m-3-5) because finite skeletons never have to tile space!",
-			"Flat spirals can fool you! A chambered Nautilus shell is planispiral with a mirror plane m, making it 3D-achiral — flip it over to match its mirror twin. Helicospiral snail shells and alpha-quartz (P3_1 2 1 / P3_2 2 1), though, are genuinely 3D-chiral! Open my Conservatory Guide below to explore all five.",
+			"Flat spirals fool people! A Nautilus shell is planispiral with a mirror plane, so it's 3D-achiral — flip it to match its reflection. Helicospiral snails and quartz, though, are genuinely chiral! Try my Botanical Guide.",
 		},
 	},
 	{
@@ -856,10 +856,10 @@ local RAW_LIST = {
 		infotext = "Clockmaker Horatio (Clock Tower): click or punch to talk",
 		action = { label = "Open Bragg's Law Lab", fn = "open_bragg_lab" },
 		lines = {
-			"Right on the octahedral chime! Our Market Clock Tower pairs four glowing dials with cubic symmetry — though my escapement gear strictly prefers chiral clockwise rotation!",
+			"Right on the chime! Our Clock Tower pairs an octagonal prism shaft and four glowing dials with an octahedral spire finial (m-3m crown) up top — though my gears strictly prefer chiral clockwise rotation!",
 			"Modern wristwatches owe their accuracy to crystal symmetry: alpha-quartz (point group 32) lacks an inversion centre, so squeezing it generates voltage — piezoelectricity oscillating at 32,768 Hz!",
 			"Here is a favourite crystal rule: any centrosymmetric crystal with -1, like halite (m-3m) or calcite (-3m), can NEVER be piezoelectric because opposite charges cancel out identically!",
-			"While my pendulum swings in exact phase, tune X-ray waves into constructive phase (2d sin theta = n lambda) in Bragg's Law Lab below!",
+			"While my pendulum keeps steady phase, try tuning X-ray waves into constructive phase (2d sin theta = n lambda) in Bragg's Law Lab!",
 		},
 	},
 	{
@@ -880,10 +880,10 @@ local RAW_LIST = {
 		infotext = "Gem Cutter Maya (Market Square): click or punch to talk",
 		action = { label = "Open Unit Cell Shop", fn = "open_unit_cell_shop" },
 		lines = {
-			"Welcome to Symmetry Market Square! Faceting a crystal means respecting its hidden atomic planes — nick fluorite along a {111} cleavage direction and your stone splits straight into an octahedron!",
+			"Mind your fingers — one crisp tap along fluorite's hidden atomic planes splits a rough cube straight into a gleaming octahedron!",
 			"A gem's facets follow its hidden atomic planes: calcite splits along three tilted cleavage directions into crisp rhombohedra, while quartz has zero cleavage planes and fractures in smooth glass curves.",
-			"Optical symmetry mirrors crystal symmetry too: cubic gems bend light identically along every direction (isotropic), while trigonal quartz and hexagonal emerald split light into two rays (birefringence)!",
-			"Want fresh gemstone hues for your next symmetry build? Open The Unit Cell Shop below to swap your free hotbar palette to Gemstone Vault or Earth & Mineral!",
+			"Optical symmetry mirrors crystal symmetry too: cubic gems bend light identically in every direction (isotropic), while trigonal quartz and hexagonal emerald split light into two rays (birefringence)!",
+			"Want fresh gemstone hues for your next symmetry build? Visit The Unit Cell Shop to swap your free hotbar palette to Gemstone Vault or Earth & Mineral!",
 		},
 	},
 	{
@@ -907,7 +907,7 @@ local RAW_LIST = {
 			"Warm from the Polyhedra Oven! Square 4mm shortbread, 6mm honeycomb tarts, and chiral 4_1 cinnamon twists — strictly zero periodic 5-fold croissants, by order of the crystallographic restriction!",
 			"My flat pretzels boast a clean vertical mirror plane m, whereas braided brioche twists are genuinely chiral: hold one up to the bakery window and its reflection coils the opposite way!",
 			"Need a quick recipe for decoding Hermann-Mauguin symbols like 2/m, 4mm, or m-3m? Remember '/' marks a mirror perpendicular to an axis, and '-' signals rotoinversion!",
-			"Grab a flour-free copy of Hermann-Mauguin Without Tears below — it pairs wonderfully with Barista Matteo's 14 Bravais blends across the canal!",
+			"Pick up a flour-free copy of Hermann-Mauguin Without Tears — it pairs wonderfully with Barista Matteo's 14 Bravais blends across the canal!",
 		},
 	},
 	{
@@ -928,10 +928,10 @@ local RAW_LIST = {
 		infotext = "Lapidary Master Kaito (Artisans' Quarter): click or punch to talk",
 		action = { label = "Open Underground Mineral Identifier", fn = "open_geode_lab" },
 		lines = {
-			"Steady hands and clean goniometers here in the Artisans' Quarter! Before polishing any specimen, we check its interfacial angles — Steno's 1669 law guarantees matching faces keep constant angles.",
-			"Look closely at pyrite cubes under the loupe: fine striations run at 90 degrees on neighbouring faces, proving pyrite's symmetry is m-3 (space group Pa-3), lacking 4-fold axes!",
-			"Atomic ordering changes symmetry right before our eyes: replacing half of calcite's calcium with ordered magnesium creates dolomite, lowering symmetry from -3m (R-3c) to -3 (R-3).",
-			"Care to sharpen your mineral eye? Open our Mineral Identifier below to examine all 8 crystal species and try the 3-step Field Identification Challenge!",
+			"Steady hands and clean polishing laps here in the Artisans' Quarter! Every gem starts on our optical goniometer, measuring face angles to a fraction of a degree before the wheel ever spins.",
+			"A lapidary learns fast that scratch hardness and toughness are two different beasts: diamond tops Mohs 10, yet a careless tap along its {111} cleavage plane can still split a stone in two!",
+			"Polishing also respects crystal direction — the exact same diamond face polishes smoothly along one atomic grain and resists the wheel along another, because symmetry governs bonding in every direction.",
+			"Want to train your bench eye on hardness, luster, and cleavage before touching the wheel? Try our Underground Mineral Identifier and its 3-step field challenge!",
 		},
 	},
 	{
@@ -955,7 +955,7 @@ local RAW_LIST = {
 			"Hear the Crystal Bell Tower ring over Symmetry Town! Fourteen bronze bells for the 14 Bravais lattices, 32 chimes for the 32 point groups — and I flatly refuse to cast Bell #231!",
 			"Fedorov and Schoenflies composed the full 3D bellbook in 1891: 73 symmorphic chimes from plain lattices and point groups, plus 157 more when screws and glides join the chorus — 230 harmonies in all.",
 			"Listen for the tower's 11 twin-bell pairs! Left- and right-handed screw crystals (like chiral quartz) ring as mirror twins, turning 219 mirror-grouped families into the full 230 space groups.",
-			"Enjoy the panorama of the Crystal Highlands from our tower plaza, or read Why 230 Space Groups? right below!",
+			"Enjoy the panorama of the Crystal Highlands from our tower plaza, or dive into Why 230 Space Groups? for the full story!",
 		},
 	},
 
@@ -979,10 +979,10 @@ local RAW_LIST = {
 		infotext = "Cartographer Vera (SW Junction Plaza): click or punch for Continent Atlas",
 		action = { label = "Open 5x5 Symmetry Continent Atlas", fn = "open_continent_atlas" },
 		lines = {
-			"Welcome to the SW Tier-1/2 Junction Plaza on the Symmetry Continent! Paved Crystal Avenues connect all 23 symmetry worlds on a crisp 160-block 5-by-5 grid — walk, fly, or warp anywhere!",
-			"From right here at (480, 480): Mirror Plaza (m) lies southwest, Twofold Yard (2) southeast, Twin Mirrors (mm2) northwest, and Monoclinic Cube (2/m) northeast!",
+			"Step onto the Crossroads of Symmetry! Paved Crystal Avenues fan out across the Symmetry Continent, linking all 23 symmetry worlds so you can stroll, fly, or warp between them!",
+			"From this junction plaza, Mirror Plaza (m) sits southwest, Twofold Yard (2) southeast, Twin Mirrors (mm2) northwest, and Monoclinic Cube (2/m) northeast!",
 			"Follow the avenues north and east across the continent to reach Kaleidoscope (m-3m), the 3D rotoinversion rooms, the screw and glide halls, and the four wallpaper Tile Gardens!",
-			"Never lose your bearings in the Crystal Highlands — open my 5x5 Symmetry Continent Atlas below for live distances, connected roads, tier badges, and one-click travel!",
+			"Never lose your bearings in the Crystal Highlands — consult my 5x5 Symmetry Continent Atlas for live distances, connected roads, tier badges, and one-click travel!",
 		},
 	},
 }

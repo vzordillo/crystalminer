@@ -345,6 +345,84 @@ T.run("Book Reader final-page Done Reading exit button, aligned passport/page_nu
 	T.eq(p_last:find("4/m", 1, true), nil, "zero 4/m literal in portal_field_guide")
 end)
 
+T.run("Round 2 regressions: chirality 3D fix, Symmetry Town primer, prose polish, bullets, > escape & balanced catalog wraps", function()
+	-- 1. chirality_hands p2 specifies non-planar 3D corner with three unequal arms (never flat L-shape).
+	local ch_p2 = B.get("chirality_hands").pages[2]
+	T.eq(ch_p2:find("L-shape", 1, true), nil, "chirality_hands p2 omits planar L-shape")
+	T.ok(ch_p2:find("3D corner", 1, true) ~= nil and ch_p2:find("three unequal arms", 1, true) ~= nil
+		and ch_p2:find("UP", 1, true) ~= nil, "chirality_hands p2 specifies non-planar 3D corner")
+
+	-- 2. museum_primer p2 mentions /map & V minimap; p3 covers Symmetry Town & Underground Crystal Mine.
+	local mp_p2 = B.get("museum_primer").pages[2]
+	local mp_p3 = B.get("museum_primer").pages[3]
+	T.ok(mp_p2:find("/map", 1, true) ~= nil and mp_p2:find("minimap", 1, true) ~= nil,
+		"museum_primer p2 mentions /map and V minimap")
+	for _, landmark in ipairs({ "Symmetry Town", "Market Square", "Clock Tower", "Botanical Glasshouse",
+		"Synchrotron Ring Lab", "Artisans' Quarter", "Crystal Bell Tower", "Underground Crystal Mine", "Geode Caverns" }) do
+		T.ok(mp_p3:find(landmark, 1, true) ~= nil, "museum_primer p3 mentions " .. landmark)
+	end
+
+	-- 3. Dense pages broken/tightened cleanly.
+	local hauy_p3 = B.get("hauy_dropped_calcite").pages[3]
+	local _, para_breaks = hauy_p3:gsub("\n\n", "")
+	T.ok(para_breaks >= 2 and #hauy_p3 <= 620, "hauy_dropped_calcite p3 split into crisp paragraphs (" .. #hauy_p3 .. " chars)")
+	local pfg_p3 = B.get("portal_field_guide").pages[3]
+	T.ok(#pfg_p3 <= 580, "portal_field_guide p3 tightened (" .. #pfg_p3 .. " chars)")
+	local tf_p1, tf_p2 = B.get("timeline_footnotes").pages[1], B.get("timeline_footnotes").pages[2]
+	T.ok(#tf_p1 <= 600 and #tf_p2 <= 600, "timeline_footnotes p1-p2 trimmed cleanly")
+	T.ok(tf_p1:find("1781", 1, true) ~= nil and tf_p2:find("22-year-old", 1, true) ~= nil,
+		"timeline_footnotes includes lively margin commentary")
+
+	-- 4. Small clarity/typo polish across books.
+	local scs_p1, scs_p3 = B.get("symmetry_cheat_sheet").pages[1], B.get("symmetry_cheat_sheet").pages[3]
+	T.eq(scs_p1:find("**/** :", 1, true), nil, "symmetry_cheat_sheet fixes stray space in '**/**:'")
+	T.ok(scs_p1:find("**/**:", 1, true) ~= nil, "symmetry_cheat_sheet has '**/**:'")
+	T.ok(scs_p3:find("-4", 1, true) ~= nil, "symmetry_cheat_sheet p3 lists -4 marker")
+	T.ok(B.get("space_groups_230").pages[3]:find("mirror twins count as one", 1, true) ~= nil,
+		"space_groups_230 p3 glosses 219 affine types")
+	local bragg_p2, bragg_p3 = B.get("bragg_dinner_table").pages[2], B.get("bragg_dinner_table").pages[3]
+	T.ok(bragg_p2:find("(at age 25)", 1, true) ~= nil, "bragg_dinner_table p2 notes age 25 for 1915 Nobel")
+	T.ok(bragg_p3:find("Bragg's Law Lab", 1, true) ~= nil and bragg_p3:find("Observatory Diffractometer", 1, true) ~= nil,
+		"bragg_dinner_table p3 mentions interactive labs")
+	local mir_p2, mir_p3 = B.get("mirror_inversion_riddles").pages[2], B.get("mirror_inversion_riddles").pages[3]
+	for _, tok in ipairs({ "**Q2:**", "**A2:**", "**Q3:**", "**A3:**" }) do
+		T.ok(mir_p2:find(tok, 1, true) ~= nil, "mirror_inversion_riddles p2 bolds " .. tok)
+	end
+	for _, tok in ipairs({ "**Q4:**", "**A4:**", "**Q5:**", "**A5:**" }) do
+		T.ok(mir_p3:find(tok, 1, true) ~= nil, "mirror_inversion_riddles p3 bolds " .. tok)
+	end
+	T.ok(B.get("xray_invisible_atoms").pages[2]:find("wider atom spacing makes tighter spots", 1, true) ~= nil,
+		"xray_invisible_atoms p2 glosses reciprocal-space fingerprint")
+
+	-- 5. Reader UI polish: leading '- ' -> '• ', '>' escaped in ht_escape, book_meta taller & concise, balanced wraps.
+	local pfg_fs = B.book_formspec("portal_field_guide", 3, { read_count = 5, shelf_name = "Shelf 231: Space Groups" })
+	T.ok(pfg_fs:find("• <b>Screws", 1, true) ~= nil, "leading '- ' bullets render as '• '")
+	T.eq(pfg_fs:find("\n%- ", 1), nil, "zero raw leading '- ' bullets in rendered hypertext")
+	T.ok(pfg_fs:find("\\\\<symbol\\\\>", 1, true) ~= nil, "ht_escape escapes both '<' and '>' in hypertext")
+	local meta_h = tonumber(pfg_fs:match("hypertext%[[^;]+;[%d%.]+,([%d%.]+);book_meta;"))
+	T.ok(meta_h ~= nil and meta_h >= 0.60, "book_meta height >= 0.60 prevents 2-line clip (got " .. tostring(meta_h) .. ")")
+	for _, b in ipairs(B.list) do
+		T.ok(#b.author + 5 + #b.location <= 75, b.id .. " concise author+location metadata")
+	end
+
+	-- Balanced catalog button wrapping leaves zero 1-word orphan tails across all 14 books (read & unread).
+	local all_read = {}
+	for _, id in ipairs(EXPECTED_BOOK_IDS) do all_read[id] = true end
+	for _, opts in ipairs({ { read_map = {} }, { read_map = all_read, highlight = all_read } }) do
+		local cat_fs = B.catalog_formspec(opts)
+		for lbl in cat_fs:gmatch("button%[[^;]+;[^;]+;open_[%w_]+;([^%]]+)%]") do
+			local nl = lbl:find("\n", 1, true)
+			if nl then
+				local l1, l2 = lbl:sub(1, nl - 1), lbl:sub(nl + 1)
+				local w1, w2 = 0, 0
+				for _ in l1:gmatch("%S+") do w1 = w1 + 1 end
+				for _ in l2:gmatch("%S+") do w2 = w2 + 1 end
+				T.ok(w1 >= 2 and w2 >= 2, "balanced wrap without 1-word orphan: " .. lbl:gsub("\n", " | "))
+			end
+		end
+	end
+end)
+
 T.run("all 9 sculptures (including 4 new) have exact point groups, counts, coordinates, and valid plaques", function()
 	T.eq(#SC.list, 9, "9 total sculptures")
 	local expected_new = {

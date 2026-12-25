@@ -65,7 +65,7 @@ end
 local CHARS_PER_UNIT, LINE, PAD = 6.4, 0.37, 0.18
 local VIEW_X, VIEW_Y, VIEW_W, VIEW_H = 5.30, 1.75, 12.15, 6.35
 local BUBBLE_W, ICON = 9.4, 0.75
-local COLOURS = { user = UI.CARD_USER, assistant = UI.CARD_DARK, error = UI.CARD_ERR, note = UI.CARD_DARK }
+local COLOURS = { user = UI.CARD_USER, assistant = UI.CARD_DARK, error = UI.CARD_ERR, note = UI.CARD_NOTE or UI.CARD_DARK }
 
 --- Width (units) and number of lines of text in a bubble at most BUBBLE_W wide.
 local function measure(text)
@@ -124,8 +124,7 @@ function cm.tutor_formspec(name)
 	-- The conversation: a welcome, the messages, then what is happening now.
 	local items = { { role = "assistant", text = string.format(TC.welcome, name) } }
 	if not tutor.on then
-		items[#items + 1] = { role = "error", text = TC.off }
-		items[#items + 1] = { role = "note", text = "Offline notes are ready! Tap a question below or type your own for instant answers — or use /explain, /books, and /support." }
+		items[#items + 1] = { role = "note", text = TC.off }
 	end
 	for _, m in ipairs(c.msgs) do items[#items + 1] = m end
 	if c.waiting then items[#items + 1] = { role = "note", text = TC.thinking, italic = true } end
