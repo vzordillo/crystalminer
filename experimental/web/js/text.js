@@ -62,6 +62,7 @@ export function panel(canvas, w, h) {
   tex.anisotropy = 4;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide }));
   mesh.userData.canvas = canvas;
+  mesh.userData.ownedMap = true;
   return mesh;
 }
 

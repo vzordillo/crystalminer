@@ -215,7 +215,15 @@ function go(id) {
     museum.fill(voxels);
     for (const [k, c] of [...padBlocks, ...padCopy]) voxels.set(...k.split(",").map(Number), c);
     const at = museumArrival(id);
-    place = { id: "museum", name: "Museum of Crystals and Symmetry", spawn: at.pos, yaw: at.yaw, objects: [museum.group], clickables: museum.clickables };
+    place = {
+      id: "museum",
+      name: "Museum of Crystals and Symmetry",
+      spawn: at.pos,
+      yaw: at.yaw,
+      objects: [museum.group],
+      clickables: museum.clickables,
+      clickableMeshes: museum.clickables.map((c) => c.mesh),
+    };
     museum.billboard.set(billboard);
     if (at.exhibit) enterExhibit(at.exhibit);
     ui.setLegend(false);
@@ -224,6 +232,7 @@ function go(id) {
     const area = region;
     const shown = area.free ? Object.assign({}, area, { region: regionFor(area), dots: freeGroup(area).dots }) : area;
     place = buildWorld(voxels, shown, lessons);
+    place.clickableMeshes = (place.clickables || []).map((c) => c.mesh);
     built = new Map();
     for (const [x, y, z, c] of loadBuild(id)) { voxels.set(x, y, z, c); built.set(key(x, y, z), c); }
     ui.setPlace(area.name, (area.hidden ? "Symmetry hidden" : "Symmetry " + (area.free ? lessons.progress.freeSymbol : area.symbol)) + " · tier " + area.tier
@@ -359,15 +368,34 @@ function store() {
 addEventListener("pagehide", flushStore);
 addEventListener("beforeunload", flushStore);
 
+const targetRay = new THREE.Raycaster();
+const targetOrigin = new THREE.Vector3();
+const targetDir = new THREE.Vector3();
+
+function clickableMeshesFor(p) {
+  const list = p.clickables || [];
+  if (!p.clickableMeshes || p.clickableMeshes.length !== list.length) {
+    p.clickableMeshes = list.map((c) => c.mesh);
+  }
+  return p.clickableMeshes;
+}
+
 function target() {
+  if (!place) return null;
   const eye = player.eye(), dir = player.look();
   const hit = voxels.raycast(eye, dir, REACH);
   // Signs, the billboard and the NPCs can be clicked too, when nearer than the block.
-  const ray = new THREE.Raycaster(new THREE.Vector3(eye[0], eye[1], -eye[2]), new THREE.Vector3(dir[0], dir[1], -dir[2]), 0, REACH + 6);
-  ray.camera = camera;   // sprites can only be hit with the camera known
-  const meshes = (place.clickables || []).map((c) => c.mesh);
-  const m = meshes.length ? ray.intersectObjects(meshes, false)[0] : null;
-  if (m && (!hit || m.distance < hit.distance + 0.5)) return { clickable: place.clickables.find((c) => c.mesh === m.object) };
+  const meshes = clickableMeshesFor(place);
+  if (meshes.length) {
+    targetOrigin.set(eye[0], eye[1], -eye[2]);
+    targetDir.set(dir[0], dir[1], -dir[2]);
+    targetRay.set(targetOrigin, targetDir);
+    targetRay.near = 0;
+    targetRay.far = REACH + 6;
+    targetRay.camera = camera;   // sprites can only be hit with the camera known
+    const m = targetRay.intersectObjects(meshes, false)[0];
+    if (m && (!hit || m.distance < hit.distance + 0.5)) return { clickable: place.clickables.find((c) => c.mesh === m.object) };
+  }
   return hit ? { hit } : null;
 }
 
@@ -459,7 +487,13 @@ function clue(id) {
   const c = data.museum.clues[id];
   if (!c) return;
   pause();
-  ui.quiz("Clue crystal: " + c.name, { q: c.q, options: c.options, answer: c.answer, why: c.why, hint: "Count the neighbours of one atom in the model: fly round it and look along its rows." }, () => {
+  ui.quiz("Clue crystal: " + c.name, {
+    q: c.q,
+    options: c.options,
+    answer: c.answer,
+    why: c.why,
+    hint: c.hint || "Match the named atom or ion's colour on the exhibit plaque first, then pick one inside the model and count its nearest neighbours (for compounds, the nearest opposite ions).",
+  }, () => {
     const d = lessons.progress.discoveries;
     const fresh = !d[id];
     d[id] = true;
@@ -558,7 +592,8 @@ function clearLab() {
 }
 
 function showFreeLab() {
-  if (!place.area || !place.area.free) return ui.toast("The Free Lab's controls work in the Free Lab (tier 4).");
+  if (!place || !place.area || !place.area.free) return ui.toast("The Free Lab's controls work in the Free Lab (tier 4).");
+  if (!lessons.unlocked(place.area)) return ui.toast("The Free Lab opens at tier " + place.area.tier + ".", "warn");
   pause();
   const a = place.area;
   const ch = (a.challenges || [])[lessons.progress.challenge];
@@ -567,7 +602,10 @@ function showFreeLab() {
     lessons.save();
     // Keep what was built; only the symmetry and its markers change.
     place.region = freeGroup(a).region;
-    if (place.markers) scene.remove(place.markers);
+    if (place.markers) {
+      scene.remove(place.markers);
+      disposeObjectTree(place.markers);
+    }
     place.markers = markers(freeGroup(a).dots);
     const showMarkers = markersOn && lessons.unlocked(a);
     if (showMarkers) scene.add(place.markers);
@@ -580,6 +618,9 @@ function showFreeLab() {
 
 function whatSymmetry() {
   if (!place || !place.area) return ui.toast("Press X inside any symmetry world to check the symmetry of your build.");
+  if (place.area.hidden && !lessons.progress.answered["mystery_lab.4.0"]) {
+    return ui.toast("Symmetry detection is locked in the Mystery Lab until you solve its quiz! Place an off-centre block, watch how its copies arrange, and press Q to test your deduction.", "warn", 6500);
+  }
   if (built.size === 0) return ui.toast("Build something here first.", "warn");
   const d = detect(built, data.detect);
   const sym = d.entry ? d.entry.symbol : "?";

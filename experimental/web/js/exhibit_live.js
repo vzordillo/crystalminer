@@ -318,7 +318,7 @@ function makeGeometry(record, converted, elements) {
   const anionCount = record.sites.filter((s, i) => ANIONS.has(el(i))).length;
   const addBond = (mi, ni, metal) => {
     const mp = converted.points[mi], np = converted.points[ni];
-    const r1 = elements[metal] ? elements[metal].radius : 1.5;
+    const r1 = elements[el(mi)] ? elements[el(mi)].radius : 1.5;
     const r2 = elements[el(ni)] ? elements[el(ni)].radius : 1.5;
     for (let s1 = -1; s1 <= 1; s1++) for (let s2 = -1; s2 <= 1; s2++) for (let s3 = -1; s3 <= 1; s3++) {
       const image = [0, 1, 2].map((a) => np[a] + s1 * m[0][a] + s2 * m[1][a] + s3 * m[2][a]);
@@ -336,7 +336,14 @@ function makeGeometry(record, converted, elements) {
     for (let j = 0; j < record.sites.length; j++) if (ANIONS.has(el(j))) addBond(i, j, el(i));
   }
   if (anionCount === 0) {
-    for (let i = 0; i < record.sites.length; i++) for (let j = i + 1; j < record.sites.length; j++) if (el(i) !== el(j)) addBond(i, j, el(i));
+    for (let i = 0; i < record.sites.length; i++) {
+      for (let j = 0; j < record.sites.length; j++) {
+        if (i !== j && el(i) !== el(j)) {
+          const elI = el(i), elJ = el(j);
+          addBond(i, j, elI < elJ ? elI : elJ);
+        }
+      }
+    }
   }
   const byXYZ = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
   const cell = [...cellSet].filter(([k, p]) => insideBox(p, lo, hi) && !atomVoxels.has(k) && !bonds.has(k)).map(([, p]) => p).sort(byXYZ);

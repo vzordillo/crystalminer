@@ -112,13 +112,13 @@ export class UI {
           } else {
             b.disabled = true;
             status.className = "status wrong";
-            status.textContent = "Not quite. " + (q.hint || "Look again, and think about what each operation does.");
+            status.textContent = "Not quite. " + (q.hint || "Take another look around the build space and trace what each symmetry operation does to one block.");
           }
         },
       }, o);
       opts.append(b);
     });
-    this.open(title, el("div", { class: "quiz" }, review ? el("p", { class: "note" }, "Review: this question does not change your tier.") : null,
+    this.open(title, el("div", { class: "quiz" }, review ? el("p", { class: "note" }, "Review: practise freely — this question will not change your tier.") : null,
       el("p", { class: "question" }, q.q), opts, status));
   }
 
@@ -132,9 +132,11 @@ export class UI {
       return el("tr", {}, el("td", {}, a.name), el("td", { class: done === qs.length ? "done" : "todo" }, done === qs.length ? "done" : done + " of " + qs.length),
         el("td", {}, el("button", { onclick: () => go(a.id) }, "Go there")));
     }).filter(Boolean);
+    const rem = lessons.remaining();
+    const remNote = rem === 0 ? "all questions for this tier complete!" : rem + " question" + (rem === 1 ? "" : "s") + " left";
     const body = el("div", {},
-      el("p", {}, "Tier " + p.tier + ": " + (data.tiers[String(p.tier)] || "") + " (" + lessons.remaining() + " question(s) left)"),
-      rows.length ? el("table", { class: "board" }, ...rows) : el("p", {}, "No questions at this tier. Try the challenges in the Free Lab."),
+      el("p", {}, "Tier " + p.tier + ": " + (data.tiers[String(p.tier)] || "") + " (" + remNote + ")"),
+      rows.length ? el("table", { class: "board" }, ...rows) : el("p", {}, "You have completed every quiz question! Explore any world freely, or try the building challenges in the Free Lab."),
       el("h3", {}, "All worlds"),
       el("div", { class: "worlds" }, ...data.regions.map((r) => el("button", { class: lessons.unlocked(r) ? "" : "locked", onclick: () => go(r.id), title: "Tier " + r.tier },
         r.name + " (" + r.symbol + ")"))));
@@ -151,14 +153,44 @@ export class UI {
   // Predict before you see: how many blocks will one block become here?
   predict(onAnswer, onDismiss) {
     const input = el("input", { type: "number", min: "1", max: "999", value: "", placeholder: "How many?" });
-    const go = () => { const n = parseInt(input.value, 10); if (n > 0) { this.onDismiss = null; onAnswer(n); } };
+    const status = el("p", { class: "status" });
+    const clearStatus = () => {
+      status.className = "status";
+      status.textContent = "";
+    };
+    input.addEventListener("input", clearStatus);
+    const go = () => {
+      const raw = String(input.value ?? "").trim();
+      const n = Number(raw);
+      if (!raw) {
+        status.className = "status wrong";
+        status.textContent = "Take a guess first! Enter a whole number (1 or more), or press Esc to place your block right away.";
+        input.focus();
+        return;
+      }
+      if (!Number.isInteger(n) || n < 1) {
+        status.className = "status wrong";
+        status.textContent = "Please enter a whole number of 1 or more — your own block counts too!";
+        input.focus();
+        return;
+      }
+      if (n > 999) {
+        status.className = "status wrong";
+        status.textContent = "Try a whole number between 1 and 999.";
+        input.focus();
+        return;
+      }
+      this.onDismiss = null;
+      onAnswer(n);
+    };
     input.addEventListener("keydown", (e) => {
       e.stopPropagation();
       if (e.key === "Enter") go();
       else if (e.key === "Escape") { if (e.preventDefault) e.preventDefault(); this.close(true); }
     });
-    this.open("Predict first", el("div", {}, el("p", {}, "You are about to place your first block in this world. Counting yours, how many blocks will there be once the symmetry has made its copies?"),
-      input), { buttons: [el("button", { onclick: go }, "That many")], onDismiss });
+    this.open("Predict first", el("div", {},
+      el("p", {}, "You are about to place your first block here! Counting your own block, how many blocks will appear in total once this world's symmetry copies it?"),
+      input, status), { buttons: [el("button", { onclick: go }, "That many")], onDismiss });
     setTimeout(() => { if (!this.panel.hidden) input.focus(); }, 50);
   }
 
@@ -166,10 +198,10 @@ export class UI {
   freeLab(groups, current, challenge, pick, detect, clear) {
     const systems = [...new Set(groups.map((g) => g.system))];
     const body = el("div", { class: "freelab" },
-      el("p", {}, "Give the lab any symmetry that fits the block grid. Blocks already in the lab stay as they are."),
+      el("p", {}, "Pick any point-group symmetry that fits the cubic block grid. Blocks already in the lab stay right where they are so you can compare symmetries."),
       ...systems.map((s) => el("div", { class: "system" }, el("span", {}, s),
         ...groups.filter((g) => g.system === s).map((g) => el("button", { class: g.symbol === current ? "on" : "", onclick: () => pick(g.symbol) }, g.symbol)))),
-      challenge ? el("p", { class: "challenge" }, "Challenge: " + challenge.text + " (choose symmetry 1 to build without copies, then check it).") : el("p", {}, "You have done every challenge!"));
+      challenge ? el("p", { class: "challenge" }, "Challenge: " + challenge.text + " (choose symmetry 1 to build without copies, then check it).") : el("p", {}, "You have completed every Free Lab challenge — keep experimenting with your own crystal motifs!"));
     const buttons = [];
     if (clear) buttons.push(el("button", { class: "secondary", onclick: clear }, "Clear lab"));
     buttons.push(el("button", { onclick: detect }, "What symmetry is my build?"));
@@ -213,19 +245,19 @@ export class UI {
     ];
     const warpIds = order.filter((id) => waypoints[id]).concat(Object.keys(waypoints).filter((id) => !order.includes(id)));
     const body = el("div", { class: "text" },
-      el("p", {}, "Welcome to crystalminer! Everything here works offline by default with zero accounts or API keys."),
+      el("p", {}, "Welcome to crystalminer! Every gallery, symmetry world, and field guide works offline by default — no account or API key needed."),
       el("h3", {}, "Controls"),
       el("ul", {},
         el("li", {}, "W A S D walk · Mouse look · Space jump · K fly · J fast"),
         el("li", {}, "G guide · Q quiz · I progress board · H Portal Hall · X symmetry check · L Free Lab"),
-        el("li", {}, "Click any reading lectern to open the 14-book crystallography library, or click any NPC to chat.")),
+        el("li", {}, "Click any reading lectern to open the 14-book crystallography library, or click any guide or visitor to chat.")),
       el("h3", {}, "Campus & Museum Waypoints"),
       el("div", { class: "worlds" }, ...warpIds.map((id) => {
         const wp = waypoints[id];
         return el("button", { onclick: () => onWarp && onWarp(id) }, (wp && wp.label) || id);
       })),
-      el("h3", {}, "Optional AI Backends"),
-      el("p", {}, "AI chat is disabled by default. Server hosts can optionally connect local Ollama, LM Studio, llama.cpp, hosted APIs, or the loopback-only CLI bridge (tools/ai_bridge.py) — never paste keys into chat."));
+      el("h3", {}, "Optional AI Tutor"),
+      el("p", {}, "Live AI chat with Prism is off by default. Teachers and server hosts can optionally connect local Ollama, LM Studio, llama.cpp, hosted APIs, or the local CLI bridge (tools/ai_bridge.py) — never paste API keys into chat."));
     const buttons = [];
     if (Array.isArray(books) && books.length && onBooks) {
       buttons.push(el("button", { class: "secondary", onclick: onBooks }, "Browse " + books.length + "-Book Library"));
@@ -245,7 +277,7 @@ export class UI {
     const body = el("div", { class: "text" },
       el("p", { class: "note" }, sub),
       el("p", {}, line),
-      el("p", { class: "note" }, "Offline character lines work with zero network calls; open AI chat if your server enabled a tutor backend."));
+      el("p", { class: "note" }, "Click \"Another note\" for more stories and crystal tips offline, or open AI chat to ask Prism a question of your own."));
     const buttons = [];
     if (onNextLine) buttons.push(el("button", { class: "secondary", onclick: onNextLine }, "Another note"));
     if (onBooks) buttons.push(el("button", { class: "secondary", onclick: onBooks }, "Browse 14-Book Library"));

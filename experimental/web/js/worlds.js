@@ -16,6 +16,7 @@ function ground(size = 400) {
   tex.colorSpace = THREE.SRGBColorSpace;
   // Pushed back in depth, so the floor blocks (whose tops are a hair above it) always win.
   const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 }));
+  m.userData.ownedMap = true;
   m.rotation.x = -Math.PI / 2;
   m.position.y = 0.499;
   return m;

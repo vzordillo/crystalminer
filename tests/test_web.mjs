@@ -1028,14 +1028,15 @@ export class BufferAttribute {
   setXYZ(i, x, y, z) { this.array[i * 3] = x; this.array[i * 3 + 1] = y; this.array[i * 3 + 2] = z; }
 }
 export class Float32BufferAttribute extends BufferAttribute {}
+export const stubStats = { raycasters: 0, geoDisposed: 0, matDisposed: 0, canvasTexDisposed: 0, loadedTexDisposed: 0, lastIntersectedMeshes: null };
 export class BufferGeometry {
-  constructor() { this.attributes = {}; this.groups = []; }
+  constructor() { this.attributes = {}; this.groups = []; this.disposed = false; }
   setAttribute(k, a) { this.attributes[k] = a; }
   setIndex(i) { this.index = i; }
   addGroup(s, c, m) { this.groups.push({ start: s, count: c, materialIndex: m }); }
   setDrawRange() {}
   computeVertexNormals() {}
-  dispose() {}
+  dispose() { this.disposed = true; stubStats.geoDisposed++; }
 }
 export class BoxGeometry extends BufferGeometry { constructor() { super(); this.attributes.position = new Float32BufferAttribute(new Float32Array(72), 3); } }
 export class PlaneGeometry extends BufferGeometry {}
@@ -1054,20 +1055,37 @@ export class InstancedMesh extends Mesh {
   constructor(g, m, cap = 16) { super(g, m); this.count = cap; this.instanceMatrix = { count: cap, needsUpdate: false }; }
   getMatrixAt() {} setMatrixAt() {} setColorAt() {} dispose() {}
 }
-class Mat { constructor(o = {}) { Object.assign(this, o); } clone() { return Object.assign(new this.constructor(), this); } dispose() {} }
+class Mat { constructor(o = {}) { Object.assign(this, o); this.disposed = false; } clone() { return Object.assign(new this.constructor(), this); } dispose() { this.disposed = true; stubStats.matDisposed++; } }
 export class MeshBasicMaterial extends Mat {}
 export class MeshLambertMaterial extends Mat {}
 export class LineBasicMaterial extends Mat {}
 export class PointsMaterial extends Mat {}
 export class ShaderMaterial extends Mat {}
-export class CanvasTexture { constructor(c) { this.image = c; } clone() { return new CanvasTexture(this.image); } dispose() {} }
-function mkTex(src) { return { image: { src }, repeat: new Vector2(1, 1), clone() { return mkTex(src); }, dispose() {} }; }
+export class CanvasTexture { constructor(c) { this.image = c; this.disposed = false; } clone() { return new CanvasTexture(this.image); } dispose() { this.disposed = true; stubStats.canvasTexDisposed++; } }
+function mkTex(src) { return { image: { src }, repeat: new Vector2(1, 1), disposed: false, clone() { return mkTex(src); }, dispose() { this.disposed = true; stubStats.loadedTexDisposed++; } }; }
 export class TextureLoader { load(src) { return mkTex(src); } }
 export class PerspectiveCamera { constructor() { this.position = new Vector3(); this.projectionMatrix = { elements: new Float32Array(16) }; } updateProjectionMatrix() {} lookAt() {} }
 export class HemisphereLight extends Group {}
 export class DirectionalLight extends Group {}
 export class WebGLRenderer { setPixelRatio() {} setSize() {} render() {} getDrawingBufferSize(v) { return v; } }
-export class Raycaster { intersectObjects() { return []; } }
+export class Raycaster {
+  constructor(origin = new Vector3(), direction = new Vector3(), near = 0, far = Infinity) {
+    stubStats.raycasters++;
+    this.ray = { origin, direction };
+    this.near = near;
+    this.far = far;
+    this.camera = null;
+  }
+  set(origin, direction) {
+    this.ray.origin = origin;
+    this.ray.direction = direction;
+    return this;
+  }
+  intersectObjects(meshes) {
+    stubStats.lastIntersectedMeshes = meshes;
+    return [];
+  }
+}
 `;
 
 const THREE_STUB_URL = "data:text/javascript," + encodeURIComponent(THREE_STUB_SRC);
@@ -1687,6 +1705,249 @@ run("[R3] PHP mp.php array-param safety, cache eviction of mp_*.php, and chat.ph
   } finally {
     rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+const { Museum } = await import("../experimental/web/js/museum.js");
+const { stubStats } = await import("three");
+
+run("[STAGE2-1] offline fallbackFor distributes 2x each of MgMn4O8-0, SrTiO3, and CaTiO3 across Rooms 1-6 and cycles all 3 on single-room refresh", () => {
+  // 1. Single-room refresh on Room 1 when Rooms 2-6 are empty visits all 3 baked structures (including CaTiO3).
+  memLocalStorage.clear();
+  const mSingle = new Museum(museum, data);
+  const r1 = museum.exhibit_rooms[0];
+  const singleSeq = [];
+  for (let k = 0; k < 4; k++) {
+    mSingle.startLoad(r1);
+    const s = mSingle.fallbackFor(r1);
+    mSingle.showExhibit(r1, s);
+    singleSeq.push(s.name);
+  }
+  eq(singleSeq.join(" -> "), "MgMn4O8-0 -> SrTiO3 -> CaTiO3 -> MgMn4O8-0", "single-room offline refresh cycles through all 3 baked structures");
+
+  // 2. Filling all 6 rooms offline produces 2x MgMn4O8-0, 2x SrTiO3, and 2x CaTiO3.
+  memLocalStorage.clear();
+  const mAll = new Museum(museum, data);
+  const counts = {};
+  for (const r of museum.exhibit_rooms) {
+    mAll.startLoad(r);
+    const s = mAll.fallbackFor(r);
+    mAll.showExhibit(r, s);
+    counts[s.name] = (counts[s.name] || 0) + 1;
+  }
+  eq(counts["MgMn4O8-0"], 2, "2 rooms show MgMn4O8-0");
+  eq(counts.SrTiO3, 2, "2 rooms show SrTiO3");
+  eq(counts.CaTiO3, 2, "2 rooms show CaTiO3");
+
+  // 3. Refreshing Room 1 repeatedly after all 6 rooms are filled also visits all 3 baked structures.
+  const fullSeq = [];
+  for (let k = 0; k < 3; k++) {
+    mAll.startLoad(r1);
+    const s = mAll.fallbackFor(r1);
+    mAll.showExhibit(r1, s);
+    fullSeq.push(s.name);
+  }
+  eq(new Set(fullSeq).size, 3, "single-room refresh in a full 6-room museum visits all 3 baked crystals: " + fullSeq.join(", "));
+  eq(fullSeq.includes("CaTiO3"), true, "CaTiO3 reached on single-room refresh in a full museum");
+});
+
+run("[STAGE2-2] Free Lab gates KeyL on Tier 4, disposes markers on symmetry switch, disposes world ground/sign textures on exit, and reuses Raycaster", () => {
+  memLocalStorage.clear();
+  const panel = getDomEl("panel");
+  const toast = getDomEl("toast");
+  const canvas = getDomEl("view");
+
+  // 1. Free Lab KeyL is locked below Tier 4.
+  cmWeb.lessons.progress.guided.free_lab = true;
+  for (const lockedTier of [0, 1, 2, 3]) {
+    cmWeb.lessons.progress.tier = lockedTier;
+    cmWeb.lessons.save();
+    cmWeb.go("free_lab");
+    toast.textContent = "";
+    globalThis.dispatchWindowEvent({ type: "keydown", key: "l", code: "KeyL" });
+    eq(panel.hidden, true, "Free Lab modal blocked at tier " + lockedTier);
+    eq(toast.textContent, "The Free Lab opens at tier 4.", "Tier-4 lock toast shown at tier " + lockedTier);
+  }
+
+  // 2. At Tier 4, KeyL opens Free Lab and switching symmetry disposes old marker geometry + material.
+  cmWeb.lessons.progress.tier = 4;
+  cmWeb.lessons.progress.freeSymbol = "1";
+  cmWeb.lessons.save();
+  cmWeb.go("free_lab");
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "l", code: "KeyL" });
+  eq(panel.hidden, false, "Free Lab modal opens at Tier 4");
+  const geoBefore = stubStats.geoDisposed, matBefore = stubStats.matDisposed;
+  const pickBtn = panel.findAll((n) => n.tag === "button" && n.textContent === "4/mmm")[0];
+  eq(!!pickBtn, true, "located 4/mmm symmetry button in Free Lab");
+  pickBtn.click();
+  eq(panel.hidden, true, "selecting symmetry closes Free Lab modal");
+  eq(stubStats.geoDisposed - geoBefore, 1, "previous Free Lab markers geometry disposed");
+  eq(stubStats.matDisposed - matBefore, 1, "previous Free Lab markers material disposed");
+
+  // 3. Exiting a symmetry world disposes both sign CanvasTextures (text.js) and the world ground.png texture (worlds.js).
+  const canvasTexBefore = stubStats.canvasTexDisposed;
+  const loadedTexBefore = stubStats.loadedTexDisposed;
+  cmWeb.go("foyer");
+  eq(stubStats.canvasTexDisposed - canvasTexBefore, 2, "both world sign CanvasTextures disposed on world exit");
+  eq(stubStats.loadedTexDisposed - loadedTexBefore, 1, "world ground texture disposed on world exit");
+
+  // 4. Repeated target() calls in the museum reuse one Raycaster and one cached clickableMeshes array.
+  const raysBefore = stubStats.raycasters;
+  stubStats.lastIntersectedMeshes = null;
+  globalThis.document.pointerLockElement = canvas;
+  canvas.dispatchEvent({ type: "mousedown", button: 0, bubbles: false });
+  const firstMeshesRef = stubStats.lastIntersectedMeshes;
+  eq(Array.isArray(firstMeshesRef) && firstMeshesRef.length > 0, true, "museum clickableMeshes populated");
+  for (let i = 0; i < 10; i++) canvas.dispatchEvent({ type: "mousedown", button: 0, bubbles: false });
+  eq(stubStats.raycasters, raysBefore, "zero new THREE.Raycaster allocations across repeated target() calls");
+  eq(stubStats.lastIntersectedMeshes === firstMeshesRef, true, "cached clickableMeshes array reused across target() calls");
+});
+
+run("[STAGE2-4] Mystery Lab whatSymmetry() withholds detected symbol before solving mystery_lab.4.0, unlocks after, and clue hints target ion colour", () => {
+  memLocalStorage.clear();
+  const toast = getDomEl("toast");
+  const canvas = getDomEl("view");
+  const panel = getDomEl("panel");
+
+  cmWeb.lessons.progress.tier = 4;
+  cmWeb.lessons.progress.answered = {};
+  cmWeb.lessons.progress.guided.mystery_lab = true;
+  cmWeb.lessons.save();
+  cmWeb.go("mystery_lab");
+
+  // Place a general-position block in Mystery Lab at [13, 12, 11] (offset (3, 2, 1) from centre (10, 10, 10) inside floating region y = 2..22).
+  cmWeb.player.flying = true;
+  cmWeb.player.pos = [13, 12 - 1.6, 8];
+  cmWeb.player.yaw = 0;
+  cmWeb.player.pitch = 0;
+  globalThis.document.pointerLockElement = canvas;
+  canvas.dispatchEvent({ type: "mousedown", button: 2, bubbles: false });
+  eq(cmWeb.voxels.get(13, 12, 11), "red", "asymmetric block placed in Mystery Lab");
+
+  const builtEntries = [...cmWeb.voxels.blocks.entries()].filter(([, v]) => v === "red");
+  eq(builtEntries.length, 8, "8-block general orbit generated in Mystery Lab");
+  const trueSym = detect(new Map(builtEntries), data.detect).entry.symbol;
+
+  // Before mystery_lab.4.0 is answered, KeyX must withhold the symbol and operation count with zero spoiler leak.
+  toast.textContent = "";
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "x", code: "KeyX" });
+  eq(toast.textContent.includes("point symmetry"), false, "pre-solve KeyX withholds point symmetry readout");
+  eq(toast.textContent.includes(trueSym), false, "pre-solve KeyX never leaks hidden symmetry symbol");
+  eq(toast.textContent.includes("8 operations"), false, "pre-solve KeyX never leaks group order");
+  eq(toast.textContent.includes("press Q"), true, "pre-solve KeyX nudges learner toward Q quiz deduction: " + toast.textContent);
+
+  // After mystery_lab.4.0 is solved, KeyX unlocks full symmetry verification on the build.
+  cmWeb.lessons.progress.answered["mystery_lab.4.0"] = true;
+  cmWeb.lessons.save();
+  toast.textContent = "";
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "x", code: "KeyX" });
+  eq(toast.textContent.includes("Your build has point symmetry " + trueSym + " (tetragonal, 8 operations)."), true,
+    "post-solve KeyX unlocks full symmetry readout: " + toast.textContent);
+
+  // Gallery 3 clue wrong-answer feedback nudges matching the named ion's colour on the exhibit plaque before counting opposite-ion neighbours.
+  cmWeb.go("foyer");
+  const perovMeta = museum.meta.find((m) => m.exhibit === "perovskite");
+  eq(!!perovMeta, true, "located Gallery 3 perovskite clue crystal");
+  const [cx, cy, cz] = perovMeta.pos;
+  cmWeb.player.pos = [cx, cy - 1.6, cz - 2];
+  cmWeb.player.yaw = 0;
+  cmWeb.player.pitch = 0;
+  globalThis.document.pointerLockElement = canvas;
+  canvas.dispatchEvent({ type: "mousedown", button: 0, bubbles: false });
+  eq(panel.hidden, false, "Clue crystal modal opened");
+  const wrongIdx = (data.museum.clues.perovskite.answer + 1) % data.museum.clues.perovskite.options.length;
+  const optBtns = panel.findAll((n) => n.className === "options")[0].children;
+  optBtns[wrongIdx].click();
+  const statusNode = panel.findAll((n) => n.className === "status wrong")[0];
+  eq(!!statusNode, true, "wrong clue answer displays .status.wrong hint");
+  eq(statusNode.textContent.includes("exhibit plaque") && statusNode.textContent.includes("colour") && statusNode.textContent.includes("opposite ions"),
+    true, "clue wrong-answer hint nudges plaque colour + opposite-ion neighbours: " + statusNode.textContent);
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "Escape", code: "Escape" });
+});
+
+run("[STAGE2-5] ui.predict shows warm inline validation feedback on empty or <= 0 input without closing or placing prematurely", () => {
+  cmWeb.go("foyer");
+  memLocalStorage.clear();
+  cmWeb.lessons.progress.tier = 4;
+  cmWeb.lessons.progress.guided.mirror_plaza = true;
+  delete cmWeb.lessons.progress.predicted.mirror_plaza;
+  cmWeb.lessons.save();
+
+  cmWeb.go("mirror_plaza");
+  const canvas = getDomEl("view");
+  const panel = getDomEl("panel");
+
+  cmWeb.player.place([10, 1, 5], Math.PI);
+  cmWeb.player.pitch = Math.atan2(0.5 - cmWeb.player.eye()[1], 2);
+  globalThis.document.pointerLockElement = canvas;
+  canvas.dispatchEvent({ type: "mousedown", button: 2, bubbles: false });
+  eq(panel.hidden, false, "predict modal opened");
+
+  const input = panel.findAll((n) => n.tag === "input")[0];
+  const submitBtn = panel.findAll((n) => n.tag === "button" && n.textContent === "That many")[0];
+  eq(!!(input && submitBtn), true, "predict input and submit button present");
+
+  // 1. Empty submission shows inline .status.wrong feedback and keeps modal open without placing block.
+  input.value = "";
+  submitBtn.click();
+  eq(panel.hidden, false, "empty submission keeps predict modal open");
+  eq(cmWeb.voxels.get(10, 1, 3), undefined, "block not placed on empty prediction");
+  let wrongStatus = panel.findAll((n) => n.className === "status wrong")[0];
+  eq(!!(wrongStatus && wrongStatus.textContent.length > 0), true, "empty submission displays warm inline validation message");
+
+  // 2. Typing clears the warning; submitting 0 or negative numbers also shows inline validation feedback.
+  input.dispatchEvent({ type: "input" });
+  eq(panel.findAll((n) => n.className === "status wrong").length, 0, "typing clears validation error state");
+
+  for (const bad of ["0", "-3", "1000"]) {
+    input.value = bad;
+    input.dispatchEvent({ type: "keydown", key: "Enter" });
+    eq(panel.hidden, false, "invalid input " + bad + " keeps predict modal open");
+    eq(cmWeb.voxels.get(10, 1, 3), undefined, "block not placed on invalid input " + bad);
+    wrongStatus = panel.findAll((n) => n.className === "status wrong")[0];
+    eq(!!(wrongStatus && wrongStatus.textContent.length > 0), true, "invalid input " + bad + " displays inline validation message");
+  }
+
+  // 3. Submitting valid positive integer 2 closes modal and places symmetric orbit.
+  input.value = "2";
+  submitBtn.click();
+  eq(panel.hidden, true, "valid prediction closes modal");
+  eq(cmWeb.voxels.get(10, 1, 3), "red", "block placed after valid prediction");
+  eq(cmWeb.voxels.get(14, 1, 3), "red", "mirror twin placed after valid prediction");
+});
+
+run("[STAGE2-6] exhibit_live.js intermetallic (anionCount === 0) bonding is invariant to record.sites ordering on B2 NiAl and CsAu", () => {
+  const mkB2 = (id, a, elA, elB, swapped) => ({
+    id,
+    lattice: { a, b: a, c: a, alpha: 90, beta: 90, gamma: 90, matrix: [[a, 0, 0], [0, a, 0], [0, 0, a]] },
+    sites: swapped
+      ? [
+          { abc: [0.5, 0.5, 0.5], species: [{ element: elB, occu: 1 }] },
+          { abc: [0, 0, 0], species: [{ element: elA, occu: 1 }] },
+        ]
+      : [
+          { abc: [0, 0, 0], species: [{ element: elA, occu: 1 }] },
+          { abc: [0.5, 0.5, 0.5], species: [{ element: elB, occu: 1 }] },
+        ],
+  });
+
+  const niAl1 = Live.prepare(mkB2("nial1", 2.88, "Al", "Ni", false), ELEMENTS);
+  const niAl2 = Live.prepare(mkB2("nial2", 2.88, "Al", "Ni", true), ELEMENTS);
+  eq(niAl1.error, undefined, "B2 [Al, Ni] accepted");
+  eq(niAl2.error, undefined, "B2 [Ni, Al] accepted");
+  eq(niAl1.bonds.length, 33, "B2 NiAl has 33 bond voxels");
+  eq(JSON.stringify(niAl1.bonds), JSON.stringify(niAl2.bonds), "B2 NiAl bonds identical regardless of site order");
+  eq(niAl1.bonds.every((b) => b[3] === "Al"), true, "B2 NiAl bonds carry canonical alphabetical tag Al");
+  eq(JSON.stringify(niAl1.cell), JSON.stringify(niAl2.cell), "B2 NiAl unit-cell dots identical regardless of site order");
+  eq(niAl1.formula, "AlNi", "B2 NiAl Pauling display formula");
+  eq(niAl2.formula, "AlNi", "B2 swapped NiAl Pauling display formula");
+
+  // Heteronuclear pair where site 0 has el > site 1 ("Cs" > "Au") and unequal radii: r1 + r2 must still use r(Cs) + r(Au).
+  const csAu1 = Live.prepare(mkB2("csau1", 4.26, "Cs", "Au", false), ELEMENTS);
+  const csAu2 = Live.prepare(mkB2("csau2", 4.26, "Cs", "Au", true), ELEMENTS);
+  eq(csAu1.error, undefined, "B2 [Cs, Au] accepted");
+  eq(csAu2.error, undefined, "B2 [Au, Cs] accepted");
+  eq(JSON.stringify(csAu1.bonds), JSON.stringify(csAu2.bonds), "B2 CsAu bonds identical regardless of site order");
+  eq(csAu1.bonds.every((b) => b[3] === "Au"), true, "B2 CsAu bonds carry canonical alphabetical tag Au");
 });
 
 console.log(passed + " passed, " + failed + " failed" + (skipped ? ", " + skipped + " skipped" : ""));

@@ -357,15 +357,32 @@ export class Museum {
   // The md5s of every structure on show or baked in: a live one must be new.
   shownMd5() { return new Set([...[...this.exhibitShown.values()].map((s) => s.md5), ...this.data.museum.structures.map((s) => s.md5)]); }
 
-  // The offline choice among the baked structures (exhibit_dynamic.lua fallback): the next one, in turn, not like what the other rooms show; with only three, else the next one this room is not showing.
+  // The offline choice among the baked structures (exhibit_dynamic.lua fallback): first one not like what the other rooms show; when the pool of three is full, balance across rooms by selecting the least-shown structure (tie-broken by room number), and cycle cleanly through all three on single-room refresh.
   fallbackFor(room) {
-    const S = this.data.museum.structures, excluded = this.exclusions(room), current = this.exhibitShown.get(room.id);
-    const from = this.fallbackIndex.get(room.id) || 0;
-    for (const ok of [(s) => !similarFingerprint(s.fingerprint, excluded), (s) => !(current && current.md5 === s.md5)]) {
-      for (let off = 0; off < S.length; off++) {
-        const i = (from + off) % S.length;
-        if (ok(S[i])) { this.fallbackIndex.set(room.id, i + 1); return S[i]; }
+    const S = this.data.museum.structures, current = this.exhibitShown.get(room.id);
+    const otherExcluded = [...this.exhibitShown].filter(([id, s]) => id !== room.id && s.fingerprint).map(([, s]) => s.fingerprint);
+    const notCurrent = (s) => !(current && current.md5 === s.md5);
+    const tieStart = Math.max(0, (room.number || 1) - 1) % S.length;
+    const from = this.fallbackIndex.has(room.id) ? this.fallbackIndex.get(room.id) % S.length : tieStart;
+    for (let off = 0; off < S.length; off++) {
+      const i = (from + off) % S.length;
+      if (notCurrent(S[i]) && !similarFingerprint(S[i].fingerprint, otherExcluded)) {
+        this.fallbackIndex.set(room.id, i + 1);
+        return S[i];
       }
+    }
+    const counts = S.map((s) => [...this.exhibitShown.values()].filter((shown) => shown && shown.md5 === s.md5).length);
+    if (!current || counts.some((c, i) => c === 0 && notCurrent(S[i]))) {
+      let best = -1, bestCount = Infinity;
+      for (let off = 0; off < S.length; off++) {
+        const i = (tieStart + off) % S.length;
+        if (notCurrent(S[i]) && counts[i] < bestCount) { best = i; bestCount = counts[i]; }
+      }
+      if (best >= 0) { this.fallbackIndex.set(room.id, best + 1); return S[best]; }
+    }
+    for (let off = 0; off < S.length; off++) {
+      const i = (from + off) % S.length;
+      if (notCurrent(S[i])) { this.fallbackIndex.set(room.id, i + 1); return S[i]; }
     }
     return S[0];
   }
