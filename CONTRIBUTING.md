@@ -39,7 +39,7 @@ Include:
 
 ### Primary verification suite
 
-Run all 32 pure-Lua unit test suites and the headless Luanti in-server integration self-test (`mods/crystalminer/selftest.lua`):
+Run all 32 pure-Lua unit test suites, the Python AI bridge security tests (`tests/test_ai_bridge.py`), and the headless Luanti in-server integration self-test (`mods/crystalminer/selftest.lua`):
 
 ```bash
 tests/run_all.sh [path-to-luanti-binary]
@@ -67,7 +67,7 @@ luajit tools/export_web.lua
 tests/run_all.sh --with-web
 ```
 
-If your change alters physical museum geometry (`lobby.lua`, `furniture.lua`, `sculptures.lua`, `museum.lua`, `signs.lua`), also re-snapshot the museum bundle with a Luanti binary:
+If your change alters physical museum, campus, or town geometry (`lobby.lua`, `furniture.lua`, `sculptures.lua`, `museum.lua`, `campus_layout.lua`, `campus.lua`, `town_layout.lua`, `town.lua`, `npc_roster.lua`, `signs.lua`), also re-snapshot the museum bundle with a Luanti binary:
 
 ```bash
 tools/export_museum.sh [path-to-luanti-binary]

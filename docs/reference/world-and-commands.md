@@ -16,7 +16,7 @@ For step-by-step learner walkthroughs, see [learners.md](../tutorials/learners.m
 | **Right-click** | Place selected block (when pointing at empty air inside a region or Try-it Pad, places 3 nodes ahead of eye position); interact with signs or NPCs |
 | **Left-click** (punch) | Dig/remove blocks in buildable regions; trigger portals, Try-it Pad levers, clue crystals, and NPC dialogue |
 | **1 – 8** / mouse wheel | Select coloured building block (blocks are infinite; **Q** item-dropping is disabled to keep floors clear) |
-| **I** | Open progress board (tier status, remaining quizzes, **World Map**, **Return to Museum**, teleport buttons, and full 16-colour block inventory) |
+| **I** | Open progress board (tier status, remaining quizzes, **World Map**, **Return to Museum**, teleport buttons, and all 17 free buildable blocks: 16 colours plus glass) |
 | **V** | Cycle the live corner minimap (`crystalminer Map (2D)`, `Wide Map (360m)`, `Underground Mine Radar`, `Off`) |
 | **T** or **/** | Open chat to enter commands (e.g. `/map`, `/track`, `/home`, `/quiz`, `/step`, `/tour`, `/guide`) |
 
@@ -272,8 +272,8 @@ Every offline interactive lab and UI system runs with zero HTTP calls and respec
 
 ## 7. 14-Book Library and 37-NPC cast
 
-- **14-Book Library**: Twenty-six reading lecterns and interactive bookshelves across the museum, campus, town, and mine—and `/books` anywhere—open 14 illustrated crystallography volumes offline with persistent **Reader's Passport** progress (`X / 14 books read`).
-- **37 Immortal NPCs**: The world is populated by **37 immortal NPCs** across 21 bespoke 6-face pixel-art skins—1 museum guide, 8 museum visitors, 4 AI-capable personas (`Concierge Aura`, `Archivist Clara`, `Barista Matteo`, `Scout Nova`) plus `Prism` at Visitor Information with deterministic offline fallbacks, and 24 museum, campus, town, mine, world, and continent characters. Every NPC displays a role-coloured floating nametag, turns to face interacting players, and opens a centered dialogue card (`crystalminer:npc_dialog`) with portraits, `Next` tip cycling, and landmark actions. See [ai-and-live-exhibits.md §4](../how-to/ai-and-live-exhibits.md#4-ai-and-non-ai-npcs-in-action) for NPC interaction tiers and live screenshots.
+- **14-Book Library**: Twenty-six reading lecterns across the museum, campus, town, and mine (plus 9 symmetry-world lecterns, 35 total) and interactive bookshelves—and `/books` anywhere—open 14 illustrated crystallography volumes offline with persistent **Reader's Passport** progress (`X / 14 books read`).
+- **37 Immortal NPCs**: The world is populated by **37 immortal NPCs** across 21 bespoke 6-face pixel-art skins—32 offline characters (8 museum visitors and 24 museum, campus, town, mine, world, and continent characters) plus 5 AI-capable personas (`Prism` at Visitor Information, `Concierge Aura`, `Archivist Clara`, `Barista Matteo`, and `Scout Nova`) with deterministic offline fallbacks. Every NPC displays a role-coloured floating nametag, turns to face interacting players, and opens a centered dialogue card (`crystalminer:npc_dialog`) with portraits, `Next` tip cycling, and landmark actions. See [ai-and-live-exhibits.md §4](../how-to/ai-and-live-exhibits.md#4-ai-and-non-ai-npcs-in-action) for NPC interaction tiers and live screenshots.
 
 ---
 
@@ -294,7 +294,7 @@ Every offline interactive lab and UI system runs with zero HTTP calls and respec
 | `/compass [on\|off]` | Show or hide the right-aligned below-minimap Navigation & Compass bar (facing direction, current zone, coordinates, and active waypoint or nearest landmark) |
 | `/books [book_id]` | Browse or read the 14 crystallography books with Reader's Passport progress (also accessible by clicking any reading lectern or bookshelf) |
 | `/support [controls\|faq\|ai\|ask]` | Open Concierge Aura's 4-tab Help Desk (controls & clickable campus warps, offline FAQ, AI backend setup guide, and offline/online help chat) |
-| `/signtheme [auto\|day\|night]` | Inspect or switch the adaptive day/night signage theme (auto switches by Luanti time of day) |
+| `/signtheme [auto\|day\|night]` | Inspect the adaptive day/night signage theme (teachers may switch between `auto`, `day`, and `night`; `auto` tracks Luanti time of day) |
 | `/elements <all\|axes\|mirrors\|centres\|cells\|none>` | Filter 3D *International Tables* symmetry-element particle markers |
 | `/stereogram <on\|off>` | Show or hide the corner stereographic projection |
 | `/hint [on\|off]` | Show or hide the `"Next: ..."` guidance line above the hotbar |

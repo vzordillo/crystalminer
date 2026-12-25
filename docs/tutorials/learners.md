@@ -14,7 +14,7 @@ No prior chemistry or crystallography background is required. Every unfamiliar t
 | **K** | Turn **fly mode** on or off (essential for 3D floating-cube worlds and viewing tall crystal models) |
 | **J** | Turn **fast movement** on or off |
 | **1 – 8** or scroll wheel | Pick a coloured block from your hotbar |
-| **I** | Open your **progress board**: shows your current tier, which quizzes remain, **World Map (`/map`)**, **Return to Museum**, **Go there** teleport buttons, and all 16 block colours |
+| **I** | Open your **progress board**: shows your current tier, which quizzes remain, **World Map (`/map`)**, **Return to Museum**, **Go there** teleport buttons, and all 17 free buildable blocks (16 colours plus glass) |
 | **V** | Cycle the live corner **minimap** (`2D Surface`, `Wide 360m`, `Underground Mine Radar`, `Off`) — enabled automatically when you join |
 | **Right-click on a block** | Place your selected block against that face (inside unlocked build areas) |
 | **Right-click into empty air** | Place a block **3 steps in front of your eyes** when standing or flying inside a floating cube region or the Try-it Pad's `YOUR SHAPE` box |

@@ -3,11 +3,11 @@
 > **Experimental companion — outside the primary JOSE submission.**
 > The Luanti desktop game (`mods/crystalminer/`) is the primary educational and research software for crystalminer. This browser implementation (`experimental/web/`) is maintained as an experimental companion sharing exported symmetry operations, curriculum content, and museum geometry from the Lua engine.
 
-This directory contains a Three.js (`v0.170.0`) browser client for the Museum of Crystals and Symmetry, all four walkable Museum Campus wings, and all 23 symmetry worlds, alongside two optional PHP proxy endpoints for optional AI chat and live Materials Project (MPContribs) crystal structures.
+This directory contains a Three.js (`v0.170.0`) browser client for the Museum of Crystals and Symmetry, all four walkable Museum Campus wings, the six surface Symmetry Town districts, and all 23 symmetry worlds, alongside two optional PHP proxy endpoints for optional AI chat and live Materials Project (MPContribs) crystal structures.
 
 ## Architecture and Data Provenance
 
-- **Museum & Campus snapshot (`data/museum.json`)**: `tools/export_museum.sh` runs a headless Luanti server with `tools/cmdump` across the museum, all four campus wings (South Grand Symmetry Park & Bragg Reflecting Pool, West Bravais Park / Café Lattice / 2-Fold Hedge Maze / Symmetry Amphitheatre, East Royal Crystallographic Library & X-Ray Diffraction Observatory, North Crystal Promenade), and the six exhibit rooms, recording placed blocks, facings, signs, pictures, portals, clue crystals, lectern `book_id` metadata, Try-it Pad levers, `campus_zones`, `campus_waypoints`, and all 24 museum+campus NPCs (with 6-face custom skins, spawn `yaw`, `wander_radius`, and rotating lines). The browser renders blocks from exported definitions (`js/nodes.js`) and letters signs from exported glyph rasters (`js/signs.js`, `js/sign_layout.js`).
+- **Museum, Campus & Town snapshot (`data/museum.json`)**: `tools/export_museum.sh` runs a headless Luanti server with `tools/cmdump` across the museum, all four campus wings (South Grand Symmetry Park & Bragg Reflecting Pool, West Bravais Park / Café Lattice / 2-Fold Hedge Maze / Symmetry Amphitheatre, East Royal Crystallographic Library & X-Ray Diffraction Observatory, North Crystal Promenade), the six surface Symmetry Town districts (South Canal & Market Square / Clock Tower, North Synchrotron Storage Ring, SW Botanical Glasshouse, SE Mine Headframe & Guild Hall, NW Artisans' Quarter, NE Bell Tower & Geode Park), and the six exhibit rooms, recording placed blocks, facings, signs, pictures, portals, clue crystals, lectern `book_id` metadata, Try-it Pad levers, `campus_zones`, `campus_waypoints`, `town_zones`, `town_waypoints`, and all 31 surface NPCs (24 museum+campus + 7 surface town, with 6-face custom skins, spawn `yaw`, `wander_radius`, and rotating lines). The browser renders blocks from exported definitions (`js/nodes.js`) and letters signs from exported glyph rasters (`js/signs.js`, `js/sign_layout.js`).
 - **Symmetry, curriculum, and library bundle (`data/crystalminer.json`)**: `tools/export_web.lua` computes doubled-coordinate symmetry operations, symmetry-element markers, quiz items, guides, clue questions, the 14-book crystallography catalog (`museum.books`), and built-in exhibit structures from the Lua modules in `mods/crystalminer/`. The browser applies those exported operations (`js/symmetry.js`) and opens pure-DOM reader/support modals when clicking reading lecterns, Concierge Aura, or persona NPCs (`js/ui.js`, `js/main.js`).
 
 ## Directory Contents
@@ -30,7 +30,7 @@ This directory contains a Three.js (`v0.170.0`) browser client for the Museum of
 
 ### 1. Static Offline Gameplay (No PHP, No API Keys, Zero API Cost)
 
-All core crystallographic gameplay — the 3D museum, all four walkable campus wings, all 24 museum+campus NPCs (including Concierge Aura's Support & Campus Waypoints modal and rotating character lines), 15 clickable reading lecterns opening the 14-book library, Try-it Pad, Symmetry Gate, all 23 symmetry worlds, quizzes, guides, Free Lab challenges, and the 3 built-in crystal structures — runs purely from static files with `localStorage` persistence and requires no backend or credentials:
+All core crystallographic gameplay — the 3D museum, all four walkable campus wings, all six surface Symmetry Town districts, all 31 surface NPCs (including Concierge Aura's Support & Waypoints modal and rotating character lines), 25 clickable reading lecterns (plus interactive bookshelves) opening the 14-book library, Try-it Pad, Symmetry Gate, all 23 symmetry worlds, quizzes, guides, Free Lab challenges, and the 3 built-in crystal structures — runs purely from static files with `localStorage` persistence and requires no backend or credentials:
 
 ```bash
 python3 -m http.server 8080 --directory experimental/web
@@ -122,7 +122,7 @@ luajit tools/export_web.lua
 
 `tools/export_web.lua` accepts an optional output directory (`luajit tools/export_web.lua /path/to/out`) and defaults to `experimental/web`.
 
-After changing museum architecture (`lobby.lua`, `furniture.lua`, `museum.lua`, `exhibits.lua`, `npc.lua`, `signs.lua`), rebuild `data/museum.json` and `textures/game/` using a local Luanti binary:
+After changing museum, campus, or town architecture (`lobby.lua`, `furniture.lua`, `museum.lua`, `campus_layout.lua`, `campus.lua`, `town_layout.lua`, `town.lua`, `exhibits.lua`, `npc_roster.lua`, `npc.lua`, `signs.lua`), rebuild `data/museum.json` and `textures/game/` using a local Luanti binary:
 
 ```bash
 tools/export_museum.sh [path-to-luanti]
