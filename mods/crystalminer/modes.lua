@@ -350,7 +350,7 @@ table.insert(cm.on_place, 1, function(name, pos, node)
 		end
 		if has_pending then
 			local affected = { [key(pos)] = true }
-			if not st or not st.seed or st.live ~= live then
+			if not st or (st.seed and st.live ~= live) then
 				for _, im in ipairs(S.images(live.region, pos.x, pos.y, pos.z)) do
 					affected[key(im)] = true
 				end
@@ -519,6 +519,7 @@ core.register_chatcommand("byhand", {
 		flush_step_jobs(name)
 		next_step_seq = next_step_seq + 1
 		step_seq[name] = next_step_seq
+		clear_pending_wrong(byhand[name], true)
 		byhand[name] = {}
 		hud(name, "By hand: place one seed block in a region")
 		return true, "By-hand mode is ready! Place one seed block in a region, then try placing its symmetry copies yourself."

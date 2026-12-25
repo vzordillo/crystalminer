@@ -1,5 +1,5 @@
 // Prism's chat window, as in the game (tutor_window.lua): bubbles, suggested questions for the player's tier, the conversation remembered until "New chat". When live AI is configured on the server, questions go to the chat endpoint; when running statically, offline, or without an API key, Prism answers warmly from the museum's own lesson data.
-import { el, webSteps } from "./ui.js";
+import { el, webText } from "./ui.js";
 
 const OFFLINE_MYSTERY_REPLY =
   "The **Mystery Lab** keeps its symmetry secret so you can crack the case yourself! "
@@ -54,7 +54,7 @@ const HISTORY_NOTES = [
   { keys: ["laue", "1912"], text: "**Max von Laue (1912)**: with Friedrich and Knipping, shone X-rays through crystals and captured sharp diffraction spots — proving both that X-rays are waves and that crystals are periodic atomic arrays!" },
   { keys: ["bragg", "1913", "1915"], text: "**W. H. & W. L. Bragg (1913)**: formulated Bragg's law (**2 d sin(theta) = n * lambda**) and solved the first atomic crystal structures, including rock salt (NaCl) and diamond!" },
   { keys: ["franklin", "gosling", "photo 51", "dna", "1953", "hodgkin", "1964"], text: "**X-rays & Molecules of Life (1953–1964)**: Rosalind Franklin and Raymond Gosling's Photo 51 revealed DNA's helical diffraction cross, and Dorothy Crowfoot Hodgkin won the 1964 Nobel Prize for solving penicillin and vitamin B12!" },
-  { keys: ["shechtman", "1982", "2011"], text: "**Dan Shechtman (1982)**: observed 10-fold diffraction spots from an Al-Mn **quasicrystal** — ordered yet non-periodic, earning the 2011 Nobel Prize in Chemistry! Read *Shechtman's Impossible Spot* via **B** (Books / Help)." },
+  { keys: ["shechtman", "1982", "2011"], text: "**Dan Shechtman (1982)**: observed 10-fold diffraction spots from an Al-Mn **quasicrystal** — ordered yet non-periodic, earning the 2011 Nobel Prize in Chemistry! Read **Shechtman's Impossible Spot** via **B** (Books / Help)." },
 ];
 
 function hasAnySub(s, list) {
@@ -115,13 +115,13 @@ function explainRegionOffline(area, tier) {
   const g = area.guide;
   const parts = [];
   if (g && g.what) {
-    parts.push("**" + area.name + sym + "**: " + webSteps(g.what));
-    if (g.see) parts.push(webSteps(g.see));
-    if (g.example) parts.push("In the real world: " + webSteps(g.example));
+    parts.push("**" + area.name + sym + "**: " + webText(g.what));
+    if (g.see) parts.push(webText(g.see));
+    if (g.example) parts.push("In the real world: " + webText(g.example));
   } else {
     const keys = Object.keys(area.explain || {}).map(Number).sort((a, b) => a - b);
     const chosen = keys.filter((k) => k <= tier).pop() ?? keys[0];
-    const lines = ((chosen !== undefined && area.explain && area.explain[String(chosen)]) || []).slice(0, 2).map(webSteps);
+    const lines = ((chosen !== undefined && area.explain && area.explain[String(chosen)]) || []).slice(0, 2).map(webText);
     parts.push("**" + area.name + sym + "**: " + lines.join(" "));
   }
   parts.push("Press **G** for the full guide, **M** to toggle symmetry markers, or **Q** when you are ready for the quiz!");
@@ -263,7 +263,7 @@ export function offlineReply(question, ctx = {}, data = null) {
 
   if (hasAnySub(q, ["hermann", "mauguin", "notation", "symbol"])) {
     const gl = glossaryBody(data, "Hermann-Mauguin symbol:") || "the standard short name of a group, such as 4mm or 2/m.";
-    return "**Hermann-Mauguin notation**: " + gl + " Numbers (2, 3, 4, 6) are rotation axes, **m** is a mirror, and **-n** is rotoinversion. Press **B** (Books / Help) and open *Hermann-Mauguin Without Tears* for a pocket decoder!";
+    return "**Hermann-Mauguin notation**: " + gl + " Numbers (2, 3, 4, 6) are rotation axes, **m** is a mirror, and **-n** is rotoinversion. Press **B** (Books / Help) and open **Hermann-Mauguin Without Tears** for a pocket decoder!";
   }
 
   // 6. History & X-ray pioneers.
@@ -348,7 +348,7 @@ export class Chat {
   // **bold** in the model's answer is kept; everything else is text.
   rich(text) {
     const p = el("p");
-    String(text).split(/(\*\*[^*]+\*\*)/).forEach((part) => {
+    String(text).split(/(\*\*(?:[^*]|\*(?!\*))+\*\*)/).forEach((part) => {
       if (part.startsWith("**") && part.endsWith("**")) p.append(el("b", {}, part.slice(2, -2)));
       else p.append(document.createTextNode(part.replace(/^#+\s*/gm, "").replace(/`/g, "")));
     });

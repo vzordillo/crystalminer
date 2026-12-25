@@ -4,7 +4,8 @@ local T = require("testlib")
 
 print("modes (/step and /byhand)")
 
-local function new_modes_env()
+local function new_modes_env(opts)
+	opts = opts or {}
 	local nodes = {}
 	local players = {}
 	local afters = {}
@@ -15,7 +16,7 @@ local function new_modes_env()
 	local hud_next = 0
 	local function nkey(p) return p.x .. "," .. p.y .. "," .. p.z end
 
-	local reg_a = S.region({ min = { 0, 1, 0 }, size = { 7, 7, 7 }, generators = { "-x,y,z" } })
+	local reg_a = S.region({ min = { 0, 1, 0 }, size = opts.reg_a_size or { 7, 7, 7 }, generators = { "-x,y,z" } })
 	local reg_b = S.region({ min = { 100, 1, 0 }, size = { 7, 7, 7 }, generators = { "-x,y,z" } })
 	local live_a = { area = { id = "reg_a", name = "Region A" }, symbol = "m", region = reg_a }
 	local live_b = { area = { id = "reg_b", name = "Region B" }, symbol = "m", region = reg_b }
@@ -88,13 +89,13 @@ local function new_modes_env()
 	}
 end
 
-local function with_env(fn)
+local function with_env(fn, opts)
 	local saved_core, saved_cm, saved_vec = rawget(_G, "core"), rawget(_G, "crystalminer"), rawget(_G, "vector")
 	local saved_trim = string.trim
 	if not string.trim then
 		string.trim = function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 	end
-	local env = new_modes_env()
+	local env = new_modes_env(opts)
 	rawset(_G, "core", env.core)
 	rawset(_G, "crystalminer", env.cm)
 	rawset(_G, "vector", env.vec)
@@ -416,6 +417,76 @@ T.run("R2-213 #3 & #7: /byhand pending_wrong cleans up on finish/leave/disconnec
 		T.eq(env.cm.byhand.alice, nil, "check_byhand_access ended locked /byhand")
 		T.eq(env.core.get_node(wrong3).name, "air", "check_byhand_access removed pending wrong block")
 	end)
+end)
+
+T.run("R2-240 #2 & #3: unseeded /byhand seed preserves other player's pending_wrong orbit, and /byhand restart cleans up pending_wrong", function()
+	with_env(function(env)
+		env.make_player("alice", { x = 2, y = 1, z = 2 })
+		env.make_player("bob", { x = 1, y = 1, z = 1 })
+
+		-- 1. R2-240 #2: In m region (min={0,1,0}, size={11,5,11}, mirror plane x=5), bob seeds (1,1,1) and places
+		-- wrong block at (8,1,2) (mirror image of (2,1,2)); alice runs /byhand (unseeded) and places her single seed
+		-- at (2,1,2). Bob's pending_wrong at (8,1,2) MUST survive alice's seed and clean up when the 0.8s timer fires!
+		env.cmds.byhand.func("bob", "")
+		local bob_seed = { x = 1, y = 1, z = 1 }
+		local bob_wrong = { x = 8, y = 1, z = 2 }
+		env.core.set_node(bob_seed, { name = "crystalminer:red" })
+		T.eq(env.cm.on_place[1]("bob", bob_seed, { name = "crystalminer:red" }), true, "bob seed accepted")
+		env.core.set_node(bob_wrong, { name = "crystalminer:red" })
+		T.eq(env.cm.on_place[1]("bob", bob_wrong, { name = "crystalminer:red" }), true, "bob wrong placement handled")
+		local bob_wrong_cb = env.afters[#env.afters].fn
+
+		env.cmds.byhand.func("alice", "")
+		local alice_seed = { x = 2, y = 1, z = 2 }
+		env.core.set_node(alice_seed, { name = "crystalminer:blue" })
+		T.eq(env.cm.on_place[1]("alice", alice_seed, { name = "crystalminer:blue" }), true, "alice unseeded seed accepted")
+		T.ok(env.cm.byhand.bob.pending_wrong and env.cm.byhand.bob.pending_wrong["8,1,2"] ~= nil,
+			"alice's single-block seed did not cancel bob's pending_wrong at mirror image (8,1,2)")
+
+		bob_wrong_cb()
+		T.eq(env.core.get_node(bob_wrong).name, "air", "bob's wrong block at (8,1,2) cleaned up when 0.8s timer fired")
+		T.eq(env.core.get_node(alice_seed).name, "crystalminer:blue", "alice's seed at (2,1,2) preserved")
+
+		-- Conversely, if alice is seeded in Region B (st.live ~= live_a) and places a block in Region A at (2,1,2),
+		-- copy_to_images WILL copy across the whole orbit, so bob's pending_wrong at (8,1,2) IS cancelled.
+		env.cmds.byhand.func("alice", "")
+		local alice_b_seed = { x = 101, y = 1, z = 1 }
+		env.core.set_node(alice_b_seed, { name = "crystalminer:green" })
+		env.cm.on_place[1]("alice", alice_b_seed, { name = "crystalminer:green" })
+		local bob_wrong2 = { x = 8, y = 2, z = 2 }
+		local alice_a_pos = { x = 2, y = 2, z = 2 }
+		env.core.set_node(bob_wrong2, { name = "crystalminer:red" })
+		env.cm.on_place[1]("bob", bob_wrong2, { name = "crystalminer:red" })
+		local bob_wrong2_cb = env.afters[#env.afters].fn
+		env.core.set_node(alice_a_pos, { name = "crystalminer:red" })
+		T.eq(env.cm.on_place[1]("alice", alice_a_pos, { name = "crystalminer:red" }), false,
+			"alice seeded in Region B falls through to normal orbit copy in Region A")
+		bob_wrong2_cb()
+		T.eq(env.core.get_node(bob_wrong2).name, "crystalminer:red",
+			"orbit placement from player seeded in another region cancelled overlapping pending_wrong timer")
+
+		-- 2. R2-240 #3: Re-running /byhand (or /byhand on / /byhand start) within 0.8s of a wrong placement
+		-- immediately removes the pending wrong block instead of orphaning it!
+		for _, param in ipairs({ "", "on", "start" }) do
+			env.cmds.byhand.func("bob", "")
+			local s = { x = 1, y = 1, z = 3 }
+			local w = { x = 3, y = 1, z = 3 }
+			env.core.set_node(s, { name = "crystalminer:red" })
+			env.cm.on_place[1]("bob", s, { name = "crystalminer:red" })
+			env.core.set_node(w, { name = "crystalminer:red" })
+			env.cm.on_place[1]("bob", w, { name = "crystalminer:red" })
+			local stale_cb = env.afters[#env.afters].fn
+			-- Restart /byhand before 0.8s timer fires:
+			local ok_r = env.cmds.byhand.func("bob", param)
+			T.eq(ok_r, true, "/byhand " .. param .. " restart succeeded")
+			T.eq(env.core.get_node(w).name, "air", "/byhand " .. param .. " immediately cleaned up pending wrong block at (3,1,3)")
+			-- Stale 0.8s timer must NOT remove a new block subsequently placed at (3,1,3).
+			env.core.set_node(w, { name = "crystalminer:red" })
+			stale_cb()
+			T.eq(env.core.get_node(w).name, "crystalminer:red", "stale timer after /byhand " .. param .. " did not delete new block")
+			env.core.remove_node(w)
+		end
+	end, { reg_a_size = { 11, 5, 11 } })
 end)
 
 T.finish()

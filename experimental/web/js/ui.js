@@ -77,14 +77,14 @@ export class UI {
     const text = el("div", { class: "text" });
     if (guide) {
       if (locked) text.append(el("p", { class: "warn" }, locked));
-      text.append(el("p", {}, guide.what), el("h3", {}, "What to do"));
-      text.append(el("ol", {}, ...(guide.steps || []).map((s) => el("li", {}, webSteps(s)))));
-      text.append(el("h3", {}, "What you will see"), el("p", {}, guide.see));
-      if (guide.example) text.append(el("h3", {}, "In the real world"), el("p", {}, guide.example));
-      text.append(el("h3", {}, "The word for it"), el("p", {}, guide.word));
+      text.append(el("p", {}, guide.what ? webText(guide.what) : ""), el("h3", {}, "What to do"));
+      text.append(el("ol", {}, ...(guide.steps || []).map((s) => el("li", {}, webText(s)))));
+      text.append(el("h3", {}, "What you will see"), el("p", {}, guide.see ? webText(guide.see) : ""));
+      if (guide.example) text.append(el("h3", {}, "In the real world"), el("p", {}, webText(guide.example)));
+      text.append(el("h3", {}, "The word for it"), el("p", {}, guide.word ? webText(guide.word) : ""));
     }
     const more = lessons.explanation(area);
-    if (more.length) text.append(el("h3", {}, "For your tier"), el("ul", {}, ...more.map((l) => el("li", {}, webSteps(l)))));
+    if (more.length) text.append(el("h3", {}, "For your tier"), el("ul", {}, ...more.map((l) => el("li", {}, webText(l)))));
     if (hasPic) {
       const pic = el("img", { class: "pic", src: "textures/guide_" + area.id + ".png", alt: "" });
       pic.onerror = () => { pic.remove(); body.classList.add("single"); };
@@ -229,7 +229,7 @@ export class UI {
     const metaLine = [bk.subtitle, bk.author, bk.location ? "(" + bk.location + ")" : ""].filter(Boolean).join(" · ");
     const body = el("div", { class: "text" },
       el("p", { class: "note" }, metaLine),
-      ...renderBookPage(pages[p]),
+      ...renderBookPage(webText(pages[p])),
       el("p", { class: "note" }, "Page " + (p + 1) + " of " + pages.length));
     const buttons = [];
     if (p > 0) buttons.push(el("button", { class: "secondary", onclick: () => this.book(list, bk.id, p - 1, opts) }, "< Previous"));
@@ -290,7 +290,7 @@ export class UI {
     const sub = titles[npc.persona] || "Museum Specialist";
     const body = el("div", { class: "text" },
       el("p", { class: "note" }, sub),
-      el("p", {}, line),
+      el("p", {}, webText(line)),
       el("p", { class: "note" }, "Click \"Another note\" for more stories and crystal tips offline, or open AI chat to ask Prism a question of your own."));
     const buttons = [];
     if (onNextLine) buttons.push(el("button", { class: "secondary", onclick: onNextLine }, "Another note"));
@@ -343,8 +343,30 @@ function renderBookPage(pageText) {
 }
 
 // The game's texts name its chat commands; in the browser, keys and panels replace chat commands.
-export function webSteps(text) {
+export function webText(text) {
   return String(text)
+    .replace(/^## Handy Commands in crystalminer\b/gm, "## Handy Controls in crystalminer")
+    .replace(/\*\*\/step\*\*/g, "**Step-by-step mode (Luanti desktop)**")
+    .replace(/\*\*\/byhand\*\*/g, "**By-hand mode (Luanti desktop)**")
+    .replace(/\*\*\/whatsymmetry\*\*/g, "**X (Inspect Symmetry)**")
+    .replace(/\*\*\/elements\*\*/g, "**M (Symmetry Markers)**")
+    .replace(/\*\*\/explain\*\*/g, "**G (Guide)**")
+    .replace(/Try typing \/guide to see every command in crystalminer, from \/step to \/whatsymmetry\./g,
+      "Press B (Books / Help) to see every control in crystalminer, from G (Guide) to X (Inspect Symmetry).")
+    .replace(/Type \/map,\s*type \/support,/g, "Press I (world travel), press B (Books / Help),")
+    .replace(/Open \/map or warp straight with \/goto\b/g, "Press B (Books / Help) to warp straight to")
+    .replace(/\band \/goto help_desk\b/g, "and pressing B (Books / Help) for the Foyer Help Desk")
+    .replace(/\bwith \/symmetry\s+<[^>]+>/g, "with L (Free Lab)")
+    .replace(/\bvia \/quiz\b/g, "via Q (Quiz)")
+    .replace(/\(use \/whatsymmetry afterward\b/g, "(press X afterward")
+    .replace(/\buse \/whatsymmetry\b/g, "use X (Inspect Symmetry)")
+    .replace(/\bwith \/whatsymmetry\b/g, "with X (Inspect Symmetry)")
+    .replace(/\band \/books lecterns\b/g, "and library lecterns (B)")
+    .replace(/\bor use \/map\b/g, "or press B for Help & Waypoints")
+    .replace(/\btoggle \/step on in a new world\b/g, "try step-by-step mode in the Luanti desktop app")
+    .replace(/\bcomplete \/hunt\b/g, "complete the crystal hunt")
+    .replace(/\brun \/tour for\b/g, "explore each gallery with G (Guide) for")
+    .replace(/\bor \/tour\b/g, "or B (Books / Help)")
     .replace(/Press T, type \/quiz and press Enter/g, "Press Q")
     .replace(/Type \/quiz\b/g, "Press Q")
     .replace(/type \/quiz\b/g, "press Q")
@@ -354,25 +376,28 @@ export function webSteps(text) {
     .replace(/[Tt]ype \/symmetry followed by[^.]*\./g, "Press L to pick any point-group symmetry that fits the cubic block grid.")
     .replace(/[Tt]ype \/whatsymmetry\b/g, (m) => (m[0] === "T" ? "Press X" : "press X"))
     .replace(/check it with \/whatsymmetry\b/g, "check it with key X")
-    .replace(/(?<![A-Za-z0-9])\/whatsymmetry\b/g, "Key X")
+    .replace(/(?<![A-Za-z0-9])\/whatsymmetry\b/g, "X (Inspect Symmetry)")
     .replace(/[Tt]ype \/symmetry\s+(?!followed\b)([^\s(,.)]+)/g, (m, sym) => (m[0] === "T" ? "Press L and choose " : "press L and choose ") + sym)
-    .replace(/(?<![A-Za-z0-9])\/symmetry\s+<[^>]+>/g, "key L")
-    .replace(/(?<![A-Za-z0-9])\/symmetry\s+(?!followed\b)([1-6m/-][0-9m/-]*)/g, "key L ($1)")
-    .replace(/(?<![A-Za-z0-9])\/symmetry\b/g, "key L")
+    .replace(/(?<![A-Za-z0-9])\/symmetry\s+<[^>]+>/g, "L (Free Lab)")
+    .replace(/(?<![A-Za-z0-9])\/symmetry\s+(?!followed\b)([1-6m/-][0-9m/-]*)/g, "L (Free Lab: $1)")
+    .replace(/(?<![A-Za-z0-9])\/symmetry\b/g, "L (Free Lab)")
     .replace(/[Tt]ype \/challenge\b/g, (m) => (m[0] === "T" ? "Press L" : "press L"))
-    .replace(/(?<![A-Za-z0-9])\/challenge\b/g, "key L")
-    .replace(/(?<![A-Za-z0-9])\/clearlab\b/g, "key L (Clear lab)")
+    .replace(/(?<![A-Za-z0-9])\/challenge\b/g, "L (Free Lab)")
+    .replace(/(?<![A-Za-z0-9])\/clearlab\b/g, "L (Clear lab)")
     .replace(/[Tt]ype \/books\b/g, (m) => (m[0] === "T" ? "Press B" : "press B"))
-    .replace(/(?<![A-Za-z0-9])\/books\b/g, "key B")
-    .replace(/[Tt]ype \/support\b/g, (m) => (m[0] === "T" ? "Press B" : "press B"))
-    .replace(/(?<![A-Za-z0-9])\/support\b/g, "key B (Books / Help)")
+    .replace(/(?<![A-Za-z0-9])\/books\b/g, "B (Books / Help)")
+    .replace(/[Tt]ype \/support\b/g, (m) => (m[0] === "T" ? "Press B (Books / Help)" : "press B (Books / Help)"))
+    .replace(/(?<![A-Za-z0-9])\/support\b/g, "B (Books / Help)")
     .replace(/[Tt]ype \/map\b/g, (m) => (m[0] === "T" ? "Press I or B" : "press I or B"))
-    .replace(/(?<![A-Za-z0-9])\/map\b/g, "key I (or B)")
-    .replace(/(?<![A-Za-z0-9])\/explain\b/g, "G")
-    .replace(/(?<![A-Za-z0-9])\/quiz\b/g, "key Q")
-    .replace(/(?<![A-Za-z0-9])\/ask\b/g, "key P")
-    .replace(/(?<![A-Za-z0-9])\/goto\s+\S+/g, "key I (Go there)")
-    .replace(/(?<![A-Za-z0-9])\/elements\b/g, "key M")
+    .replace(/(?<![A-Za-z0-9])\/map\b/g, "I (progress board) or B (Help & Waypoints)")
+    .replace(/[Tt]ype \/guide\b/g, (m) => (m[0] === "T" ? "Press B (Books / Help)" : "press B (Books / Help)"))
+    .replace(/(?<![A-Za-z0-9])\/guide\b/g, "B (Books / Help)")
+    .replace(/(?<![A-Za-z0-9])\/explain\b/g, "G (Guide)")
+    .replace(/(?<![A-Za-z0-9])\/quiz\b/g, "Q (Quiz)")
+    .replace(/(?<![A-Za-z0-9])\/ask\b/g, "P (Prism AI Chat)")
+    .replace(/(?<![A-Za-z0-9])\/goto\s+\S+/g, "I (world travel) or B (Help & Waypoints)")
+    .replace(/(?<![A-Za-z0-9])\/goto\b/g, "I (world travel) or B (Help & Waypoints)")
+    .replace(/(?<![A-Za-z0-9])\/elements\b/g, "M (Symmetry Markers)")
     .replace(/\b(?:[Yy]ou can\s+)?(?:[Uu]se|[Tt]ry|[Tt]ype|[Rr]un)\s+\/(?:step|byhand|tour|stereogram|hunt|showcase)\b\s+to\b/g,
       (m) => (/^[A-Z]/.test(m) ? "In the Luanti desktop app you can" : "in the Luanti desktop app you can"))
     .replace(/\b(?:[Uu]se|[Tt]ry|[Tt]ype|[Rr]un)\s+\/(?:step|byhand|tour|stereogram|hunt|showcase)\b/g,
@@ -380,3 +405,5 @@ export function webSteps(text) {
     .replace(/(?<![A-Za-z0-9])\/(?:step|byhand|tour|stereogram|hunt|showcase)\b/g, "the Luanti desktop app")
     .replace(/Press K to fly(?!\s*\()/g, "Press K to fly (Space up, Shift down)");
 }
+
+export const webSteps = webText;

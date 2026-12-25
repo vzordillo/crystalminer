@@ -444,10 +444,6 @@ local function is_solid_node(nname)
 end
 
 local function relocate_overlapping_players(room, skip_names, changed)
-	if cm.free_trapped_players and changed then
-		cm.free_trapped_players(changed)
-		return
-	end
 	local eps = 1e-4
 	for _, player in ipairs(core.get_connected_players and core.get_connected_players() or {}) do
 		local pname = player:get_player_name()

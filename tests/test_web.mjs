@@ -154,7 +154,7 @@ run("every quiz answer points at one of its options", () => {
 // Movement, raycast, and placement across all 23 worlds (including all 13 floating worlds).
 const { Player, raycastBlocks, faceDisplayPose } = await import("../experimental/web/js/player.js");
 const { inBox, applyLever, verdict } = await import("../experimental/web/js/pad.js");
-const { webSteps } = await import("../experimental/web/js/ui.js");
+const { webSteps, webText } = await import("../experimental/web/js/ui.js");
 
 function world(walls = []) {
   const set = new Set(walls.map((p) => p.join(",")));
@@ -2374,6 +2374,112 @@ await runAsync("[R2-UX-1] Free Lab hexagonal info chip, webSteps grammar guard, 
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+run("[R2-240 #4 & #5] zero raw *...* in Web Prism offline replies and zero desktop /commands in Web books, personas, guides, and NPC clicks", () => {
+  const panel = getDomEl("panel");
+  const toast = getDomEl("toast");
+  const rawCmdRe = /(?<![A-Za-z0-9])\/(?:map|support|books|step|byhand|whatsymmetry|elements|explain|tour|hunt|goto|guide|quiz|symmetry|challenge|clearlab|ask|stereogram|showcase)\b/i;
+
+  // 1. R2-240 #4: Web Prism offline replies render zero literal *...* or ** markers in Chat.rich() text nodes
+  // (including Shechtman, Hermann-Mauguin, Bragg's law n * lambda, all suggestion chips, worlds, and Gallery 3 crystals).
+  const collectTextNodes = (node, out = []) => {
+    if (!node) return out;
+    if (node.tag === "#text") { out.push(node.textContent || ""); return out; }
+    for (const c of node.children || []) collectTextNodes(c, out);
+    return out;
+  };
+  const prismQueries = [
+    "Tell me about Shechtman",
+    "Explain Hermann-Mauguin notation",
+    "Tell me about Bragg",
+    "Tell me about Steno",
+    "Tell me about Hauy",
+    "Tell me about Hessel",
+    "Tell me about Bravais",
+    "Tell me about Fedorov",
+    "Tell me about Laue",
+    "Tell me about Franklin",
+    "Explain this world",
+    "Copper", "Iron", "Rock salt", "CsCl", "Perovskite", "Diamond",
+    "What is the difference between a mirror and inversion?",
+    "glide", "mm2", "2/m", "m-3m", "fivefold", "rotoinversion", "screw",
+    "space group", "point group", "twofold", "inversion", "unit cell",
+    "lattice", "what is symmetry", "mirror", "chiral", "plane group",
+    "fourfold", "threefold", "controls", "rotation", "hello", "thanks", "fallback_query",
+    ...Object.values(data.tutor.suggestions).flat(),
+  ];
+  for (const q of prismQueries) {
+    const ans = offlineReply(q, { tier: 4, place: "Free Lab", areaId: "free_lab", inWorld: true }, data);
+    const richNode = cmWeb.chat.rich(ans);
+    const texts = collectTextNodes(richNode);
+    for (const t of texts) {
+      eq(t.includes("**"), false, "no literal ** rendered for '" + q + "': " + t);
+      eq(/\*[A-Za-z][^*]*\*|\*[^*]+[A-Za-z]\*/.test(t), false, "no literal *...* italics rendered for '" + q + "': " + t);
+    }
+    eq(ans.toLowerCase().includes("4/m"), false, "zero 4/m leak for '" + q + "'");
+  }
+  const shechtmanRich = cmWeb.chat.rich(offlineReply("Tell me about Shechtman", { tier: 4, place: "Foyer" }, data));
+  eq(shechtmanRich.findAll((n) => n.tag === "b" && n.textContent === "Shechtman's Impossible Spot").length, 1,
+    "Shechtman reply renders bold book title");
+  const hmRich = cmWeb.chat.rich(offlineReply("Explain Hermann-Mauguin notation", { tier: 4, place: "Foyer" }, data));
+  eq(hmRich.findAll((n) => n.tag === "b" && n.textContent === "Hermann-Mauguin Without Tears").length, 1,
+    "Hermann-Mauguin reply renders bold book title");
+  const braggRich = cmWeb.chat.rich(offlineReply("Tell me about Bragg", { tier: 4, place: "Foyer" }, data));
+  eq(braggRich.findAll((n) => n.tag === "b" && n.textContent === "2 d sin(theta) = n * lambda").length, 1,
+    "Bragg reply renders bold formula while preserving math n * lambda");
+
+  // 2. R2-240 #5: Every page of all 14 Web Books renders cleanly through webText() with zero raw /commands,
+  // zero '(Luanti desktop feature)' fragments, preserved **bold** elements, and preserved crystallography fractions.
+  const books = data.museum.books || [];
+  eq(books.length, 14, "all 14 books verified in Web book reader");
+  for (const bk of books) {
+    for (let p = 0; p < bk.pages.length; p++) {
+      cmWeb.ui.book(books, bk.id, p);
+      eq(panel.hidden, false, "book panel opened for " + bk.id + " p" + (p + 1));
+      const rendered = panel.textContent;
+      eq(rawCmdRe.exec(rendered), null, "zero raw desktop /command in book " + bk.id + " p" + (p + 1) + ": " + rendered);
+      eq(rendered.includes("(Luanti desktop feature)"), false, "no awkward desktop placeholder in book " + bk.id + " p" + (p + 1));
+      eq(rendered.toLowerCase().includes("4/m"), false, "zero 4/m leak in book " + bk.id + " p" + (p + 1));
+    }
+  }
+  cmWeb.ui.book(books, "symmetry_cheat_sheet", 2);
+  const boldControls = panel.findAll((n) => n.tag === "strong").map((n) => n.textContent);
+  eq(boldControls.includes("X (Inspect Symmetry)") && boldControls.includes("M (Symmetry Markers)") && boldControls.includes("G (Guide)"),
+    true, "symmetry_cheat_sheet p3 preserves **bold** controls: " + boldControls.join(", "));
+  cmWeb.ui.book(books, "portal_field_guide", 2);
+  eq(panel.textContent.includes("3_1/3_2"), true, "portal_field_guide p3 preserves 3_1/3_2 screw notation");
+  cmWeb.ui.close(false);
+
+  // 3. R2-240 #5: Every Web Persona modal and every NPC click toast routes through webText() with zero raw /commands.
+  cmWeb.go("foyer");
+  for (const npc of cmWeb.museum.npcs) {
+    for (const line of npc.lines || []) {
+      const translated = webText(line);
+      eq(rawCmdRe.exec(translated), null, "zero raw /command in webText for NPC " + npc.id + ": " + translated);
+      eq(translated.includes("(Luanti desktop feature)"), false, "no awkward desktop placeholder for NPC " + npc.id);
+      eq(translated.toLowerCase().includes("4/m"), false, "zero 4/m leak for NPC " + npc.id);
+      if (npc.role === "ai_persona") {
+        npc.onInteract(npc, line);
+        eq(panel.hidden, false, "persona modal opened for " + npc.id);
+        eq(rawCmdRe.exec(panel.textContent), null, "zero raw /command in rendered persona modal for " + npc.id + ": " + panel.textContent);
+        cmWeb.ui.close(false);
+      } else if (npc.role !== "support") {
+        toast.textContent = "";
+        npc.onInteract(npc, line);
+        eq(toast.textContent.length > 0, true, "toast emitted for NPC " + npc.id);
+        eq(rawCmdRe.exec(toast.textContent), null, "zero raw /command in rendered NPC toast for " + npc.id + ": " + toast.textContent);
+      }
+    }
+  }
+
+  // 4. R2-240 #5: Web Guide panel also translates guide.see (e.g. Free Lab's /whatsymmetry -> X (Inspect Symmetry)).
+  const freeLab = byId.get("free_lab");
+  cmWeb.ui.guide(freeLab, freeLab.guide, cmWeb.lessons, null);
+  eq(panel.hidden, false, "Free Lab guide opened");
+  eq(rawCmdRe.exec(panel.textContent), null, "zero raw /command in rendered Free Lab guide: " + panel.textContent);
+  eq(panel.textContent.includes("X (Inspect Symmetry) tests your build"), true, "Free Lab guide.see translates /whatsymmetry cleanly");
+  cmWeb.ui.close(false);
 });
 
 console.log(passed + " passed, " + failed + " failed" + (skipped ? ", " + skipped + " skipped" : ""));

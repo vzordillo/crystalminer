@@ -898,7 +898,7 @@ T.run("R2-213 #6 & #11: exhibit API key/URL validation, remote /exhibit next no_
 		end
 		T.eq(teacher._pos.x, 0, "remote teacher NOT auto-teleported into exhibit room (x unchanged)")
 		T.eq(teacher._pos.z, 70, "remote teacher NOT auto-teleported into exhibit room (z unchanged)")
-		T.ok(#rem.freed_calls >= 1, "relocate_overlapping_players delegated to cm.free_trapped_players(changed)")
+		T.eq(#rem.freed_calls, 0, "relocate_overlapping_players uses room-safe AABB -> doorway instead of cm.free_trapped_players")
 		local saw_ready_note = false
 		for _, c in ipairs(rem.chats) do
 			if c.who == "teacher" and c.msg:find("Exhibit 2 is ready", 1, true) then saw_ready_note = true end
@@ -921,19 +921,48 @@ T.run("R2-213 #6 & #11: exhibit API key/URL validation, remote /exhibit next no_
 		T.eq(quiz_p._pos.z, 70, "waiter in protected crystalminer:quiz NOT auto-teleported")
 		T.eq(wander_p._pos.x, 400, "waiter who left museum NOT yanked back from Symmetry Continent")
 
-		-- 4. Fallback AABB relocation (when cm.free_trapped_players is absent) catches edge-overlapping player inside room.
+		-- 4. Fallback AABB relocation catches edge-overlapping player inside room.
 		local aabb = new_env()
 		local r1 = aabb.cm.exhibit_rooms[1]
 		local model_x, model_y, model_z = r1.min[1] + 9, 2, r1.min[3] + 10
-		-- Place bystander so rounded center (model_x - 1, model_y - 1) is beside edge, overlapping slate_grid/atom AABB!
 		local bystander = aabb.make_player("bystander", { x = model_x - 1.65, y = model_y - 1.0, z = model_z })
-		-- Waiter enters room 1 (offline immediate load) while bystander overlaps x = model_x - 1 pedestal edge!
 		local ent = aabb.make_player("entrant", { x = 0, y = 1, z = 70 })
-		-- Place bystander inside room 1 overlapping pedestal edge at x = model_x - 1 (x - 0.3..x + 0.3 hits model_x - 1).
 		bystander:set_pos({ x = model_x - 1.65, y = 0.5, z = model_z })
 		aabb.cm.exhibit_enter("entrant", "exhibit_1", ent)
-		T.eq(bystander._pos.x, r1.min[1] + 17, "AABB fallback relocated edge-overlapping bystander to room entrance")
-		T.eq(bystander._pos.z, r1.min[3] + 2, "AABB fallback relocated bystander to entrance z")
+		T.eq(bystander._pos.x, r1.min[1] + 17, "AABB relocation moved edge-overlapping bystander to room entrance")
+		T.eq(bystander._pos.z, r1.min[3] + 2, "AABB relocation moved bystander to entrance z")
+
+		-- 5. R2-240 #1: Even when cm.free_trapped_players is present (as in live init.lua), a player inside
+		-- exhibit_1 at corner pillar (-273, 1, -12) with a protected quiz form open is relocated inside the
+		-- doorway and NEVER ejected onto the sealed y = 30.5 exhibit roof!
+		local roof_env = new_env({ with_free_trapped = true })
+		local ex1 = roof_env.cm.exhibit_rooms[1]
+		-- Simulate init.lua's cm.free_trapped_players behavior (scanning upward past sealed y=30 roof to y=30.5).
+		roof_env.cm.free_trapped_players = function(changed)
+			roof_env.freed_calls[#roof_env.freed_calls + 1] = changed
+			for _, pl in ipairs(core.get_connected_players()) do
+				local p = pl:get_pos()
+				if changed[math.floor(p.x + 0.5) .. "," .. math.floor(p.y + 0.5) .. "," .. math.floor(p.z + 0.5)] then
+					pl:set_pos({ x = p.x, y = ex1.min[2] + ex1.size[2] - 0.5, z = p.z }) -- y = 30.5 on roof!
+				end
+			end
+		end
+		local bob = roof_env.make_player("bob", { x = -273, y = 1, z = -12 })
+		roof_env.window_map.bob = "crystalminer:quiz"
+		local reload_ok = roof_env.cm.exhibit_reload("bob")
+		T.eq(reload_ok, true, "exhibit_reload succeeded for bob in exhibit_1")
+		T.eq(#roof_env.freed_calls, 0, "relocate_overlapping_players never delegated to cm.free_trapped_players")
+		T.eq(bob._pos.x, ex1.min[1] + 17, "bob relocated inside exhibit_1 doorway x (-263)")
+		T.eq(bob._pos.y, 1, "bob stays inside room at y=1, NOT ejected onto sealed y=30.5 roof")
+		T.eq(bob._pos.z, ex1.min[3] + 2, "bob relocated inside exhibit_1 doorway z (-18)")
+
+		-- Non-overlapping bystander in clear air inside an exhibit room is left untouched on load.
+		local ex2 = roof_env.cm.exhibit_rooms[2]
+		local clear_guest = roof_env.make_player("clear_guest", { x = ex2.min[1] + 17, y = 1, z = ex2.min[3] + 4 })
+		local entrant2 = roof_env.make_player("entrant2", { x = 0, y = 1, z = 70 })
+		roof_env.cm.exhibit_enter("entrant2", "exhibit_2", entrant2)
+		T.eq(#roof_env.freed_calls, 0, "exhibit_enter never delegated to cm.free_trapped_players")
+		T.eq(clear_guest._pos.z, ex2.min[3] + 4, "non-overlapping bystander in clear air is not moved")
 	end)
 	rawset(_G, "core", saved_core)
 	rawset(_G, "crystalminer", saved_cm)

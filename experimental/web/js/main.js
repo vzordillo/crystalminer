@@ -8,7 +8,7 @@ import { Museum } from "./museum.js";
 import { liveOn, loadStructure, noticeLines, noticeSuccess, noticeFailure, NOTICE } from "./exhibit_fetch.js";
 import { inBox, applyLever, verdict } from "./pad.js";
 import { images, detect, wantsPrediction, whatSymmetryNote, placementCell } from "./symmetry.js";
-import { UI } from "./ui.js";
+import { UI, webText } from "./ui.js";
 import { Chat } from "./chat.js";
 
 const params = new URLSearchParams(location.search);
@@ -730,7 +730,7 @@ function openBook(bookId, fallbackText) {
     pause();
     ui.book(books, bookId, 0, { onHelp: showSupport });
   } else {
-    ui.toast(fallbackText || ("Book: " + bookId));
+    ui.toast(webText(fallbackText || ("Book: " + bookId)));
   }
 }
 
@@ -753,7 +753,7 @@ function handleNpcClick(npc, line) {
     });
     return;
   }
-  ui.toast((npc.name || "Visitor") + ": " + line);
+  ui.toast((npc.name || "Visitor") + ": " + webText(line));
 }
 
 // ------------------------------------------------------------------ input
