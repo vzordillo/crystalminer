@@ -128,4 +128,25 @@ T.run("twin_mirrors calls its mm2 space a plaza rather than a geometric square",
 	T.ok(GD.twin_mirrors.example:find("this plaza", 1, true) ~= nil, "twin_mirrors example uses 'this plaza'")
 end)
 
+T.run("Round 2 guide polish: impossible_room 1-fold/periodic, mystery_lab Detective Notebook (spoiler-free), G.howto fly hint", function()
+	T.ok(GD.impossible_room.word:find("1-", 1, true) ~= nil
+		and GD.impossible_room.word:find("repeating (periodic)", 1, true) ~= nil,
+		"impossible_room.word mentions 1-fold and repeating (periodic) crystals")
+
+	local ml_steps = table.concat(GD.mystery_lab.steps, " ")
+	T.ok(ml_steps:find("Detective's Elimination Notebook", 1, true) ~= nil,
+		"mystery_lab guide points players to the Detective's Elimination Notebook on the desk")
+	T.eq(GD.mystery_lab.example, nil, "mystery_lab example remains nil")
+	local ml_all = (GD.mystery_lab.title .. " " .. GD.mystery_lab.what .. " " .. ml_steps
+		.. " " .. GD.mystery_lab.see .. " " .. GD.mystery_lab.word):lower()
+	for _, bad in ipairs({ "4/m", "4-fold", "tetragonal", "horizontal mirror", "upside down", "inversion" }) do
+		T.eq(ml_all:find(bad, 1, true), nil, "mystery_lab guide must not spoil '" .. bad .. "'")
+	end
+
+	T.ok(GD.howto:find("K to fly", 1, true) ~= nil and GD.howto:find("right-click empty air", 1, true) ~= nil,
+		"G.howto explains K to fly and right-click mid-air in floating 3D cubes")
+	local _, fits = SG.texture("board", GD.howto)
+	T.ok(fits, "G.howto fits a board sign")
+end)
+
 T.finish()

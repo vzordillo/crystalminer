@@ -267,7 +267,7 @@ G.impossible_room = {
 	},
 	see = "Square blocks allow half turns and quarter turns, and thirds of a turn about a cube's diagonal, but "
 		.. "never sixths. Six-fold symmetry needs a grid of hexagons, like a honeycomb.",
-	word = "The crystallographic restriction: a crystal can only have 2-, 3-, 4- or 6-fold rotations, never 5-fold.",
+	word = "The crystallographic restriction: a repeating (periodic) crystal can only have 1-, 2-, 3-, 4- or 6-fold rotations, never 5-fold.",
 }
 
 G.screw_hall = {
@@ -323,6 +323,7 @@ G.mystery_lab = {
 		"Press K to fly and go in.",
 		"Place one block away from the middle and count all its copies.",
 		"Look at the copies: are any of them mirror images? Is one straight through the centre point? Is one above or below yours?",
+		"Right-click the Detective's Elimination Notebook on the desk to log clues and rule out point groups.",
 		"Type /quiz to name the symmetry.",
 	},
 	see = "The number of copies of one block tells you how many symmetry moves there are.",
@@ -408,7 +409,7 @@ G.weave_tiles = {
 -- The board beside each world's arrival plaza: what to do in any world.
 G.howto = "# What to do in a world\n"
 	.. "1. Walk north through the gate into the build area.\n"
-	.. "2. Pick a block (keys 1 to 8) and right-click to place it. This world copies every block you place.\n"
+	.. "2. Pick a block (keys 1 to 8) and right-click to place it (in floating 3D cubes, press K to fly and right-click empty air). Every block is copied.\n"
 	.. "3. Watch where the copies appear. Your first block asks you to guess how many there will be.\n"
 	.. "4. Type /quiz for questions about this world. Right answers open new worlds.\n\n"
 	.. "Lost? /explain shows the guide again. /step shows the copies one at a time. "

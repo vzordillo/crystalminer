@@ -214,4 +214,180 @@ T.run("markers: the spawner sits still at the dot and looks like the old particl
 	T.ok(math.exp(-(E.MARKER_AMOUNT + 1) * E.MARKER_EXPTIME) < 0.003, "rarely blank")
 end)
 
+T.run("all 7 non-P1 periodic worlds emit exact symmetry-element markers alongside cell edges", function()
+	local content = require("content")
+	local L = require("lessons")
+	local expected = {
+		translation_hall = { axes = false, mirrors = false, centres = false },
+		screw_hall       = { axes = true,  mirrors = false, centres = false, syms = { ["2"] = true } },
+		glide_hall       = { axes = false, mirrors = true,  centres = false },
+		spiral_tower     = { axes = true,  mirrors = false, centres = false, syms = { ["4"] = true, ["2"] = true } },
+		mirror_tiles     = { axes = true,  mirrors = true,  centres = false, syms = { ["2"] = true } },
+		glide_tiles      = { axes = true,  mirrors = true,  centres = false, syms = { ["2"] = true } },
+		pinwheel_tiles   = { axes = true,  mirrors = false, centres = false, syms = { ["4"] = true, ["2"] = true } },
+		weave_tiles      = { axes = true,  mirrors = true,  centres = false, syms = { ["4"] = true, ["2"] = true } },
+	}
+	for _, a in ipairs(content.regions) do
+		if a.periodic then
+			local exp = expected[a.id]
+			T.ok(exp ~= nil, "expected entry for " .. a.id)
+			local r = S.region(L.region_spec(a))
+			local dots = E.dots(r)
+			local counts, syms, seen = { axes = 0, mirrors = 0, centres = 0, cells = 0 }, {}, {}
+			for _, d in ipairs(dots) do
+				counts[d.kind] = (counts[d.kind] or 0) + 1
+				if d.symbol then syms[d.symbol] = (syms[d.symbol] or 0) + 1 end
+				local k = string.format("%.4f,%.4f,%.4f|%s|%s", d.pos.x, d.pos.y, d.pos.z, d.kind, d.symbol or "")
+				T.ok(not seen[k], a.id .. " duplicate periodic dot " .. k)
+				seen[k] = true
+			end
+			T.ok(counts.cells > 0, a.id .. " draws unit-cell edges")
+			T.eq(counts.axes > 0, exp.axes, a.id .. " axes presence")
+			T.eq(counts.mirrors > 0, exp.mirrors, a.id .. " mirrors/glides presence")
+			T.eq(counts.centres > 0, exp.centres, a.id .. " centres presence")
+			if exp.syms then
+				for s in pairs(exp.syms) do
+					T.ok((syms[s] or 0) > 0, a.id .. " emits axis symbol " .. s)
+				end
+				for s in pairs(syms) do
+					T.ok(exp.syms[s], a.id .. " unexpected axis symbol " .. s)
+				end
+			end
+			-- Verify exact crystallographic positions on key periodic worlds.
+			if a.id == "spiral_tower" then
+				local col4, col2 = {}, {}
+				for _, d in ipairs(dots) do
+					if d.kind == "axes" then
+						local ux = math.floor((d.pos.x + 0.5 - r.min[1]) + 0.5) % r.cell[1]
+						local uz = math.floor((d.pos.z + 0.5 - r.min[3]) + 0.5) % r.cell[3]
+						local ck = ux .. "," .. uz
+						if d.symbol == "4" then col4[ck] = true else col2[ck] = true end
+					end
+				end
+				T.ok(col4["0,0"] and col4["4,4"] and not col4["4,0"] and not col4["0,4"], "P4_1 4_1 axes at (0,0) and (1/2,1/2)")
+				T.ok(col2["4,0"] and col2["0,4"] and not col2["0,0"] and not col2["4,4"], "P4_1 2_1 axes at (1/2,0) and (0,1/2)")
+			elseif a.id == "glide_tiles" then
+				-- pgg has zero solid mirrors (all reflection lines are glides at fractional 1/4, 3/4).
+				for _, d in ipairs(dots) do
+					if d.kind == "mirrors" then T.ok(d.size < 1.4, "pgg has only glide markers (size < 1.4)") end
+				end
+			elseif a.id == "weave_tiles" then
+				local four = {}
+				for _, d in ipairs(dots) do
+					if d.kind == "axes" and d.symbol == "4" then
+						four[string.format("%.2f,%.2f", d.pos.x, d.pos.z)] = true
+					end
+				end
+				local solid_m, glide_m = 0, 0
+				for _, d in ipairs(dots) do
+					if d.kind == "mirrors" then
+						if d.size >= 1.4 then
+							solid_m = solid_m + 1
+							T.ok(not four[string.format("%.2f,%.2f", d.pos.x, d.pos.z)], "p4g true mirror never crosses a 4-fold point")
+						else
+							glide_m = glide_m + 1
+						end
+					end
+				end
+				T.ok(solid_m > 0 and glide_m > 0, "p4g distinguishes true diagonal mirrors and glides")
+			end
+		end
+	end
+
+	-- General periodic solver also handles centrosymmetric P-1 and rotoinversion P-4.
+	local r_inv = S.region({ min = { 0, 2, 0 }, cell = { 6, 6, 6 }, counts = { 1, 1, 1 }, generators = { "-x,-y,-z" } })
+	local n_ctr = 0
+	for _, d in ipairs(E.dots(r_inv)) do if d.kind == "centres" then n_ctr = n_ctr + 1 end end
+	T.eq(n_ctr, 27, "P-1 single cell box has 3x3x3 = 27 inversion centres at 0, 1/2, 1")
+
+	local r_m4 = S.region({ min = { 0, 2, 0 }, cell = { 6, 6, 6 }, counts = { 1, 1, 1 }, generators = { "y,-x,-z" } })
+	local has_m4, has_2 = false, false
+	for _, d in ipairs(E.dots(r_m4)) do
+		if d.kind == "axes" then
+			if d.symbol == "-4" then has_m4 = true end
+			if d.symbol == "2" then has_2 = true end
+		end
+	end
+	T.ok(has_m4 and has_2, "P-4 emits -4 axes at (0,0)/(1/2,1/2) and plain 2 axes at (1/2,0)/(0,1/2)")
+end)
+
+T.run("hexagonal point groups convert 120-deg directions to Cartesian angles and rank rotoinversions deterministically", function()
+	local function hex_region(sym)
+		local e = S.point_group(sym)
+		local gens = {}
+		for i, s in ipairs(e.generators) do gens[i] = S.conjugate(S.parse(s), S.CRYSTAL_TO_WORLD) end
+		return { min = { 0, 0, 0 }, size = { 7, 7, 7 }, origin = { 7, 7, 7 }, group = S.group(gens) }
+	end
+	for _, sym in ipairs({ "622", "6/mmm" }) do
+		local angs, vert_syms = {}, {}
+		for _, d in ipairs(E.dots(hex_region(sym))) do
+			if d.kind == "axes" then
+				local dx, dz = d.pos.x - 3, d.pos.z - 3
+				if math.abs(dx) < 1e-4 and math.abs(dz) < 1e-4 then
+					vert_syms[d.symbol] = true
+				elseif d.symbol == "2" then
+					local a = math.deg(math.atan2(dz, dx)) % 180
+					if math.abs(a - 180) < 0.05 then a = 0 end
+					angs[string.format("%.1f", a)] = true
+				end
+			end
+		end
+		local ao = {}
+		for a in pairs(angs) do ao[#ao + 1] = a end
+		table.sort(ao)
+		T.eq(table.concat(ao, ","), "0.0,120.0,150.0,30.0,60.0,90.0", sym .. " equatorial 2-fold angles")
+		T.ok(vert_syms["6"] and not vert_syms["-3"] and not vert_syms["-6"], sym .. " vertical axis is pure 6")
+	end
+	-- -62m has equatorial 2-fold axes at 0, 60, 120 deg, vertical -6 (no redundant 3), and mirrors.
+	local m62m_dots = E.dots(hex_region("-62m"))
+	local a62m, v62m, mir62m = {}, {}, 0
+	for _, d in ipairs(m62m_dots) do
+		if d.kind == "axes" then
+			local dx, dz = d.pos.x - 3, d.pos.z - 3
+			if math.abs(dx) < 1e-4 and math.abs(dz) < 1e-4 then
+				v62m[d.symbol] = true
+			elseif d.symbol == "2" then
+				local a = math.deg(math.atan2(dz, dx)) % 180
+				if math.abs(a - 180) < 0.05 then a = 0 end
+				a62m[string.format("%.1f", a)] = true
+			end
+		elseif d.kind == "mirrors" then
+			mir62m = mir62m + 1
+		end
+	end
+	local l62m = {}
+	for a in pairs(a62m) do l62m[#l62m + 1] = a end
+	table.sort(l62m)
+	T.eq(table.concat(l62m, ","), "0.0,120.0,60.0", "-62m equatorial 2-fold angles")
+	T.ok(v62m["-6"] and not v62m["3"], "-62m vertical axis is -6 without redundant 3")
+	T.ok(mir62m > 50, "-62m renders full horizontal and 3 vertical hexagonal mirror planes")
+	-- 6mm renders all 6 vertical mirror planes at 30-degree intervals.
+	local mir6mm = 0
+	for _, d in ipairs(E.dots(hex_region("6mm"))) do
+		if d.kind == "mirrors" then mir6mm = mir6mm + 1 end
+	end
+	T.ok(mir6mm > 100, "6mm renders all 6 vertical hexagonal mirror planes")
+end)
+
+T.run("diagonal and cardinal mirror outlines have uniform parity density", function()
+	local content = require("content")
+	local L = require("lessons")
+	local a = L.area(content, "square_court")
+	local r = S.region(L.region_spec(a))
+	local o = { r.origin[1] / 2 - 0.5, r.origin[2] / 2 - 0.5, r.origin[3] / 2 - 0.5 }
+	local card, diag = 0, 0
+	for _, d in ipairs(E.dots(r)) do
+		if d.kind == "mirrors" and d.size ~= 0.8 then
+			local dx, dz = d.pos.x - o[1], d.pos.z - o[3]
+			if math.abs(dx) < 1e-6 or math.abs(dz) < 1e-6 then
+				card = card + 1
+			elseif math.abs(math.abs(dx) - math.abs(dz)) < 1e-6 then
+				diag = diag + 1
+			end
+		end
+	end
+	T.ok(card > 0, "square_court has cardinal mirror outline dots")
+	T.eq(diag, card, "square_court diagonal mirror outline density matches cardinal density")
+end)
+
 T.finish()

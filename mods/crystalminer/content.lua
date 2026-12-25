@@ -24,7 +24,7 @@ return {
 	intro = {
 		"Welcome to the Museum of Crystals and Symmetry!",
 		"You are standing in the Museum Foyer — read the welcome board ahead, then step north into Gallery 1 to begin (type /spawn anytime to come back here).",
-		"Walk with W A S D, look with the mouse, press K to fly (J for fast), I for progress, and left-click to punch portals or crystals. Press T to type a command, such as /tour.",
+		"Walk with W A S D, look with the mouse, press K to fly (J for fast), I for progress, and left-click to punch portals or crystals. Press T or / to type a command and press Enter (try /tour).",
 	},
 	glossary = {
 		"Symmetry operation: a move that leaves an object indistinguishable from how it started.",
@@ -45,6 +45,8 @@ return {
 		"Plane group: the symmetry of a repeating pattern on a flat surface, such as a tiled floor. There are exactly 17. 12 of them fit a square block grid; the other 5 need 3-fold or 6-fold rotations.",
 		"Chiral: a shape that cannot be moved to match its own mirror image, like a hand. An achiral shape has an improper symmetry operation (a mirror plane, an inversion centre, or a rotoinversion such as -4).",
 		"Quasicrystals (discovered by Dan Shechtman, Nobel Prize in Chemistry 2011) have 5-fold rotational symmetry (producing 10-fold diffraction spots by Friedel's law) because they are ordered but not periodic.",
+		"Identity: the 'do nothing' symmetry operation (written 1) that leaves every block right where it sits — always counted as one operation of every group.",
+		"General position: a spot not lying on any mirror plane, rotation axis, or inversion centre, so every operation of the group sends a block there to a distinct copy.",
 	},
 	-- The same short test before and after playing, to measure what the game teaches. Some items
 	-- ask about things the game never shows directly (a 6-fold axis), to test transfer rather
@@ -203,7 +205,7 @@ return {
 		explain = {
 			"Build any shape in the glass box on the left. Then punch a lever: T translates, R rotates, M mirrors, I inverts.",
 			"Before you see the result, predict: could your shape be moved, without mirroring it, to match the result?",
-			"Try it with a lopsided shape and with a symmetric one. Do mirrors always change a shape?",
+			"Try it with a non-planar 3D corner (three unequal arms: forward, sideways, and up) and with a symmetric shape. Do mirrors always change a shape?",
 		},
 	},
 	-- The Crystal Museum: real crystal structures built exactly on the block grid, one block per
@@ -371,7 +373,7 @@ return {
 			.. "Build any shape in the glass box marked Your shape. Then punch a lever: T translates it, R turns it half a turn, "
 			.. "M mirrors it and I inverts it through the centre.\n\n"
 			.. "Before you look, predict: could the result be moved, without mirroring it, to match your shape? "
-			.. "Try it with a lopsided shape, then with a symmetric one.",
+			.. "Try a non-planar 3D corner (arms forward, sideways, and up), then a symmetric shape.",
 		gallery1 = "# Four kinds of symmetry\n"
 			.. "A symmetry operation moves an object so that it looks exactly the same afterwards.\n\n"
 			.. "Each display shows a shape on the left and, on the right, its copy made by one operation: "
@@ -417,8 +419,8 @@ return {
 				text = "Father and son used X-ray diffraction to work out the first crystal structures, among them rock salt "
 					.. "and diamond. Nobel Prize in Physics, 1915." },
 			{ year = "1935", who = "The International Tables",
-				text = "The first International Tables for crystallography were published, using the Hermann-Mauguin "
-					.. "symbols, such as 4mm and m-3m, that this museum uses." },
+				text = "The first International Tables for Crystallography gave scientists worldwide one shared shorthand — "
+					.. "the Hermann-Mauguin symbols, like 4mm and m-3m, that label every portal in this museum." },
 			{ year = "1953", who = "The double helix of DNA",
 				text = "X-ray images of DNA, including Photo 51 by Rosalind Franklin and Raymond Gosling, helped James Watson "
 					.. "and Francis Crick propose the double helix. A helix has screw symmetry." },
@@ -430,7 +432,8 @@ return {
 					.. "diffraction pairs opposite spots), which no periodic crystal can have. Quasicrystals are ordered "
 					.. "but not periodic. Nobel Prize in Chemistry, 2011." },
 			{ year = "2014", who = "International Year of Crystallography",
-				text = "UNESCO's International Year of Crystallography marked a century of X-ray crystallography." },
+				text = "UNESCO's International Year of Crystallography celebrated a century of X-ray crystallography — "
+					.. "from table salt in 1913 to mapping enzymes, ribosomes, and modern battery materials." },
 		},
 	},
 	-- The boards on the arrival plaza of every symmetry world.
@@ -453,11 +456,11 @@ return {
 	tour = {
 		{
 			at = "symmetry_gate", title = "What is symmetry?",
-			text = "A symmetry operation is a move that leaves an object looking the same. The four displays show the four kinds: reflection, rotation, translation and inversion.",
+			text = "Symmetry is any move that leaves a shape looking unchanged. Walk up to Displays A-D to spot all four kinds — reflection, rotation, translation, and inversion!",
 		},
 		{
 			at = "tryit_pad", title = "Left and right hands",
-			text = "Build a lopsided shape in the box, punch lever M and predict: can the mirror image be turned to match your shape?",
+			text = "Build a 3D corner with three unequal arms (forward, sideways, and up), punch lever M, and predict: can any turn match its mirror twin?",
 		},
 		{
 			at = "mirror_plaza", title = "A mirror builds with you",
@@ -465,7 +468,7 @@ return {
 		},
 		{
 			at = "kaleidoscope", title = "The symmetry of a cube",
-			text = "One block here becomes 48: every rotation of a cube, and every one of those mirrored. Copper, iron and rock salt have this symmetry.",
+			text = "Fly inside and place a single block — it multiplies into 48 copies showing a cube's full m-3m symmetry! Copper, iron, and table salt share this symmetry.",
 		},
 		{
 			at = "impossible_room", title = "What crystals cannot do",
@@ -684,8 +687,11 @@ return {
 		{
 			id = "translation_hall",
 			showcase = {
-				text = "One cell got a red block at its corner and a blue one at its centre; the lattice repeated them. Caesium chloride is built this way: one kind of ion at the cell corners, the other at the cell centre.",
-				blocks = { { 0, 0, 0, "red" }, { 4, 4, 4, "blue" } },
+				text = "One cell got an asymmetric red-yellow-blue 3D corner; pure lattice translations repeated it identically into all 27 unit cells with no turns or mirrors.",
+				blocks = {
+					{ 1, 1, 1, "red" }, { 2, 1, 1, "red" }, { 3, 1, 1, "red" },
+					{ 1, 2, 1, "yellow" }, { 1, 3, 1, "yellow" }, { 1, 1, 2, "blue" },
+				},
 			},
 			style = "hall",
 			name = "Translation Hall",
@@ -799,7 +805,7 @@ return {
 						hint = "Count every move in the group: do nothing, the half turn, the horizontal mirror, and the extra operation they create.",
 						options = { "2", "3", "4" },
 						answer = 2,
-						why = "Identity, the 2-fold rotation, the mirror, and the inversion.",
+						why = "The identity (leaving the block where it sits), the 2-fold rotation, the mirror, and the inversion.",
 					},
 				},
 			},
@@ -831,7 +837,7 @@ return {
 			quiz = {
 				[2] = {
 					{
-						q = "How many copies does one block in a general position make, counting yours?",
+						q = "How many copies does one block in a general position (off every axis and mirror) make, counting yours?",
 						hint = "Place one block off all axes and mirrors: the 4-fold turn makes 4 copies, and a mirror reflects each one.",
 						options = { "4", "8", "16" },
 						answer = 1,
@@ -875,7 +881,7 @@ return {
 						hint = "Each of the three perpendicular mirrors can either flip its coordinate or leave it unchanged: multiply 2 x 2 x 2.",
 						options = { "3", "6", "8" },
 						answer = 2,
-						why = "Identity, 3 mirrors, 3 two-fold rotations and the inversion: 8.",
+						why = "The identity (leaving the block in place), 3 mirrors, 3 two-fold rotations, and the inversion: 8.",
 					},
 				},
 			},
@@ -909,7 +915,7 @@ return {
 						hint = "A 3-fold axis turns by 120 degrees at a time — how many steps complete a full 360-degree turn?",
 						options = { "3", "4", "6" },
 						answer = 0,
-						why = "Turns of 0, 120 and 240 degrees.",
+						why = "Three turns complete the circle — 0°, 120°, and 240° — giving 3 blocks in total.",
 					},
 				},
 			},
@@ -983,7 +989,7 @@ return {
 						hint = "How many times must you repeat a 120-degree turn combined with an inversion before both return to the start?",
 						options = { "3", "6", "12" },
 						answer = 1,
-						why = "-3 has 6 operations: the identity, two 3-fold rotations, the inversion and two -3 rotoinversions.",
+						why = "-3 has 6 operations: the identity (leaving the block in place), two 3-fold rotations, the inversion, and two -3 rotoinversions.",
 					},
 				},
 			},
@@ -1056,8 +1062,8 @@ return {
 		{
 			id = "screw_hall",
 			showcase = {
-				text = "One orange step was built; the 2_1 screw axis turned it and lifted it, making a spiral staircase.",
-				blocks = { { 1, 0, 1, "orange" }, { 2, 0, 1, "orange" } },
+				text = "One chiral 3D step (orange, yellow and red) was built; the 2_1 screw axis turned it half a turn and lifted it half a cell, making a climbing zig-zag staircase.",
+				blocks = { { 1, 0, 1, "orange" }, { 2, 0, 1, "orange" }, { 2, 0, 2, "yellow" }, { 1, 1, 1, "red" } },
 			},
 			style = "hall",
 			name = "Screw Hall",
@@ -1069,7 +1075,7 @@ return {
 			explain = {
 				[4] = {
 					"A 2_1 screw axis: turn half a turn about a vertical axis, then rise by half a unit cell.",
-					"Build a block and follow its copies upward: they spiral like a staircase.",
+					"Build a small shape and follow its copies upward: each half turn and half-cell rise swings to the opposite side like a climbing zig-zag staircase.",
 					"A screw axis needs a repeating translation, so it occurs in periodic structures such as crystals, never in the symmetry of a single finite object.",
 				},
 			},
@@ -1095,8 +1101,8 @@ return {
 		{
 			id = "glide_hall",
 			showcase = {
-				text = "One footprint was built; the glide plane made a trail of left and right prints.",
-				blocks = { { 1, 1, 1, "light_blue" }, { 1, 1, 2, "light_blue" }, { 2, 1, 1, "light_blue" } },
+				text = "One 3D footprint with a raised blue heel was built; the glide plane made a trail of left and right prints.",
+				blocks = { { 1, 1, 1, "light_blue" }, { 1, 1, 2, "light_blue" }, { 2, 1, 1, "light_blue" }, { 1, 2, 1, "blue" } },
 			},
 			style = "hall",
 			name = "Glide Hall",
@@ -1221,8 +1227,8 @@ return {
 			explain = {
 				[4] = {
 					"Your lab. Build anything, then type /whatsymmetry to have the exact point group worked out.",
-					"Type /symmetry followed by a description (for example: a fourfold axis with mirrors) to give the lab that symmetry.",
-					"Try asking for a sixfold axis and see what happens.",
+					"Type /symmetry followed by a symbol like /symmetry 4mm, /symmetry -4, or /symmetry m-3m (with AI enabled, plain-English descriptions work too).",
+					"Try /symmetry 6 and see why a sixfold axis cannot fit a square block grid.",
 					"Challenges: type /challenge to get a target symmetry, build it, then check it with /whatsymmetry.",
 				},
 			},
@@ -1248,8 +1254,8 @@ return {
 		{
 			id = "mirror_tiles",
 			showcase = {
-				text = "One red hook per cell was placed; the mirror lines tiled the floor.",
-				blocks = { { 1, 0, 1, "red" }, { 2, 0, 1, "red" }, { 1, 0, 2, "red" } },
+				text = "One red-and-yellow L-corner per cell was placed; the two perpendicular mirror lines tiled the floor into rectangular frames.",
+				blocks = { { 1, 0, 1, "red" }, { 2, 0, 1, "red" }, { 1, 0, 2, "yellow" } },
 			},
 			style = "garden",
 			name = "Mirror Tiles",
@@ -1268,11 +1274,11 @@ return {
 			quiz = {
 				[4] = {
 					{
-						q = "One block in a general position: how many copies appear in each unit cell, counting yours?",
+						q = "One block in a general position (off every mirror line and rotation point): how many copies appear in each unit cell, counting yours?",
 						hint = "Focus on a single repeating square cell on the floor and count the copies made by its two crossing mirror lines.",
 						options = { "2", "4", "8" },
 						answer = 1,
-						why = "pmm has 4 operations per cell: the identity, two mirrors and the 2-fold rotation where they cross.",
+						why = "pmm has 4 operations per cell: the identity (leaving the block in place), two mirrors, and the 2-fold rotation where they cross.",
 					},
 					{
 						q = "Of the 17 plane groups, how many can be built on a square block grid?",
@@ -1287,8 +1293,8 @@ return {
 		{
 			id = "glide_tiles",
 			showcase = {
-				text = "One cyan arrow was placed; turns and glides tiled the floor.",
-				blocks = { { 0, 0, 1, "cyan" }, { 1, 0, 1, "cyan" }, { 2, 0, 1, "cyan" }, { 1, 0, 2, "cyan" } },
+				text = "One cyan-and-yellow hook was placed; half turns and glides tiled the floor with zero mirror lines.",
+				blocks = { { 0, 0, 1, "cyan" }, { 1, 0, 1, "cyan" }, { 1, 0, 2, "yellow" } },
 			},
 			style = "garden",
 			name = "Glide Tiles",
@@ -1319,8 +1325,8 @@ return {
 		{
 			id = "pinwheel_tiles",
 			showcase = {
-				text = "One purple hook was placed; the 4-fold points turned it into pinwheels.",
-				blocks = { { 1, 0, 0, "purple" }, { 2, 0, 0, "purple" }, { 2, 0, 1, "purple" } },
+				text = "One purple-and-yellow hook was placed; the 4-fold points turned it into chiral pinwheels.",
+				blocks = { { 2, 0, 3, "purple" }, { 1, 0, 3, "purple" }, { 2, 0, 4, "yellow" } },
 			},
 			style = "garden",
 			name = "Pinwheel Tiles",
@@ -1338,7 +1344,7 @@ return {
 			quiz = {
 				[4] = {
 					{
-						q = "One block in a general position: how many copies appear in each unit cell, counting yours?",
+						q = "One block in a general position (off every rotation point): how many copies appear in each unit cell, counting yours?",
 						hint = "Count the pinwheel arms inside one single unit cell: p4 has quarter turns and no mirror or glide lines.",
 						options = { "2", "4", "8" },
 						answer = 1,
@@ -1350,8 +1356,8 @@ return {
 		{
 			id = "weave_tiles",
 			showcase = {
-				text = "The same hook as next door was placed; the extra mirrors and glides of p4g weave it into a different pattern.",
-				blocks = { { 1, 0, 0, "orange" }, { 2, 0, 0, "orange" }, { 2, 0, 1, "orange" } },
+				text = "The same hook as next door was placed; the extra mirrors and glides of p4g add opposite-spinning pinwheels at the corners, doubling the pattern.",
+				blocks = { { 2, 0, 3, "orange" }, { 1, 0, 3, "orange" }, { 2, 0, 4, "yellow" } },
 			},
 			style = "garden",
 			name = "Weave Tiles",
@@ -1369,7 +1375,7 @@ return {
 			quiz = {
 				[4] = {
 					{
-						q = "One block in a general position: how many copies appear in each unit cell, counting yours?",
+						q = "One block in a general position (off every mirror, glide, and rotation point): how many copies appear in each unit cell, counting yours?",
 						hint = "Compare one cell here with Pinwheel Tiles (p4): adding reflections and glides to the 4 rotations doubles the count.",
 						options = { "4", "8", "16" },
 						answer = 1,

@@ -468,4 +468,31 @@ T.run("stereogram mirror great circles keep both +a and -a rim endpoints across 
 	T.eq(checked_groups, 14, "all 14 vertical/inclined mirror point groups checked")
 end)
 
+T.run("periodic E.dots markers match ITVolA element classification across all 7 non-P1 periodic worlds", function()
+	local L = require("lessons")
+	local E = assert(loadfile("mods/crystalminer/elements.lua"))(S)
+	local non_p1 = 0
+	for _, a in ipairs(content.regions) do
+		if a.periodic and a.symbol ~= "P1" then
+			non_p1 = non_p1 + 1
+			local r = S.region(L.region_spec(a))
+			local dots = E.dots(r)
+			local has_rot_op, has_ref_op = false, false
+			for _, o in ipairs(r.group.ops) do
+				local k = S.kind(o)
+				if k == "2" or k == "3" or k == "4" or k == "6" then has_rot_op = true
+				elseif k == "m" then has_ref_op = true end
+			end
+			local axes, mirrors = 0, 0
+			for _, d in ipairs(dots) do
+				if d.kind == "axes" then axes = axes + 1
+				elseif d.kind == "mirrors" then mirrors = mirrors + 1 end
+			end
+			T.eq(axes > 0, has_rot_op, a.id .. " axes match rotational/screw operations")
+			T.eq(mirrors > 0, has_ref_op, a.id .. " mirrors/glides match reflection/glide operations")
+		end
+	end
+	T.eq(non_p1, 7, "all 7 non-P1 periodic worlds verified")
+end)
+
 T.finish()

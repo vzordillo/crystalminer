@@ -286,4 +286,63 @@ T.run("Stage 3B regressions: 3D non-planar chirality hint and honest pseudonymou
 		"learning.lua intro lines state answers are exported under a random ID without name")
 end)
 
+T.run("Round 2 UX & pedagogy polish: 3D chirality, offline Free Lab /symmetry, glossary & quiz glosses, tour & plaques", function()
+	-- 1. content.intro[3] clarifies T or / and Enter.
+	T.ok(content.intro[3]:find("Press T or /", 1, true) ~= nil and content.intro[3]:find("Enter", 1, true) ~= nil,
+		"intro mentions Press T or / and Enter")
+
+	-- 2. Glossary defines Identity and General position without disturbing indices 1..9 for Foyer board.
+	local has_id, has_gp = false, false
+	for _, g in ipairs(content.glossary) do
+		if g:find("^Identity:") then has_id = true end
+		if g:find("^General position:") then has_gp = true end
+	end
+	T.ok(has_id and has_gp, "glossary defines Identity and General position")
+
+	-- 3. /tour Stop 2 specifies non-planar 3D corner with three unequal arms; all tour stops <= 175 chars.
+	T.eq(content.tour[2].at, "tryit_pad")
+	T.ok(content.tour[2].text:find("3D corner", 1, true) ~= nil
+		and content.tour[2].text:find("three unequal arms", 1, true) ~= nil,
+		"/tour Stop 2 specifies non-planar 3D corner with three unequal arms")
+	for i, stop in ipairs(content.tour) do
+		T.ok(#stop.text <= 175, "tour stop " .. i .. " fits concise HUD limit (" .. #stop.text .. " chars)")
+	end
+
+	-- 4. free_lab.explain leads with offline-ready /symmetry symbols and notes AI mode.
+	local fl_text = table.concat(L.area(content, "free_lab").explain[4], " ")
+	T.ok(fl_text:find("/symmetry 4mm", 1, true) ~= nil
+		and fl_text:find("-4", 1, true) ~= nil
+		and fl_text:find("m-3m", 1, true) ~= nil,
+		"free_lab.explain leads with offline-ready point-group symbols")
+	T.ok(fl_text:find("/symmetry 6", 1, true) ~= nil, "free_lab.explain mentions /symmetry 6")
+
+	-- 5. General position & identity glossed inline on quizzes; diagonal_cube.3.0 warmed up.
+	for _, qid in ipairs({ "square_court.2.0", "mirror_tiles.4.0", "pinwheel_tiles.4.0", "weave_tiles.4.0" }) do
+		local q = L.question(content, qid)
+		T.ok(q and q.q:find("off every", 1, true) ~= nil, qid .. " glosses general position inline")
+	end
+	for _, qid in ipairs({ "monoclinic_cube.2.1", "orthorhombic_cube.2.0", "bar_three_room.3.1", "mirror_tiles.4.0" }) do
+		local q = L.question(content, qid)
+		T.ok(q and q.why:find("leaving the block", 1, true) ~= nil, qid .. " glosses identity inline")
+	end
+	local dc_q = L.question(content, "diagonal_cube.3.0")
+	T.ok(dc_q and #dc_q.why >= 50 and dc_q.why:find("3 blocks", 1, true) ~= nil,
+		"diagonal_cube.3.0 explanation warmed up")
+
+	-- 6. Gallery 2 1935 and 2014 plaques fit SG.texture("panel", ...).
+	local SG = require("signs")
+	for _, h in ipairs(content.lobby.history) do
+		if h.year == "1935" or h.year == "2014" then
+			T.ok(#h.text >= 140, "history " .. h.year .. " plaque expanded")
+			local _, fits = SG.texture("panel", "# " .. h.year .. "  " .. h.who .. "\n" .. h.text)
+			T.ok(fits, "history " .. h.year .. " plaque fits sign panel")
+		end
+	end
+
+	-- 7. screw_hall avoids unqualified "spiral staircase" for 180-degree 2_1 zig-zag steps.
+	local sh = L.area(content, "screw_hall")
+	T.eq(sh.showcase.text:find("spiral staircase", 1, true), nil, "screw_hall showcase avoids unqualified spiral staircase")
+	T.ok(sh.showcase.text:find("zig-zag", 1, true) ~= nil, "screw_hall showcase describes zig-zag climb")
+end)
+
 T.finish()
