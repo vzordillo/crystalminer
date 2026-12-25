@@ -14,7 +14,7 @@ export class Lessons {
   load() {
     let p = null;
     try { const s = browserStorage(); p = s ? JSON.parse(s.getItem(STORE) || "null") : null; } catch { p = null; }
-    return Object.assign({ tier: 0, answered: {}, predicted: {}, guided: {}, challenge: 0, review: {}, freeSymbol: "1" }, p || {});
+    return Object.assign({ tier: 0, answered: {}, predicted: {}, guided: {}, discoveries: {}, challenge: 0, review: {}, freeSymbol: "1" }, p || {});
   }
 
   save() {
@@ -22,7 +22,7 @@ export class Lessons {
   }
 
   reset() {
-    this.progress = Object.assign(this.load(), { tier: 0, answered: {}, predicted: {}, guided: {}, challenge: 0, review: {} });
+    this.progress = Object.assign(this.load(), { tier: 0, answered: {}, predicted: {}, guided: {}, discoveries: {}, challenge: 0, review: {} });
     this.save();
   }
 

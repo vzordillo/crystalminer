@@ -12,9 +12,9 @@ header('X-Content-Type-Options: nosniff');
 // ------------------------------------------------------------------ settings
 
 const PROVIDERS = [
-    'deepseek' => ['name' => 'DeepSeek', 'base' => 'https://api.deepseek.com', 'env' => 'DEEPSEEK_API_KEY', 'model' => 'deepseek-flash'],
+    'deepseek' => ['name' => 'DeepSeek', 'base' => 'https://api.deepseek.com', 'env' => 'DEEPSEEK_API_KEY', 'env_base' => 'DEEPSEEK_API_BASE', 'model' => 'deepseek-flash'],
     'anthropic' => ['name' => 'Claude', 'anthropic' => true, 'env' => 'ANTHROPIC_API_KEY', 'model' => 'claude-opus-5-5'],
-    'openai' => ['name' => 'OpenAI', 'base' => 'https://api.openai.com/v1', 'env' => 'OPENAI_API_KEY'],
+    'openai' => ['name' => 'OpenAI', 'base' => 'https://api.openai.com/v1', 'env' => 'OPENAI_API_KEY', 'env_base' => 'OPENAI_API_BASE'],
     'gemini' => ['name' => 'Google Gemini', 'base' => 'https://generativelanguage.googleapis.com/v1beta/openai', 'env' => 'GEMINI_API_KEY'],
     'groq' => ['name' => 'Groq', 'base' => 'https://api.groq.com/openai/v1', 'env' => 'GROQ_API_KEY'],
     'mistral' => ['name' => 'Mistral', 'base' => 'https://api.mistral.ai/v1', 'env' => 'MISTRAL_API_KEY'],
@@ -163,7 +163,7 @@ $in = json_decode((string) $raw, true);
 if (!is_array($in)) reply(400, ['error' => 'The question could not be read.']);
 
 $clean = fn($s, int $max) => is_string($s)
-    ? mb_substr(preg_replace('/[\x00-\x08\x0B-\x1F\x7F]/u', '', trim($s)) ?? '', 0, $max)
+    ? mb_substr(trim(preg_replace('/[\x00-\x08\x0B-\x1F\x7F]/u', '', $s) ?? ''), 0, $max)
     : '';
 if (!isset($in['question']) || !is_string($in['question'])) reply(400, ['error' => 'Ask a question first.']);
 $question = $clean($in['question'], 1000);
@@ -234,11 +234,12 @@ if ($target['anthropic']) {
 }
 
 [$res, $code, $err] = post_upstream($target['url'], $body, $headers, (int) $config['timeout']);
-// Small-context local servers (e.g. 4096-token Ollama/vLLM) may reject long chat histories; retry once without history.
+// Small-context local servers (e.g. 4096-token Ollama/vLLM) may reject long prompts or chat histories; retry once compactly without history.
 if (!$target['anthropic'] && $res !== false && $code >= 400 && $code < 500 && !in_array($code, [401, 403, 404, 429], true)
-    && count($turns) > 1 && stripos((string) $res, 'context') !== false) {
+    && (count($turns) > 1 || mb_strlen($prompt) > 8500) && stripos((string) $res, 'context') !== false) {
+    $short_prompt = mb_strlen($prompt) > 8000 ? mb_substr($prompt, 0, 8000) : $prompt;
     $short_body = $body;
-    $short_body['messages'] = [['role' => 'system', 'content' => $prompt], $latest_turn];
+    $short_body['messages'] = [['role' => 'system', 'content' => $short_prompt], $latest_turn];
     $short_body['max_tokens'] = min((int) $config['max_tokens'], 400);
     [$res, $code, $err] = post_upstream($target['url'], $short_body, $headers, (int) $config['timeout']);
 }

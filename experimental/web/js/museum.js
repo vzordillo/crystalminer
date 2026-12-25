@@ -102,7 +102,11 @@ export class Museum {
 
   // The collision and pointing map for voxels.js: every block, with its shape.
   fill(voxels) {
+    this.voxels = voxels;
     for (const [x, y, z, name, p2] of this.blocks) voxels.setStatic(x, y, z, this.where.get(key(x, y, z)) || name, p2);
+    for (const r of this.dump.exhibit_rooms || []) {
+      if (r.voxels) for (const [x, y, z, kind] of r.voxels) voxels.setStatic(x, y, z, kind, 0);
+    }
     voxels.shape = (name, p2) => this.shape(name, p2);
   }
 
@@ -304,6 +308,14 @@ export class Museum {
 
   room(id) { return (this.dump.exhibit_rooms || []).find((r) => r.id === id); }
 
+  roomAt(x, y, z) {
+    return (this.dump.exhibit_rooms || []).find((r) =>
+      x >= r.min[0] && x < r.min[0] + r.size[0]
+      && y >= r.min[1] && y < r.min[1] + r.size[1]
+      && z >= r.min[2] && z < r.min[2] + r.size[2]
+    );
+  }
+
   // Where a player arrives in an exhibit room, facing north.
   arrival(room) { return [room.min[0] + 17, 1, room.min[2] + 2]; }
 
@@ -363,7 +375,21 @@ export class Museum {
     const changed = this.exhibitShown.get(room.id) !== s;
     this.exhibitShown.set(room.id, s);
     if (changed) { this.save(); if (this.holograms) this.holograms.set(room.number, s); }
-    if (room.model) this.group.remove(room.model);
+    if (room.model) {
+      this.group.remove(room.model);
+      room.model.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+        const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+        for (const m of mats) {
+          if (o.userData && o.userData.ownedMap && m.map) m.map.dispose();
+          m.dispose();
+        }
+      });
+      room.model = null;
+    }
+    if (this.voxels && room.voxels) {
+      for (const [x, y, z] of room.voxels) this.voxels.remove(x, y, z);
+    }
     const g = new THREE.Group();
     const origin = [room.min[0] + 9, 2, room.min[2] + 10];
     // footprint is in the structure's axes (x, y, z up): game x, game z, height.
@@ -388,23 +414,37 @@ export class Museum {
       tileMat(fx + 2, 1), tileMat(fx + 2, 1),
     ];
     const plat = new THREE.Mesh(new THREE.BoxGeometry(fx + 2, 1, fz + 2), platMats);
+    plat.userData.ownedMap = true;
     plat.position.set(origin[0] - 1 + (fx + 2) / 2 - 0.5, 1, -(origin[2] - 1 + (s.footprint[1] + 2) / 2 - 0.5));
     g.add(plat);
     // Atoms: rounded cubes in Jmol colours, as the game's atom mesh (models/crystalminer_atom.obj).
     const geo = roundedCube(0.92);
     const atoms = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: 0xffffff }), s.atoms.length);
     const m = new THREE.Matrix4(), c = new THREE.Color();
+    const colliders = [];
+    for (let px = origin[0] - 1; px <= origin[0] + fx; px++) {
+      for (let pz = origin[2] - 1; pz <= origin[2] + fz; pz++) {
+        colliders.push([px, 1, pz, CM + "slate_grid"]);
+      }
+    }
     s.atoms.forEach(([ax, ay, az, el], k) => {
-      m.makeTranslation(origin[0] + ax, origin[1] + ay, -(origin[2] + az));
+      const wx = origin[0] + ax, wy = origin[1] + ay, wz = origin[2] + az;
+      m.makeTranslation(wx, wy, -wz);
       atoms.setMatrixAt(k, m);
       atoms.setColorAt(k, c.set(this.data.museum.element_colours[el] || "#909090"));
+      colliders.push([wx, wy, wz, CM + "atom_" + el]);
     });
+    room.voxels = colliders;
+    if (this.voxels) {
+      for (const [x, y, z, kind] of colliders) this.voxels.setStatic(x, y, z, kind, 0);
+    }
     g.add(atoms);
     g.add(markers(s.dots.map(([x, y, z, colour, kind, size]) => [origin[0] + x, origin[1] + y, origin[2] + z, colour, kind, size])));
     // The information panel on the far wall.
     const plaqueX = origin[0] + Math.floor((fx - 1) / 2);
     g.add(signMesh({ pos: [plaqueX, 5, room.min[2] + room.size[2] - 1 - 0.52], dir: "s", texture: s.plaque.texture || signTexture(this.data.museum.lettering, "panel", s.plaque.text).texture }));
     room.model = g;
+    room.rendered = s;
     this.group.add(g);
     return s;
   }

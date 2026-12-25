@@ -95,12 +95,30 @@ const placeName = () => (place && place.area ? place.name : room ? room.name : "
 
 // ------------------------------------------------------------------ places
 
+function disposeObjectTree(root) {
+  if (!root || typeof root.traverse !== "function") return;
+  root.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+    for (const m of mats) {
+      if (o.userData && o.userData.ownedMap && m.map) m.map.dispose();
+      m.dispose();
+    }
+  });
+}
+
 function clearPlace() {
   flushStore();
   cancelQuizTimer();
   if (!place) return;
-  for (const o of place.objects) scene.remove(o);
-  if (place.markers) scene.remove(place.markers);
+  for (const o of place.objects) {
+    scene.remove(o);
+    if (place.area) disposeObjectTree(o);
+  }
+  if (place.markers) {
+    scene.remove(place.markers);
+    disposeObjectTree(place.markers);
+  }
   voxels.clear();
 }
 
@@ -125,7 +143,7 @@ function museumArrival(id) {
 // The crystal-exhibit rooms, as exhibit_dynamic.lua runs them. Punching an exhibit's portal starts a search for a new random structure from the Materials Project (through api/mp.php, when the site has a key), with the game's loading notice; the player enters when it is ready, or with the next built-in structure if none is found. Without a key the room shows the built-in structures in turn.
 // ?test=1 leaves live structures off unless &live=1; a site that refuses (its hourly or daily limit) is not asked again while the page is open.
 let live = TEST && params.get("live") !== "1" ? Promise.resolve(false) : liveOn();
-let loadingRoom = null, lastEntry = -10, notice = null;
+let loadingRoom = null, lastEntry = -10, notice = null, navToken = 0;
 const clock = () => performance.now() / 1000;
 
 function showNotice() {
@@ -144,37 +162,46 @@ async function visitExhibit(r) {
   if (loadingRoom) return ui.toast(loadingRoom === r.id ? "This exhibit is loading; you will enter when it is ready." : "Please try again in a moment.");
   if (clock() - lastEntry < 2) return ui.toast("Please try again in a moment.");
   lastEntry = clock();
-  museum.startLoad(r);
-  if (!(await live)) { museum.showExhibit(r, museum.fallbackFor(r)); return go(r.id); }
   loadingRoom = r.id;
-  ui.toast("Loading a random crystal structure...");
-  notice = { room: r.number, stage: "searching", started: clock() };
-  showNotice();
-  const got = await loadStructure({ elements: data.museum.elements, excluded: museum.exclusions(r), shown: museum.shownMd5(),
-    onStage: (stage, detail) => { Object.assign(notice, { stage, detail }); showNotice(); } });
-  loadingRoom = null;
-  if (got.stop) live = Promise.resolve(false);
-  if (got.structure) {
-    museum.showExhibit(r, got.structure);
-    finishNotice(true, got.structure.name);
-  } else {
-    console.info("crystalminer exhibits:", got.error);
-    const s = museum.fallbackFor(r), why = got.stop ? got.error : "Could not load a new structure";
-    museum.showExhibit(r, s);
-    ui.toast(why + "; showing " + s.name + ".", "warn");
-    finishNotice(false, null, why + "; showing " + s.name);
+  const token = navToken;
+  try {
+    museum.startLoad(r);
+    if (!(await live)) {
+      museum.showExhibit(r, museum.fallbackFor(r));
+      if (token === navToken) go(r.id);
+      return;
+    }
+    ui.toast("Loading a random crystal structure...");
+    notice = { room: r.number, stage: "searching", started: clock() };
+    showNotice();
+    const got = await loadStructure({ elements: data.museum.elements, excluded: museum.exclusions(r), shown: museum.shownMd5(),
+      onStage: (stage, detail) => { Object.assign(notice, { stage, detail }); showNotice(); } });
+    if (got.stop) live = Promise.resolve(false);
+    if (got.structure) {
+      museum.showExhibit(r, got.structure);
+      finishNotice(true, got.structure.name);
+    } else {
+      console.info("crystalminer exhibits:", got.error);
+      const s = museum.fallbackFor(r), why = got.stop ? got.error : "Could not load a new structure";
+      museum.showExhibit(r, s);
+      ui.toast(why + "; showing " + s.name + ".", "warn");
+      finishNotice(false, null, why + "; showing " + s.name);
+    }
+    if (token === navToken) go(r.id);
+  } finally {
+    loadingRoom = null;
   }
-  go(r.id);
 }
 
 // Arriving in an exhibit room: what it shows (the next built-in structure if it has never shown one).
 function enterExhibit(r) {
   const s = museum.exhibitShown.get(r.id) || museum.fallbackFor(r);
-  museum.showExhibit(r, s);
+  if (r.rendered !== s) museum.showExhibit(r, s);
   ui.toast("Crystal exhibit " + r.number + ": " + s.name + ", a real structure from the Materials Project (MPContribs).");
 }
 
 function go(id) {
+  navToken += 1;
   clearPlace();
   pending = null;
   room = null;
@@ -354,6 +381,8 @@ function museumUse(hit) {
   if (meta && meta.target) { const r = museum.room(meta.target); if (r) visitExhibit(r); else go(meta.target); return true; }
   if (meta && meta.exhibit) { clue(meta.exhibit); return true; }
   if (meta && meta.book_id) { openBook(meta.book_id, meta.infotext); return true; }
+  if (name === CM + "exhibit_refresh") { const r = museum.roomAt(x, y, z); if (r) visitExhibit(r); return true; }
+  if (name === CM + "waystone") { ui.toast((meta && meta.infotext) || "Waystone: press I to open the travel & progress board."); return true; }
   if (name.startsWith(CM + "lever_")) { lever(dump.pad.levers.find((l) => CM + "lever_" + l.letter === name)); return true; }
   if (name === CM + "tutor_screen" || name === CM + "tutor_prism") { openChat(); return true; }
   return false;
@@ -513,7 +542,7 @@ function showQuiz() {
 function showProgress() {
   pause();
   ui.progress(lessons, data, (id) => { ui.close(); go(id); }, () => {
-    if (confirm("Start again from tier 0? Your answers and predictions are forgotten (your builds stay).")) { lessons.reset(); lessons.progress.discoveries = {}; ui.close(); go("foyer"); }
+    if (confirm("Start again from tier 0? Your answers and predictions are forgotten (your builds stay).")) { lessons.reset(); ui.close(); go("foyer"); }
   });
 }
 

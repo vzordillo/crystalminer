@@ -35,7 +35,7 @@ export function thin(points, cap) {
   if (points.length <= cap) return points;
   let cellStep = 1, bondStep = 1, out = points;
   while (out.length > cap && cellStep <= points.length + 1) { cellStep++; out = kept(points, cellStep, bondStep); }
-  while (out.length > cap) { bondStep++; out = kept(points, cellStep, bondStep); }
+  while (out.length > cap && bondStep <= points.length + 1) { bondStep++; out = kept(points, cellStep, bondStep); }
   return out;
 }
 

@@ -37,10 +37,11 @@ $base = trim((string) $config['mp_api_url']);
 if ($base === '') $base = setting($config, 'CRYSTALMINER_MP_API_URL');
 if ($base === '') $base = 'https://contribs-api.materialsproject.org';
 $base = rtrim($base, '/');
+if (!preg_match('~^https?://\S+$~', $base)) reply(503, ['error' => 'Live structures are not configured cleanly on this site.']);
 
 // Only the game's two requests, with strictly anchored parameters: nothing else can be asked through this script.
-$element = (string) ($_GET['element'] ?? '');
-$id = (string) ($_GET['id'] ?? '');
+$element = is_string($_GET['element'] ?? null) ? $_GET['element'] : '';
+$id = is_string($_GET['id'] ?? null) ? $_GET['id'] : '';
 if ($element !== '' && preg_match('/\A[A-Z][a-z]?\z/', $element) === 1) {
     $url = $base . '/structures/?name__icontains=' . $element . '&_limit=100&_fields=id,name';
     $ttl = (int) $config['mp_list_seconds'];
@@ -57,8 +58,10 @@ if ($refused !== null) reply(429, ['error' => $refused]);
 // The cache: a structure record does not change, and a list of names hardly does.
 $dir = require_cache_dir();
 $file = $dir . '/mp_' . hash('sha256', $url) . '.php';
-if (is_file($file) && time() - filemtime($file) < $ttl) {
-    $body = substr((string) file_get_contents($file), strlen(GUARD));
+$mtime = is_file($file) ? @filemtime($file) : false;
+if ($mtime !== false && time() - $mtime < $ttl) {
+    $raw_cached = @file_get_contents($file);
+    $body = is_string($raw_cached) ? substr($raw_cached, strlen(GUARD)) : '';
     if ($body !== '') { header('Cache-Control: private, max-age=3600'); echo $body; exit; }
 }
 
@@ -80,6 +83,9 @@ if ($code >= 400) {
     reply(502, ['error' => $code === 401 || $code === 403 ? 'the Materials Project refused the key' : 'http error']);
 }
 if (!is_array(json_decode($res, true))) reply(502, ['error' => 'bad JSON']);
-@file_put_contents($file, GUARD . $res, LOCK_EX);
+$tmp = $dir . '/.tmp_' . bin2hex(random_bytes(8));
+if (@file_put_contents($tmp, GUARD . $res, LOCK_EX) !== false) {
+    if (!@rename($tmp, $file)) @unlink($tmp);
+}
 header('Cache-Control: private, max-age=3600');
 echo $res;

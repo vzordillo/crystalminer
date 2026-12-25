@@ -104,6 +104,44 @@ export class Player {
     return false;
   }
 
+  // Highest colliding surface Y inside the player's box at `p`, or null if none.
+  supportTop(p, voxels) {
+    const x0 = Math.round(p[0] - HALF + 0.001), x1 = Math.round(p[0] + HALF - 0.001);
+    const y0 = Math.round(p[1] + 0.001), y1 = Math.round(p[1] + HEIGHT - 0.001);
+    const z0 = Math.round(p[2] - HALF + 0.001), z1 = Math.round(p[2] + HALF - 0.001);
+    const box = [p[0] - HALF, p[1], p[2] - HALF, p[0] + HALF, p[1] + HEIGHT, p[2] + HALF];
+    let top = -Infinity;
+    for (let x = x0; x <= x1; x++) {
+      for (let y = y0; y <= y1; y++) {
+        for (let z = z0; z <= z1; z++) {
+          if (voxels.collides && voxels.blocks && voxels.shape) {
+            const kind = voxels.blocks.get(x + "," + y + "," + z);
+            if (!kind) {
+              if (y <= 0 && box[1] < y + 0.5 && box[4] > y - 0.5) top = Math.max(top, y + 0.5);
+              continue;
+            }
+            const shape = voxels.shape(kind, voxels.param2Of ? voxels.param2Of(x, y, z) : 0);
+            if (shape === null) continue;
+            if (shape === "full") {
+              if (box[0] < x + 0.5 && box[3] > x - 0.5 && box[1] < y + 0.5 && box[4] > y - 0.5 && box[2] < z + 0.5 && box[5] > z - 0.5) {
+                top = Math.max(top, y + 0.5);
+              }
+            } else {
+              for (const b of shape) {
+                if (box[0] < x + b[3] && box[3] > x + b[0] && box[1] < y + b[4] && box[4] > y + b[1] && box[2] < z + b[5] && box[5] > z + b[2]) {
+                  top = Math.max(top, y + b[4]);
+                }
+              }
+            }
+          } else if (voxels.solid && voxels.solid(x, y, z)) {
+            top = Math.max(top, y + 0.5);
+          }
+        }
+      }
+    }
+    return top > -Infinity ? top : null;
+  }
+
   // Whether a block at (x, y, z) would overlap the player, so it may not be placed there.
   occupies(x, y, z) {
     const p = this.pos;
@@ -138,18 +176,23 @@ export class Player {
       const p = this.pos.slice();
       p[a] += d;
       if (!this.blocked(p, voxels)) { this.pos = p; continue; }
-      // A small step (half a block) is climbed when walking, as on the stairs of a plinth.
+      // A small step (up to half a block) is climbed when walking, as on the stairs of a plinth.
       if (a !== 1 && this.onGroundBefore && !this.flying) {
-        const up = p.slice();
-        up[1] = Math.round(this.pos[1]) + 0.5;
-        if (up[1] - this.pos[1] <= 0.55 && !this.blocked(up, voxels)) { this.pos = up; continue; }
+        const top = this.supportTop(p, voxels);
+        if (top !== null && top > this.pos[1] && top - this.pos[1] <= 0.55) {
+          const up = [p[0], top, p[2]];
+          if (!this.blocked(up, voxels)) { this.pos = up; continue; }
+        }
       }
       if (a === 1) {
         if (d < 0) {
           this.onGround = true;
-          // Rest exactly on the block below.
-          this.pos[1] = Math.round(this.pos[1]) - 0.5;
-          if (this.blocked(this.pos, voxels)) this.pos[1] += 1;
+          // Rest exactly on the highest supporting collision box below.
+          const top = this.supportTop(p, voxels);
+          if (top !== null && top <= this.pos[1] + 0.001) {
+            const landed = [this.pos[0], top, this.pos[2]];
+            if (!this.blocked(landed, voxels)) this.pos = landed;
+          }
         }
         this.vel[1] = 0;
       }

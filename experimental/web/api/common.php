@@ -170,6 +170,10 @@ function maybe_cleanup_counters(string $dir, bool $force = false): void {
             $path = $dir . '/' . $entry;
             $mtime = @filemtime($path);
             if ($mtime !== false && $now - $mtime > 172800) @unlink($path);
+        } elseif (preg_match('/\Amp_[0-9a-f]{64}\.php\z/', $entry)) {
+            $path = $dir . '/' . $entry;
+            $mtime = @filemtime($path);
+            if ($mtime !== false && $now - $mtime > 2678400) @unlink($path);
         }
     }
 }

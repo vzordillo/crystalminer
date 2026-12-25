@@ -115,7 +115,14 @@ export class Holograms {
     if (!sign) return;
     if (slot.plaque) {
       this.group.remove(slot.plaque);
-      slot.plaque.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map) o.material.map.dispose(); });
+      slot.plaque.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+        const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+        for (const m of mats) {
+          if (o.userData && o.userData.ownedMap && m.map) m.map.dispose();
+          m.dispose();
+        }
+      });
     }
     slot.plaque = signMesh({ pos: sign.pos, dir: sign.dir, texture: signTexture(this.lettering, "plaque", plaqueText(this.H, n, slot.structure)).texture });
     this.group.add(slot.plaque);

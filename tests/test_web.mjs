@@ -1563,5 +1563,131 @@ run("[R2-13] Try-it Pad lever() lifts a flying player out of newly placed undigg
   eq(cmWeb.player.blocked(cmWeb.player.pos, cmWeb.voxels), false, "lifted flying player is not blocked inside PAD_RESULT");
 });
 
+run("[R3] Player rests stably on partial-height nodeboxes without bouncing and climbs 0.5-block slabs", () => {
+  const benchVoxels = {
+    blocks: new Map([["0,1,0", "bench"]]),
+    param2Of: () => 0,
+    shape: (k) => (k === "bench" ? [[-0.5, -0.5, -0.5, 0.5, 0.06, 0.5]] : "full"),
+    collides(x, y, z, box) {
+      const k = this.blocks.get(x + "," + y + "," + z);
+      if (!k) return y <= 0;
+      for (const b of this.shape(k)) {
+        if (box[0] < x + b[3] && box[3] > x + b[0] && box[1] < y + b[4] && box[4] > y + b[1] && box[2] < z + b[5] && box[5] > z + b[2]) return true;
+      }
+      return false;
+    },
+  };
+  const p = new Player();
+  p.pos = [0, 1.3, 0];
+  p.vel = [0, 0, 0];
+  for (let i = 0; i < 40; i++) p.update(1 / 60, {}, benchVoxels);
+  eq(Math.abs(p.pos[1] - 1.06) < 1e-6, true, "player rests exactly on bench top 1.06 (got " + p.pos[1] + ")");
+  eq(p.onGround, true, "player is grounded on bench");
+  const settledY = p.pos[1];
+  for (let i = 0; i < 20; i++) p.update(1 / 60, {}, benchVoxels);
+  eq(p.pos[1], settledY, "no bounce loop on partial-height bench");
+
+  // Half-block slab deck (z = 2..4, top = 1.0) climbed from standard floor pos[1] = 0.5.
+  const slabVoxels = {
+    blocks: new Map([["0,1,2", "slab"], ["0,1,3", "slab"], ["0,1,4", "slab"]]),
+    param2Of: () => 0,
+    shape: (k) => (k === "slab" ? [[-0.5, -0.5, -0.5, 0.5, 0.0, 0.5]] : "full"),
+    collides(x, y, z, box) {
+      const k = this.blocks.get(x + "," + y + "," + z);
+      if (!k) return y <= 0;
+      for (const b of this.shape(k)) {
+        if (box[0] < x + b[3] && box[3] > x + b[0] && box[1] < y + b[4] && box[4] > y + b[1] && box[2] < z + b[5] && box[5] > z + b[2]) return true;
+      }
+      return false;
+    },
+  };
+  const p2 = new Player();
+  p2.place([0, 1, 0], 0);
+  p2.onGroundBefore = true;
+  for (let i = 0; i < 45; i++) p2.update(1 / 60, { KeyW: true }, slabVoxels);
+  eq(Math.abs(p2.pos[1] - 1.0) < 1e-6 && p2.pos[2] > 2.0, true, "player climbs 0.5-block slab cleanly (pos=" + p2.pos.join(",") + ")");
+});
+
+run("[R3] hologram_logic.thin terminates when atoms > cap and Lessons.reset persists cleared discoveries", () => {
+  const pts = Array.from({ length: 8 }, (_, i) => ({ x: i, y: 0, z: 0, kind: "atoms", element: "C" }));
+  eq(HL.thin(pts, 2).length, 8, "HL.thin terminates cleanly when atoms > cap");
+
+  const mem = new Map();
+  const prevWin = globalThis.window;
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+      setItem: (k, v) => mem.set(k, String(v)),
+    },
+  };
+  try {
+    const l = new Lessons(data);
+    l.progress.discoveries = { copper: true };
+    l.save();
+    l.reset();
+    const l2 = new Lessons(data);
+    eq(Object.keys(l2.progress.discoveries || {}).length, 0, "Lessons.reset persists empty discoveries");
+  } finally {
+    globalThis.window = prevWin;
+  }
+});
+
+run("[R3] PHP mp.php array-param safety, cache eviction of mp_*.php, and chat.php control-char trim order", () => {
+  const tmpDir = mkdtempSync(join(tmpdir(), "cm_php_r3_"));
+  try {
+    // 1. mp.php?element[]=Ti returns HTTP 400 JSON with zero PHP warnings on stderr.
+    const cfg = join(tmpDir, "crystalminer-config.php");
+    writeFileSync(cfg, "<?php return ['live_exhibits' => true, 'mp_api_key' => 'test-key'];\n");
+    const envMp = Object.assign({}, process.env, { CRYSTALMINER_CACHE_DIR: tmpDir });
+    const phpCheck = `
+      $_SERVER['REQUEST_METHOD'] = 'GET';
+      $_SERVER['HTTP_HOST'] = '127.0.0.1';
+      $_SERVER['HTTP_SEC_FETCH_SITE'] = 'same-origin';
+      $_GET['element'] = ['Ti'];
+      require '${resolve(WEB, "api/mp.php")}';
+    `;
+    const r1 = spawnSync("php", ["-d", "error_reporting=E_ALL", "-d", "display_errors=1", "-r", phpCheck], {
+      env: Object.assign({}, envMp, { MP_API: "test-key" }),
+      encoding: "utf8",
+    });
+    eq(r1.stderr.includes("Array to string conversion"), false, "mp.php emits zero array-to-string warnings");
+    const j1 = JSON.parse(r1.stdout);
+    eq(typeof j1.error === "string" && j1.error.includes("element"), true, "mp.php rejects array element param with JSON error");
+
+    // 2. maybe_cleanup_counters() evicts expired mp_<sha256>.php cache files (>31 days old).
+    const oldCache = join(tmpDir, "mp_" + "a".repeat(64) + ".php");
+    const freshCache = join(tmpDir, "mp_" + "b".repeat(64) + ".php");
+    writeFileSync(oldCache, "<?php exit; ?>\n{}");
+    writeFileSync(freshCache, "<?php exit; ?>\n{}");
+    const oldTime = Math.floor(Date.now() / 1000) - 35 * 86400;
+    utimesSync(oldCache, oldTime, oldTime);
+    const cleanScript = `
+      require '${resolve(WEB, "api/common.php")}';
+      maybe_cleanup_counters('${tmpDir}', true);
+    `;
+    execFileSync("php", ["-r", cleanScript], { encoding: "utf8" });
+    eq(existsSync(oldCache), false, "expired mp_*.php cache file evicted");
+    eq(existsSync(freshCache), true, "fresh mp_*.php cache file retained");
+
+    // 3. chat.php rejects whitespace wrapped in control characters (trims after stripping control chars).
+    const chatScript = `
+      $_SERVER['REQUEST_METHOD'] = 'POST';
+      $_SERVER['HTTP_HOST'] = '127.0.0.1';
+      $_SERVER['HTTP_ORIGIN'] = 'http://127.0.0.1';
+      $_SERVER['HTTP_SEC_FETCH_SITE'] = 'same-origin';
+      $_SERVER['CONTENT_TYPE'] = 'application/json';
+      require '${resolve(WEB, "api/chat.php")}';
+    `;
+    const r3 = spawnSync("php", ["-r", chatScript], {
+      input: JSON.stringify({ question: "\x01   \x01" }),
+      encoding: "utf8",
+    });
+    const j3 = JSON.parse(r3.stdout);
+    eq(j3.error, "Ask a question first.", "chat.php trims after stripping control chars");
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 console.log(passed + " passed, " + failed + " failed" + (skipped ? ", " + skipped + " skipped" : ""));
 if (failed > 0) process.exit(1);

@@ -47,11 +47,12 @@ const YAW = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 };   // a plane 
 function plane(map, w, h, back) {
   const g = new THREE.Group();
   const front = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map, transparent: true, alphaTest: 0.05 }));
+  front.userData.ownedMap = true;
   g.add(front);
   if (back) {
     const b = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: back }));
-    b.rotation.y = Math.PI;
     g.add(b);
+    b.rotation.y = Math.PI;
   }
   return g;
 }
