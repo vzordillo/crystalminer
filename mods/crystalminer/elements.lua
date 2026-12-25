@@ -318,6 +318,13 @@ end
 
 -- Solves (W - I) u + tau + l for every periodic operation across cells intersecting [lo, hi] and
 -- appends symmetry-element markers ("axes", "mirrors", "centres") alongside the lattice cells.
+local function sorted_keys(t)
+	local ks = {}
+	for k in pairs(t) do ks[#ks + 1] = k end
+	table.sort(ks)
+	return ks
+end
+
 local function periodic_elements(r, dots, seen)
 	if #r.group.ops <= 1 then return end
 	local lo = { r.min[1], r.min[2], r.min[3] }
@@ -509,7 +516,8 @@ local function periodic_elements(r, dots, seen)
 	end
 
 	-- Emit axes/screws and rotoinversions (matching point-group ITVolA symbol rules).
-	for lk, entry in pairs(proper_lines) do
+	for _, lk in ipairs(sorted_keys(proper_lines)) do
+		local entry = proper_lines[lk]
 		local rk = roto_lines[lk] and roto_lines[lk].k or nil
 		local fold = entry.fold
 		if not (fold == 2 and rk == "-4") and not (fold == 3 and rk == "-6") then
@@ -518,7 +526,8 @@ local function periodic_elements(r, dots, seen)
 			periodic_line(dots, seen, entry.o, entry.u, entry.tmin, entry.tmax, colour, symbol, 1.5)
 		end
 	end
-	for lk, entry in pairs(roto_lines) do
+	for _, lk in ipairs(sorted_keys(roto_lines)) do
+		local entry = roto_lines[lk]
 		local pf = proper_lines[lk] and proper_lines[lk].fold or nil
 		local k = entry.k
 		if not pf or (k == "-4" and pf == 2) or (k == "-6" and pf == 3) then
@@ -527,10 +536,10 @@ local function periodic_elements(r, dots, seen)
 	end
 
 	-- Emit mirror and glide planes (true mirrors solid size 1.5; glides lighter/dashed size 0.9-1.0).
-	local n_planes = 0
-	for _ in pairs(planes) do n_planes = n_planes + 1 end
-	local dense_2d = n_planes > 30
-	for _, pl in pairs(planes) do
+	local plane_keys = sorted_keys(planes)
+	local dense_2d = #plane_keys > 30
+	for _, pk in ipairs(plane_keys) do
+		local pl = planes[pk]
 		local dir = pl.dir
 		if flat_2d and dir[2] == 0 then
 			-- Flat 2D tiling: draw one crisp line on the top surface y = hi[2].
@@ -608,7 +617,8 @@ function E.dots(r)
 		end
 	end
 
-	for key, fold in pairs(proper) do
+	for _, key in ipairs(sorted_keys(proper)) do
+		local fold = proper[key]
 		-- Because (-4)^2 = 2 and (-6)^2 = 3, omit the redundant lower proper marker along pure
 		-- -4 or -6 axes (matching ITVolA and stereo.lua).
 		if not (fold == 2 and roto[key] == "-4") and not (fold == 3 and roto[key] == "-6") then
@@ -619,16 +629,18 @@ function E.dots(r)
 			line(dots, seen, o, proper_dir[key], lo, hi, colour, symbol)
 		end
 	end
-	for key, k in pairs(roto) do
+	for _, key in ipairs(sorted_keys(roto)) do
+		local k = roto[key]
 		if not proper[key] or (k == "-4" and proper[key] == 2) or (k == "-6" and proper[key] == 3) then
 			line(dots, seen, o, roto_dir[key], lo, hi, E.COLOURS.rotoinversion, k)
 		end
 	end
-	local n_mirrors = 0
-	for _ in pairs(mirrors) do n_mirrors = n_mirrors + 1 end
+	local mirror_keys = sorted_keys(mirrors)
+	local n_mirrors = #mirror_keys
 	-- Fill planes densely when there are few, sparsely when there are many (the Kaleidoscope has 9).
 	local spacing = n_mirrors <= 2 and 2 or 4
-	for _, n in pairs(mirrors) do
+	for _, mk in ipairs(mirror_keys) do
+		local n = mirrors[mk]
 		if is_hex then
 			plane_polygon(dots, seen, o, n, lo, hi, spacing <= 2 and 0.5 or 1.0, spacing, 1.5, 0.8)
 		else

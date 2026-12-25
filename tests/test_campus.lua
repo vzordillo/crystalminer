@@ -816,6 +816,7 @@ T.run("campus.lua registers extra_boxes, hooks, lecterns, doors, signs, and /got
 	T.eq(#cm.on_build, 1, "registered on_build")
 	T.eq(#cm.on_teleport, 1, "registered on_teleport")
 
+	CL.clear_cache()
 	cm.on_clear[1]()
 	cm.before_build[1]()
 	cm.on_build[1]()
@@ -911,8 +912,10 @@ T.run("campus.lua VoxelManip batch writer writes nodes and param2 accurately", f
 	local saved_va = rawget(_G, "VoxelArea")
 	rawset(_G, "VoxelArea", mock_va)
 	local ok, err = pcall(function()
+		CL.clear_cache()
 		setfenv(assert(loadfile("mods/crystalminer/campus.lua")), env)()
 		cm.before_build[1]()
+		CL.clear_cache()
 	end)
 	rawset(_G, "VoxelArea", saved_va)
 	T.ok(ok, "VoxelManip build succeeded: " .. tostring(err))

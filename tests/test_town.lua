@@ -611,6 +611,7 @@ T.run("town.lua wires 7 extra_boxes, VoxelManip (including negative Y), doors, l
 	local saved_va = rawget(_G, "VoxelArea")
 	rawset(_G, "VoxelArea", mock_va)
 	local ok, err = pcall(function()
+		TL.clear_cache()
 		setfenv(assert(loadfile("mods/crystalminer/town.lua")), env)()
 		cm.on_clear[1]()
 		cm.before_build[1]()

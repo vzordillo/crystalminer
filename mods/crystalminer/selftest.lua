@@ -201,9 +201,12 @@ local function run()
 
 	-- Lattice floors alternate their tint cell by cell.
 	local mt = live("mirror_tiles").region
+	core.load_area({ x = mt.min[1], y = 0, z = mt.min[3] }, { x = mt.min[1] + 6, y = 0, z = mt.min[3] })
+	local mt0 = core.get_node({ x = mt.min[1], y = 0, z = mt.min[3] }).name
+	local mt1 = core.get_node({ x = mt.min[1] + 6, y = 0, z = mt.min[3] }).name
 	check("lattice floor alternates by unit cell",
-		core.get_node({ x = mt.min[1], y = 0, z = mt.min[3] }).name == "crystalminer:floor"
-		and core.get_node({ x = mt.min[1] + 6, y = 0, z = mt.min[3] }).name == "crystalminer:floor_alt")
+		mt0 == "crystalminer:floor" and mt1 == "crystalminer:floor_alt",
+		mt0 .. "/" .. mt1)
 
 	-- Nothing stands in the strip in front of the gate where players view the displays.
 	local clear = true
@@ -311,7 +314,7 @@ local function run()
 		and exhibit_command.params == "list")
 	check("exhibit migration stamp is current", storage:get_string("exhibit_version") == cm.exhibit_version,
 		storage:get_string("exhibit_version"))
-	check("world version is 29", cm.WORLD_VERSION == "29" and storage:get_string("world_version") == "29",
+	check("world version is 30", cm.WORLD_VERSION == "30" and storage:get_string("world_version") == "30",
 		cm.WORLD_VERSION .. "/" .. storage:get_string("world_version"))
 
 	-- All 42 scenery nodes (23 original + 19 terrain/town/mine nodes) registered with valid sounds.
@@ -341,9 +344,12 @@ local function run()
 	end
 	for _, room in ipairs(cm.exhibit_rooms or {}) do
 		local entry = cm.exhibit_dynamic_records and cm.exhibit_dynamic_records[room.number]
+		core.load_area({ x = room.min[1] + 1, y = 0, z = room.min[3] + 1 },
+			{ x = room.min[1] + 1, y = room.min[2] + room.size[2] - 1, z = room.min[3] + 1 })
 		local floor = core.get_node({ x = room.min[1] + 1, y = 0, z = room.min[3] + 1 }).name
 		local roof = core.get_node({ x = room.min[1] + 1, y = room.min[2] + room.size[2] - 1, z = room.min[3] + 1 }).name
-		check("random exhibit " .. room.id .. " shell", floor == "crystalminer:slate_tile" and roof == "crystalminer:roof_glass")
+		check("random exhibit " .. room.id .. " shell", floor == "crystalminer:slate_tile" and roof == "crystalminer:roof_glass",
+			floor .. "/" .. roof)
 		check("random exhibit " .. room.id .. " live lookup", entry and cm.exhibit_live_at({ x = room.min[1] + 1, y = 1, z = room.min[3] + 1 }) == entry.room_data.live)
 	end
 	-- The live loader's status is two reusable text HUD elements, and disconnect cleanup removes both.
@@ -965,7 +971,7 @@ local function run()
 			end
 			return p
 		end
-		check("next hint: new player", H.text(content, L, prog(0), "") == "Next: answer the quiz in Gallery 1 (type /quiz there)")
+		check("next hint: new player", H.text(content, L, prog(0), "") == "Next: inspect Displays A–D in Gallery 1, then /quiz")
 		local t1 = H.text(content, L, prog(1), "")
 		check("next hint: tier 1 goes to a world", t1 == "Next: go to the Portal Hall and open Mirror Plaza", t1)
 		check("next hint: in a world with open questions", H.text(content, L, prog(1), "mirror_plaza") == "Next: build here, then type /quiz")
@@ -2361,7 +2367,7 @@ local function run()
 				string.format("cb=%s desk=%s saved=%s storage=%s http=%d",
 					ml_node, ml_desk_node, ml_saved, tostring(cm.storage), http_spy and http_spy.count() or 0))
 
-			-- 10..13. Four new offline crystallography systems & Mine Elevator on live built WORLD_VERSION 29 nodes.
+			-- 10..13. Four new offline crystallography systems & Mine Elevator on live built WORLD_VERSION 30 nodes.
 			local function check_protected_guard(open_fn)
 				local ok_g = true
 				for _, pf in ipairs({ "crystalminer:quiz", "crystalminer:test", "crystalminer:predict",
@@ -2458,7 +2464,7 @@ local function run()
 			-- Landmark hook coverage: Calcite Cleavage Fountain (calcite_snow), Bragg Obelisk & Geode plinths (marble),
 			-- Pyrite cluster (slate), Fluorite wall (limestone_raw), and Emerald wall (moss_stone) all open live dialogs.
 			local lm_probes = {
-				{ "Calcite Fountain", { x = 98, y = cm.GROUND_Y + 2, z = -52 }, "crystalminer:calcite_snow", "crystalminer:specimen_card" },
+				{ "Calcite Fountain", { x = 98, y = cm.GROUND_Y + 4, z = -52 }, "crystalminer:calcite_snow", "crystalminer:specimen_card" },
 				{ "Bragg Obelisk base", { x = 0, y = cm.GROUND_Y + 3, z = -90 }, "crystalminer:marble", "crystalminer:specimen_card" },
 				{ "Amethyst plinth", { x = 86, y = cm.GROUND_Y - 18, z = -24 }, "crystalminer:marble", "crystalminer:geode_lab" },
 				{ "Pyrite cluster", { x = 25, y = cm.GROUND_Y - 18, z = -28 }, "crystalminer:slate", "crystalminer:geode_lab" },
@@ -3183,6 +3189,100 @@ local function run()
 				end
 			end)
 		end)
+	end
+
+	-- Round 2 regressions (WORLD_VERSION 30): periodic symmetry markers, specimen vitrine wiring
+	-- (gypsum / olivine / amber), Synchrotron lectern clearance, door broad-face & transformFX
+	-- alignment, Bragg impossible-peak guard, and compact_header Close button.
+	do
+		-- 1. All 7 non-P1 periodic worlds emit non-cell symmetry markers (axes/mirrors) alongside cells.
+		local periodic_worlds = {
+			"screw_hall", "glide_hall", "spiral_tower",
+			"mirror_tiles", "glide_tiles", "pinwheel_tiles", "weave_tiles",
+		}
+		local bad_periodic = {}
+		for _, wid in ipairs(periodic_worlds) do
+			local reg = live(wid) and live(wid).region
+			local cells, axes, mirrors = 0, 0, 0
+			if reg then
+				for _, d in ipairs(cm.E.dots(reg)) do
+					if d.kind == "cells" then cells = cells + 1
+					elseif d.kind == "axes" then axes = axes + 1
+					elseif d.kind == "mirrors" then mirrors = mirrors + 1
+					end
+				end
+			end
+			if cells == 0 or (axes + mirrors) == 0 then
+				bad_periodic[#bad_periodic + 1] = string.format("%s(c=%d,a=%d,m=%d)", wid, cells, axes, mirrors)
+			end
+		end
+		check("R2 [periodic markers]: all 7 non-P1 periodic worlds emit axes/mirrors alongside cells",
+			#bad_periodic == 0, table.concat(bad_periodic, ", "))
+
+		-- 2. Specimen resolution (gypsum 2/m, olivine mmm, amber amorphous) + live vitrine/monument wiring.
+		local I = cm.INTERACTIONS
+		local sp_gyp = I.resolve_specimen("gypsum")
+		local sp_oli = I.resolve_specimen("olivine")
+		local sp_amb = I.resolve_specimen("amber")
+		local spec_ok = sp_gyp and sp_gyp.id == "gypsum" and sp_gyp.point_group == "2/m"
+			and sp_oli and sp_oli.id == "olivine" and sp_oli.point_group == "mmm"
+			and sp_amb and sp_amb.id == "amber" and sp_amb.system == "Amorphous (mineraloid)"
+		check("R2 [specimens]: gypsum (2/m), olivine (mmm), and amber (Amorphous mineraloid) resolve directly",
+			spec_ok == true,
+			string.format("gyp=%s/%s oli=%s/%s amb=%s/%s",
+				tostring(sp_gyp and sp_gyp.id), tostring(sp_gyp and sp_gyp.point_group),
+				tostring(sp_oli and sp_oli.id), tostring(sp_oli and sp_oli.point_group),
+				tostring(sp_amb and sp_amb.id), tostring(sp_amb and sp_amb.system)))
+
+		local function check_live_specimen(pos, expected_id)
+			core.load_area({ x = pos.x - 1, y = pos.y - 1, z = pos.z - 1 },
+				{ x = pos.x + 1, y = pos.y + 1, z = pos.z + 1 })
+			local m = core.get_meta(pos)
+			return m:get_string("interact") == "specimen" and m:get_string("specimen") == expected_id,
+				core.get_node(pos).name .. ":" .. m:get_string("interact") .. "/" .. m:get_string("specimen")
+		end
+		local gyp_ok, gyp_d = check_live_specimen({ x = 506, y = cm.GROUND_Y + 2, z = 510 }, "gypsum")
+		local oli_ok, oli_d = check_live_specimen({ x = 826, y = cm.GROUND_Y + 2, z = 506 }, "olivine")
+		local amb_ok, amb_d = check_live_specimen({ x = 0, y = cm.GROUND_Y + 3, z = 118 }, "amber")
+		check("R2 [vitrines]: monoclinic_cube (gypsum), orthorhombic_cube (olivine), North Promenade (0,118) (amber) wired live",
+			gyp_ok and oli_ok and amb_ok,
+			string.format("gyp=%s oli=%s amb=%s", gyp_d, oli_d, amb_d))
+
+		-- 3. Synchrotron lectern at (3, 1, 154) has clear air above & in front (facing west -> x=2).
+		core.load_area({ x = 1, y = cm.GROUND_Y, z = 152 }, { x = 5, y = cm.GROUND_Y + 4, z = 156 })
+		local lec_n = core.get_node({ x = 3, y = cm.GROUND_Y + 1, z = 154 }).name
+		local lec_above = core.get_node({ x = 3, y = cm.GROUND_Y + 2, z = 154 }).name
+		local lec_front1 = core.get_node({ x = 2, y = cm.GROUND_Y + 1, z = 154 }).name
+		local lec_front2 = core.get_node({ x = 2, y = cm.GROUND_Y + 2, z = 154 }).name
+		check("R2 [synchrotron lectern]: (3,1,154) is lectern with clear air above and in front",
+			lec_n == "crystalminer:lectern" and lec_above == "air" and lec_front1 == "air" and lec_front2 == "air",
+			string.format("node=%s above=%s front=%s/%s", lec_n, lec_above, lec_front1, lec_front2))
+
+		-- 4. doors.lua OPEN broad face uses door_top/bottom.png and CLOSED uses ^[transformFX.
+		local door_bad = {}
+		for _, half in ipairs({ "bottom", "top" }) do
+			local tile = "crystalminer_door_" .. half .. ".png"
+			local tile_fx = tile .. "^[transformFX"
+			local closed = core.registered_nodes["crystalminer:door_" .. half]
+			local opened = core.registered_nodes["crystalminer:door_" .. half .. "_open"]
+			if not (closed and closed.tiles and closed.tiles[5] == tile_fx and closed.tiles[6] == tile) then
+				door_bad[#door_bad + 1] = half .. "_closed"
+			end
+			if not (opened and opened.tiles and opened.tiles[3] == tile and opened.tiles[4] == tile_fx) then
+				door_bad[#door_bad + 1] = half .. "_open"
+			end
+		end
+		check("R2 [doors]: OPEN broad faces use door_top/bottom.png and CLOSED uses ^[transformFX",
+			#door_bad == 0, table.concat(door_bad, ", "))
+
+		-- 5. Bragg impossible reflection (n*lambda > 2*d) never reports match = true, and UI.compact_header exposes Close.
+		local imp_ev = I.bragg_eval(0.5, 45.0, 1.54, 1)
+		local UI_mod = cm.load("ui_theme")
+		local hdr_fs = UI_mod.compact_header(10, "Quick Check", "Sub")
+		check("R2 [bragg & ui]: impossible Bragg peak has possible=false/match=false and compact_header has Close button_exit",
+			imp_ev.possible == false and imp_ev.match == false and hdr_fs:find("button_exit[", 1, true) ~= nil,
+			string.format("possible=%s match=%s close=%s", tostring(imp_ev.possible), tostring(imp_ev.match),
+				tostring(hdr_fs:find("button_exit[", 1, true) ~= nil)))
 	end
 
 	local out = io.open(core.get_worldpath() .. "/crystalminer_selftest.txt", "w")

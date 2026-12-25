@@ -33,11 +33,13 @@ Glossary:
 - Plane group: the symmetry of a repeating pattern on a flat surface, such as a tiled floor. There are exactly 17. 12 of them fit a square block grid; the other 5 need 3-fold or 6-fold rotations.
 - Chiral: a shape that cannot be moved to match its own mirror image, like a hand. An achiral shape has an improper symmetry operation (a mirror plane, an inversion centre, or a rotoinversion such as -4).
 - Quasicrystals (discovered by Dan Shechtman, Nobel Prize in Chemistry 2011) have 5-fold rotational symmetry (producing 10-fold diffraction spots by Friedel's law) because they are ordered but not periodic.
+- Identity: the 'do nothing' symmetry operation (written 1) that leaves every block right where it sits — always counted as one operation of every group.
+- General position: a spot not lying on any mirror plane, rotation axis, or inversion centre, so every operation of the group sends a block there to a distinct copy.
 
 Introduction (tier 0):
 - Welcome to the Museum of Crystals and Symmetry!
 - You are standing in the Museum Foyer — read the welcome board ahead, then step north into Gallery 1 to begin (type /spawn anytime to come back here).
-- Walk with W A S D, look with the mouse, press K to fly (J for fast), I for progress, and left-click to punch portals or crystals. Press T to type a command, such as /tour.
+- Walk with W A S D, look with the mouse, press K to fly (J for fast), I for progress, and left-click to punch portals or crystals. Press T or / to type a command and press Enter (try /tour).
 
 Museum navigation:
 - The foyer is the starting area and contains the welcome board.
@@ -155,7 +157,7 @@ Region: Impossible Room (tier 3, symmetry 1)
 Region: Screw Hall (tier 4, symmetry P2_1)
   Tier 4:
   - A 2_1 screw axis: turn half a turn about a vertical axis, then rise by half a unit cell.
-  - Build a block and follow its copies upward: they spiral like a staircase.
+  - Build a small shape and follow its copies upward: each half turn and half-cell rise swings to the opposite side like a climbing zig-zag staircase.
   - A screw axis needs a repeating translation, so it occurs in periodic structures such as crystals, never in the symmetry of a single finite object.
 
 Region: Glide Hall (tier 4, symmetry Pa)
@@ -179,8 +181,8 @@ Region: Mystery Lab (tier 4, symmetry hidden)
 Region: Free Lab (tier 4, symmetry 1)
   Tier 4:
   - Your lab. Build anything, then type /whatsymmetry to have the exact point group worked out.
-  - Type /symmetry followed by a description (for example: a fourfold axis with mirrors) to give the lab that symmetry.
-  - Try asking for a sixfold axis and see what happens.
+  - Type /symmetry followed by a symbol like /symmetry 4mm, /symmetry -4, or /symmetry m-3m (with AI enabled, plain-English descriptions work too).
+  - Try /symmetry 6 and see why a sixfold axis cannot fit a square block grid.
   - Challenges: type /challenge to get a target symmetry, build it, then check it with /whatsymmetry.
 
 Region: Mirror Tiles (tier 4, symmetry pmm)
@@ -236,11 +238,11 @@ Gallery 2, a history of crystallography:
 - 1891, Evgraf Fedorov and Arthur Schoenflies: Working independently, they counted every way that symmetry operations and lattices can combine in three dimensions: 230 space groups.
 - 1912, Max von Laue: With Walter Friedrich and Paul Knipping, Laue shone X-rays through a crystal and recorded a pattern of spots, showing that crystals are regular arrays of atoms. Nobel Prize in Physics, 1914.
 - 1913, William Henry Bragg and William Lawrence Bragg: Father and son used X-ray diffraction to work out the first crystal structures, among them rock salt and diamond. Nobel Prize in Physics, 1915.
-- 1935, The International Tables: The first International Tables for crystallography were published, using the Hermann-Mauguin symbols, such as 4mm and m-3m, that this museum uses.
+- 1935, The International Tables: The first International Tables for Crystallography gave scientists worldwide one shared shorthand — the Hermann-Mauguin symbols, like 4mm and m-3m, that label every portal in this museum.
 - 1953, The double helix of DNA: X-ray images of DNA, including Photo 51 by Rosalind Franklin and Raymond Gosling, helped James Watson and Francis Crick propose the double helix. A helix has screw symmetry.
 - 1964, Dorothy Crowfoot Hodgkin: Nobel Prize in Chemistry for using X-ray crystallography to work out the structures of important molecules, including penicillin and vitamin B12.
 - 1982, Dan Shechtman: Shechtman saw a diffraction pattern with 10-fold spots from 5-fold symmetry (by Friedel's law, diffraction pairs opposite spots), which no periodic crystal can have. Quasicrystals are ordered but not periodic. Nobel Prize in Chemistry, 2011.
-- 2014, International Year of Crystallography: UNESCO's International Year of Crystallography marked a century of X-ray crystallography.
+- 2014, International Year of Crystallography: UNESCO's International Year of Crystallography celebrated a century of X-ray crystallography — from table salt in 1913 to mapping enzymes, ribosomes, and modern battery materials.
 
 Real-world examples from the symmetry worlds:
 - Mirror Plaza (m): A methanol molecule (CH3OH) has one mirror plane and no other symmetry: point group m (chemists write Cs).
