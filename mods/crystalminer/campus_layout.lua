@@ -1346,7 +1346,10 @@ local function build_bravais_orchard_chess(W)
 	W.set(-97, 4, -40, "lantern")
 	W.set(-89, 4, -40, "lantern")
 	-- Solid stone backing wall (Z = -37) + interactive chalkboard (Z = -38, X = -95..-91, y = 2..3).
-	local chess_bragg_meta = { interact = "bragg_lab", infotext = "Chalkboard: 2D p4m Symmetry & Bragg's Law Lab (click)" }
+	local chess_bragg_meta = {
+		interact = "bragg_lab",
+		infotext = "Chalkboard: Infinite p4m Grid vs Finite 4mm Board & Bragg's Law Lab (click)",
+	}
 	for x = -96, -90 do
 		for y = 1, 4 do W.set(x, y, -37, y == 1 and "slate" or "stone_brick") end
 	end
@@ -1425,7 +1428,7 @@ local function build_bravais_orchard_chess(W)
 	W.bollard(-74, -38)
 
 	W.stele(-87, -64, "s",
-		"# Bravais Orchard & Chess Patio\n2D p4m checkerboard · Click pergola chalkboard",
+		"# Bravais Orchard & Chess Patio\nInfinite grid: p4m · Finite board: 4mm (mm2 with corner rooks)",
 		"bravais orchard chess plaque")
 end
 
@@ -2377,15 +2380,16 @@ local function build_north_promenade(W)
 		for _, lz in ipairs({ 104, 108 }) do W.set(lx, 5, lz, "lantern") end
 	end
 
-	-- Raised dark-oak gable fascia over the south pergola entrance (y = 6..7) for full banner backing.
+	-- Dark-oak arch header fascia over the south pergola entrance (y = 5..6) so the banner sits
+	-- cleanly below Portal Hall's north clerestory sightline while preserving 4-block doorway headroom.
 	for x = -4, 4 do
+		W.set(x, 5, 102, "wood_beam")
 		W.set(x, 6, 102, "wood_beam")
-		W.set(x, 7, 102, "wood_beam")
 	end
 
 	-- Promenade lectern at (4, 1, 104) (clear of Renée at (0, 1, 108)).
 	W.lectern(4, 1, 104, "w", "field_guide_habits", "Field Guide to Crystal Habits")
-	W.sign_wall(0, 6.5, 102, "s", "banner", "# NORTH CRYSTAL PROMENADE\nStatue Terrace · Twin Reflecting Pools", "north promenade banner")
+	W.sign_wall(0, 5.25, 102, "s", "banner", "# NORTH CRYSTAL PROMENADE\nStatue Terrace · Twin Reflecting Pools", "north promenade banner")
 
 	-- Twin raised reflecting pools: X = -20..-10 and X = 10..20, Z = 108..116.
 	for _, span in ipairs({ { -20, -10 }, { 10, 20 } }) do

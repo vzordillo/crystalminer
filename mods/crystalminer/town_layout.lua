@@ -1215,8 +1215,13 @@ local function build_town_north(W)
 		end
 	end
 	for _, z in ipairs({ 165, 207 }) do
-		for x = -39, -31 do W.set(x, 3, z, (x % 3 == 0) and "beamline_magnet" or "roof_glass", FACE.e) end
-		for x = 31, 39 do W.set(x, 3, z, (x % 3 == 0) and "beamline_magnet" or "roof_glass", FACE.w) end
+		for x = -39, -27 do W.set(x, 3, z, (x % 3 == 0) and "beamline_magnet" or "roof_glass", FACE.e) end
+		for x = 27, 39 do W.set(x, 3, z, (x % 3 == 0) and "beamline_magnet" or "roof_glass", FACE.w) end
+		for _, px in ipairs({ -39, -33, 33, 39 }) do
+			W.set(px, 0, z, "slate_tile")
+			W.set(px, 1, z, "slate")
+			W.set(px, 2, z, "slate_pillar")
+		end
 	end
 
 	-- 6. North Visitor Viewing Terrace (X = -24..24, Z = 221..227) overlooking the wild Highlands!
@@ -1568,7 +1573,7 @@ local function build_town_se(W)
 	W.set(147, 23, -77, "crystal_amber")
 	-- Solid West Headframe Banner Fascia at X = 141, Z = -80..-74, y = 6..8.
 	for z = -80, -74 do
-		for y = 6, 8 do W.set(141, y, z, y == 6 and "slate" or "stone_brick") end
+		for y = 6, 8 do W.set(141, y, z, y == 6 and "slate" or "wood_beam") end
 	end
 	W.sign_wall(141, 7.0, -77, "w", "banner", "# CRYSTAL MINE HEADFRAME\nSpiral stairs or click Elevator Waystone", "mine headframe banner")
 	W.bollard(140, -79)
@@ -1651,8 +1656,10 @@ local function build_town_se(W)
 	W.set(gmx + 6, 7, gmz, "lantern")
 	W.sign_wall(gmx, 6.0, gz1, "n", "banner", "# MINERALOGY GUILD HALL\nAssay Office · Click counter to test ores", "mineralogy guild banner")
 
-	-- Surface Ore Cart Spur & Ore Sample Yard (X = 143..160, Z = -68..-42).
+	-- Surface Ore Cart Spur & Ore Sample Yard (X = 143..160, Z = -71..-42).
+	W.fill(146, 148, 0, 0, -71, -47, "gravel_mineral")
 	for z = -70, -48 do W.set(147, 1, z, "mine_rail", FACE.n) end
+	for x = 146, 148 do W.set(x, 1, -47, "wood_beam") end
 	local ore_piles = {
 		{ 151, -60, "crystal_ore_cyan",    "Fluorite Ore Sample (click for Mineral ID)" },
 		{ 155, -60, "crystal_ore_purple",  "Amethyst Ore Sample (click for Mineral ID)" },
@@ -2304,11 +2311,19 @@ local function build_crystal_mine(W)
 			end
 		end
 	end
-	-- Open arrival floor at base of shaft X = 143..151, Z = -79..-75 (preserving stair steps on N/E/S!).
+	-- Open arrival floor at base of shaft X = 143..151, Z = -81..-73 (preserving stair landing/steps!).
 	for x = 143, 149 do
 		for z = -79, -75 do
 			W.set(x, -19, z, (x == 146 and z == -76) and "mosaic_4" or "plaza")
 			for y = -18, -14 do W.set(x, y, z, "air") end
+		end
+	end
+	for x = 143, 151 do
+		for z = -81, -73 do
+			local cur = W.get(x, -19, z)
+			if not cur or cur.name == "air" then
+				W.set(x, -19, z, "plaza")
+			end
 		end
 	end
 	-- Return Mine Cage Elevator Waystone at (149, -18, -76) (adjacent to (146, -18, -76)!).

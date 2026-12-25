@@ -40,7 +40,7 @@ local function all_signs()
 	local words = { "# Words to know" }
 	for i = 1, 9 do words[#words + 1] = content.glossary[i] end
 	add("board", table.concat(words, "\n"), "words to know")
-	for _, l in ipairs({ "A", "B", "C", "D" }) do add("plaque", string.format(LB.display, l), "display " .. l) end
+	for _, l in ipairs({ "A", "B", "C", "D" }) do add("panel", string.format(LB.display, l), "display " .. l) end
 	for _, h in ipairs(LB.history) do add("panel", "# " .. h.year .. "  " .. h.who .. "\n" .. h.text, "history " .. h.year) end
 	add("plaque", "# Haüy's idea, in blocks\nIdentical cubes, stacked, make an octahedron with stepped faces. From far away the steps vanish and the faces look flat.", "Haüy")
 	for _, ex in ipairs(content.museum.exhibits) do add("panel", "# " .. ex.name .. "\n" .. table.concat(ex.facts, " "), ex.id) end
@@ -61,8 +61,13 @@ local function all_signs()
 			board = table.concat(lines, "\n")
 		end
 		add("board", board, "board " .. a.id)
-		add("banner", "# " .. a.name:upper() .. "\nSymmetry " .. a.symbol .. " · tier " .. a.tier, "arch " .. a.id)
+		add("banner", "# " .. a.name:upper() .. "\nSymmetry " .. a.symbol .. " · tier " .. a.tier, "arch " .. a.id,
+			{ tier = a.tier })
 	end
+	add("banner", "# TIER 1\nFirst symmetries", "portal tier 1", { tier = 1 })
+	add("banner", "# TIER 2\nCombining symmetries", "portal tier 2", { tier = 2 })
+	add("banner", "# TIER 3\nCubic and rotoinversion", "portal tier 3", { tier = 3 })
+	add("banner", "# TIER 4\nLattices, tiles and Free Lab", "portal tier 4", { tier = 4 })
 	for _, sc in ipairs(require("sculptures").list) do add("plaque", sc.plaque, "sculpture " .. sc.id) end
 	-- Interior furniture plaques (furniture.lua: Help & AI Support Desk, The Unit Cell Shop).
 	do
@@ -194,6 +199,218 @@ T.run("wrapping keeps words whole and within the width", function()
 	end
 	T.eq(table.concat(words, " "), "alpha beta gamma delta epsilon", "words kept whole")
 	T.eq(SG.measure("r20", SG.codepoints("ii")) < SG.measure("r20", SG.codepoints("MM")), true, "proportional widths")
+end)
+
+T.run("SG.layout rebalances 2-line orphan-word titles (< 35% maxw) without altering SG.wrap", function()
+	-- SG.wrap remains strictly greedy for body copy and existing unit tests.
+	local plaque_maxw = SG.FORMATS.plaque.w - SG.FORMATS.plaque.x0 - SG.FORMATS.plaque.pr
+	local banner_maxw = SG.FORMATS.banner.w - 2 * SG.FORMATS.banner.pad
+
+	for _, title in ipairs({
+		"Shelf Bravais: 14 Lattices",
+		"Shelf 231: Strictly Empty",
+		"Help & AI Support Desk",
+	}) do
+		local raw = SG.wrap("b26", title, plaque_maxw)
+		T.eq(#raw, 2, title .. " greedy wrap is 2 lines")
+		T.ok(math.floor(raw[2].w) < 0.35 * plaque_maxw, title .. " greedy line 2 is < 35% maxw")
+		local bal = SG.wrap_title("b26", title, plaque_maxw)
+		T.eq(#bal, 2, title .. " balanced wrap stays 2 lines")
+		T.ok(math.abs(bal[1].w - bal[2].w) < math.abs(raw[1].w - raw[2].w),
+			title .. " balanced closer to midpoint")
+		local has_space = false
+		for _, c in ipairs(bal[2].cps) do if c == 32 then has_space = true end end
+		T.ok(has_space, title .. " line 2 is no longer a 1-word orphan")
+	end
+
+	-- Centred banner title rebalancing ("SYNCHROTRON STORAGE" / "RING" -> "SYNCHROTRON" / "STORAGE RING").
+	local syn_raw = SG.wrap("c44", "SYNCHROTRON STORAGE RING", banner_maxw)
+	local syn_bal = SG.wrap_title("c44", "SYNCHROTRON STORAGE RING", banner_maxw)
+	T.eq(#syn_raw, 2); T.eq(#syn_bal, 2)
+	T.ok(math.abs(syn_bal[1].w - syn_bal[2].w) < 20, "SYNCHROTRON / STORAGE RING balanced near midpoint")
+	local parts, h, fits = SG.layout("banner", "# SYNCHROTRON STORAGE RING\nTune X-ray keV · Meet Dr. Lin inside")
+	T.ok(fits and #parts > 0 and h <= SG.FORMATS.banner.maxh, "SG.layout fits balanced banner")
+
+	-- Titles whose 2nd line is already >= 35% of maxw remain untouched.
+	local ok_raw = SG.wrap("b26", "Shelf Habits: Cleavage", plaque_maxw)
+	local ok_bal = SG.wrap_title("b26", "Shelf Habits: Cleavage", plaque_maxw)
+	T.eq(ok_bal[1].w, ok_raw[1].w, "non-orphan 2-line title unchanged")
+end)
+
+T.run("lobby.lua VoxelManip batch matches set_node fallback, upgrades Display A-D panels, lowers Tier banners, and worlds.lua passes arch tier", function()
+	local G = assert(loadfile("mods/crystalminer/gate.lua"))(S)
+	local function run_lobby(use_vm)
+		local map, doors, signs = {}, {}, {}
+		local vm_writes, get_node_calls, set_node_calls = 0, 0, 0
+		local cids, cid_to_name, next_cid = { ["air"] = 1 }, { [1] = "air" }, 2
+		local function cid_of(name)
+			if not cids[name] then
+				cids[name] = next_cid
+				cid_to_name[next_cid] = name
+				next_cid = next_cid + 1
+			end
+			return cids[name]
+		end
+		-- Pre-seed one display floor tile at (0, 0, -20) to verify set_floor_if_not_display preserves it.
+		map["0,0,-20"] = "crystalminer:floor"
+		local regions = {}
+		for i = 1, 4 do
+			local a = content.regions[i]
+			regions[i] = { area = a, region = S.region(L.region_spec(a)), symbol = a.symbol }
+		end
+		local cm = {
+			GROUND_Y = 0, content = content, G = G, GUIDES = GD,
+			PAD_BUILD = { x = -48, z = -42 }, PAD_RESULT = { x = -40, z = -42 },
+			LEVERS = { { x = -46, letter = "T", text = "T: slide" } }, LEVER_Z = -37,
+			regions = regions, extra_boxes = {}, on_clear = {}, before_build = {}, on_build = {}, on_teleport = {},
+			load_region = function() end,
+			fill_fast = function() end,
+			place_door = function(pos, along, open, mirror)
+				doors[#doors + 1] = string.format("%d,%d,%d:%s:%s:%s", pos.x, pos.y, pos.z, along, tostring(open), tostring(mirror))
+				map[pos.x .. "," .. pos.y .. "," .. pos.z] = open and "crystalminer:door_bottom_open" or "crystalminer:door_bottom"
+				map[pos.x .. "," .. (pos.y + 1) .. "," .. pos.z] = open and "crystalminer:door_top_open" or "crystalminer:door_top"
+			end,
+			SG = {
+				on_wall = function(wall, dir, fmt, txt, dy, opts)
+					signs[#signs + 1] = { wall = wall, dir = dir, fmt = fmt, txt = txt, dy = dy, opts = opts }
+				end,
+				place = function(pos, dir, fmt, txt, opts)
+					signs[#signs + 1] = { pos = pos, dir = dir, fmt = fmt, txt = txt, opts = opts }
+				end,
+				place_picture = function() end,
+			},
+		}
+		local mock_core = {
+			set_node = function(pos, node)
+				set_node_calls = set_node_calls + 1
+				map[pos.x .. "," .. pos.y .. "," .. pos.z] = node.name
+			end,
+			get_node = function(pos)
+				get_node_calls = get_node_calls + 1
+				return { name = map[pos.x .. "," .. pos.y .. "," .. pos.z] or "air" }
+			end,
+			get_meta = function() return { set_string = function() end } end,
+			get_objects_inside_radius = function() return {} end,
+		}
+		local mock_va
+		if use_vm then
+			mock_va = {
+				new = function(_, o)
+					local min_e, max_e = o.MinEdge, o.MaxEdge
+					local sx = max_e.x - min_e.x + 1
+					local sy = max_e.y - min_e.y + 1
+					return {
+						index = function(_, x, y, z)
+							return (z - min_e.z) * sy * sx + (y - min_e.y) * sx + (x - min_e.x) + 1
+						end,
+					}
+				end,
+			}
+			mock_core.get_content_id = cid_of
+			mock_core.get_voxel_manip = function()
+				local emin, emax, area, buf, p2buf
+				return {
+					read_from_map = function(_, p1, p2)
+						emin, emax = p1, p2
+						area = mock_va:new({ MinEdge = emin, MaxEdge = emax })
+						buf, p2buf = {}, {}
+						for z = emin.z, emax.z do
+							for y = emin.y, emax.y do
+								for x = emin.x, emax.x do
+									local vi = area:index(x, y, z)
+									buf[vi] = cid_of(map[x .. "," .. y .. "," .. z] or "air")
+									p2buf[vi] = 0
+								end
+							end
+						end
+						return emin, emax
+					end,
+					get_data = function() return buf end,
+					get_param2_data = function() return p2buf end,
+					set_data = function(_, d) buf = d end,
+					set_param2_data = function(_, p) p2buf = p end,
+					write_to_map = function(_, light)
+						T.eq(light, true, "lobby VoxelManip calculates lighting")
+						vm_writes = vm_writes + 1
+						for z = emin.z, emax.z do
+							for y = emin.y, emax.y do
+								for x = emin.x, emax.x do
+									local nm = cid_to_name[buf[area:index(x, y, z)]] or "air"
+									if nm == "air" then map[x .. "," .. y .. "," .. z] = nil else map[x .. "," .. y .. "," .. z] = nm end
+								end
+							end
+						end
+					end,
+				}
+			end
+		end
+		local saved_va = rawget(_G, "VoxelArea")
+		if use_vm then rawset(_G, "VoxelArea", mock_va) else rawset(_G, "VoxelArea", nil) end
+		local ok, err = pcall(function()
+			local env = setmetatable({ crystalminer = cm, core = mock_core }, { __index = _G })
+			setfenv(assert(loadfile("mods/crystalminer/lobby.lua")), env)()
+			cm.before_build[1]()
+			cm.on_build[1]()
+		end)
+		rawset(_G, "VoxelArea", saved_va)
+		T.ok(ok, "lobby.lua executed cleanly: " .. tostring(err))
+		return map, doors, signs, vm_writes, get_node_calls, set_node_calls
+	end
+
+	local map_fb, doors_fb, signs_fb = run_lobby(false)
+	local map_vm, doors_vm, _, vm_writes, vm_gets = run_lobby(true)
+	T.eq(vm_writes, 1, "lobby before_build runs in 1 single VoxelManip write")
+	T.eq(vm_gets, 0, "lobby VoxelManip batch eliminates 34k core.get_node calls")
+	T.eq(table.concat(doors_vm, "|"), table.concat(doors_fb, "|"), "doors placed identically after VoxelManip flush")
+	T.eq(map_vm["0,0,-20"], "crystalminer:floor", "display floor preserved by VoxelManip pass")
+	T.eq(map_vm["-1,1,-50"], "crystalminer:door_bottom", "front door not overwritten by VoxelManip")
+	local checked = 0
+	for k, v in pairs(map_fb) do
+		if v ~= "air" then
+			T.eq(map_vm[k], v, "VoxelManip vs fallback mismatch at " .. k)
+			checked = checked + 1
+		end
+	end
+	T.ok(checked > 30000, "verified 30k+ museum nodes match 100% between VoxelManip and fallback")
+
+	-- Verify Gallery 1 Display A-D use "panel" and Portal Hall TIER 1..4 banners sit at y = 10.0.
+	local display_panels, tier_at_10 = 0, 0
+	for _, s in ipairs(signs_fb) do
+		if s.wall and s.wall.z == -30 and s.dir == "n" and s.txt:find("^# Display [ABCD]\n") then
+			T.eq(s.fmt, "panel", "Gallery 1 Display sign upgraded to panel")
+			display_panels = display_panels + 1
+		elseif s.wall and s.wall.z == 90 and s.txt:find("^# TIER [1234]\n") then
+			T.eq(s.wall.y, 10.0, "Portal Hall Tier banner lowered to y = 10.0")
+			tier_at_10 = tier_at_10 + 1
+		end
+	end
+	T.eq(display_panels, 4, "all 4 Display A-D wall panels placed")
+	T.eq(tier_at_10, 4, "all 4 Portal Hall TIER banners placed at y = 10.0")
+
+	-- Verify worlds.lua passes { tier = live.area.tier } to entrance arch banners.
+	local arch_opts
+	local a3 = content.regions[11] -- tier 3 region
+	local live3 = { area = a3, region = S.region(L.region_spec(a3)), symbol = a3.symbol }
+	local wcm = {
+		content = content, D = D, L = L, GROUND_Y = 0, GUIDES = GD, regions = { live3 },
+		on_build = {}, on_clear = {}, load_region = function() end,
+		world_box = function() return { min = { 0, 0, 0 }, size = { 10, 10, 10 } } end,
+		SG = {
+			on_wall = function(_, dir, fmt, _, _, opts)
+				if fmt == "banner" and dir == "s" then arch_opts = opts end
+			end,
+			place = function() end,
+		},
+	}
+	local wenv = setmetatable({ crystalminer = wcm, core = {
+		set_node = function() end,
+		get_node = function() return { name = "air", param2 = 0 } end,
+		get_meta = function() return { set_string = function() end } end,
+		get_objects_inside_radius = function() return {} end,
+	} }, { __index = _G })
+	setfenv(assert(loadfile("mods/crystalminer/worlds.lua")), wenv)()
+	wcm.on_build[1]()
+	T.ok(type(arch_opts) == "table" and arch_opts.tier == a3.tier, "worlds.lua arch banner receives { tier = live.area.tier }")
 end)
 
 T.run("title, meta lines and typography", function()

@@ -15,15 +15,17 @@ COLOURS = {
 }
 
 
-def png(path, pixels, size=16):
-    raw = b"".join(b"\x00" + bytes(c for px in pixels[y * size:(y + 1) * size] for c in px) for y in range(size))
+def png(path, pixels, size=16, height=None):
+    w = size
+    h = size if height is None else height
+    raw = b"".join(b"\x00" + bytes(c for px in pixels[y * w:(y + 1) * w] for c in px) for y in range(h))
 
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
 
     with open(path, "wb") as f:
         f.write(b"\x89PNG\r\n\x1a\n")
-        f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)))
+        f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)))
         f.write(chunk(b"IDAT", zlib.compress(raw, 9)))
         f.write(chunk(b"IEND", b""))
 
@@ -332,20 +334,20 @@ def bookshelf(seed=33):
 
 
 def chalkboard(seed=34):
-    """Framed 32x32 slate board with decorative lattice and Bragg chalk sketches."""
+    """Seamless 32x32 slate chalkboard with 1px dark slate bevel and Bragg chalk sketches."""
     rnd = random.Random(seed)
     size = 32
     px = [(0, 0, 0, 255)] * (size * size)
     for y in range(size):
         for x in range(size):
-            if x < 2 or x >= size - 2 or y < 2 or y >= size - 2:
-                k = rnd.uniform(-6, 6)
-                outer = x in (0, 31) or y in (0, 31)
-                base = (78, 50, 30) if outer else (112, 74, 44)
+            if x == 0 or y == 0 or x == size - 1 or y == size - 1:
+                k = rnd.uniform(-2.5, 2.5)
+                hi = (x == 0 or y == 0) and not (x == size - 1 or y == size - 1)
+                base = (42, 66, 56) if hi else (24, 40, 34)
                 px[y * size + x] = (*_clamp_rgb(base[0] + k, base[1] + k, base[2] + k), 255)
             else:
                 # Subtle chalk-dust mottling on deep green-slate board.
-                dust = 6 * math.sin(x * 0.25) * math.cos(y * 0.2) + rnd.uniform(-4, 4)
+                dust = 5 * math.sin(x * 0.25) * math.cos(y * 0.2) + rnd.uniform(-3.5, 3.5)
                 px[y * size + x] = (*_clamp_rgb(34 + dust, 56 + dust, 48 + dust), 255)
 
     def put(x, y, col):
@@ -391,12 +393,6 @@ def chalkboard(seed=34):
     for dx, dy in ((0, -2), (1, -1), (-1, -1), (2, 0), (-2, 0), (1, 1), (-1, 1), (0, 2)):
         put(25 + dx, 25 + dy, cyan_chalk)
     put(25, 25, amber_chalk)
-
-    # Tiny chalk pieces resting on the bottom wooden tray (row 29).
-    for x in range(6, 10):
-        px[29 * size + x] = (238, 238, 234, 255)
-    for x in range(12, 15):
-        px[29 * size + x] = (158, 218, 226, 255)
     return px
 
 
@@ -719,18 +715,18 @@ def copper_roof(seed=42):
 
 
 def basalt(seed=51):
-    """Columnar dark volcanic basalt with crisp vertical cleavage ribs (16x16)."""
+    """Columnar volcanic basalt (~RGB 72,76,86) with subtle vertical cleavage ribs (16x16)."""
     rnd = random.Random(seed)
     px = []
     for y in range(16):
         for x in range(16):
             col = x % 4
-            band = -16 if col == 0 else (10 if col == 1 else (-4 if col == 3 else 0))
-            step = -12 if ((x // 4) % 2 == 0 and y == 7) or ((x // 4) % 2 == 1 and y == 13) else 0
-            k = rnd.uniform(-6, 6)
-            r = 50 + band + step + k
-            g = 53 + band + step + k
-            b = 60 + band + step + k
+            band = -9 if col == 0 else (7 if col == 1 else (-3 if col == 3 else 1))
+            step = -7 if ((x // 4) % 2 == 0 and y == 7) or ((x // 4) % 2 == 1 and y == 13) else 0
+            k = rnd.uniform(-4.5, 4.5)
+            r = 72 + band + step + k
+            g = 76 + band + step + k
+            b = 86 + band + step + k
             px.append((*_clamp_rgb(r, g, b), 255))
     return px
 
@@ -755,21 +751,29 @@ def limestone_raw(seed=52):
 
 
 def granite(seed=53):
-    """Speckled pink-grey igneous granite with feldspar, quartz, and biotite flecks (16x16)."""
+    """Low-contrast 2x2 mineral-clustered pink-grey igneous granite (105..148, 16x16)."""
     rnd = random.Random(seed)
-    px = []
-    for _ in range(256):
+    clusters = []
+    for _ in range(64):
         p = rnd.random()
-        if p < 0.16:
-            base = (164, 134, 122)   # pink potassium feldspar
-        elif p < 0.30:
-            base = (180, 178, 174)   # pale quartz grain
-        elif p < 0.44:
-            base = (62, 60, 66)      # dark biotite mica fleck
+        if p < 0.20:
+            clusters.append((141, 125, 119))   # warm potassium feldspar cluster
+        elif p < 0.38:
+            clusters.append((142, 140, 136))   # smoky quartz grain cluster
+        elif p < 0.56:
+            clusters.append((110, 109, 115))   # soft biotite-hornblende cluster
         else:
-            base = (126, 120, 116)   # medium grey granite matrix
-        k = rnd.uniform(-8, 8)
-        px.append((*_clamp_rgb(base[0] + k, base[1] + k, base[2] + k), 255))
+            clusters.append((128, 124, 120))   # medium granite matrix
+    px = []
+    for y in range(16):
+        for x in range(16):
+            # Subtle 1px row stagger on odd rows softens rigid 2x2 grid edges while preserving 2x2 clusters.
+            gx = ((x + (y // 2) % 2) // 2) % 8
+            gy = y // 2
+            base = clusters[gy * 8 + gx]
+            k = rnd.uniform(-3.5, 3.5)
+            c = tuple(max(105, min(148, int(round(v + k)))) for v in base)
+            px.append((*c, 255))
     return px
 
 
@@ -1072,6 +1076,207 @@ def waystone_side(seed=70):
     return px
 
 
+def _npc_shade(rgb, factor):
+    return tuple(max(0, min(255, int(c * factor))) for c in rgb)
+
+
+def _npc_canvas(w, h, fill=(0, 0, 0)):
+    return [(*fill, 255)] * (w * h)
+
+
+def _npc_rect(buf, w, x0, y0, x1, y1, rgb):
+    rgba = (*rgb, 255)
+    for y in range(max(0, y0), y1 + 1):
+        row = y * w
+        for x in range(max(0, x0), min(w - 1, x1) + 1):
+            buf[row + x] = rgba
+
+
+def _npc_pt(buf, w, h, x, y, rgb):
+    if 0 <= x < w and 0 <= y < h:
+        buf[y * w + x] = (*rgb, 255)
+
+
+def legacy_npc_textures():
+    """Shaded 32x64 (and 32x32 top) pixel-art skins for museum_visitor & guide_desk matching make_npc_art.py."""
+    w, h = 32, 64
+
+    # 1. Museum Visitor (crystalminer_npc_visitor_face.png & crystalminer_npc_visitor_side.png)
+    v_skin = (226, 180, 146)
+    v_hair = (96, 56, 36)
+    v_cap = (218, 122, 46)
+    v_cap_lo = (176, 92, 32)
+    v_shirt = (246, 240, 226)
+    v_coat = (224, 134, 48)
+    v_accent = (64, 198, 216)
+    v_pants = (52, 62, 82)
+    v_shoe = (86, 56, 38)
+
+    v_face = _npc_canvas(w, h, v_skin)
+    # Head & face shading (y=0..23)
+    _npc_rect(v_face, w, 0, 8, 1, 23, _npc_shade(v_skin, 0.86))
+    _npc_rect(v_face, w, 30, 8, 31, 23, _npc_shade(v_skin, 0.86))
+    _npc_rect(v_face, w, 2, 22, 29, 23, _npc_shade(v_skin, 0.86))
+    _npc_rect(v_face, w, 0, 6, 2, 14, v_hair)
+    _npc_rect(v_face, w, 29, 6, 31, 14, v_hair)
+    # Warm amber museum visitor cap (y=0..7)
+    _npc_rect(v_face, w, 0, 0, 31, 5, v_cap)
+    _npc_rect(v_face, w, 4, 1, 27, 2, _npc_shade(v_cap, 1.12))
+    _npc_rect(v_face, w, 0, 5, 31, 5, (244, 234, 206))
+    _npc_rect(v_face, w, 1, 6, 30, 7, v_cap_lo)
+    # Eyebrows, expressive eyes (y=11..15), blush & friendly smile
+    _npc_rect(v_face, w, 7, 10, 12, 10, _npc_shade(v_hair, 0.85))
+    _npc_rect(v_face, w, 19, 10, 24, 10, _npc_shade(v_hair, 0.85))
+    for ex in (7, 19):
+        _npc_rect(v_face, w, ex, 11, ex + 5, 15, (250, 252, 255))
+        _npc_rect(v_face, w, ex + 1, 12, ex + 4, 15, (64, 128, 156))
+        _npc_rect(v_face, w, ex + 2, 13, ex + 3, 14, (24, 26, 34))
+        _npc_pt(v_face, w, h, ex + 1, 12, (255, 255, 255))
+    _npc_rect(v_face, w, 5, 17, 7, 18, (228, 154, 140))
+    _npc_rect(v_face, w, 24, 17, 26, 18, (228, 154, 140))
+    _npc_rect(v_face, w, 10, 18, 21, 20, _npc_shade(v_skin, 0.56))
+    _npc_rect(v_face, w, 11, 18, 20, 19, (250, 248, 244))
+    # Torso (y=24..47): warm amber cardigan over cream shirt + cyan visitor lanyard & pass
+    _npc_rect(v_face, w, 0, 24, 31, 47, v_coat)
+    _npc_rect(v_face, w, 11, 24, 20, 26, _npc_shade(v_skin, 0.92))
+    _npc_rect(v_face, w, 9, 25, 11, 28, (246, 244, 238))
+    _npc_rect(v_face, w, 20, 25, 22, 28, (246, 244, 238))
+    _npc_rect(v_face, w, 11, 27, 20, 47, v_shirt)
+    _npc_rect(v_face, w, 8, 27, 10, 39, _npc_shade(v_coat, 1.12))
+    _npc_rect(v_face, w, 21, 27, 23, 39, _npc_shade(v_coat, 1.12))
+    _npc_rect(v_face, w, 0, 29, 3, 46, _npc_shade(v_coat, 0.86))
+    _npc_rect(v_face, w, 28, 29, 31, 46, _npc_shade(v_coat, 0.86))
+    _npc_rect(v_face, w, 0, 44, 3, 47, v_skin)
+    _npc_rect(v_face, w, 28, 44, 31, 47, v_skin)
+    for step in range(9):
+        _npc_rect(v_face, w, 12 + step // 3, 27 + step, 13 + step // 3, 27 + step, v_accent)
+        _npc_rect(v_face, w, 18 - step // 3, 27 + step, 19 - step // 3, 27 + step, v_accent)
+    _npc_rect(v_face, w, 13, 36, 18, 42, (244, 240, 228))
+    _npc_rect(v_face, w, 14, 37, 17, 38, v_accent)
+    # Belt, trousers & walking shoes (y=48..63)
+    _npc_rect(v_face, w, 2, 48, 29, 49, (74, 50, 34))
+    _npc_rect(v_face, w, 14, 48, 17, 49, (222, 184, 82))
+    _npc_rect(v_face, w, 0, 50, 31, 58, v_pants)
+    _npc_rect(v_face, w, 15, 51, 16, 58, _npc_shade(v_pants, 0.72))
+    _npc_rect(v_face, w, 0, 59, 31, 63, v_shoe)
+    _npc_rect(v_face, w, 15, 59, 16, 63, _npc_shade(v_shoe, 0.60))
+    _npc_rect(v_face, w, 2, 59, 13, 60, _npc_shade(v_shoe, 1.18))
+    _npc_rect(v_face, w, 18, 59, 29, 60, _npc_shade(v_shoe, 1.18))
+    _npc_rect(v_face, w, 0, 62, 31, 63, _npc_shade(v_shoe, 0.68))
+
+    v_side = _npc_canvas(w, h, v_hair)
+    _npc_rect(v_side, w, 0, 0, 31, 5, v_cap)
+    _npc_rect(v_side, w, 0, 5, 31, 5, (244, 234, 206))
+    _npc_rect(v_side, w, 0, 6, 31, 7, v_cap_lo)
+    for sx in range(4, 28, 4):
+        _npc_rect(v_side, w, sx, 8, sx, 22, _npc_shade(v_hair, 1.16))
+    _npc_rect(v_side, w, 0, 21, 31, 23, _npc_shade(v_hair, 0.78))
+    _npc_rect(v_side, w, 0, 24, 31, 47, v_coat)
+    _npc_rect(v_side, w, 9, 27, 22, 46, _npc_shade(v_coat, 1.08))
+    _npc_rect(v_side, w, 9, 27, 9, 46, _npc_shade(v_coat, 0.74))
+    _npc_rect(v_side, w, 22, 27, 22, 46, _npc_shade(v_coat, 0.74))
+    _npc_rect(v_side, w, 9, 27, 22, 27, _npc_shade(v_coat, 0.74))
+    _npc_rect(v_side, w, 10, 43, 21, 47, v_skin)
+    _npc_rect(v_side, w, 0, 48, 31, 49, (74, 50, 34))
+    _npc_rect(v_side, w, 0, 50, 31, 58, v_pants)
+    _npc_rect(v_side, w, 12, 50, 19, 58, _npc_shade(v_pants, 1.06))
+    _npc_rect(v_side, w, 0, 59, 31, 63, v_shoe)
+    _npc_rect(v_side, w, 0, 62, 31, 63, _npc_shade(v_shoe, 0.68))
+
+    # 2. Visitor Information Desk Guide (crystalminer_npc_desk_face/side/top.png)
+    d_skin = (232, 190, 162)
+    d_hair = (44, 38, 54)
+    d_shirt = (246, 242, 234)
+    d_coat = (42, 106, 184)
+    d_accent = (176, 124, 255)
+    d_pants = (36, 46, 72)
+    d_shoe = (40, 40, 48)
+
+    d_face = _npc_canvas(w, h, d_skin)
+    _npc_rect(d_face, w, 0, 8, 1, 23, _npc_shade(d_skin, 0.86))
+    _npc_rect(d_face, w, 30, 8, 31, 23, _npc_shade(d_skin, 0.86))
+    _npc_rect(d_face, w, 2, 22, 29, 23, _npc_shade(d_skin, 0.86))
+    # Neat parted hair (y=0..8)
+    _npc_rect(d_face, w, 0, 0, 31, 6, d_hair)
+    _npc_rect(d_face, w, 0, 0, 31, 1, _npc_shade(d_hair, 0.78))
+    _npc_rect(d_face, w, 0, 6, 11, 8, d_hair)
+    _npc_rect(d_face, w, 14, 6, 31, 7, d_hair)
+    _npc_rect(d_face, w, 0, 6, 2, 13, d_hair)
+    _npc_rect(d_face, w, 29, 6, 31, 13, d_hair)
+    _npc_rect(d_face, w, 4, 2, 26, 3, _npc_shade(d_hair, 1.22))
+    # Eyebrows, eyes, cheeks & welcoming smile
+    _npc_rect(d_face, w, 7, 10, 12, 10, d_hair)
+    _npc_rect(d_face, w, 19, 10, 24, 10, d_hair)
+    for ex in (7, 19):
+        _npc_rect(d_face, w, ex, 11, ex + 5, 15, (250, 252, 255))
+        _npc_rect(d_face, w, ex + 1, 12, ex + 4, 15, (56, 112, 182))
+        _npc_rect(d_face, w, ex + 2, 13, ex + 3, 14, (24, 26, 34))
+        _npc_pt(d_face, w, h, ex + 1, 12, (255, 255, 255))
+    _npc_rect(d_face, w, 5, 17, 7, 18, (232, 162, 152))
+    _npc_rect(d_face, w, 24, 17, 26, 18, (232, 162, 152))
+    _npc_rect(d_face, w, 11, 19, 20, 20, _npc_shade(d_skin, 0.56))
+    _npc_pt(d_face, w, h, 10, 18, _npc_shade(d_skin, 0.56))
+    _npc_pt(d_face, w, h, 21, 18, _npc_shade(d_skin, 0.56))
+    # Royal-blue docent blazer, ivory shirt, Prism violet tie & crystal star badge (y=24..47)
+    _npc_rect(d_face, w, 0, 24, 31, 47, d_coat)
+    _npc_rect(d_face, w, 11, 24, 20, 26, _npc_shade(d_skin, 0.92))
+    _npc_rect(d_face, w, 9, 25, 11, 28, d_shirt)
+    _npc_rect(d_face, w, 20, 25, 22, 28, d_shirt)
+    _npc_rect(d_face, w, 11, 27, 20, 46, d_shirt)
+    _npc_rect(d_face, w, 15, 27, 16, 41, (124, 74, 196))
+    _npc_rect(d_face, w, 8, 27, 11, 38, _npc_shade(d_coat, 1.16))
+    _npc_rect(d_face, w, 20, 27, 23, 38, _npc_shade(d_coat, 1.16))
+    _npc_rect(d_face, w, 21, 32, 25, 36, d_accent)
+    _npc_rect(d_face, w, 22, 33, 24, 35, (120, 232, 255))
+    _npc_rect(d_face, w, 0, 29, 3, 46, _npc_shade(d_coat, 0.86))
+    _npc_rect(d_face, w, 28, 29, 31, 46, _npc_shade(d_coat, 0.86))
+    _npc_rect(d_face, w, 0, 44, 3, 47, d_skin)
+    _npc_rect(d_face, w, 28, 44, 31, 47, d_skin)
+    # Belt, dress trousers & shoes (y=48..63)
+    _npc_rect(d_face, w, 2, 48, 29, 49, (52, 44, 42))
+    _npc_rect(d_face, w, 14, 48, 17, 49, (224, 188, 84))
+    _npc_rect(d_face, w, 0, 50, 31, 58, d_pants)
+    _npc_rect(d_face, w, 15, 51, 16, 58, _npc_shade(d_pants, 0.72))
+    _npc_rect(d_face, w, 0, 59, 31, 63, d_shoe)
+    _npc_rect(d_face, w, 15, 59, 16, 63, _npc_shade(d_shoe, 0.60))
+    _npc_rect(d_face, w, 2, 59, 13, 60, _npc_shade(d_shoe, 1.20))
+    _npc_rect(d_face, w, 18, 59, 29, 60, _npc_shade(d_shoe, 1.20))
+    _npc_rect(d_face, w, 0, 62, 31, 63, _npc_shade(d_shoe, 0.68))
+
+    d_side = _npc_canvas(w, h, d_hair)
+    for sx in range(4, 28, 4):
+        _npc_rect(d_side, w, sx, 5, sx, 21, _npc_shade(d_hair, 1.22))
+    _npc_rect(d_side, w, 0, 21, 31, 23, _npc_shade(d_hair, 0.78))
+    _npc_rect(d_side, w, 0, 24, 31, 47, d_coat)
+    _npc_rect(d_side, w, 9, 27, 22, 46, _npc_shade(d_coat, 1.08))
+    _npc_rect(d_side, w, 9, 27, 9, 46, _npc_shade(d_coat, 0.74))
+    _npc_rect(d_side, w, 22, 27, 22, 46, _npc_shade(d_coat, 0.74))
+    _npc_rect(d_side, w, 9, 27, 22, 27, _npc_shade(d_coat, 0.74))
+    _npc_rect(d_side, w, 10, 43, 21, 47, d_skin)
+    _npc_rect(d_side, w, 0, 48, 31, 49, (52, 44, 42))
+    _npc_rect(d_side, w, 0, 50, 31, 58, d_pants)
+    _npc_rect(d_side, w, 12, 50, 19, 58, _npc_shade(d_pants, 1.06))
+    _npc_rect(d_side, w, 0, 59, 31, 63, d_shoe)
+    _npc_rect(d_side, w, 0, 62, 31, 63, _npc_shade(d_shoe, 0.68))
+
+    d_top = _npc_canvas(32, 32, d_hair)
+    _npc_rect(d_top, 32, 0, 0, 31, 1, _npc_shade(d_hair, 0.78))
+    _npc_rect(d_top, 32, 0, 30, 31, 31, _npc_shade(d_hair, 0.78))
+    _npc_rect(d_top, 32, 0, 0, 1, 31, _npc_shade(d_hair, 0.78))
+    _npc_rect(d_top, 32, 30, 0, 31, 31, _npc_shade(d_hair, 0.78))
+    for sx in range(4, 28, 4):
+        _npc_rect(d_top, 32, sx, 3, sx, 28, _npc_shade(d_hair, 1.22))
+    _npc_rect(d_top, 32, 12, 2, 13, 29, _npc_shade(d_hair, 0.78))
+
+    return {
+        "crystalminer_npc_visitor_face.png": (v_face, 32, 64),
+        "crystalminer_npc_visitor_side.png": (v_side, 32, 64),
+        "crystalminer_npc_desk_face.png": (d_face, 32, 64),
+        "crystalminer_npc_desk_side.png": (d_side, 32, 64),
+        "crystalminer_npc_desk_top.png": (d_top, 32, 32),
+    }
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name, rgb in COLOURS.items():
@@ -1133,13 +1338,23 @@ def main():
                 out.append(colour if inside(u, v) else (0, 0, 0, 0))
         return out
     bg = []
+    disc = (20, 24, 36, 190)
+    rim = (235, 235, 235, 255)
     for y in range(128):
         for x in range(128):
+            if x in (63, 64) and 1 <= y <= 4:
+                bg.append(rim)
+                continue
             d = ((x - 63.5) ** 2 + (y - 63.5) ** 2) ** 0.5
-            if 57 <= d <= 59:
-                bg.append((235, 235, 235, 255))
-            elif d < 57:
-                bg.append((20, 24, 36, 190))
+            if d < 56.5:
+                bg.append(disc)
+            elif d < 57.5:
+                t = d - 56.5
+                bg.append(tuple(int(round(disc[i] * (1.0 - t) + rim[i] * t)) for i in range(4)))
+            elif d <= 58.5:
+                bg.append(rim)
+            elif d < 59.5:
+                bg.append((235, 235, 235, int(round(255 * (59.5 - d)))))
             else:
                 bg.append((0, 0, 0, 0))
     png(os.path.join(OUT, "crystalminer_st_bg.png"), bg, 128)
@@ -1217,6 +1432,8 @@ def main():
     png(os.path.join(OUT, "crystalminer_beamline_magnet.png"), beamline_magnet())
     png(os.path.join(OUT, "crystalminer_waystone_top.png"), waystone_top())
     png(os.path.join(OUT, "crystalminer_waystone_side.png"), waystone_side())
+    for fname, (npx, nw, nh) in legacy_npc_textures().items():
+        png(os.path.join(OUT, fname), npx, nw, nh)
 
 
 if __name__ == "__main__":

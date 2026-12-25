@@ -187,7 +187,8 @@ local function build_world(live)
 	SG.on_wall({ x = p.x1 + 1, y = GROUND + 4.0, z = BZ }, "w", "board", cm.GUIDES.howto)
 	SG.on_wall({ x = px, y = GROUND + 5.3, z = pz }, "n", "plaque", "# To the museum\nPunch the portal to go back to the Portal Hall.")
 	SG.on_wall({ x = b.cx, y = GROUND + 7.5, z = p.arch_z }, "s", "banner",
-		"# " .. live.area.name:upper() .. "\nSymmetry " .. live.symbol .. " · tier " .. live.area.tier)
+		"# " .. live.area.name:upper() .. "\nSymmetry " .. live.symbol .. " · tier " .. live.area.tier,
+		nil, { tier = live.area.tier })
 
 	-- Themed world-build signs, lecterns, and all interactive node metadata (waystones,
 	-- crystal_ore_* veins, bookshelves, chalkboards, cafe counters, vitrines, Mystery Lab notebook).

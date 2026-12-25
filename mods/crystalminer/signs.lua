@@ -132,6 +132,41 @@ local function wrap(set, para, maxw)
 end
 SG.wrap = wrap
 
+--- Wraps a sign title and rebalances 2-line wraps when line 2 is a single short word (< 35% of maxw),
+-- splitting closer to the midpoint without increasing the line count.
+local function wrap_title(set, title, maxw)
+	local lines = wrap(set, title, maxw)
+	if #lines ~= 2 or math.floor(lines[2].w) >= 0.35 * maxw then return lines end
+	for _, c in ipairs(lines[2].cps) do
+		if c == 32 then return lines end
+	end
+	local words = {}
+	for word in title:gmatch("%S+") do
+		words[#words + 1] = word_cps(word)
+	end
+	if #words < 3 then return lines end
+	local function build_line(a, b)
+		local cps = {}
+		for i = a, b do
+			if i > a then cps[#cps + 1] = 32 end
+			for _, c in ipairs(words[i]) do cps[#cps + 1] = c end
+		end
+		return { cps = cps, w = SG.measure(set, cps) }
+	end
+	local best, best_diff = lines, math.abs(lines[1].w - lines[2].w)
+	for k = 1, #words - 1 do
+		local l1, l2 = build_line(1, k), build_line(k + 1, #words)
+		if l1.w <= maxw and l2.w <= maxw then
+			local diff = math.abs(l1.w - l2.w)
+			if diff < best_diff then
+				best, best_diff = { l1, l2 }, diff
+			end
+		end
+	end
+	return best
+end
+SG.wrap_title = wrap_title
+
 --- Splits sign text into title, meta lines and body paragraphs ("" = an empty line).
 local function parse(text)
 	local title, meta, paras = nil, {}, {}
@@ -183,7 +218,7 @@ local function layout_block(f, text, body)
 			y = y + M[set].lh
 		end
 	end
-	if title then add(f.title, wrap(f.title, title, maxw)) end
+	if title then add(f.title, wrap_title(f.title, title, maxw)) end
 	if #meta > 0 then y = y + 2 end
 	for _, m in ipairs(meta) do add(f.meta, wrap(f.meta, m, maxw)) end
 	local rule_y
@@ -231,7 +266,7 @@ local function layout_centred(f, text)
 			break
 		end
 	end
-	tlines = tlines or wrap(tset, title or "", maxw)
+	tlines = tlines or wrap_title(tset, title or "", maxw)
 	local slines = #sub > 0 and wrap(f.sub, table.concat(sub, " "), maxw) or {}
 	local gap = #slines > 0 and 6 or 0
 	local content = #tlines * M[tset].lh + gap + #slines * M[f.sub].lh
@@ -267,12 +302,8 @@ function SG.theme_for_time(tod)
 	return "day"
 end
 
---- Texture string for a sign, whether the text fitted, and the size in px.
--- opts.tier (1 to 4) colours the side bar of a panel or plaque (or bottom bar of a banner).
--- opts.theme == "night" builds a Luanti-native adaptive obsidian-navy night texture with
--- luminous champagne-ivory body/title text and glowing cyan meta lines (zero extra glyph PNGs).
--- Daylight (default) always returns a pure [combine:... recipe for web/cmdump compatibility.
-function SG.texture(format, text, opts)
+--- Computes glyph layout for a sign format and text without theme/tier decoration.
+function SG.layout(format, text)
 	local f = SG.FORMATS[format]
 	local parts, h, fits, rule_pos, text_parts, meta_parts
 	if f.centred then
@@ -284,6 +315,17 @@ function SG.texture(format, text, opts)
 			if fits then break end
 		end
 	end
+	return parts, h, fits, rule_pos, text_parts, meta_parts
+end
+
+--- Texture string for a sign, whether the text fitted, and the size in px.
+-- opts.tier (1 to 4) colours the side bar of a panel or plaque (or bottom bar of a banner).
+-- opts.theme == "night" builds a Luanti-native adaptive obsidian-navy night texture with
+-- luminous champagne-ivory body/title text and glowing cyan meta lines (zero extra glyph PNGs).
+-- Daylight (default) always returns a pure [combine:... recipe for web/cmdump compatibility.
+function SG.texture(format, text, opts)
+	local f = SG.FORMATS[format]
+	local parts, h, fits, rule_pos, text_parts, meta_parts = SG.layout(format, text)
 	local tier_parts = {}
 	if opts and opts.tier and f.bar == "left" then
 		local t = math.min(opts.tier, 4)

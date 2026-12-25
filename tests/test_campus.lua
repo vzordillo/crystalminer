@@ -846,6 +846,29 @@ T.run("filled campus corner lawns (SW Bravais Orchard & p4m Chess, SE Haüy Cour
 	T.eq(CL.zone_at(-93, -51).id, "bravais_orchard", "SW Bravais Orchard zone")
 	T.eq(CL.zone_at(98, -52).id, "hauy_courtyard", "SE Haüy Courtyard zone")
 	T.eq(CL.zone_at(100, 76).id, "sundial_terrace", "NE Sundial Terrace zone")
+
+	-- 6. Bravais Orchard Chess plaque distinguishes infinite p4m grid from finite 4mm board,
+	-- and North Promenade banner sits below Portal Hall clerestory occlusion height (top <= 6.00).
+	local found_chess, found_prom = false, false
+	for _, s in ipairs(plan.signs) do
+		if s.where == "bravais orchard chess plaque" then
+			found_chess = true
+			T.ok(s.text:find("p4m", 1, true) and s.text:find("4mm", 1, true) and s.text:find("mm2", 1, true),
+				"Bravais Chess plaque distinguishes infinite p4m grid from finite 4mm / mm2 board")
+		elseif s.where == "north promenade banner" then
+			found_prom = true
+			local _, fits, _, h = SG.texture(s.format, s.text, s.opts)
+			T.ok(fits, "North Promenade banner fits")
+			local top = s.pos.y + (s.dy or 0) + (h / SG.PX) / 2
+			T.ok(top <= 6.00 + 1e-6, "North Promenade banner top <= 6.00 (below Portal Hall clerestory sightline)")
+			for x = -3, 3 do
+				for y = 1, 4 do
+					T.eq(node_at(x, y, 102), "air", "North Promenade pergola 4-block doorway headroom")
+				end
+			end
+		end
+	end
+	T.ok(found_chess and found_prom, "verified Bravais Chess plaque and North Promenade banner")
 end)
 
 T.finish()

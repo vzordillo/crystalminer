@@ -475,6 +475,56 @@ T.run("all town & mine lecterns, bookshelves, and interactive metadata use valid
 	T.eq(plan.meta_map[vkey(149, -18, -76)].fields.interact, "mine_elevator", "Underground Mine Hub waystone")
 end)
 
+T.run("Mine Hub has zero sunken pit beside Dr. Mohs, Synchrotron ducts connect with piers, and Mine rail has gravel ballast & buffer stop", function()
+	-- 1. Zero sunken pit in Underground Mine Hub around Dr. Mohs (143, -18, -76) and shaft base (143..151, -19, -81..-73).
+	for x = 143, 151 do
+		for z = -81, -73 do
+			local fl = node_at(x, -19, z)
+			T.ok(fl ~= "air" and is_solid_floor(fl),
+				string.format("Mine Hub floor solid at (%d,-19,%d), got %s", x, z, fl))
+		end
+	end
+	T.eq(node_at(143, -19, -74), "crystalminer:plaza", "flush plaza floor directly north of Dr. Mohs")
+	T.eq(node_at(143, -19, -73), "crystalminer:plaza", "flush plaza floor at shaft north edge beside Dr. Mohs")
+	T.eq(node_at(150, -19, -76), "crystalminer:plaza", "flush plaza floor east of Mine Hub elevator waystone")
+
+	-- 2. Synchrotron beamline ducts at y = 3 connect continuously from |x| = 27 (ring wall) to |x| = 39 (hutch wall) with piers at |x| = 33, 39.
+	for _, z in ipairs({ 165, 207 }) do
+		for _, sgn in ipairs({ -1, 1 }) do
+			-- Outer ring wall at |x| = 26 and continuous duct across |x| = 27..39 meeting hutch wall at |x| = 40.
+			T.ok(node_at(sgn * 26, 3, z) ~= "air", "Synchrotron ring wall present at x=" .. (sgn * 26) .. ",z=" .. z)
+			for ax = 27, 39 do
+				local dn = node_at(sgn * ax, 3, z)
+				T.ok(dn == "crystalminer:beamline_magnet" or dn == "crystalminer:roof_glass",
+					string.format("continuous Synchrotron duct at (%d,3,%d), got %s", sgn * ax, z, dn))
+			end
+			T.ok(node_at(sgn * 40, 3, z) ~= "air", "Beamline hutch wall meets duct at x=" .. (sgn * 40) .. ",z=" .. z)
+			for _, px in ipairs({ 33, 39 }) do
+				T.eq(node_at(sgn * px, 1, z), "crystalminer:slate", "Synchrotron duct pier base at x=" .. (sgn * px))
+				T.eq(node_at(sgn * px, 2, z), "crystalminer:slate_pillar", "Synchrotron duct pier column at x=" .. (sgn * px))
+			end
+		end
+	end
+
+	-- 3. Surface Mine rail sits on gravel_mineral ballast (x = 146..148, y = 0, z = -71..-47) with wood_beam buffer stop & headframe fascia.
+	for z = -71, -47 do
+		for x = 146, 148 do
+			T.eq(node_at(x, 0, z), "crystalminer:gravel_mineral",
+				string.format("gravel_mineral rail ballast at (%d,0,%d)", x, z))
+		end
+	end
+	for z = -70, -48 do
+		T.eq(node_at(147, 1, z), "crystalminer:mine_rail", "surface mine_rail at z=" .. z)
+	end
+	T.eq(node_at(147, 1, -47), "crystalminer:wood_beam", "wood_beam rail buffer stop at z=-47")
+	for z = -80, -74 do
+		for y = 7, 8 do
+			T.eq(node_at(141, y, z), "crystalminer:wood_beam",
+				string.format("headframe banner fascia uses wood_beam at (141,%d,%d)", y, z))
+		end
+	end
+end)
+
 ---------------------------------------------------------------------------- 6. town.lua Hook, VoxelManip & /goto Smoke Test
 
 T.run("town.lua wires 7 extra_boxes, VoxelManip (including negative Y), doors, lecterns, meta, signs, and /goto warps", function()
@@ -520,6 +570,7 @@ T.run("town.lua wires 7 extra_boxes, VoxelManip (including negative Y), doors, l
 			}
 		end,
 	}
+	local loaded_areas = {}
 	local env = setmetatable({
 		crystalminer = cm,
 		VoxelArea = mock_va,
@@ -527,6 +578,9 @@ T.run("town.lua wires 7 extra_boxes, VoxelManip (including negative Y), doors, l
 			get_current_modname = function() return "crystalminer" end,
 			get_modpath = function() return "mods/crystalminer" end,
 			get_objects_inside_radius = function() return {} end,
+			load_area = function(p1, p2)
+				loaded_areas[#loaded_areas + 1] = { p1 = p1, p2 = p2 }
+			end,
 			get_content_id = function(name)
 				if not cids[name] then cids[name] = next_cid; next_cid = next_cid + 1 end
 				return cids[name]
@@ -586,16 +640,24 @@ T.run("town.lua wires 7 extra_boxes, VoxelManip (including negative Y), doors, l
 	end
 	T.ok(saw_mine_granite, "on_clear fills crystal_mine with solid granite before carving")
 
-	-- Verify all 8 /goto waypoints in cm.on_teleport.
+	-- Verify all 8 /goto waypoints in cm.on_teleport (including core.load_area before set_pos).
 	for _, id in ipairs(TL.WAYPOINT_ORDER) do
-		local got_pos, got_yaw, got_pitch
+		local got_pos, got_yaw, got_pitch, loaded_before_set
+		local before_loads = #loaded_areas
 		local player = {
-			set_pos = function(_, p) got_pos = p end,
+			set_pos = function(_, p)
+				loaded_before_set = (#loaded_areas == before_loads + 1)
+				got_pos = p
+			end,
 			set_look_horizontal = function(_, y) got_yaw = y end,
 			set_look_vertical = function(_, v) got_pitch = v end,
 		}
 		T.eq(cm.on_teleport[1]("tester", id, player), true, "/goto " .. id .. " handled")
+		T.ok(loaded_before_set, "/goto " .. id .. " calls core.load_area before player:set_pos")
+		local la = loaded_areas[#loaded_areas]
 		local wp = TL.WAYPOINTS[id]
+		T.ok(la.p1.x <= wp.pos.x and la.p2.x >= wp.pos.x and la.p1.y <= wp.pos.y and la.p2.y >= wp.pos.y
+			and la.p1.z <= wp.pos.z and la.p2.z >= wp.pos.z, "/goto " .. id .. " load_area encloses target")
 		T.eq(got_pos.x, wp.pos.x, id .. " x")
 		T.eq(got_pos.y, wp.pos.y, id .. " y")
 		T.eq(got_pos.z, wp.pos.z, id .. " z")

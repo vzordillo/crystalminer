@@ -34,7 +34,31 @@ L.PORTAL_Z = 87
 
 cm.extra_boxes[#cm.extra_boxes + 1] = { min = { X0 - 2, GROUND - 1, Z0 - 18 }, size = { X1 - X0 + 5, TOP + 6, Z1 - Z0 + 21 } }
 
-local function set(x, y, z, name) core.set_node({ x = x, y = y, z = z }, { name = name }) end
+local vm_data_buf, vm_p2_buf = {}, {}
+local vm_area, vm_data, vm_p2, vm_cids, vm_c_floor, pending_doors
+
+local function set(x, y, z, name)
+	if vm_data then
+		local cid = vm_cids[name]
+		if not cid then
+			cid = core.get_content_id(name)
+			vm_cids[name] = cid
+		end
+		local vi = vm_area:index(x, y, z)
+		vm_data[vi] = cid
+		if vm_p2 then vm_p2[vi] = 0 end
+	else
+		core.set_node({ x = x, y = y, z = z }, { name = name })
+	end
+end
+
+local function place_lobby_door(pos, along, open, mirror)
+	if pending_doors then
+		pending_doors[#pending_doors + 1] = { pos, along, open, mirror }
+	else
+		cm.place_door(pos, along, open, mirror)
+	end
+end
 
 local function is_doorway(w, t)
 	for _, d in ipairs(w[5]) do
@@ -68,7 +92,11 @@ local function is_gallery3_wall(axis, v, t)
 end
 
 local function set_floor_if_not_display(x, z, name)
-	if core.get_node({ x = x, y = GROUND, z = z }).name ~= "crystalminer:floor" then
+	if vm_data then
+		if vm_data[vm_area:index(x, GROUND, z)] ~= vm_c_floor then
+			set(x, GROUND, z, name)
+		end
+	elseif core.get_node({ x = x, y = GROUND, z = z }).name ~= "crystalminer:floor" then
 		set(x, GROUND, z, name)
 	end
 end
@@ -156,7 +184,7 @@ local function outer_walls()
 					local name = "crystalminer:stone_brick"
 					if z == Z0 and x >= 33 and x <= 47 and y >= GROUND + 2 and y <= 17 then
 						name = "crystalminer:stone_brick"
-					elseif z == Z1 and x == 0 and y >= 11 and y <= 17 then
+					elseif z == Z1 and x == 0 and y >= 9 and y <= 17 then
 						name = "crystalminer:stone_brick"
 					elseif corner or along % 10 == 0 then
 						name = "crystalminer:slate_pillar"
@@ -179,7 +207,7 @@ local function outer_walls()
 		set(x, GROUND + 1, Z0, "air")
 		set(x, GROUND + 2, Z0, "air")
 		set(x, GROUND + 3, Z0, "crystalminer:roof_glass")
-		cm.place_door({ x = x, y = GROUND + 1, z = Z0 }, "x", false, x == L.ENTRANCE[2])
+		place_lobby_door({ x = x, y = GROUND + 1, z = Z0 }, "x", false, x == L.ENTRANCE[2])
 	end
 	for y = GROUND + 1, GROUND + 4 do
 		set(L.ENTRANCE[1] - 1, y, Z0, "crystalminer:slate_pillar")
@@ -298,7 +326,7 @@ local function inner_walls()
 			end
 			-- A wall at fixed z runs along x, and so does its doorway.
 			if door then
-				cm.place_door({ x = x, y = GROUND + 1, z = z }, axis == "z" and "x" or "z", true, door == "second")
+				place_lobby_door({ x = x, y = GROUND + 1, z = z }, axis == "z" and "x" or "z", true, door == "second")
 			end
 		end
 	end
@@ -421,10 +449,10 @@ local function build_signs()
 	local words = { "# Words to know" }
 	for i = 1, 9 do words[#words + 1] = content.glossary[i] end
 	SG.on_wall({ x = 50, y = GROUND + 4.5, z = -30 }, "s", "board", table.concat(words, "\n"))
-	-- Gallery 1: the introduction on the north wall, a plaque above each display, doorway banners.
+	-- Gallery 1: the introduction on the north wall, a panel above each display, doorway banners.
 	SG.on_wall({ x = 0, y = GROUND + 4.5, z = -4 }, "s", "board", GD.board_text(GD.symmetry_gate))
 	for _, d in ipairs(G.displays(content.gate.at)) do
-		SG.on_wall({ x = d.look_at.x, y = GROUND + 4.5, z = -30 }, "n", "plaque", string.format(LB.display, d.letter))
+		SG.on_wall({ x = d.look_at.x, y = GROUND + 4.5, z = -30 }, "n", "panel", string.format(LB.display, d.letter))
 	end
 	SG.on_wall({ x = -40.5, y = GROUND + 5.5, z = -4 }, "s", "banner", "# GALLERY 2\nA history of crystallography")
 	SG.on_wall({ x = 21.5, y = GROUND + 5.5, z = -4 }, "s", "banner", "# GALLERY 3\nCrystals at the atomic scale")
@@ -452,10 +480,10 @@ local function build_signs()
 	SG.on_wall({ x = -40.5, y = GROUND + 5.5, z = 60 }, "s", "banner", "# PORTAL HALL\nTo the symmetry worlds")
 	SG.on_wall({ x = 21.5, y = GROUND + 5.5, z = 60 }, "s", "banner", "# PORTAL HALL\nTo the symmetry worlds")
 	-- Overhead Tier wing banners in the Portal Hall.
-	SG.on_wall({ x = -45, y = GROUND + 14.0, z = Z1 }, "s", "banner", "# TIER 1\nFirst symmetries", nil, { tier = 1 })
-	SG.on_wall({ x = -25, y = GROUND + 14.0, z = Z1 }, "s", "banner", "# TIER 2\nCombining symmetries", nil, { tier = 2 })
-	SG.on_wall({ x = 0, y = GROUND + 14.0, z = Z1 }, "s", "banner", "# TIER 3\nCubic and rotoinversion", nil, { tier = 3 })
-	SG.on_wall({ x = 35, y = GROUND + 14.0, z = Z1 }, "s", "banner", "# TIER 4\nLattices, tiles and Free Lab", nil, { tier = 4 })
+	SG.on_wall({ x = -45, y = GROUND + 10.0, z = Z1 }, "s", "banner", "# TIER 1\nFirst symmetries", nil, { tier = 1 })
+	SG.on_wall({ x = -25, y = GROUND + 10.0, z = Z1 }, "s", "banner", "# TIER 2\nCombining symmetries", nil, { tier = 2 })
+	SG.on_wall({ x = 0, y = GROUND + 10.0, z = Z1 }, "s", "banner", "# TIER 3\nCubic and rotoinversion", nil, { tier = 3 })
+	SG.on_wall({ x = 35, y = GROUND + 10.0, z = Z1 }, "s", "banner", "# TIER 4\nLattices, tiles and Free Lab", nil, { tier = 4 })
 end
 
 -- Clear the whole volume first: in a world made by an earlier version, regions stood here.
@@ -470,11 +498,40 @@ end)
 
 table.insert(cm.before_build, function()
 	cm.load_region({ min = { X0, GROUND - 1, Z0 - 17 }, size = { X1 - X0 + 1, TOP + 3, Z1 - Z0 + 18 } })
-	floor_and_roof()
-	outer_walls()
-	build_forecourt()
-	inner_walls()
-	hauy_model(L.HAUY.x, L.HAUY.z)
+	if core.get_voxel_manip and core.get_content_id and rawget(_G, "VoxelArea") then
+		local vm = core.get_voxel_manip()
+		local emin, emax = vm:read_from_map({ x = X0, y = GROUND, z = Z0 - 17 }, { x = X1, y = TOP + 1, z = Z1 })
+		vm_area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
+		vm_data = vm:get_data(vm_data_buf)
+		local has_p2 = vm.get_param2_data and vm.set_param2_data
+		vm_p2 = has_p2 and vm:get_param2_data(vm_p2_buf) or nil
+		vm_cids = {}
+		vm_c_floor = core.get_content_id("crystalminer:floor")
+		pending_doors = {}
+
+		floor_and_roof()
+		outer_walls()
+		build_forecourt()
+		inner_walls()
+		hauy_model(L.HAUY.x, L.HAUY.z)
+
+		vm:set_data(vm_data)
+		if vm_p2 then vm:set_param2_data(vm_p2) end
+		vm:write_to_map(true)
+
+		local doors = pending_doors
+		vm_area, vm_data, vm_p2, vm_cids, vm_c_floor, pending_doors = nil, nil, nil, nil, nil, nil
+		vm_data_buf, vm_p2_buf = {}, {}
+		for _, d in ipairs(doors) do
+			cm.place_door(d[1], d[2], d[3], d[4])
+		end
+	else
+		floor_and_roof()
+		outer_walls()
+		build_forecourt()
+		inner_walls()
+		hauy_model(L.HAUY.x, L.HAUY.z)
+	end
 end)
 
 table.insert(cm.on_build, function()

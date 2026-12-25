@@ -265,6 +265,47 @@ T.run("generated chunks produce snow peaks, pine/oak trees, river water at y=0, 
 	T.ok(total_ore >= 100, "geode caverns lined with glowing crystal_ore_* veins (total=" .. total_ore .. ")")
 end)
 
+T.run("Highlands mountain strata vary smoothly via fbm2 without QR-code single-voxel speckle", function()
+	local x0, z0, x1, z1 = -360, -210, -281, -131
+	local data, _, area = gen_box(x0, 0, z0, x1, 55, z1)
+	local top_grid = {}
+	local strata_counts = { basalt = 0, granite = 0, limestone_raw = 0, calcite_snow = 0 }
+	for x = x0, x1 do
+		top_grid[x] = {}
+		for z = z0, z1 do
+			local h = M.surface_height(x, z)
+			if M.biome_at(x, z) == "highlands" and h >= 14 and h <= 54 then
+				-- Walk down past any surface crystal spire to the geological surface block at y = h.
+				local nm = CID_TO_NAME[data[area:index(x, h, z)]]
+				top_grid[x][z] = nm
+				if strata_counts[nm] ~= nil then
+					strata_counts[nm] = strata_counts[nm] + 1
+				end
+			end
+		end
+	end
+	T.ok(strata_counts.basalt > 0 and strata_counts.granite > 0 and strata_counts.limestone_raw > 0,
+		"Highlands slopes exhibit cohesive basalt -> granite -> limestone_raw elevation strata")
+	local mountain_cols, isolated = 0, 0
+	for x = x0 + 1, x1 - 1 do
+		for z = z0 + 1, z1 - 1 do
+			local c = top_grid[x][z]
+			if c and strata_counts[c] ~= nil then
+				local n1, n2, n3, n4 = top_grid[x + 1][z], top_grid[x - 1][z], top_grid[x][z + 1], top_grid[x][z - 1]
+				if n1 and n2 and n3 and n4 then
+					mountain_cols = mountain_cols + 1
+					if n1 ~= c and n2 ~= c and n3 ~= c and n4 ~= c then
+						isolated = isolated + 1
+					end
+				end
+			end
+		end
+	end
+	T.ok(mountain_cols >= 200, "sampled >= 200 interior Highlands mountain columns (" .. mountain_cols .. ")")
+	T.ok(isolated <= mountain_cols * 0.03,
+		string.format("Highlands strata are smooth (isolated single-voxel islands=%d / %d)", isolated, mountain_cols))
+end)
+
 T.run("ZERO wild caves intrude into the Underground Mine safety zone or within 8 blocks of flat ground", function()
 	-- Underground Mine / Museum / Campus safety box: X = -110..175, Z = -140..115 (ALL y)
 	for x = -110, 175, 5 do
@@ -597,6 +638,25 @@ T.run("all 20 new texture PNGs exist as valid 16x16 PNGs and GSET == 0 on mapgen
 	end
 	for _, file in ipairs({ "mods/crystalminer/mapgen_terrain.lua", "mods/crystalminer/scenery_nodes.lua" }) do
 		T.eq(count_gsets(file), 0, file .. " has GSET == 0")
+	end
+
+	-- Also verify upgraded st_bg (128x128), chalkboard (32x32), and 5 legacy shaded NPC PNG dimensions.
+	for _, spec in ipairs({
+		{ "crystalminer_st_bg.png", 128, 128 },
+		{ "crystalminer_chalkboard.png", 32, 32 },
+		{ "crystalminer_npc_visitor_face.png", 32, 64 },
+		{ "crystalminer_npc_visitor_side.png", 32, 64 },
+		{ "crystalminer_npc_desk_face.png", 32, 64 },
+		{ "crystalminer_npc_desk_side.png", 32, 64 },
+		{ "crystalminer_npc_desk_top.png", 32, 32 },
+	}) do
+		local path = "mods/crystalminer/textures/" .. spec[1]
+		local f = assert(io.open(path, "rb"), "missing " .. path)
+		local raw = f:read("*a")
+		f:close()
+		T.eq(raw:sub(1, 8), "\137PNG\r\n\26\n", path .. " PNG signature")
+		T.eq(u32be(raw, 17), spec[2], path .. " width == " .. spec[2])
+		T.eq(u32be(raw, 21), spec[3], path .. " height == " .. spec[3])
 	end
 end)
 

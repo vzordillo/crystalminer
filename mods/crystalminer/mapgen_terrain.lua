@@ -708,18 +708,16 @@ local function stamp_lamp_post(x, z, top_cid, minp, maxp, area, data, p2data, c_
 	stamp_voxel(x, 4, z, top_cid, 0, minp, maxp, area, data, p2data)
 end
 
-local function stamp_pine(fx, fy, fz, h_trunk, minp, maxp, area, data, p2data, c_bark, c_leaves)
-	for dy = 1, h_trunk do
-		stamp_voxel(fx, fy + dy, fz, c_bark, 0, minp, maxp, area, data, p2data)
-	end
-	-- Tapered evergreen conical boughs (3 tiered rings + tip)
-	local base_y = fy + h_trunk - 3
+-- Precomputed static tree & monolith offsets so hot chunk loops perform zero table allocations.
+local PINE_DX, PINE_DY, PINE_DZ = {}, {}, {}
+do
 	for dy = 0, 4 do
 		if dy == 0 then
 			for dx = -2, 2 do
 				for dz = -2, 2 do
 					if abs(dx) + abs(dz) <= 3 and not (dx == 0 and dz == 0) then
-						stamp_voxel(fx + dx, base_y + dy, fz + dz, c_leaves, 0, minp, maxp, area, data, p2data)
+						local n = #PINE_DX + 1
+						PINE_DX[n], PINE_DY[n], PINE_DZ[n] = dx, dy, dz
 					end
 				end
 			end
@@ -727,7 +725,8 @@ local function stamp_pine(fx, fy, fz, h_trunk, minp, maxp, area, data, p2data, c
 			for dx = -2, 2 do
 				for dz = -2, 2 do
 					if abs(dx) + abs(dz) <= 2 and not (dx == 0 and dz == 0) then
-						stamp_voxel(fx + dx, base_y + dy, fz + dz, c_leaves, 0, minp, maxp, area, data, p2data)
+						local n = #PINE_DX + 1
+						PINE_DX[n], PINE_DY[n], PINE_DZ[n] = dx, dy, dz
 					end
 				end
 			end
@@ -735,17 +734,69 @@ local function stamp_pine(fx, fy, fz, h_trunk, minp, maxp, area, data, p2data, c
 			for dx = -1, 1 do
 				for dz = -1, 1 do
 					if abs(dx) + abs(dz) <= 2 and not (dx == 0 and dz == 0) then
-						stamp_voxel(fx + dx, base_y + dy, fz + dz, c_leaves, 0, minp, maxp, area, data, p2data)
+						local n = #PINE_DX + 1
+						PINE_DX[n], PINE_DY[n], PINE_DZ[n] = dx, dy, dz
 					end
 				end
 			end
 		elseif dy == 3 then
 			for _, o in ipairs({ { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
-				stamp_voxel(fx + o[1], base_y + dy, fz + o[2], c_leaves, 0, minp, maxp, area, data, p2data)
+				local n = #PINE_DX + 1
+				PINE_DX[n], PINE_DY[n], PINE_DZ[n] = o[1], dy, o[2]
 			end
 		else
-			stamp_voxel(fx, base_y + dy, fz, c_leaves, 0, minp, maxp, area, data, p2data)
+			local n = #PINE_DX + 1
+			PINE_DX[n], PINE_DY[n], PINE_DZ[n] = 0, dy, 0
 		end
+	end
+end
+local N_PINE_LEAVES = #PINE_DX
+
+local OAK_DX_2, OAK_DY_2, OAK_DZ_2 = {}, {}, {}
+local OAK_DX_3, OAK_DY_3, OAK_DZ_3 = {}, {}, {}
+do
+	local function build_oak(top_dy, ox, oy, oz)
+		for dy = 0, top_dy do
+			local lim = (dy == top_dy) and 2 or 5
+			for dx = -2, 2 do
+				for dz = -2, 2 do
+					local r2 = dx * dx + dz * dz + (dy - 1) * (dy - 1) * 2
+					if r2 <= lim and not (dx == 0 and dz == 0 and dy == 0) then
+						local n = #ox + 1
+						ox[n], oy[n], oz[n] = dx, dy, dz
+					end
+				end
+			end
+		end
+	end
+	build_oak(2, OAK_DX_2, OAK_DY_2, OAK_DZ_2)
+	build_oak(3, OAK_DX_3, OAK_DY_3, OAK_DZ_3)
+end
+local N_OAK_2, N_OAK_3 = #OAK_DX_2, #OAK_DX_3
+
+local MONO_OFF_0 = { { 3, 0 }, { -3, 0 }, { 0, 3 }, { 0, -3 } }
+local MONO_OFF_1 = { { 0, 3 }, { -3, -2 }, { 3, -2 } }
+local MONO_OFF_2 = { { 3, 0 }, { -3, 0 }, { 2, 3 }, { -2, 3 }, { 2, -3 }, { -2, -3 } }
+local JUNCTION_CORNERS = { { -7, -7 }, { 7, -7 }, { -7, 7 }, { 7, 7 } }
+local SPUR_DISTS = { 20, 34, 48, 62 }
+local SIGNS_PM1 = { -1, 1 }
+local BRIDGE_PIERS = { -3, 3 }
+
+-- Reusable per-chunk CID lookup buffers (zero per-chunk heap table allocations).
+local buf_flowers = { 0, 0, 0 }
+local buf_ores = { 0, 0, 0, 0 }
+local buf_crystals = { 0, 0, 0, 0 }
+local buf_cblocks = { 0, 0, 0, 0 }
+local buf_road_cids = {}
+local buf_mono_cids = {}
+
+local function stamp_pine(fx, fy, fz, h_trunk, minp, maxp, area, data, p2data, c_bark, c_leaves)
+	for dy = 1, h_trunk do
+		stamp_voxel(fx, fy + dy, fz, c_bark, 0, minp, maxp, area, data, p2data)
+	end
+	local base_y = fy + h_trunk - 3
+	for i = 1, N_PINE_LEAVES do
+		stamp_voxel(fx + PINE_DX[i], base_y + PINE_DY[i], fz + PINE_DZ[i], c_leaves, 0, minp, maxp, area, data, p2data)
 	end
 end
 
@@ -753,16 +804,14 @@ local function stamp_oak(fx, fy, fz, h_trunk, minp, maxp, area, data, p2data, c_
 	for dy = 1, h_trunk do
 		stamp_voxel(fx, fy + dy, fz, c_bark, 0, minp, maxp, area, data, p2data)
 	end
-	local top_dy = (h_trunk >= 5) and 3 or 2
-	for dy = 0, top_dy do
-		local lim = (dy == top_dy) and 2 or 5
-		for dx = -2, 2 do
-			for dz = -2, 2 do
-				local r2 = dx * dx + dz * dz + (dy - 1) * (dy - 1) * 2
-				if r2 <= lim and not (dx == 0 and dz == 0 and dy == 0) then
-					stamp_voxel(fx + dx, fy + h_trunk + dy, fz + dz, c_leaves, 0, minp, maxp, area, data, p2data)
-				end
-			end
+	local base_y = fy + h_trunk
+	if h_trunk >= 5 then
+		for i = 1, N_OAK_3 do
+			stamp_voxel(fx + OAK_DX_3[i], base_y + OAK_DY_3[i], fz + OAK_DZ_3[i], c_leaves, 0, minp, maxp, area, data, p2data)
+		end
+	else
+		for i = 1, N_OAK_2 do
+			stamp_voxel(fx + OAK_DX_2[i], base_y + OAK_DY_2[i], fz + OAK_DZ_2[i], c_leaves, 0, minp, maxp, area, data, p2data)
 		end
 	end
 end
@@ -788,7 +837,8 @@ local function stamp_monolith(fx, fy, fz, kind, minp, maxp, area, data, p2data, 
 		-- 4-fold Trilithon Shrine (4mm)
 		stamp_voxel(fx, fy + 1, fz, C.crystal_block_cyan, 0, minp, maxp, area, data, p2data)
 		stamp_voxel(fx, fy + 2, fz, C.crystal_cyan, 0, minp, maxp, area, data, p2data)
-		for _, o in ipairs({ { 3, 0 }, { -3, 0 }, { 0, 3 }, { 0, -3 } }) do
+		for i = 1, #MONO_OFF_0 do
+			local o = MONO_OFF_0[i]
 			pillar(fx + o[1], fz + o[2], 5, C.lantern)
 		end
 		-- Overhead cross-stone lintels on N/S and E/W
@@ -802,14 +852,16 @@ local function stamp_monolith(fx, fy, fz, kind, minp, maxp, area, data, p2data, 
 		-- 3-fold Standing Obelisk Ring (3m, 120-degree vertices)
 		stamp_voxel(fx, fy + 1, fz, C.crystal_block_amber, 0, minp, maxp, area, data, p2data)
 		stamp_voxel(fx, fy + 2, fz, C.crystal_amber, 0, minp, maxp, area, data, p2data)
-		for _, o in ipairs({ { 0, 3 }, { -3, -2 }, { 3, -2 } }) do
+		for i = 1, #MONO_OFF_1 do
+			local o = MONO_OFF_1[i]
 			pillar(fx + o[1], fz + o[2], 6, C.lantern)
 		end
 	else
 		-- 6-fold Hexagonal Crystal Henge (6mm)
 		stamp_voxel(fx, fy + 1, fz, C.crystal_block_purple, 0, minp, maxp, area, data, p2data)
 		stamp_voxel(fx, fy + 2, fz, C.crystal_purple, 0, minp, maxp, area, data, p2data)
-		for _, o in ipairs({ { 3, 0 }, { -3, 0 }, { 2, 3 }, { -2, 3 }, { 2, -3 }, { -2, -3 } }) do
+		for i = 1, #MONO_OFF_2 do
+			local o = MONO_OFF_2[i]
 			pillar(fx + o[1], fz + o[2], 4, C.crystal_purple)
 		end
 		stamp_voxel(fx + 3, fy + 5, fz, C.lantern, 0, minp, maxp, area, data, p2data)
@@ -867,38 +919,37 @@ function M.generate_chunk(minp, maxp, data, p2data, area, cids)
 		return
 	end
 
-	local c_flowers = {
-		cids.flower_pink or c_air,
-		cids.flower_blue or c_air,
-		cids.flower_white or c_air,
-	}
-	local c_ores = {
-		cids.crystal_ore_cyan or c_granite,
-		cids.crystal_ore_purple or c_granite,
-		cids.crystal_ore_amber or c_granite,
-		cids.crystal_ore_emerald or c_granite,
-	}
-	local c_crystals = {
-		cids.crystal_cyan or c_air,
-		cids.crystal_purple or c_air,
-		cids.crystal_amber or c_air,
-		cids.crystal_emerald or c_air,
-	}
-	local c_cblocks = {
-		cids.crystal_block_cyan or c_limestone,
-		cids.crystal_block_purple or c_limestone,
-		cids.crystal_block_amber or c_limestone,
-		cids.crystal_block_emerald or c_limestone,
-	}
-	local road_cid_map = {
-		path = c_path,
-		plaza = c_plaza,
-		slate_tile = c_slate_tile,
-		mosaic_2 = cids.mosaic_2 or c_plaza,
-		mosaic_3 = cids.mosaic_3 or c_plaza,
-		mosaic_4 = cids.mosaic_4 or c_plaza,
-		mosaic_6 = cids.mosaic_6 or c_plaza,
-	}
+	local c_flowers = buf_flowers
+	c_flowers[1] = cids.flower_pink or c_air
+	c_flowers[2] = cids.flower_blue or c_air
+	c_flowers[3] = cids.flower_white or c_air
+
+	local c_ores = buf_ores
+	c_ores[1] = cids.crystal_ore_cyan or c_granite
+	c_ores[2] = cids.crystal_ore_purple or c_granite
+	c_ores[3] = cids.crystal_ore_amber or c_granite
+	c_ores[4] = cids.crystal_ore_emerald or c_granite
+
+	local c_crystals = buf_crystals
+	c_crystals[1] = cids.crystal_cyan or c_air
+	c_crystals[2] = cids.crystal_purple or c_air
+	c_crystals[3] = cids.crystal_amber or c_air
+	c_crystals[4] = cids.crystal_emerald or c_air
+
+	local c_cblocks = buf_cblocks
+	c_cblocks[1] = cids.crystal_block_cyan or c_limestone
+	c_cblocks[2] = cids.crystal_block_purple or c_limestone
+	c_cblocks[3] = cids.crystal_block_amber or c_limestone
+	c_cblocks[4] = cids.crystal_block_emerald or c_limestone
+
+	local road_cid_map = buf_road_cids
+	road_cid_map.path = c_path
+	road_cid_map.plaza = c_plaza
+	road_cid_map.slate_tile = c_slate_tile
+	road_cid_map.mosaic_2 = cids.mosaic_2 or c_plaza
+	road_cid_map.mosaic_3 = cids.mosaic_3 or c_plaza
+	road_cid_map.mosaic_4 = cids.mosaic_4 or c_plaza
+	road_cid_map.mosaic_6 = cids.mosaic_6 or c_plaza
 
 	local has_caves_y = (y0 <= -12 and y1 >= -48)
 
@@ -951,13 +1002,21 @@ function M.generate_chunk(minp, maxp, data, p2data, area, cids)
 					sub_cid = c_sandstone
 					rock_cid = c_sandstone
 				elseif biome == "highlands" then
-					if h >= 32 then
-						top_cid = c_snow
-						sub_cid = c_snow
-						rock_cid = c_limestone
-					elseif h >= 14 then
-						top_cid = ((hash2(x, z, 223) % 5 == 0) or h >= 24) and c_limestone or c_basalt
-						sub_cid = c_limestone
+					if h >= 14 then
+						local strata = h + (fbm2(x * 0.045, z * 0.045, 223) - 0.5) * 6.0
+						if h >= 32 or strata >= 31.5 then
+							top_cid = c_snow
+							sub_cid = c_snow
+						elseif strata >= 24.5 then
+							top_cid = c_limestone
+							sub_cid = c_limestone
+						elseif strata >= 19.0 then
+							top_cid = c_granite
+							sub_cid = c_granite
+						else
+							top_cid = c_basalt
+							sub_cid = c_basalt
+						end
 						rock_cid = c_limestone
 					else
 						top_cid = c_ground
@@ -1136,18 +1195,18 @@ function M.generate_chunk(minp, maxp, data, p2data, area, cids)
 			if lk.axis == "ew" then
 				if lk.z + 3 >= z0 and lk.z - 3 <= z1 and lk.pave1 >= x0 and lk.pave0 <= x1 then
 					local mx = floor((lk.x0 + lk.x1) * 0.5)
-					for _, lx in ipairs({ mx - 7, mx + 7 }) do
-						stamp_lamp_post(lx, lk.z - 3, c_lamp, minp, maxp, area, data, p2data, c_slate, c_pillar)
-						stamp_lamp_post(lx, lk.z + 3, c_lamp, minp, maxp, area, data, p2data, c_slate, c_pillar)
-					end
+					stamp_lamp_post(mx - 7, lk.z - 3, c_lamp, minp, maxp, area, data, p2data, c_slate, c_pillar)
+					stamp_lamp_post(mx - 7, lk.z + 3, c_lamp, minp, maxp, area, data, p2data, c_slate, c_pillar)
+					stamp_lamp_post(mx + 7, lk.z - 3, c_lamp, minp, maxp, area, data, p2data, c_slate, c_pillar)
+					stamp_lamp_post(mx + 7, lk.z + 3, c_lamp, minp, maxp, area, data, p2data, c_slate, c_pillar)
 				end
 			else
 				if lk.x + 3 >= x0 and lk.x - 3 <= x1 and lk.pave1 >= z0 and lk.pave0 <= z1 then
 					local mz = floor((lk.z0 + lk.z1) * 0.5)
-					for _, lz in ipairs({ mz - 7, mz + 7 }) do
-						stamp_lamp_post(lk.x - 3, lz, c_lamp, minp, maxp, area, data, p2data, c_slate, c_pillar)
-						stamp_lamp_post(lk.x + 3, lz, c_lamp, minp, maxp, area, data, p2data, c_slate, c_pillar)
-					end
+					stamp_lamp_post(lk.x - 3, mz - 7, c_lamp, minp, maxp, area, data, p2data, c_slate, c_pillar)
+					stamp_lamp_post(lk.x + 3, mz - 7, c_lamp, minp, maxp, area, data, p2data, c_slate, c_pillar)
+					stamp_lamp_post(lk.x - 3, mz + 7, c_lamp, minp, maxp, area, data, p2data, c_slate, c_pillar)
+					stamp_lamp_post(lk.x + 3, mz + 7, c_lamp, minp, maxp, area, data, p2data, c_slate, c_pillar)
 				end
 			end
 		end
@@ -1160,13 +1219,15 @@ function M.generate_chunk(minp, maxp, data, p2data, area, cids)
 				local ws = j.waystone
 				stamp_voxel(ws.x, ws.y, ws.z, c_waystone, ws.param2, minp, maxp, area, data, p2data)
 				-- 4 corner lantern posts on the junction plaza
-				for _, c in ipairs({ { -7, -7 }, { 7, -7 }, { -7, 7 }, { 7, 7 } }) do
+				for ci = 1, #JUNCTION_CORNERS do
+					local c = JUNCTION_CORNERS[ci]
 					stamp_lamp_post(j.cx + c[1], j.cz + c[2], c_lantern, minp, maxp, area, data, p2data, c_slate, c_pillar)
 				end
 				-- Spur avenue lamp posts every 14 blocks (d = 20, 34, 48, 62 from junction center)
-				for _, d in ipairs({ 20, 34, 48, 62 }) do
-					for _, sgn in ipairs({ -1, 1 }) do
-						local sd = d * sgn
+				for di = 1, #SPUR_DISTS do
+					local d = SPUR_DISTS[di]
+					for si = 1, 2 do
+						local sd = d * SIGNS_PM1[si]
 						-- N/S spurs
 						stamp_lamp_post(j.cx - 3, j.cz + sd, c_lamp, minp, maxp, area, data, p2data, c_slate, c_pillar)
 						stamp_lamp_post(j.cx + 3, j.cz + sd, c_lamp, minp, maxp, area, data, p2data, c_slate, c_pillar)
@@ -1183,8 +1244,10 @@ function M.generate_chunk(minp, maxp, data, p2data, area, cids)
 			local br = BRIDGES[i]
 			if br.cx + 4 >= x0 and br.cx - 4 <= x1 and br.cz + 4 >= z0 and br.cz - 4 <= z1 then
 				if br.axis == "ew" then
-					for _, dx in ipairs({ -3, 3 }) do
-						for _, dz in ipairs({ -3, 3 }) do
+					for dxi = 1, 2 do
+						local dx = BRIDGE_PIERS[dxi]
+						for dzi = 1, 2 do
+							local dz = BRIDGE_PIERS[dzi]
 							for y = -2, 0 do
 								stamp_voxel(br.cx + dx, y, br.cz + dz, c_stone_brick, 0, minp, maxp, area, data, p2data)
 							end
@@ -1197,7 +1260,8 @@ function M.generate_chunk(minp, maxp, data, p2data, area, cids)
 						end
 					end
 					-- Overhead stone bridge arch spanning across the roadway at br.cx
-					for _, dz in ipairs({ -3, 3 }) do
+					for dzi = 1, 2 do
+						local dz = BRIDGE_PIERS[dzi]
 						stamp_voxel(br.cx, 1, br.cz + dz, c_slate, 0, minp, maxp, area, data, p2data)
 						for y = 2, 4 do
 							stamp_voxel(br.cx, y, br.cz + dz, c_stone_brick, 0, minp, maxp, area, data, p2data)
@@ -1215,8 +1279,10 @@ function M.generate_chunk(minp, maxp, data, p2data, area, cids)
 						end
 					end
 				else
-					for _, dz in ipairs({ -3, 3 }) do
-						for _, dx in ipairs({ -3, 3 }) do
+					for dzi = 1, 2 do
+						local dz = BRIDGE_PIERS[dzi]
+						for dxi = 1, 2 do
+							local dx = BRIDGE_PIERS[dxi]
 							for y = -2, 0 do
 								stamp_voxel(br.cx + dx, y, br.cz + dz, c_stone_brick, 0, minp, maxp, area, data, p2data)
 							end
@@ -1228,7 +1294,8 @@ function M.generate_chunk(minp, maxp, data, p2data, area, cids)
 							stamp_voxel(br.cx + dx, 6, br.cz + dz, c_lantern, 0, minp, maxp, area, data, p2data)
 						end
 					end
-					for _, dx in ipairs({ -3, 3 }) do
+					for dxi = 1, 2 do
+						local dx = BRIDGE_PIERS[dxi]
 						stamp_voxel(br.cx + dx, 1, br.cz, c_slate, 0, minp, maxp, area, data, p2data)
 						for y = 2, 4 do
 							stamp_voxel(br.cx + dx, y, br.cz, c_stone_brick, 0, minp, maxp, area, data, p2data)
@@ -1335,13 +1402,20 @@ function M.generate_chunk(minp, maxp, data, p2data, area, cids)
 		local mx1 = floor((x1 + 5) / MCELL)
 		local mz0 = floor((z0 - 5) / MCELL)
 		local mz1 = floor((z1 + 5) / MCELL)
-		local mono_cids = {
-			basalt = c_basalt, moss_stone = c_moss, slate = c_slate, lantern = c_lantern,
-			mosaic_3 = cids.mosaic_3 or c_plaza, mosaic_4 = cids.mosaic_4 or c_plaza, mosaic_6 = cids.mosaic_6 or c_plaza,
-			crystal_cyan = c_cry_cyan, crystal_block_cyan = c_blk_cyan,
-			crystal_amber = c_cry_amber, crystal_block_amber = c_blk_amber,
-			crystal_purple = c_cry_purple, crystal_block_purple = c_blk_purple,
-		}
+		local mono_cids = buf_mono_cids
+		mono_cids.basalt = c_basalt
+		mono_cids.moss_stone = c_moss
+		mono_cids.slate = c_slate
+		mono_cids.lantern = c_lantern
+		mono_cids.mosaic_3 = cids.mosaic_3 or c_plaza
+		mono_cids.mosaic_4 = cids.mosaic_4 or c_plaza
+		mono_cids.mosaic_6 = cids.mosaic_6 or c_plaza
+		mono_cids.crystal_cyan = c_cry_cyan
+		mono_cids.crystal_block_cyan = c_blk_cyan
+		mono_cids.crystal_amber = c_cry_amber
+		mono_cids.crystal_block_amber = c_blk_amber
+		mono_cids.crystal_purple = c_cry_purple
+		mono_cids.crystal_block_purple = c_blk_purple
 
 		for mz = mz0, mz1 do
 			for mx = mx0, mx1 do

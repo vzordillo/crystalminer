@@ -168,7 +168,12 @@ end)
 table.insert(cm.on_teleport, function(_, id, player)
 	local wp = TL.WAYPOINTS[id]
 	if not wp then return false end
-	player:set_pos({ x = wp.pos.x, y = GROUND + wp.pos.y, z = wp.pos.z })
+	local target = { x = wp.pos.x, y = GROUND + wp.pos.y, z = wp.pos.z }
+	if core.load_area then
+		core.load_area({ x = target.x - 4, y = target.y - 2, z = target.z - 4 },
+			{ x = target.x + 4, y = target.y + 4, z = target.z + 4 })
+	end
+	player:set_pos(target)
 	player:set_look_horizontal(wp.yaw)
 	player:set_look_vertical(0)
 	return true
