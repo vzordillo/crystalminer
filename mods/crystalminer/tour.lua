@@ -88,11 +88,19 @@ local function end_tour(name, quiet)
 	clear_hud(name)
 	state[name] = nil
 	teleporting[name] = nil
-	if cm.update_stereogram then
-		local player = core.get_player_by_name(name)
-		if player then
-			cm.update_stereogram(player, cm.region_near and cm.region_near(player:get_pos()) or nil)
+	local player = core.get_player_by_name(name)
+	if player then
+		local pos = player:get_pos()
+		local live = cm.region_near and cm.region_near(pos) or nil
+		if cm.update_stereogram then
+			cm.update_stereogram(player, live)
 		end
+		if cm.sync_markers then
+			cm.sync_markers(name, live or (cm.exhibit_live_at and cm.exhibit_live_at(pos)))
+		end
+	end
+	if cm.check_byhand_access then
+		cm.check_byhand_access(name)
 	end
 	if cm.update_hint then cm.update_hint(name) end
 	if not quiet and cm.say then

@@ -11,6 +11,7 @@ local say = cm.say
 local step_on, byhand, huds = {}, {}, {}
 local step_seq, step_jobs = {}, {}
 local next_step_seq = 0
+local next_wrong_seq = 0
 
 local function key(p) return p.x .. "," .. p.y .. "," .. p.z end
 
@@ -254,10 +255,51 @@ table.insert(cm.on_place, function(name, pos, node)
 	return true
 end)
 
+local function clear_pending_wrong(st, remove_nodes)
+	if not st or not st.pending_wrong then return end
+	local pw = st.pending_wrong
+	st.pending_wrong = nil
+	if not remove_nodes then return end
+	if cm.load_region and st.live and st.live.region then cm.load_region(st.live.region) end
+	for _, entry in pairs(pw) do
+		if core.get_node(entry.pos).name == entry.name then
+			core.remove_node(entry.pos)
+		end
+	end
+end
+
+local function cancel_pending_wrong_in(live, affected)
+	if not live then return end
+	for _, ost in pairs(byhand) do
+		if ost.live == live and ost.pending_wrong then
+			for k in pairs(affected) do
+				ost.pending_wrong[k] = nil
+			end
+		end
+	end
+end
+
 local function finish(name, text, colour)
+	local st = byhand[name]
 	byhand[name] = nil
+	clear_pending_wrong(st, true)
 	hud(name, nil)
 	if text then say(name, text, colour) end
+end
+
+local function check_byhand_access(name)
+	local st = byhand[name]
+	if not st or not st.live then return end
+	if cm.unlocked and not cm.unlocked(name, st.live) then
+		finish(name, st.live.area.name .. " is locked now, so by-hand mode has ended.", "#A0A0A0")
+	end
+end
+cm.check_byhand_access = check_byhand_access
+
+if cm.on_tier_changed then
+	table.insert(cm.on_tier_changed, function(name)
+		check_byhand_access(name)
+	end)
 end
 
 table.insert(cm.on_area, function(name, _, live)
@@ -293,9 +335,30 @@ end
 
 -- First in the list, so a by-hand seed is not taken for a block to predict.
 table.insert(cm.on_place, 1, function(name, pos, node)
-	local st = byhand[name]
-	if not st then return false end
 	local live = cm.region_at(pos)
+	local st = byhand[name]
+	if live then
+		-- Cancel any pending wrong-block removal timers whose coordinates overlap this placement
+		-- (or its full symmetric orbit when a non-/byhand player places here), preventing a
+		-- delayed timer from punching a hole in another player's valid orbit.
+		local has_pending = false
+		for _, ost in pairs(byhand) do
+			if ost.live == live and ost.pending_wrong and next(ost.pending_wrong) ~= nil then
+				has_pending = true
+				break
+			end
+		end
+		if has_pending then
+			local affected = { [key(pos)] = true }
+			if not st or not st.seed or st.live ~= live then
+				for _, im in ipairs(S.images(live.region, pos.x, pos.y, pos.z)) do
+					affected[key(im)] = true
+				end
+			end
+			cancel_pending_wrong_in(live, affected)
+		end
+	end
+	if not st then return false end
 	if not live then return false end
 	if not st.seed then
 		local ims = described_images(live, pos)
@@ -336,9 +399,18 @@ table.insert(cm.on_place, 1, function(name, pos, node)
 		say(name, e and "Right spot! Swap to the same block colour as your seed to lock it in."
 			or "Not quite — no copy lands there. Follow the glowing symmetry markers, or type /byhand hint for a sparkle!", "#FF9060")
 		local p = { x = pos.x, y = pos.y, z = pos.z }
+		local pk = key(p)
 		local nname = node.name
+		next_wrong_seq = next_wrong_seq + 1
+		local wtok = next_wrong_seq
+		st.pending_wrong = st.pending_wrong or {}
+		st.pending_wrong[pk] = { pos = p, name = nname, token = wtok }
 		core.after(0.8, function()
-			if byhand[name] == st and core.get_node(p).name == nname then core.remove_node(p) end
+			if byhand[name] ~= st or not st.pending_wrong then return end
+			local entry = st.pending_wrong[pk]
+			if not entry or entry.token ~= wtok then return end
+			st.pending_wrong[pk] = nil
+			if core.get_node(p).name == nname then core.remove_node(p) end
 		end)
 	end
 	return true
@@ -386,6 +458,7 @@ table.insert(cm.on_dig, function(name, pos)
 			end
 		end
 	end
+	cancel_pending_wrong_in(live, affected)
 	local owners = {}
 	for owner, ost in pairs(byhand) do
 		if ost.seed and ost.live == live then owners[#owners + 1] = owner end
@@ -492,6 +565,7 @@ cm.reset_region_modes = reset_region_modes
 core.register_on_leaveplayer(function(player)
 	local name = player:get_player_name()
 	flush_step_jobs(name)
+	clear_pending_wrong(byhand[name], true)
 	step_on[name], byhand[name], huds[name], step_seq[name], step_jobs[name] = nil, nil, nil, nil, nil
 end)
 

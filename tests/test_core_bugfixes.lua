@@ -111,7 +111,35 @@ local function with_server(fn, opts)
 	end
 
 	local function make_voxel_manip()
-		local emin, emax, buf
+		local emin, emax, buf, sx, sy
+		if opts.sparse_vm then
+			return {
+				read_from_map = function(_, p1, p2)
+					emin = { x = math.min(p1.x, p2.x), y = math.min(p1.y, p2.y), z = math.min(p1.z, p2.z) }
+					emax = { x = math.max(p1.x, p2.x), y = math.max(p1.y, p2.y), z = math.max(p1.z, p2.z) }
+					sx = emax.x - emin.x + 1
+					sy = emax.y - emin.y + 1
+					buf = {}
+					return emin, emax
+				end,
+				get_data = function() return buf end,
+				set_data = function(_, d) buf = d end,
+				calc_lighting = function() end,
+				write_to_map = function()
+					if not buf or not emin then return end
+					local vox = srv.voxels
+					local stride_z = sx * sy
+					for vi, cid in pairs(buf) do
+						local idx0 = vi - 1
+						local lx = idx0 % sx
+						local ly = math.floor(idx0 / sx) % sy
+						local lz = math.floor(idx0 / stride_z)
+						local k = pkey(emin.x + lx, emin.y + ly, emin.z + lz)
+						if cid == 1 or cid == nil then vox[k] = nil else vox[k] = cid end
+					end
+				end,
+			}
+		end
 		return {
 			read_from_map = function(_, p1, p2)
 				emin = { x = math.min(p1.x, p2.x), y = math.min(p1.y, p2.y), z = math.min(p1.z, p2.z) }
@@ -529,8 +557,9 @@ local function with_server(fn, opts)
 		end)
 		assert(loadfile("mods/crystalminer/init.lua"))()
 		for _, cb in ipairs(srv.on_mods_loaded) do cb() end
-		flush_after(0)
 		local cm = rawget(_G, "crystalminer")
+		if opts.before_ready_flush then opts.before_ready_flush(cm, core_mock, srv) end
+		flush_after(0)
 		fn({
 			cm = cm, core = core_mock, srv = srv, storage = storage_obj, world_dir = world_dir,
 			connect = connect_player, disconnect = disconnect_player, tick = tick,
@@ -1588,6 +1617,226 @@ T.run("Stage2 core: free_trapped_players AABB + ceiling clearance, command norma
 		cm.hologram_logic.points = orig_points
 		T.ok(teacher ~= nil)
 	end, { settings_bool = { ["crystalminer.pretest"] = false } })
+end)
+
+T.run("R2-213 #1, #4, #5, #7: show_title HUD seq, place_in_air rescue, join_seq reconnect, /settier & /tour end cleanup", function()
+	with_server(function(env)
+		local cm = env.cm
+		env.connect("teacher1", { x = 0, y = 1, z = -44 }, true)
+
+		-- 1. show_title removes previous active title (no stacking) and guards 3.5s timer across fast reconnects!
+		local p1 = env.connect("reconn", { x = 0, y = 1, z = -44 })
+		env.flush_after(20)
+		cm.show_title(p1, "First Title", "Sub 1")
+		cm.show_title(p1, "Second Title", "Sub 2")
+		local title_cnt = 0
+		for _, h in pairs(p1._huds) do
+			if type(h.text) == "string" and (h.text:find("First Title", 1, true) or h.text:find("Second Title", 1, true)) then
+				title_cnt = title_cnt + 1
+			end
+		end
+		T.eq(title_cnt, 1, "rapid show_title replaces prior title instead of stacking")
+		-- Save pending 3.5s timers, disconnect, and reconnect (fresh HUD IDs starting from 1!).
+		local stale_title_timers = {}
+		while #env.srv.after_queue > 0 do
+			stale_title_timers[#stale_title_timers + 1] = table.remove(env.srv.after_queue, 1)
+		end
+		env.disconnect("reconn")
+		local p2 = env.connect("reconn", { x = 0, y = 1, z = -44 })
+		local perm_ids = {}
+		for id in pairs(p2._huds) do perm_ids[id] = true end
+		-- Fire pre-disconnect show_title timers: must NOT delete any HUD ID of the reconnected session!
+		for _, job in ipairs(stale_title_timers) do
+			job.fn(unpack(job.args or {}, 1, job.n or #(job.args or {})))
+		end
+		for id in pairs(perm_ids) do
+			T.ok(p2._huds[id] ~= nil, "stale show_title timer did not delete reconnected player's permanent HUD id=" .. tostring(id))
+		end
+
+		-- 2. place_in_air calls free_trapped_players for p (even in PAD_BUILD / impossible_room where copy_to_images skips).
+		local pb = cm.PAD_BUILD
+		local placer = env.connect("air_placer", { x = pb.x + 2, y = pb.y, z = pb.z - 1 })
+		-- Eye at (pb.x + 2, pb.y + 1.625, pb.z - 1), look_dir = (0, 0, 1) -> p = round(eye + 3*dir) = (pb.x+2, pb.y+2, pb.z+2).
+		local target_p = { x = pb.x + 2, y = pb.y + 2, z = pb.z + 2 }
+		local bystander = env.connect("air_victim", { x = target_p.x, y = target_p.y - 0.5, z = target_p.z })
+		local stack = { get_name = function() return "crystalminer:red" end }
+		cm.place_in_air(stack, placer)
+		T.eq(env.core.get_node(target_p).name, "crystalminer:red", "place_in_air placed block inside PAD_BUILD")
+		T.ok(bystander:get_pos().y > target_p.y, "place_in_air rescued player hovering at placed node p")
+
+		-- 3. join_seq guards rapid reconnect against duplicate welcome/on_join and Session-1 pretest ambush.
+		local join_calls = 0
+		table.insert(cm.on_join, function(who)
+			if who == "fastjoin" then join_calls = join_calls + 1 end
+		end)
+		env.srv.after_queue = {}
+		env.connect("fastjoin", { x = 0, y = 1, z = -44 })
+		local seq1 = cm.join_seq("fastjoin")
+		T.ok(type(seq1) == "number", "join_seq assigned on join")
+		env.disconnect("fastjoin")
+		T.eq(cm.join_seq("fastjoin"), nil, "join_seq cleared on leave")
+		env.connect("fastjoin", { x = 0, y = 1, z = -44 })
+		local seq2 = cm.join_seq("fastjoin")
+		T.ok(seq2 > seq1, "join_seq monotonically increased on reconnect")
+		env.srv.chats["fastjoin"] = {}
+		env.flush_after(20)
+		T.eq(join_calls, 1, "rapid reconnect fired on_join exactly ONCE (no duplicate)")
+		local welcome_headers = 0
+		for _, line in ipairs(env.srv.chats["fastjoin"] or {}) do
+			if line == "crystalminer" then welcome_headers = welcome_headers + 1 end
+		end
+		T.eq(welcome_headers, 1, "rapid reconnect fired welcome() exactly ONCE")
+
+		-- 4. /settier demotion updates Next Hint HUD, closes crystalminer:test, and ends locked /byhand.
+		local stud = env.connect("demote_s", { x = 0, y = 1, z = -44 })
+		env.flush_after(20)
+		env.srv.commands.settier.func("teacher1", "4 demote_s")
+		local rec = cm.record("demote_s")
+		for i, it in ipairs(cm.content.assessment.items) do
+			cm.A.answer(rec, "pre", cm.content.assessment.items, it.id, it.answer, i)
+		end
+		cm.offer_test("demote_s", "post", "full")
+		T.ok(env.srv.forms["demote_s"] and env.srv.forms["demote_s"].name == "crystalminer:test", "post-test opened at Tier 4")
+		-- Also start /byhand inside Mirror Plaza (Tier 1) with a pending wrong block.
+		local mp = cm.live_by_id("mirror_plaza")
+		local mpr = mp.region
+		stud:set_pos({ x = mpr.min[1] + 2, y = mpr.min[2], z = mpr.min[3] + 2 })
+		env.srv.commands.byhand.func("demote_s", "")
+		local bh_seed = { x = mpr.min[1] + 2, y = mpr.min[2], z = mpr.min[3] + 2 }
+		local bh_wrong = { x = mpr.min[1] + 3, y = mpr.min[2], z = mpr.min[3] + 2 }
+		env.place(stud, bh_seed, "crystalminer:blue")
+		env.place(stud, bh_wrong, "crystalminer:blue")
+		T.ok(cm.byhand["demote_s"] ~= nil and cm.byhand["demote_s"].live == mp, "/byhand active in mirror_plaza")
+		-- Demote to Tier 0:
+		env.srv.commands.settier.func("teacher1", "0 demote_s")
+		T.eq(env.srv.forms["demote_s"], nil, "/settier demotion closed crystalminer:test")
+		T.eq(cm.byhand["demote_s"], nil, "/settier demotion ended locked /byhand session")
+		T.eq(env.core.get_node(bh_wrong).name, "air", "/settier demotion cleaned pending wrong block")
+		local hint_text
+		for _, h in pairs(stud._huds) do
+			if h.z_index == 20 and type(h.text) == "string" then hint_text = h.text end
+		end
+		T.eq(hint_text, cm.next_hint.GATE_GO, "/settier demotion immediately refreshed Next Hint HUD to Tier 0")
+
+		-- 5. /tour end on Stop 3 (Mirror Plaza, locked for Tier-0) clears symmetry markers and ends /byhand!
+		local tv = env.connect("tour_v", { x = 0, y = 1, z = -44 })
+		env.srv.commands.tour.func("tour_v", "")
+		env.srv.commands.tour.func("tour_v", "next")
+		env.srv.commands.tour.func("tour_v", "next") -- Stop 3: mirror_plaza
+		cm.sync_markers("tour_v", mp)
+		local spawners_before = 0
+		for _ in pairs(env.srv.live_spawners) do spawners_before = spawners_before + 1 end
+		T.ok(spawners_before > 0, "tour Stop 3 shows symmetry markers to Tier-0 visitor")
+		env.srv.commands.byhand.func("tour_v", "")
+		env.place(tv, bh_seed, "crystalminer:green")
+		T.ok(cm.byhand["tour_v"] ~= nil, "/byhand active during tour Stop 3")
+		env.srv.commands.tour.func("tour_v", "end")
+		T.eq(cm.byhand["tour_v"], nil, "/tour end ended /byhand in now-locked mirror_plaza")
+		local spawners_after = 0
+		for _ in pairs(env.srv.live_spawners) do spawners_after = spawners_after + 1 end
+		T.eq(spawners_after, 0, "/tour end immediately deleted symmetry markers via sync_markers")
+	end, { settings_bool = { ["crystalminer.pretest"] = false } })
+end)
+
+T.run("R2-212/216/213: /symmetry offline desc, per-place guide tips, doors OPEN & transformFX, live._world_extras, VoxelManip build & plan.nodes release", function()
+	with_server(function(env)
+		local cm = env.cm
+
+		-- 1. /symmetry command description leads with offline-ready symbol.
+		local sym_desc = env.srv.commands.symmetry.description
+		T.ok(sym_desc:find("/symmetry 4mm", 1, true) ~= nil, "/symmetry desc leads with offline symbol 4mm")
+		T.ok(sym_desc:find("-4", 1, true) ~= nil and sym_desc:find("m-3m", 1, true) ~= nil, "/symmetry desc lists -4 and m-3m")
+
+		-- 2. Per-place guide_window footer tips.
+		T.ok(cm.guide_formspec("tryit_pad"):find("punch levers", 1, true) ~= nil, "tryit_pad tailored footer tip")
+		T.eq(cm.guide_formspec("tryit_pad"):find("/step", 1, true), nil, "tryit_pad omits /step tip")
+		T.ok(cm.guide_formspec("symmetry_gate"):find("Displays A–D", 1, true) ~= nil, "symmetry_gate tailored footer tip")
+		T.ok(cm.guide_formspec("free_lab"):find("/symmetry 4mm", 1, true) ~= nil, "free_lab tailored footer tip")
+		local ml_g = cm.guide_formspec("mystery_lab")
+		T.ok(ml_g:find("Detective's Notebook", 1, true) ~= nil, "mystery_lab tailored footer tip")
+		T.eq(ml_g:lower():find("4" .. "/m", 1, true), nil, "mystery_lab guide footer has zero 4/m spoiler")
+		T.ok(cm.guide_formspec("impossible_room"):find("0 extra copies", 1, true) ~= nil, "impossible_room tailored footer tip")
+		T.ok(cm.guide_formspec("mirror_plaza"):find("/step", 1, true) ~= nil, "normal world keeps /step & /quiz footer tip")
+
+		-- 3. doors.lua OPEN broad-face tiles (+X/-X) and closed double-door ^[transformFX on opposite face.
+		local db_closed = env.srv.nodes["crystalminer:door_bottom"]
+		local dt_closed = env.srv.nodes["crystalminer:door_top"]
+		local db_open = env.srv.nodes["crystalminer:door_bottom_open"]
+		local dt_open = env.srv.nodes["crystalminer:door_top_open"]
+		T.eq(db_closed.tiles[5], "crystalminer_door_bottom.png^[transformFX", "closed door_bottom +Z flips knob")
+		T.eq(db_closed.tiles[6], "crystalminer_door_bottom.png", "closed door_bottom -Z normal")
+		T.eq(db_closed.tiles[3], "crystalminer_planks.png", "closed door_bottom +X edge planks")
+		T.eq(dt_closed.tiles[5], "crystalminer_door_top.png^[transformFX", "closed door_top +Z flips")
+		T.eq(db_open.tiles[3], "crystalminer_door_bottom.png", "open door_bottom +X broad face uses door_bottom")
+		T.eq(db_open.tiles[4], "crystalminer_door_bottom.png^[transformFX", "open door_bottom -X broad face flips")
+		T.eq(db_open.tiles[5], "crystalminer_planks.png", "open door_bottom +Z thin edge uses planks")
+		T.eq(db_open.tiles[6], "crystalminer_planks.png", "open door_bottom -Z thin edge uses planks")
+		T.eq(dt_open.tiles[3], "crystalminer_door_top.png", "open door_top +X broad face uses door_top")
+		T.eq(dt_open.tiles[4], "crystalminer_door_top.png^[transformFX", "open door_top -X broad face flips")
+
+		-- 4. campus.lua and town.lua release plan.nodes = nil immediately at the end of before_build.
+		for _, fn in ipairs(cm.before_build) do fn() end
+		T.eq(cm.campus_layout.build_plan().nodes, nil, "campus before_build released plan.nodes = nil")
+		T.eq(cm.town_layout.build_plan().nodes, nil, "town before_build released plan.nodes = nil")
+		-- Calling on_build afterwards succeeds without plan.nodes and clears cache cleanly.
+		for _, fn in ipairs(cm.on_build) do fn() end
+	end, { settings_bool = { ["crystalminer.pretest"] = false } })
+end)
+
+T.run("R2-213 #15 & #16: full_build populates live._world_extras during on_build, clears afterward, and batches build_region/gate/pad/museum/hologram via VoxelManip", function()
+	local extras_seen = {}
+	local set_node_before_on_build = 0
+	local set_node_count = 0
+	with_server(function(env)
+		local cm = env.cm
+		T.eq(set_node_before_on_build, 0, "build_decor + build_gate + build_pad + build_region made ZERO core.set_node calls (100% VoxelManip)")
+		for _, live in ipairs(cm.regions) do
+			local seen = extras_seen[live.area.id]
+			T.ok(seen ~= nil and type(seen.signs) == "table" and type(seen.lecterns) == "table" and type(seen.meta) == "table",
+				live.area.id .. ": live._world_extras populated with signs/lecterns/meta during on_build")
+			T.eq(live._world_extras, nil, live.area.id .. ": live._world_extras cleared after build_world")
+			local r = live.region
+			local bnode = env.core.get_node({ x = r.min[1] - 1, y = cm.GROUND_Y, z = r.min[3] - 1 }).name
+			T.eq(bnode, "crystalminer:border_" .. math.min(live.area.tier, 4), live.area.id .. " border built via VoxelManip")
+			local fnode = env.core.get_node({ x = r.min[1], y = cm.GROUND_Y, z = r.min[3] }).name
+			T.eq(fnode, "crystalminer:floor", live.area.id .. " floor built via VoxelManip")
+		end
+		-- Gate displays & Try-it Pad levers built via fill_fast + write_batch.
+		local at = cm.content.gate.at
+		for _, d in ipairs(cm.G.displays(at)) do
+			T.eq(env.core.get_node(d.original[1]).name, "crystalminer:" .. d.colour, "Gate display " .. d.letter .. " built")
+			T.eq(env.core.get_node(d.copy[1]).name, "crystalminer:" .. d.colour, "Gate display copy " .. d.letter .. " built")
+		end
+		for _, lever in ipairs(cm.LEVERS) do
+			T.eq(env.core.get_node({ x = lever.x, y = cm.GROUND_Y + 1, z = cm.LEVER_Z }).name,
+				"crystalminer:lever_" .. lever.letter, "Try-it Pad lever " .. lever.letter .. " built")
+		end
+		-- Gallery 2 hologram pedestals built via VoxelManip batch.
+		for n, c in ipairs(cm.hologram_centres) do
+			T.eq(env.core.get_node({ x = c.x, y = 2, z = c.z }).name, "crystalminer:lamp", "hologram pedestal " .. n .. " center lamp")
+			T.eq(env.core.get_node({ x = c.x - 2, y = 1, z = c.z - 2 }).name, "crystalminer:slate", "hologram pedestal " .. n .. " slate base")
+		end
+	end, {
+		full_build = true,
+		sparse_vm = true,
+		settings_bool = { ["crystalminer.pretest"] = false },
+		before_ready_flush = function(cm, core_mock)
+			-- Skip heavy campus/town clear/before_build (tested separately above) and count set_node calls.
+			for i = #cm.on_clear, 1, -1 do cm.on_clear[i] = nil end
+			for i = #cm.before_build, 1, -1 do cm.before_build[i] = nil end
+			local raw_sn = core_mock.set_node
+			core_mock.set_node = function(...)
+				set_node_count = set_node_count + 1
+				return raw_sn(...)
+			end
+			table.insert(cm.on_build, 1, function()
+				set_node_before_on_build = set_node_count
+				for _, live in ipairs(cm.regions) do
+					extras_seen[live.area.id] = live._world_extras
+				end
+			end)
+		end,
+	})
 end)
 
 T.finish()

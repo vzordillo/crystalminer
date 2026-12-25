@@ -111,6 +111,7 @@ end)
 
 table.insert(cm.before_build, function()
 	local plan = TL.build_plan()
+	if not plan.nodes then plan = TL.build_plan(true) end
 	local by_box = {}
 	for i = 1, #TL.BOXES do by_box[i] = {} end
 	for _, n in ipairs(plan.nodes) do
@@ -126,6 +127,8 @@ table.insert(cm.before_build, function()
 		cm.load_region({ min = { x0, y0, z0 }, size = { box.size[1], box.size[2], box.size[3] } })
 		apply_nodes_to_box(box, by_box[i])
 	end
+	-- Release bulk voxel table immediately; on_build only needs doors/lecterns/meta/signs.
+	plan.nodes = nil
 	vm_data_buf, vm_p2_buf = {}, {}
 end)
 

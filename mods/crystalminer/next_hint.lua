@@ -6,7 +6,7 @@
 
 local H = {}
 
-H.GATE_GO = "Next: answer the quiz in Gallery 1 (type /quiz there)"
+H.GATE_GO = "Next: inspect Displays A–D in Gallery 1, then /quiz"
 H.GATE_HERE = "Next: look at displays A to D, then type /quiz"
 H.WORLD_HERE = "Next: build here, then type /quiz"
 H.PORTAL = "Next: go to the Portal Hall and open "   -- .. the world's name

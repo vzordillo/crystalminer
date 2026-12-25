@@ -156,4 +156,128 @@ T.run("the museum's exhibits fit inside the hall without overlapping", function(
 	end
 end)
 
+T.run("R2-213 #14 & #16: museum teleporter reports errors on punch/rightclick and build_museum VoxelManip matches set_node fallback", function()
+	local saved_core, saved_cm, saved_va = rawget(_G, "core"), rawget(_G, "crystalminer"), rawget(_G, "VoxelArea")
+	local ok, err = pcall(function()
+		local function run_museum(use_vm)
+			local content = require("content")
+			local UI = require("ui_theme")
+			local nodes_map = {}
+			local set_node_calls, vm_writes = 0, 0
+			local registered_scenery, chats = {}, {}
+			local cids, cid_names, next_cid = { air = 0 }, { [0] = "air" }, 1
+			local function get_cid(n)
+				if not cids[n] then cids[n] = next_cid; cid_names[next_cid] = n; next_cid = next_cid + 1 end
+				return cids[n]
+			end
+			local fake_core = {
+				get_modpath = function() return "mods/crystalminer" end,
+				formspec_escape = function(s) return UI.esc(s) end,
+				get_content_id = get_cid,
+				set_node = function(p, n)
+					set_node_calls = set_node_calls + 1
+					nodes_map[p.x .. "," .. p.y .. "," .. p.z] = n.name
+				end,
+				get_node = function(p) return { name = nodes_map[p.x .. "," .. p.y .. "," .. p.z] or "air" } end,
+				get_meta = function() return { set_string = function() end, get_string = function() return "portal_hall" end } end,
+				register_on_player_receive_fields = function() end,
+				register_globalstep = function() end,
+				register_on_leaveplayer = function() end,
+				register_chatcommand = function() end,
+			}
+			local mock_va
+			if use_vm then
+				mock_va = {
+					new = function(_, e)
+						local min, max = e.MinEdge, e.MaxEdge
+						local sx = max.x - min.x + 1
+						local sy = max.y - min.y + 1
+						return {
+							index = function(_, x, y, z)
+								return (z - min.z) * sy * sx + (y - min.y) * sx + (x - min.x) + 1
+							end,
+						}
+					end,
+				}
+				fake_core.get_voxel_manip = function()
+					local p1_s, p2_s, buf
+					return {
+						read_from_map = function(_, p1, p2)
+							p1_s, p2_s = p1, p2
+							buf = {}
+							return p1, p2
+						end,
+						get_data = function() return buf end,
+						set_data = function(_, d) buf = d end,
+						write_to_map = function()
+							vm_writes = vm_writes + 1
+							local sx = p2_s.x - p1_s.x + 1
+							local sy = p2_s.y - p1_s.y + 1
+							for vi, cid in pairs(buf) do
+								local idx0 = vi - 1
+								local lx = idx0 % sx
+								local ly = math.floor(idx0 / sx) % sy
+								local lz = math.floor(idx0 / (sx * sy))
+								nodes_map[(p1_s.x + lx) .. "," .. (p1_s.y + ly) .. "," .. (p1_s.z + lz)] = cid_names[cid]
+							end
+						end,
+					}
+				end
+			end
+			local fake_cm = {
+				GROUND_Y = 0,
+				content = content,
+				S = S,
+				load = function(m) return require(m) end,
+				extra_boxes = {}, on_build = {}, on_teleport = {},
+				say = function(who, msg) chats[#chats + 1] = { who = who, msg = msg } end,
+				node_sounds = function() return {} end,
+				scenery = function(name, _, _, extra) registered_scenery[name] = extra end,
+				load_region = function() end,
+				fill = function(x0, x1, y0, y1, z0, z1, name)
+					for x = x0, x1 do for y = y0, y1 do for z = z0, z1 do
+						set_node_calls = set_node_calls + 1
+						nodes_map[x .. "," .. y .. "," .. z] = name
+					end end end
+				end,
+				teleport = function() return false, "The museum is still building." end,
+				SG = { on_wall = function() end, place_picture = function() end },
+			}
+			rawset(_G, "core", fake_core)
+			rawset(_G, "crystalminer", fake_cm)
+			rawset(_G, "VoxelArea", mock_va)
+			assert(loadfile("mods/crystalminer/museum.lua"))()
+			fake_cm.on_build[1]()
+			return nodes_map, set_node_calls, vm_writes, registered_scenery, chats
+		end
+
+		local vm_nodes, vm_sn, vm_writes, scenery, chats = run_museum(true)
+		local fb_nodes, fb_sn, fb_writes = run_museum(false)
+		T.eq(vm_sn, 0, "VoxelManip build_museum makes 0 set_node calls")
+		T.eq(vm_writes, 1, "VoxelManip build_museum batches all 6 exhibits in 1 VM write")
+		T.eq(fb_writes, 0, "fallback build_museum uses set_node when VM absent")
+		T.ok(fb_sn >= 2000, "fallback wrote all museum exhibit nodes (" .. fb_sn .. ")")
+		local vm_count, fb_count = 0, 0
+		for k, v in pairs(fb_nodes) do
+			fb_count = fb_count + 1
+			T.eq(vm_nodes[k], v, "exact node parity at " .. k)
+		end
+		for _ in pairs(vm_nodes) do vm_count = vm_count + 1 end
+		T.eq(vm_count, fb_count, "exact total node count parity (" .. vm_count .. ")")
+
+		-- Teleporter punch & rightclick report teleport failure error to player.
+		local fake_p = { is_player = function() return true end, get_player_name = function() return "visitor" end }
+		scenery.teleporter.on_punch({ x = 0, y = 1, z = 0 }, nil, fake_p)
+		T.eq(#chats, 1, "teleporter on_punch informs player on teleport failure")
+		T.ok(chats[1].msg:find("still building", 1, true) ~= nil, "on_punch sends teleport error")
+		scenery.teleporter.on_rightclick({ x = 0, y = 1, z = 0 }, nil, fake_p)
+		T.eq(#chats, 2, "teleporter on_rightclick informs player on teleport failure")
+		T.ok(chats[2].msg:find("still building", 1, true) ~= nil, "on_rightclick sends teleport error")
+	end)
+	rawset(_G, "core", saved_core)
+	rawset(_G, "crystalminer", saved_cm)
+	rawset(_G, "VoxelArea", saved_va)
+	if not ok then error(err) end
+end)
+
 T.finish()

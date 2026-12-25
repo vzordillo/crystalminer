@@ -763,4 +763,182 @@ T.run("Stage2 exhibits: even 6-room offline distribution, Room 1 refresh visits 
 	if not ok then error(err) end
 end)
 
+T.run("R2-213 #6 & #11: exhibit API key/URL validation, remote /exhibit next no_teleport, protected-form/left-museum skip, and AABB/free_trapped_players relocation", function()
+	local saved_core, saved_cm, saved_vec = rawget(_G, "core"), rawget(_G, "crystalminer"), rawget(_G, "vector")
+	local ok, err = pcall(function()
+		local function new_env(opts)
+			opts = opts or {}
+			local store = {}
+			local storage = {
+				get_string = function(_, k) return store[k] or "" end,
+				set_string = function(_, k, v) store[k] = v end,
+			}
+			local pending_http, chats, players, voxels, cmds = {}, {}, {}, {}, {}
+			local window_map = {}
+			local freed_calls = {}
+			local settings_map = opts.settings or {}
+			local clock_s = 100
+			local function vkey(p) return p.x .. "," .. p.y .. "," .. p.z end
+			local function make_player(name, pos)
+				local p = {
+					_pos = { x = pos.x, y = pos.y, z = pos.z },
+					get_player_name = function() return name end,
+					is_player = function() return true end,
+					get_pos = function(self) return { x = self._pos.x, y = self._pos.y, z = self._pos.z } end,
+					set_pos = function(self, np) self._pos = { x = np.x, y = np.y, z = np.z } end,
+					set_look_horizontal = function() end,
+					set_look_vertical = function() end,
+				}
+				players[name] = p
+				return p
+			end
+			local mock_http = {
+				fetch = function(req, cb) pending_http[#pending_http + 1] = { req = req, cb = cb } end,
+			}
+			local fake_core = {
+				get_modpath = function() return "mods/crystalminer" end,
+				get_us_time = function() return clock_s * 1000000 end,
+				settings = {
+					get_bool = function(_, k, def)
+						if settings_map[k] ~= nil then return settings_map[k] end
+						return def
+					end,
+					get = function(_, k) return settings_map[k] end,
+				},
+				deserialize = function() return nil end,
+				serialize = function() return "{}" end,
+				parse_json = function() return nil end,
+				get_connected_players = function()
+					local out = {}
+					for _, p in pairs(players) do out[#out + 1] = p end
+					return out
+				end,
+				get_player_by_name = function(n) return players[n] end,
+				get_objects_inside_radius = function() return {} end,
+				set_node = function(p, n) voxels[vkey(p)] = n.name end,
+				get_node = function(p) return { name = voxels[vkey(p)] or "air" } end,
+				get_meta = function() return { set_string = function() end, set_int = function() end, get_int = function() return 1 end } end,
+				register_node = function() end,
+				register_chatcommand = function(name, def) cmds[name] = def end,
+				register_on_leaveplayer = function() end,
+				chat_send_player = function(who, msg) chats[#chats + 1] = { who = who, msg = msg } end,
+				after = function() end,
+				log = function() end,
+				registered_entities = {},
+				registered_nodes = {},
+			}
+			local fake_cm = {
+				GROUND_Y = 0,
+				extra_boxes = {}, on_build = {}, on_teleport = {}, sign_validators = {},
+				when_ready = function() end,
+				scenery = function() end,
+				load_region = function() end,
+				fill = function(x0, x1, y0, y1, z0, z1, name)
+					for x = x0, x1 do for y = y0, y1 do for z = z0, z1 do
+						voxels[x .. "," .. y .. "," .. z] = name
+					end end end
+				end,
+				fill_fast = function() end,
+				say = function(who, msg) chats[#chats + 1] = { who = who, msg = msg } end,
+				window_open = function(who) return window_map[who] end,
+				is_protected_form = function(f) return f == "crystalminer:quiz" or f == "crystalminer:test" end,
+				SG = { on_wall = function() end },
+				exhibit_notice = { begin = function() end, join = function() end, update = function() end, finish = function() end },
+			}
+			if opts.with_free_trapped then
+				fake_cm.free_trapped_players = function(changed)
+					freed_calls[#freed_calls + 1] = changed
+				end
+			end
+			rawset(_G, "core", fake_core)
+			rawset(_G, "crystalminer", fake_cm)
+			rawset(_G, "vector", { round = function(v) return { x = math.floor(v.x + 0.5), y = math.floor(v.y + 0.5), z = math.floor(v.z + 0.5) } end })
+			assert(loadfile("mods/crystalminer/exhibits.lua"))({ storage = storage })
+			assert(loadfile("mods/crystalminer/exhibit_dynamic.lua"))({ http = mock_http, storage = storage })
+			return {
+				cm = fake_cm, cmds = cmds, make_player = make_player, pending_http = pending_http,
+				chats = chats, window_map = window_map, freed_calls = freed_calls, voxels = voxels,
+				advance = function(dt) clock_s = clock_s + dt end,
+			}
+		end
+
+		-- 1. api_key rejects control chars (%c) and trims whitespace; api_base rejects non-http(s) / whitespace / %c URLs.
+		local bad_key = new_env({ settings = { ["crystalminer.live_exhibits"] = true, ["crystalminer.mp_api_key"] = "abc\r\nX-Evil: 1" } })
+		local p_bk = bad_key.make_player("t1", { x = 0, y = 1, z = 70 })
+		bad_key.cm.exhibit_enter("t1", "exhibit_1", p_bk)
+		T.eq(#bad_key.pending_http, 0, "control-char mp_api_key rejected with zero outbound HTTP calls")
+
+		local bad_url = new_env({ settings = { ["crystalminer.live_exhibits"] = true, ["crystalminer.mp_api_key"] = "  good_key  ", ["crystalminer.mp_api_url"] = "ftp://evil.example/api" } })
+		local p_bu = bad_url.make_player("t2", { x = 0, y = 1, z = 70 })
+		bad_url.cm.exhibit_enter("t2", "exhibit_1", p_bu)
+		T.eq(#bad_url.pending_http, 0, "non-http(s) mp_api_url rejected with zero outbound HTTP calls")
+
+		local space_url = new_env({ settings = { ["crystalminer.live_exhibits"] = true, ["crystalminer.mp_api_key"] = "good_key", ["crystalminer.mp_api_url"] = "https://bad host/api" } })
+		local p_su = space_url.make_player("t3", { x = 0, y = 1, z = 70 })
+		space_url.cm.exhibit_enter("t3", "exhibit_1", p_su)
+		T.eq(#space_url.pending_http, 0, "whitespace mp_api_url rejected with zero outbound HTTP calls")
+
+		local trim_key = new_env({ settings = { ["crystalminer.live_exhibits"] = true, ["crystalminer.mp_api_key"] = "  trimmed_key  ", ["crystalminer.mp_api_url"] = "  https://api.example.org/  " } })
+		local p_tk = trim_key.make_player("t4", { x = 0, y = 1, z = 70 })
+		trim_key.cm.exhibit_enter("t4", "exhibit_1", p_tk)
+		T.eq(#trim_key.pending_http, 1, "trimmed valid key + URL issues HTTP request")
+		T.eq(trim_key.pending_http[1].req.extra_headers[1], "X-API-KEY: trimmed_key", "API key trimmed in header")
+		T.ok(trim_key.pending_http[1].req.url:find("^https://api%.example%.org/structures/") ~= nil, "API base trimmed cleanly")
+
+		-- 2. Remote /exhibit next <slot> tags waiter no_teleport=true without pulling teacher out of Portal Hall / Continent.
+		local rem = new_env({ settings = { ["crystalminer.live_exhibits"] = true, ["crystalminer.mp_api_key"] = "k" }, with_free_trapped = true })
+		local teacher = rem.make_player("teacher", { x = 0, y = 1, z = 70 })
+		local ok_r = rem.cm.exhibit_reload("teacher", 2)
+		T.eq(ok_r, true, "remote /exhibit next 2 started")
+		T.eq(type(rem.cm.exhibit_dynamic_records[2].waiters[1]), "string", "waiters stay pure strings")
+		-- Fail 3 HTTP requests to finish load with baked fallback.
+		for _ = 1, 3 do
+			local req = table.remove(rem.pending_http, 1)
+			if req then req.cb({ succeeded = false, code = 500 }) end
+		end
+		T.eq(teacher._pos.x, 0, "remote teacher NOT auto-teleported into exhibit room (x unchanged)")
+		T.eq(teacher._pos.z, 70, "remote teacher NOT auto-teleported into exhibit room (z unchanged)")
+		T.ok(#rem.freed_calls >= 1, "relocate_overlapping_players delegated to cm.free_trapped_players(changed)")
+		local saw_ready_note = false
+		for _, c in ipairs(rem.chats) do
+			if c.who == "teacher" and c.msg:find("Exhibit 2 is ready", 1, true) then saw_ready_note = true end
+		end
+		T.eq(saw_ready_note, true, "remote teacher notified in chat when exhibit finished")
+
+		-- 3. Waiter with protected form open OR waiter who left the museum is NOT force-teleported on async completion.
+		local prot = new_env({ settings = { ["crystalminer.live_exhibits"] = true, ["crystalminer.mp_api_key"] = "k" } })
+		local quiz_p = prot.make_player("quizzer", { x = 0, y = 1, z = 70 })
+		local wander_p = prot.make_player("wanderer", { x = 0, y = 1, z = 70 })
+		prot.cm.exhibit_enter("quizzer", "exhibit_1", quiz_p)
+		prot.cm.exhibit_enter("wanderer", "exhibit_1", wander_p)
+		-- While async load is in flight: quizzer opens /quiz; wanderer teleports to Mirror Plaza (400, 1, 400).
+		prot.window_map.quizzer = "crystalminer:quiz"
+		wander_p:set_pos({ x = 400, y = 1, z = 400 })
+		for _ = 1, 3 do
+			local req = table.remove(prot.pending_http, 1)
+			if req then req.cb({ succeeded = false, code = 500 }) end
+		end
+		T.eq(quiz_p._pos.z, 70, "waiter in protected crystalminer:quiz NOT auto-teleported")
+		T.eq(wander_p._pos.x, 400, "waiter who left museum NOT yanked back from Symmetry Continent")
+
+		-- 4. Fallback AABB relocation (when cm.free_trapped_players is absent) catches edge-overlapping player inside room.
+		local aabb = new_env()
+		local r1 = aabb.cm.exhibit_rooms[1]
+		local model_x, model_y, model_z = r1.min[1] + 9, 2, r1.min[3] + 10
+		-- Place bystander so rounded center (model_x - 1, model_y - 1) is beside edge, overlapping slate_grid/atom AABB!
+		local bystander = aabb.make_player("bystander", { x = model_x - 1.65, y = model_y - 1.0, z = model_z })
+		-- Waiter enters room 1 (offline immediate load) while bystander overlaps x = model_x - 1 pedestal edge!
+		local ent = aabb.make_player("entrant", { x = 0, y = 1, z = 70 })
+		-- Place bystander inside room 1 overlapping pedestal edge at x = model_x - 1 (x - 0.3..x + 0.3 hits model_x - 1).
+		bystander:set_pos({ x = model_x - 1.65, y = 0.5, z = model_z })
+		aabb.cm.exhibit_enter("entrant", "exhibit_1", ent)
+		T.eq(bystander._pos.x, r1.min[1] + 17, "AABB fallback relocated edge-overlapping bystander to room entrance")
+		T.eq(bystander._pos.z, r1.min[3] + 2, "AABB fallback relocated bystander to entrance z")
+	end)
+	rawset(_G, "core", saved_core)
+	rawset(_G, "crystalminer", saved_cm)
+	rawset(_G, "vector", saved_vec)
+	if not ok then error(err) end
+end)
+
 T.finish()

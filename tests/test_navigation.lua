@@ -776,18 +776,25 @@ T.run("Stage2 navigation: world arrival plaza clear, cm.unlocked override, scrol
 	env.cmds.map.func("alice", "town")
 	env.submit(alice, N.MAP_FORM, { nav_scroll = "CHG:42", track_belltower = "1" })
 	local fs_scrolled = env.shown[#env.shown].fs
-	T.ok(fs_scrolled:find("scrollbar[17.50,5.32;0.28,5.98;vertical;nav_scroll;42]", 1, true) ~= nil,
+	T.ok(fs_scrolled:find("scrollbar[17.50,5.70;0.28,5.60;vertical;nav_scroll;42]", 1, true) ~= nil,
 		"nav_scroll persisted value 42 across Track redraw with expanded sel_card geometry")
 	env.submit(alice, N.MAP_FORM, { tab_3 = "1" })
 	local fs_tab3 = env.shown[#env.shown].fs
-	T.ok(fs_tab3:find("scrollbar[17.50,5.32;0.28,5.98;vertical;nav_scroll;0]", 1, true) ~= nil,
+	T.ok(fs_tab3:find("scrollbar[17.50,5.70;0.28,5.60;vertical;nav_scroll;0]", 1, true) ~= nil,
 		"switching tabs resets nav_scroll to 0")
 
-	-- 5. Tab 1 has Clock Tower pin and expanded sel_card (h=1.62).
+	-- 5. Tab 1 removes duplicate top_foyer, expands sel_card (h=2.00, text h=1.34), and harmonizes pin labels.
 	local fs_town = N.map_formspec({ pos = { x = 0, y = 1, z = -44 }, yaw = 0, tab = 1, tier = 1 })
+	T.eq(fs_town:find("top_foyer", 1, true), nil, "duplicate top_foyer button removed")
+	T.ok(fs_town:find("go_foyer;Back to Museum Foyer (/home)", 1, true) ~= nil, "single go_foyer button retained")
 	T.ok(fs_town:find("sel_clocktower", 1, true) ~= nil, "Tab 1 includes clickable Clock Tower pin")
-	T.ok(fs_town:find("box[11.35,3.32;6.37,1.62;", 1, true) ~= nil, "sel_card expanded to h=1.62")
-	T.ok(fs_town:find("scroll_container[11.32,5.32;6.12,5.98;", 1, true) ~= nil, "scroll list shifted to y=5.32, view_h=5.98")
+	T.ok(fs_town:find("box[11.35,3.32;6.37,2.00;", 1, true) ~= nil, "sel_card expanded to h=2.00 (+0.38u)")
+	T.ok(fs_town:find("hypertext[11.50,3.40;6.08,1.34;sel_card;", 1, true) ~= nil, "sel_card hypertext expanded to h=1.34")
+	T.ok(fs_town:find("scroll_container[11.32,5.70;6.12,5.60;", 1, true) ~= nil, "scroll list shifted to y=5.70, view_h=5.60")
+	T.eq(N.LANDMARK_BY_ID.cafe.short, "Café", "cafe short pin harmonized to Café")
+	T.eq(N.LANDMARK_BY_ID.mine.short, "Mine Entry", "mine short pin harmonized to Mine Entry")
+	T.eq(N.LANDMARK_BY_ID.inversion_core.short, "Inversion", "inversion_core pin harmonized to Inversion")
+	T.eq(N.LANDMARK_BY_ID.impossible_room.short, "No 5-Fold", "impossible_room pin harmonized to No 5-Fold")
 end)
 
 T.finish()

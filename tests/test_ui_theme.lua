@@ -203,6 +203,7 @@ local function audit_formspec(tag, fs, mode)
 
 	local btns = parse_buttons(fs)
 	local top_right_close = false
+	local compact_close = false
 	for idx, b in ipairs(btns) do
 		local need = b.chars * 0.165 + 0.38
 		T.ok(b.w and b.w >= need, string.format(
@@ -215,6 +216,10 @@ local function audit_formspec(tag, fs, mode)
 			if b.kind == "button_exit" and b.label == "Close"
 				and b.x >= sz_w - 2.60 and b.y <= 0.85 and b.w >= 1.90 then
 				top_right_close = true
+			end
+			if b.kind == "button_exit" and b.label == "Close"
+				and b.x >= sz_w - 2.20 and b.y <= 0.70 and b.w >= 1.35 then
+				compact_close = true
 			end
 		end
 		for j = idx + 1, #btns do
@@ -229,6 +234,8 @@ local function audit_formspec(tag, fs, mode)
 	end
 	if mode == "full" then
 		T.ok(top_right_close, tag .. " places Close button cleanly in top-right header bar")
+	elseif mode == "compact" then
+		T.ok(compact_close, tag .. " places compact Close button_exit cleanly in top-right header bar")
 	end
 	return #btns
 end

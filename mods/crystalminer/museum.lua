@@ -101,14 +101,17 @@ cm.scenery("clue", "Clue crystal: punch it", "crystalminer_clue.png", {
 	on_rightclick = function(pos, _, clicker) if clicker and clicker:is_player() then open_clue(clicker:get_player_name(), pos) end end,
 })
 
+local function use_teleporter(pos, user)
+	if not user or not user:is_player() then return end
+	local name = user:get_player_name()
+	local ok, err = cm.teleport(name, core.get_meta(pos):get_string("target"))
+	if not ok and err then say(name, err, "#FFFF60") end
+end
+
 cm.scenery("teleporter", "Teleporter: punch it", "crystalminer_teleporter.png", {
 	paramtype = "light", light_source = 8,
-	on_punch = function(pos, _, puncher)
-		if puncher and puncher:is_player() then cm.teleport(puncher:get_player_name(), core.get_meta(pos):get_string("target")) end
-	end,
-	on_rightclick = function(pos, _, clicker)
-		if clicker and clicker:is_player() then cm.teleport(clicker:get_player_name(), core.get_meta(pos):get_string("target")) end
-	end,
+	on_punch = function(pos, _, puncher) use_teleporter(pos, puncher) end,
+	on_rightclick = function(pos, _, clicker) use_teleporter(pos, clicker) end,
 })
 
 --- Number of clue crystals a player has solved, and the total.
@@ -179,37 +182,88 @@ end)
 
 ---------------------------------------------------------------------------- building
 
+local function write_museum_batch(batch)
+	if #batch == 0 then return end
+	if cm.write_batch then
+		cm.write_batch(batch)
+		return
+	end
+	if core.get_voxel_manip and core.get_content_id and rawget(_G, "VoxelArea") then
+		local x0, y0, z0 = batch[1].x, batch[1].y, batch[1].z
+		local x1, y1, z1 = x0, y0, z0
+		for i = 2, #batch do
+			local p = batch[i]
+			if p.x < x0 then x0 = p.x elseif p.x > x1 then x1 = p.x end
+			if p.y < y0 then y0 = p.y elseif p.y > y1 then y1 = p.y end
+			if p.z < z0 then z0 = p.z elseif p.z > z1 then z1 = p.z end
+		end
+		local vm = core.get_voxel_manip()
+		local emin, emax = vm:read_from_map({ x = x0, y = y0, z = z0 }, { x = x1, y = y1, z = z1 })
+		local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
+		local data = vm:get_data()
+		local has_p2 = vm.get_param2_data and vm.set_param2_data
+		local p2data = has_p2 and vm:get_param2_data() or nil
+		local cid_cache = {}
+		for _, p in ipairs(batch) do
+			local cid = cid_cache[p.name]
+			if not cid then cid = core.get_content_id(p.name); cid_cache[p.name] = cid end
+			local vi = area:index(p.x, p.y, p.z)
+			data[vi] = cid
+			if p2data then p2data[vi] = 0 end
+		end
+		vm:set_data(data)
+		if p2data then vm:set_param2_data(p2data) end
+		vm:write_to_map(true)
+	else
+		for _, p in ipairs(batch) do
+			core.set_node({ x = p.x, y = p.y, z = p.z }, { name = p.name })
+		end
+	end
+end
+
 -- The hall itself is part of the lobby (lobby.lua); here are the exhibits: a pedestal, the model,
 -- a framed panel with its facts, and the clue crystal.
 local function build_museum()
 	cm.load_region({ min = { AT[1], AT[2] - 1, AT[3] }, size = { SIZE[1], SIZE[2] + 1, SIZE[3] } })
+	local batch = {}
 	for _, e in ipairs(EXHIBITS) do
-		cm.fill(e.x0 - 1, e.x0 + e.size, AT[2], AT[2], e.z0 - 1, e.z0 + e.size, "crystalminer:stone_brick")
-		for _, a in ipairs(M.model(e.ex.structure, e.ex.n)) do
-			core.set_node({ x = e.x0 + 2 * a[1], y = e.y0 + 2 * a[2], z = e.z0 + 2 * a[3] },
-				{ name = "crystalminer:" .. e.ex.colours[a[4]] })
+		for x = e.x0 - 1, e.x0 + e.size do
+			for z = e.z0 - 1, e.z0 + e.size do
+				batch[#batch + 1] = { x = x, y = AT[2], z = z, name = "crystalminer:stone_brick" }
+			end
 		end
-		core.set_node(e.clue, { name = "crystalminer:clue" })
-		local meta = core.get_meta(e.clue)
-		meta:set_string("exhibit", e.ex.id)
-		meta:set_string("infotext", "Clue crystal: " .. e.ex.name .. " (punch it)")
+		for _, a in ipairs(M.model(e.ex.structure, e.ex.n)) do
+			batch[#batch + 1] = {
+				x = e.x0 + 2 * a[1], y = e.y0 + 2 * a[2], z = e.z0 + 2 * a[3],
+				name = "crystalminer:" .. e.ex.colours[a[4]],
+			}
+		end
+		batch[#batch + 1] = { x = e.clue.x, y = e.clue.y, z = e.clue.z, name = "crystalminer:clue" }
 		-- A full-width stele for the panel, beside the clue crystal.
 		local sx = e.x0 + 1
 		for x = sx - 2, sx + 2 do
 			for y = AT[2], AT[2] + 3 do
 				local mat = (y == AT[2] or y == AT[2] + 3) and "crystalminer:slate" or "crystalminer:stone_brick"
-				core.set_node({ x = x, y = y, z = e.clue.z }, { name = mat })
+				batch[#batch + 1] = { x = x, y = y, z = e.clue.z, name = mat }
 			end
 		end
-		cm.SG.on_wall({ x = sx, y = AT[2] + 1.5, z = e.clue.z }, "s", "panel", exhibit_text(e.ex))
 		-- A picture of one unit cell on its own stele, west of the panel.
 		local px = e.x0 - 3
 		for x = px - 1, px + 1 do
 			for y = AT[2], AT[2] + 3 do
 				local mat = (y == AT[2] or y == AT[2] + 3) and "crystalminer:slate" or "crystalminer:stone_brick"
-				core.set_node({ x = x, y = y, z = e.clue.z }, { name = mat })
+				batch[#batch + 1] = { x = x, y = y, z = e.clue.z, name = mat }
 			end
 		end
+	end
+	write_museum_batch(batch)
+	for _, e in ipairs(EXHIBITS) do
+		local meta = core.get_meta(e.clue)
+		meta:set_string("exhibit", e.ex.id)
+		meta:set_string("infotext", "Clue crystal: " .. e.ex.name .. " (punch it)")
+		local sx = e.x0 + 1
+		cm.SG.on_wall({ x = sx, y = AT[2] + 1.5, z = e.clue.z }, "s", "panel", exhibit_text(e.ex))
+		local px = e.x0 - 3
 		cm.SG.place_picture({ x = px, y = AT[2] + 1.5, z = e.clue.z - 0.52 }, "s",
 			"crystalminer_fig_" .. e.ex.id .. ".png", 3, 2.25)
 	end

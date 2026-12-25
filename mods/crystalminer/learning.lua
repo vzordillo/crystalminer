@@ -319,7 +319,7 @@ function M.step_test_fields(st, rec, items, fields, now)
 			return next_test_step(st, rec, items, true)
 		end
 	end
-	if fields.quit then return { action = "escape" } end
+	if fields.quit then return { action = "escape", command = M.command_label(kind, scope) } end
 	return { action = "ignore" }
 end
 
@@ -599,14 +599,15 @@ local function intro_lines(kind, scope, count)
 	if scope == "intro" then
 		if kind == "pre" then
 			return {
-				"Before you start: " .. count .. " quick questions about mirrors, turns and inversion, to see what you already know.",
-				"This is not a test of you, and nobody expects you to know the answers yet. If you are not sure, choose 'I don't know yet' instead of guessing.",
-				"At the end of the lesson you will see the same " .. count .. " questions again. Your answers are exported under a random ID without your name.",
+				"Before you explore, try " .. count .. " quick warm-up questions about mirrors, turns, and inversion to see what feels familiar already.",
+				"This isn't a graded exam, and nobody expects you to know the answers yet — the museum and Tier 1 worlds will teach every idea hands-on.",
+				"Whenever you aren't sure, pick 'I don't know yet' rather than guessing. You'll see these same " .. count .. " questions again at the end so you can celebrate how much you learned.",
+				"Your answers are exported under a random ID without your name.",
 			}
 		end
 		return {
-			"Here are the " .. count .. " introductory questions from the start again.",
-			"Answer them as well as you can now. Your answers are exported under a random ID without your name.",
+			"Nice work on the introductory lesson! Here are the " .. count .. " warm-up questions from the beginning for one last look.",
+			"Give them your best shot now and see how far your symmetry instincts have come. Your answers are exported under a random ID without your name.",
 		}
 	end
 	return kind == "pre" and content.assessment.intro or content.assessment.post_intro
@@ -616,7 +617,7 @@ local function intro_formspec(kind, scope, count)
 	local lines = intro_lines(kind, scope, count)
 	local later_cmd = M.command_label(kind, scope)
 	local title = kind == "pre"
-		and (scope == "intro" and "Before You Start (Intro Assessment)" or "Before You Start (Pre-Test)")
+		and (scope == "intro" and "Before You Start · Intro Warm-Up" or "Before You Start · Quick Warm-Up")
 		or (scope == "intro" and "After the Introductory Lesson (Post-Test)" or "Now That You Have Played (Post-Test)")
 	local sub = count .. " questions  ·  Pseudonymous · exported without your name"
 	return table.concat({
@@ -787,6 +788,26 @@ local offered = {}
 local post_state = M.new_posttest_state()
 cm.posttest_state = post_state
 
+local local_join_seq = {}
+local next_local_join_seq = 0
+local function current_join_seq(name)
+	if cm.join_seq then return cm.join_seq(name) end
+	return local_join_seq[name]
+end
+
+local function test_tier_eligible(st, tier)
+	if not st then return false end
+	local t = tier or 0
+	local scope = st.scope or ((st.phase == "pre_intro" or st.phase == "post_intro") and "intro" or "full")
+	if st.phase == "pre" or st.phase == "pre_intro" then
+		return t == 0
+	end
+	if scope == "intro" then
+		return t >= 1
+	end
+	return t >= L.max_tier(content)
+end
+
 local function offer_test(name, phase, scope)
 	if not scope then
 		scope = (phase == "pre_intro" or phase == "post_intro") and "intro" or "full"
@@ -799,6 +820,25 @@ local function offer_test(name, phase, scope)
 end
 cm.offer_test = offer_test
 
+if cm.on_tier_changed then
+	table.insert(cm.on_tier_changed, function(who, new_tier)
+		if not core.get_player_by_name(who) then return end
+		local st = testing[who]
+		if st and not test_tier_eligible(st, new_tier) then
+			testing[who] = nil
+			core.close_formspec(who, "crystalminer:test")
+			say(who, "Your tier changed, so the assessment closed for now.", "#FFFF60")
+		end
+		local sched = post_state.scheduled[who]
+		if sched then
+			local sched_scope = (sched == "post_intro") and "intro" or "full"
+			if (new_tier or 0) < M.posttest_trigger_tier(L.max_tier(content), sched_scope) then
+				post_state.scheduled[who] = nil
+			end
+		end
+	end)
+end
+
 core.register_on_player_receive_fields(function(player, formname, fields)
 	if formname ~= "crystalminer:test" then return false end
 	local name = player:get_player_name()
@@ -806,6 +846,14 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	if not st then
 		if type(fields) ~= "table" or not fields.quit then
 			core.close_formspec(name, "crystalminer:test")
+		end
+		return true
+	end
+	if not test_tier_eligible(st, cm.progress(name).tier) then
+		testing[name] = nil
+		if type(fields) ~= "table" or not fields.quit then
+			core.close_formspec(name, "crystalminer:test")
+			say(name, "Your tier changed, so this assessment is no longer open right now.", "#FFFF60")
 		end
 		return true
 	end
@@ -836,6 +884,9 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	elseif res.action == "escape" then
 		-- Closed with Escape: keep what was answered; the rest can be finished later.
 		testing[name] = nil
+		local kind = (st.phase == "pre" or st.phase == "pre_intro") and "pre" or "post"
+		local cmd_lbl = res.command or M.command_label(kind, st.scope)
+		say(name, "Saved your answers so far — type " .. cmd_lbl .. " anytime to finish!", "#A0A0A0")
 	end
 	return true
 end)
@@ -847,12 +898,13 @@ function cm.pretest_due(name)
 		assessment_enabled(), configured_scope())
 end
 
-local function offer_when_free(name)
+local function offer_when_free(name, seq)
+	if seq ~= nil and current_join_seq(name) ~= seq then return end
 	if not core.get_player_by_name(name) or not cm.pretest_due(name) then return end
 	-- Never over another crystalminer window (a /quiz typed quickly, say): try again shortly.
 	-- (cm.window_open forgets a window after 10 minutes, so this cannot wait for ever.)
 	if cm.window_open and cm.window_open(name) then
-		core.after(2, offer_when_free, name)
+		core.after(2, offer_when_free, name, seq)
 		return
 	end
 	local scope = configured_scope()
@@ -860,7 +912,8 @@ local function offer_when_free(name)
 	offer_test(name, A.phase_name("pre", scope), scope)
 end
 
-local function offer_post_when_free(name, phase, scope)
+local function offer_post_when_free(name, phase, scope, seq)
+	if seq ~= nil and current_join_seq(name) ~= seq then return end
 	local online = core.get_player_by_name(name) ~= nil
 	local rec = online and peek_record(name) or nil
 	local action = M.step_posttest_offer(post_state, name, phase, scope, rec, ITEMS, {
@@ -872,7 +925,7 @@ local function offer_post_when_free(name, phase, scope)
 		max_tier = L.max_tier(content),
 	})
 	if action == "retry" then
-		core.after(2, offer_post_when_free, name, phase, scope)
+		core.after(2, offer_post_when_free, name, phase, scope, seq)
 	elseif action == "present" then
 		offer_test(name, phase, scope)
 	end
@@ -880,8 +933,13 @@ end
 cm.offer_post_when_free = offer_post_when_free
 
 table.insert(cm.on_join, function(name)
+	if not cm.join_seq then
+		next_local_join_seq = next_local_join_seq + 1
+		local_join_seq[name] = next_local_join_seq
+	end
+	local seq = current_join_seq(name)
 	if cm.pretest_due(name) then
-		core.after(2, offer_when_free, name)
+		core.after(4, offer_when_free, name, seq)
 	else
 		offered[name] = true
 	end
@@ -893,7 +951,7 @@ table.insert(cm.on_levelled, function(name)
 		post_state, name, peek_record(name), ITEMS, cm.progress(name).tier, L.max_tier(content),
 		assessment_enabled(), configured_scope())
 	if due then
-		core.after(4, offer_post_when_free, name, phase, scope)
+		core.after(4, offer_post_when_free, name, phase, scope, current_join_seq(name))
 	end
 end)
 
@@ -1030,7 +1088,7 @@ core.register_on_leaveplayer(function(player)
 		core.set_node(pd.pos, { name = "air" })
 	end
 	offered[name], post_state.offered[name], post_state.scheduled[name], testing[name] = nil, nil, nil, nil
-	predict_disabled[name], records[name] = nil, nil
+	predict_disabled[name], records[name], local_join_seq[name] = nil, nil, nil
 end)
 
 core.register_chatcommand("predict", {

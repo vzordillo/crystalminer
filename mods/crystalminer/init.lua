@@ -129,7 +129,7 @@ local function hook(list_name, ...)
 end
 cm.hook = hook
 cm.add_hook = add_hook
-for _, h in ipairs({ "on_place", "on_dig", "on_join", "on_levelled", "on_area", "unlock_override", "on_build",
+for _, h in ipairs({ "on_place", "on_dig", "on_join", "on_levelled", "on_tier_changed", "on_area", "unlock_override", "on_build",
 	"on_teleport", "before_build", "on_clear" }) do cm[h] = {} end
 cm.extra_boxes = {}
 
@@ -776,6 +776,7 @@ place_in_air = function(itemstack, user)
 	end
 	local node = { name = itemstack:get_name() }
 	core.set_node(p, node)
+	free_trapped_players({ [p.x .. "," .. p.y .. "," .. p.z] = true })
 	note_block_owner(region_at(p), p, name)
 	if hook("on_place", name, p, node) then return end
 	copy_to_images(p, node, name)
@@ -833,26 +834,166 @@ local function load_region(r)
 		{ x = r.min[1] + r.size[1] - 1, y = r.min[2] + r.size[2] - 1, z = r.min[3] + r.size[3] - 1 })
 end
 
+local fill_data_buf, fill_p2_buf = {}, {}
+
+--- Fills a box with one node quickly, through a VoxelManip (with set_node fallback when mocked).
+local function fill_fast(x0, x1, y0, y1, z0, z1, name)
+	if not (core.get_voxel_manip and core.get_content_id and rawget(_G, "VoxelArea")) then
+		fill(x0, x1, y0, y1, z0, z1, name)
+		return
+	end
+	local vm = core.get_voxel_manip()
+	local emin, emax = vm:read_from_map({ x = x0, y = y0, z = z0 }, { x = x1, y = y1, z = z1 })
+	local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
+	local data = vm:get_data(fill_data_buf)
+	local has_p2 = vm.get_param2_data and vm.set_param2_data
+	local p2data = has_p2 and vm:get_param2_data(fill_p2_buf) or nil
+	local id = core.get_content_id(name)
+	for z = z0, z1 do
+		for y = y0, y1 do
+			local vi = area:index(x0, y, z)
+			for _ = x0, x1 do
+				data[vi] = id
+				if p2data then p2data[vi] = 0 end
+				vi = vi + 1
+			end
+		end
+	end
+	vm:set_data(data)
+	if p2data then vm:set_param2_data(p2data) end
+	vm:write_to_map(true)
+end
+cm.fill_fast = fill_fast
+
+--- Writes a batch of { x, y, z, name, p2? } node placements through a single VoxelManip pass,
+--- reusing scratch buffers fill_data_buf / fill_p2_buf (with set_node fallback when mocked).
+local function write_batch(list)
+	if #list == 0 then return end
+	if core.get_voxel_manip and core.get_content_id and rawget(_G, "VoxelArea") then
+		local x0, y0, z0 = list[1].x, list[1].y, list[1].z
+		local x1, y1, z1 = x0, y0, z0
+		for i = 2, #list do
+			local p = list[i]
+			if p.x < x0 then x0 = p.x elseif p.x > x1 then x1 = p.x end
+			if p.y < y0 then y0 = p.y elseif p.y > y1 then y1 = p.y end
+			if p.z < z0 then z0 = p.z elseif p.z > z1 then z1 = p.z end
+		end
+		local vm = core.get_voxel_manip()
+		local emin, emax = vm:read_from_map({ x = x0, y = y0, z = z0 }, { x = x1, y = y1, z = z1 })
+		local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
+		local data = vm:get_data(fill_data_buf)
+		local has_p2 = vm.get_param2_data and vm.set_param2_data
+		local p2data = has_p2 and vm:get_param2_data(fill_p2_buf) or nil
+		local cid_cache = {}
+		for _, p in ipairs(list) do
+			local nname = p.name
+			local cid = cid_cache[nname]
+			if not cid then
+				cid = core.get_content_id(nname)
+				cid_cache[nname] = cid
+			end
+			local vi = area:index(p.x, p.y, p.z)
+			data[vi] = cid
+			if p2data then p2data[vi] = p.p2 or 0 end
+		end
+		vm:set_data(data)
+		if p2data then vm:set_param2_data(p2data) end
+		vm:write_to_map(true)
+	else
+		for _, p in ipairs(list) do
+			core.set_node({ x = p.x, y = p.y, z = p.z }, { name = p.name, param2 = p.p2 or 0 })
+		end
+	end
+end
+cm.write_batch = write_batch
+
+local function collect_frame_edges(out, x0, x1, y0, y1, z0, z1)
+	for x = x0, x1 do
+		for y = y0, y1 do
+			for z = z0, z1 do
+				local n = ((x == x0 or x == x1) and 1 or 0) + ((y == y0 or y == y1) and 1 or 0) + ((z == z0 or z == z1) and 1 or 0)
+				if n >= 2 then out[#out + 1] = { x = x, y = y, z = z, name = "crystalminer:frame" } end
+			end
+		end
+	end
+end
+
 local function build_region(live)
 	local r = live.region
+	local x0, x1 = r.min[1] - 1, r.min[1] + r.size[1]
+	local z0, z1 = r.min[3] - 1, r.min[3] + r.size[3]
+	local has_frame = r.min[2] > GROUND_Y + 1
+	local y1 = has_frame and (r.min[2] + r.size[2]) or GROUND_Y
 	load_region({
-		min = { r.min[1] - 1, GROUND_Y, r.min[3] - 1 },
+		min = { x0, GROUND_Y, z0 },
 		size = { r.size[1] + 2, math.max(1, r.min[2] + r.size[2] - GROUND_Y + 1), r.size[3] + 2 },
 	})
 	local border = "crystalminer:border_" .. math.min(live.area.tier, 4)
-	for x = r.min[1] - 1, r.min[1] + r.size[1] do
-		for z = r.min[3] - 1, r.min[3] + r.size[3] do
-			local edge = x == r.min[1] - 1 or x == r.min[1] + r.size[1] or z == r.min[3] - 1 or z == r.min[3] + r.size[3]
-			local floor = "crystalminer:floor"
-			-- In lattice regions, alternate the floor tint cell by cell so the unit cells show.
-			if r.cell and (math.floor((x - r.min[1]) / r.cell[1]) + math.floor((z - r.min[3]) / r.cell[3])) % 2 == 1 then
-				floor = "crystalminer:floor_alt"
+	if core.get_voxel_manip and core.get_content_id and rawget(_G, "VoxelArea") then
+		local vm = core.get_voxel_manip()
+		local emin, emax = vm:read_from_map({ x = x0, y = GROUND_Y, z = z0 }, { x = x1, y = y1, z = z1 })
+		local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
+		local data = vm:get_data(fill_data_buf)
+		local has_p2 = vm.get_param2_data and vm.set_param2_data
+		local p2data = has_p2 and vm:get_param2_data(fill_p2_buf) or nil
+		local cid_border = core.get_content_id(border)
+		local cid_floor = core.get_content_id("crystalminer:floor")
+		local cid_alt = r.cell and core.get_content_id("crystalminer:floor_alt") or cid_floor
+		for z = z0, z1 do
+			local z_edge = (z == z0 or z == z1)
+			local cz = r.cell and math.floor((z - r.min[3]) / r.cell[3]) or 0
+			local vi = area:index(x0, GROUND_Y, z)
+			for x = x0, x1 do
+				local cid
+				if z_edge or x == x0 or x == x1 then
+					cid = cid_border
+				elseif r.cell and (math.floor((x - r.min[1]) / r.cell[1]) + cz) % 2 == 1 then
+					cid = cid_alt
+				else
+					cid = cid_floor
+				end
+				data[vi] = cid
+				if p2data then p2data[vi] = 0 end
+				vi = vi + 1
 			end
-			core.set_node({ x = x, y = GROUND_Y, z = z }, { name = edge and border or floor })
 		end
-	end
-	if r.min[2] > GROUND_Y + 1 then
-		frame_edges(r.min[1] - 1, r.min[1] + r.size[1], r.min[2] - 1, r.min[2] + r.size[2], r.min[3] - 1, r.min[3] + r.size[3])
+		if has_frame then
+			local fy0, fy1 = r.min[2] - 1, r.min[2] + r.size[2]
+			local cid_frame = core.get_content_id("crystalminer:frame")
+			for z = z0, z1 do
+				local on_z = (z == z0 or z == z1) and 1 or 0
+				for y = fy0, fy1 do
+					local on_yz = on_z + ((y == fy0 or y == fy1) and 1 or 0)
+					if on_yz >= 1 then
+						for x = x0, x1 do
+							if on_yz + ((x == x0 or x == x1) and 1 or 0) >= 2 then
+								local vi = area:index(x, y, z)
+								data[vi] = cid_frame
+								if p2data then p2data[vi] = 0 end
+							end
+						end
+					end
+				end
+			end
+		end
+		vm:set_data(data)
+		if p2data then vm:set_param2_data(p2data) end
+		vm:write_to_map(true)
+	else
+		for x = x0, x1 do
+			for z = z0, z1 do
+				local edge = x == x0 or x == x1 or z == z0 or z == z1
+				local floor = "crystalminer:floor"
+				-- In lattice regions, alternate the floor tint cell by cell so the unit cells show.
+				if r.cell and (math.floor((x - r.min[1]) / r.cell[1]) + math.floor((z - r.min[3]) / r.cell[3])) % 2 == 1 then
+					floor = "crystalminer:floor_alt"
+				end
+				core.set_node({ x = x, y = GROUND_Y, z = z }, { name = edge and border or floor })
+			end
+		end
+		if has_frame then
+			frame_edges(x0, x1, r.min[2] - 1, r.min[2] + r.size[2], z0, z1)
+		end
 	end
 end
 
@@ -861,26 +1002,30 @@ local function build_gate()
 	local b = G.box(at)
 	-- Clear first: the layout changed between versions. The gate stands inside the museum, so its
 	-- floor is the museum's.
-	fill(b.min[1], b.min[1] + b.size[1] - 1, b.min[2], b.min[2] + b.size[2] - 1, b.min[3], b.min[3] + b.size[3] - 1, "air")
-	fill(b.min[1], b.min[1] + b.size[1] - 1, GROUND_Y, GROUND_Y, b.min[3], b.min[3] + b.size[3] - 1, "crystalminer:plaza")
+	fill_fast(b.min[1], b.min[1] + b.size[1] - 1, b.min[2], b.min[2] + b.size[2] - 1, b.min[3], b.min[3] + b.size[3] - 1, "air")
+	fill_fast(b.min[1], b.min[1] + b.size[1] - 1, GROUND_Y, GROUND_Y, b.min[3], b.min[3] + b.size[3] - 1, "crystalminer:plaza")
+	local batch = {}
 	for _, d in ipairs(G.displays(at)) do
-		fill(d.floor[1], d.floor[2], GROUND_Y, GROUND_Y, d.floor[3], d.floor[4], "crystalminer:floor")
-		local node = { name = "crystalminer:" .. d.colour }
-		for _, p in ipairs(d.original) do core.set_node(p, node) end
-		for _, p in ipairs(d.copy) do core.set_node(p, node) end
+		fill_fast(d.floor[1], d.floor[2], GROUND_Y, GROUND_Y, d.floor[3], d.floor[4], "crystalminer:floor")
+		local nname = "crystalminer:" .. d.colour
+		for _, p in ipairs(d.original) do batch[#batch + 1] = { x = p.x, y = p.y, z = p.z, name = nname } end
+		for _, p in ipairs(d.copy) do batch[#batch + 1] = { x = p.x, y = p.y, z = p.z, name = nname } end
 	end
+	write_batch(batch)
 end
 
 local function build_pad()
 	local at = PAD.at
-	fill(at[1] - 2, at[1] + 14, GROUND_Y, GROUND_Y, at[3] - 2, at[3] + 9, "crystalminer:floor")
-	fill(at[1] - 2, at[1] + 14, GROUND_Y + 1, GROUND_Y + 7, at[3] - 2, at[3] + 9, "air")
+	fill_fast(at[1] - 2, at[1] + 14, GROUND_Y, GROUND_Y, at[3] - 2, at[3] + 9, "crystalminer:floor")
+	fill_fast(at[1] - 2, at[1] + 14, GROUND_Y + 1, GROUND_Y + 7, at[3] - 2, at[3] + 9, "air")
+	local batch = {}
 	for _, c in ipairs({ PAD_BUILD, PAD_RESULT }) do
-		frame_edges(c.x - 1, c.x + PAD_SIZE, c.y - 1, c.y + PAD_SIZE, c.z - 1, c.z + PAD_SIZE)
+		collect_frame_edges(batch, c.x - 1, c.x + PAD_SIZE, c.y - 1, c.y + PAD_SIZE, c.z - 1, c.z + PAD_SIZE)
 	end
 	for _, lever in ipairs(LEVERS) do
-		core.set_node({ x = lever.x, y = GROUND_Y + 1, z = LEVER_Z }, { name = "crystalminer:lever_" .. lever.letter })
+		batch[#batch + 1] = { x = lever.x, y = GROUND_Y + 1, z = LEVER_Z, name = "crystalminer:lever_" .. lever.letter }
 	end
+	write_batch(batch)
 end
 
 --- The part of the map one region's world uses (region, architecture, plaza and landscape).
@@ -901,8 +1046,6 @@ world_box_of = function(live)
 	live.world_box = live.world_box or world_box(live)
 	return live.world_box
 end
-
-local fill_data_buf, fill_p2_buf = {}, {}
 
 --- Writes one world's decor placements through a single VoxelManip pass, reusing scratch buffers.
 local function write_decor_batch(list)
@@ -950,7 +1093,14 @@ end
 local function build_decor()
 	for _, live in ipairs(regions) do
 		local list = D.region(live.region, live.area.style)
-		for _, p in ipairs(D.island(live.region, live.area.style, live.area.id)) do
+		local island_nodes, stats = D.island(live.region, live.area.style, live.area.id)
+		-- Cache lightweight signs/lecterns/meta so worlds.lua skips a redundant second D.island() run.
+		live._world_extras = stats and {
+			signs = stats.signs,
+			lecterns = stats.lecterns,
+			meta = stats.meta,
+		} or nil
+		for _, p in ipairs(island_nodes) do
 			list[#list + 1] = p
 		end
 		write_decor_batch(list)
@@ -976,27 +1126,6 @@ local function flush_world_ready()
 	for _, f in ipairs(cbs) do f() end
 end
 
---- Fills a box with one node quickly, through a VoxelManip.
-local function fill_fast(x0, x1, y0, y1, z0, z1, name)
-	local vm = core.get_voxel_manip()
-	local emin, emax = vm:read_from_map({ x = x0, y = y0, z = z0 }, { x = x1, y = y1, z = z1 })
-	local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
-	local data = vm:get_data(fill_data_buf)
-	local id = core.get_content_id(name)
-	for z = z0, z1 do
-		for y = y0, y1 do
-			local vi = area:index(x0, y, z)
-			for _ = x0, x1 do
-				data[vi] = id
-				vi = vi + 1
-			end
-		end
-	end
-	vm:set_data(data)
-	vm:write_to_map(true)
-end
-cm.fill_fast = fill_fast
-
 local function build_world()
 	-- First clear what must be empty (the museum's volume), then build.
 	for _, f in ipairs(cm.on_clear) do f() end
@@ -1010,6 +1139,7 @@ local function build_world()
 	collectgarbage("collect")
 	for _, live in ipairs(regions) do build_region(live) end
 	for _, f in ipairs(cm.on_build) do f() end
+	for _, live in ipairs(regions) do live._world_extras = nil end
 	fill_data_buf, fill_p2_buf = {}, {}
 	collectgarbage("collect")
 	storage:set_string("world_version", WORLD_VERSION)
@@ -1170,18 +1300,33 @@ local function say(name, text, colour)
 	core.chat_send_player(name, colour and core.colorize(colour, text) or text)
 end
 
+local title_hud = {}     -- name -> { id = HUD id, seq = monotonic seq }
+local next_title_seq = 0
+
 local function show_title(player, text, subtitle)
+	local pname = player:get_player_name()
+	local prev = title_hud[pname]
+	if prev then
+		player:hud_remove(prev.id)
+		title_hud[pname] = nil
+	end
 	local def = {
 		hud_elem_type = "text", type = "text",
 		position = { x = 0.5, y = 0.25 }, alignment = { x = 0, y = 0 },
 		text = text .. (subtitle and ("\n" .. subtitle) or ""),
 		number = 0xFFD700, size = { x = 2, y = 0 }, z_index = 100,
 	}
+	next_title_seq = next_title_seq + 1
+	local seq = next_title_seq
 	local id = player:hud_add(def)
-	local pname = player:get_player_name()
+	title_hud[pname] = { id = id, seq = seq }
 	core.after(3.5, function()
-		local p = core.get_player_by_name(pname)
-		if p then p:hud_remove(id) end
+		local cur = title_hud[pname]
+		if cur and cur.seq == seq then
+			title_hud[pname] = nil
+			local p = core.get_player_by_name(pname)
+			if p then p:hud_remove(cur.id) end
+		end
 	end)
 end
 
@@ -1481,8 +1626,15 @@ core.register_on_respawnplayer(function(player)
 	return true
 end)
 
+local join_seq = {}      -- name -> monotonic session token (cleared on leave)
+local next_join_seq = 0
+cm.join_seq = function(name) return join_seq[name] end
+
 core.register_on_joinplayer(function(player)
 	local name = player:get_player_name()
+	next_join_seq = next_join_seq + 1
+	local seq = next_join_seq
+	join_seq[name] = seq
 	local privs = core.get_player_privs(name)
 	privs.interact, privs.shout, privs.fly, privs.fast = true, true, true, true
 	core.set_player_privs(name, privs)
@@ -1505,9 +1657,10 @@ core.register_on_joinplayer(function(player)
 		})
 	end
 	cm.when_ready(function()
+		if join_seq[name] ~= seq then return end
 		clear_building_hud(name)
 		core.after(1, function()
-			if not core.get_player_by_name(name) then return end
+			if join_seq[name] ~= seq or not core.get_player_by_name(name) then return end
 			welcome(name)
 			hook("on_join", name)
 		end)
@@ -1518,6 +1671,7 @@ core.register_on_leaveplayer(function(player)
 	local name = player:get_player_name()
 	-- The player still exists during on_leaveplayer, so the server forgets these spawners too.
 	sync_markers(name, nil)
+	join_seq[name], title_hud[name] = nil, nil
 	shown_labels[name], current_area[name], element_filter[name] = nil, nil, nil
 	stereo_hud[name], stereo_off[name] = nil, nil
 	pending_lever[name], building_hud[name], last_build_hint[name] = nil, nil, nil
@@ -2010,11 +2164,13 @@ cmd("settier", {
 		if t > old_tier then
 			hook("on_levelled", who)
 		end
+		hook("on_tier_changed", who, t, old_tier)
 		if online then
 			local pos = online:get_pos()
 			local _, live = area_id_at(pos)
 			update_stereogram(online, live)
 			sync_markers(who, live or (crystalminer.exhibit_live_at and crystalminer.exhibit_live_at(pos)))
+			if cm.update_hint then cm.update_hint(who) end
 		else
 			progress_cache[who] = nil
 		end
@@ -2328,8 +2484,8 @@ if not tutor_on then
 end
 
 cmd("symmetry", {
-	params = "<description>",
-	description = "Give the Free Lab a symmetry, e.g. /symmetry a fourfold axis with mirrors",
+	params = "<symbol or description>",
+	description = "Give the Free Lab a symmetry, e.g. /symmetry 4mm, -4, or m-3m (plain-English descriptions work too with AI enabled)",
 	func = function(name, param)
 		local live, err = free_lab(name)
 		if not live then return false, err end

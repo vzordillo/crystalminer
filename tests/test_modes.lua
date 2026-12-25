@@ -288,7 +288,7 @@ T.run("Stage2 modes: /step dig-replace cancel, /byhand token guard, case/usage p
 		env.afters[#env.afters - 1].fn()
 		T.eq(carol._pos.y, 1.5, "feet at y-0.5=1.5 keeps head (3.2) strictly below ceiling node y=4 ([3.5, 4.5])")
 
-		-- 5. /byhand 0.8s removal timer guarded by active session token + sounds + leave-region clear.
+		-- 5. /byhand wrong placement removed immediately on /byhand off (no orphan) and stale 0.8s timer won't delete later blocks.
 		env.cmds.step.func("alice", "OFF")
 		T.eq(env.cm.step_on.alice, nil, "/step OFF disables step mode")
 		env.cmds.byhand.func("alice", "  ON ")
@@ -301,10 +301,13 @@ T.run("Stage2 modes: /step dig-replace cancel, /byhand token guard, case/usage p
 		env.cm.on_place[1]("alice", wrong_pos, { name = "crystalminer:red" })
 		T.ok(#sounds > snd_w and sounds[#sounds].snd == "crystalminer_wrong", "/byhand wrong placement plays wrong sound")
 		local remove_cb = env.afters[#env.afters].fn
-		-- Player turns /byhand OFF before 0.8s elapses -> timer must NOT remove wrong_pos!
+		-- Player turns /byhand OFF before 0.8s elapses -> pending wrong block is immediately removed (no stranded orphan)!
 		env.cmds.byhand.func("alice", "  OFF ")
+		T.eq(env.core.get_node(wrong_pos).name, "air", "/byhand off immediately removes pending wrong placement")
+		-- If a new block is placed at wrong_pos later, the stale 0.8s timer must NOT delete it!
+		env.core.set_node(wrong_pos, { name = "crystalminer:red" })
 		remove_cb()
-		T.eq(env.core.get_node(wrong_pos).name, "crystalminer:red", "guarded 0.8s timer did not delete block after /byhand off")
+		T.eq(env.core.get_node(wrong_pos).name, "crystalminer:red", "stale 0.8s timer did not delete newly placed block after /byhand off")
 
 		-- Leaving st.live clears /byhand cleanly.
 		env.cmds.byhand.func("alice", "")
@@ -343,6 +346,75 @@ T.run("Stage2 modes: /step dig-replace cancel, /byhand token guard, case/usage p
 		T.eq(ok_h2, true)
 		T.ok(msg_h2:find("reflection", 1, true) ~= nil, "solved Mystery Lab unlocks op description in /byhand hint")
 		T.ok(alice ~= nil)
+	end)
+end)
+
+T.run("R2-213 #3 & #7: /byhand pending_wrong cleans up on finish/leave/disconnect, protects Player B orbits, and ends on lock", function()
+	with_env(function(env)
+		local alice = env.make_player("alice", { x = 1, y = 1, z = 1 })
+		env.make_player("bob", { x = 2, y = 1, z = 1 })
+
+		-- 1. Completing /byhand within 0.8s of a wrong placement immediately clears the wrong block (no orphan).
+		env.cmds.byhand.func("alice", "")
+		local seed = { x = 1, y = 1, z = 1 }
+		local img = { x = 5, y = 1, z = 1 }
+		local wrong = { x = 2, y = 1, z = 1 }
+		env.core.set_node(seed, { name = "crystalminer:red" })
+		env.cm.on_place[1]("alice", seed, { name = "crystalminer:red" })
+		env.core.set_node(wrong, { name = "crystalminer:red" })
+		env.cm.on_place[1]("alice", wrong, { name = "crystalminer:red" })
+		-- Immediately place the valid copy to complete /byhand before 0.8s elapses:
+		env.core.set_node(img, { name = "crystalminer:red" })
+		env.cm.on_place[1]("alice", img, { name = "crystalminer:red" })
+		T.eq(env.cm.byhand.alice, nil, "alice completed /byhand")
+		T.eq(env.core.get_node(wrong).name, "air", "wrong block immediately removed on /byhand completion")
+
+		-- 2. Disconnecting within 0.8s of a wrong placement removes it immediately.
+		env.cmds.byhand.func("alice", "")
+		env.core.set_node(seed, { name = "crystalminer:blue" })
+		env.cm.on_place[1]("alice", seed, { name = "crystalminer:blue" })
+		env.core.set_node(wrong, { name = "crystalminer:blue" })
+		env.cm.on_place[1]("alice", wrong, { name = "crystalminer:blue" })
+		env.leave_cbs[1](alice)
+		T.eq(env.core.get_node(wrong).name, "air", "disconnect immediately removed pending wrong block")
+
+		-- 3. Multiplayer orbit protection: Alice places wrong block at `wrong`, digs it, and Bob places a valid
+		-- same-colour block at `wrong` (or its mirror `wrong_img`) within 0.8s -> Alice's timer must NOT corrupt Bob's orbit!
+		env.make_player("alice", { x = 1, y = 1, z = 1 })
+		env.cmds.byhand.func("alice", "")
+		env.core.set_node(seed, { name = "crystalminer:green" })
+		env.cm.on_place[1]("alice", seed, { name = "crystalminer:green" })
+		env.core.set_node(wrong, { name = "crystalminer:green" })
+		env.cm.on_place[1]("alice", wrong, { name = "crystalminer:green" })
+		local wrong_cb1 = env.afters[#env.afters].fn
+		-- Alice digs wrong, Bob places green at wrong (normal non-/byhand placement).
+		env.core.remove_node(wrong)
+		env.cm.on_dig[1]("alice", wrong)
+		env.core.set_node(wrong, { name = "crystalminer:green" })
+		T.eq(env.cm.on_place[1]("bob", wrong, { name = "crystalminer:green" }), false, "bob normal place passes through")
+		wrong_cb1()
+		T.eq(env.core.get_node(wrong).name, "crystalminer:green", "dig + bob place cancelled Alice's 0.8s timer")
+
+		-- Also test when Bob places at the mirror image of Alice's wrong block (without Alice digging first):
+		local wrong2 = { x = 2, y = 2, z = 1 }
+		local wrong2_mirror = { x = 4, y = 2, z = 1 }
+		env.core.set_node(wrong2, { name = "crystalminer:yellow" })
+		env.cm.on_place[1]("alice", wrong2, { name = "crystalminer:yellow" })
+		local wrong_cb2 = env.afters[#env.afters].fn
+		-- Bob places at mirror image (4,2,1) whose orbit overwrites (2,2,1)!
+		env.core.set_node(wrong2_mirror, { name = "crystalminer:yellow" })
+		T.eq(env.cm.on_place[1]("bob", wrong2_mirror, { name = "crystalminer:yellow" }), false, "bob orbit place passes through")
+		wrong_cb2()
+		T.eq(env.core.get_node(wrong2).name, "crystalminer:yellow", "bob orbit placement cancelled overlapping pending_wrong timer")
+
+		-- 4. check_byhand_access ends /byhand and cleans pending_wrong when cm.unlocked returns false.
+		local wrong3 = { x = 2, y = 3, z = 1 }
+		env.core.set_node(wrong3, { name = "crystalminer:orange" })
+		env.cm.on_place[1]("alice", wrong3, { name = "crystalminer:orange" })
+		env.cm.unlocked = function() return false end
+		env.cm.check_byhand_access("alice")
+		T.eq(env.cm.byhand.alice, nil, "check_byhand_access ended locked /byhand")
+		T.eq(env.core.get_node(wrong3).name, "air", "check_byhand_access removed pending wrong block")
 	end)
 end)
 

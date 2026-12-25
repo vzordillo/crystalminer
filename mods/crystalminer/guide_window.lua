@@ -29,6 +29,15 @@ local function esc(t)
 	return core.formspec_escape((t:gsub("\\", "\\\\"):gsub("<", "\\<")))
 end
 
+local FOOTER_TIPS = {
+	tryit_pad = "Tip: build in YOUR SHAPE, then punch levers <b>T</b>, <b>R</b>, <b>M</b>, or <b>I</b> — every block is free!",
+	symmetry_gate = "Tip: inspect Displays A–D, then type <b>/quiz</b> to unlock Tier 1!",
+	free_lab = "Tip: try <b>/symmetry 4mm</b>, <b>/whatsymmetry</b>, or <b>/challenge</b>!",
+	mystery_lab = "Tip: log clues in the Detective's Notebook on the desk, then <b>/quiz</b> when ready!",
+	impossible_room = "Tip: build freely here (symmetry 1 makes 0 extra copies), then type <b>/quiz</b> when ready!",
+}
+local DEFAULT_FOOTER_TIP = "Tip: try <b>/step</b> to watch copies appear one by one, or <b>/quiz</b> when you're ready!"
+
 --- Formspec for a place's guide. extra: further lines (for a higher tier), locked: a note.
 function cm.guide_formspec(id, extra, locked)
 	local g = GD[id]
@@ -60,7 +69,8 @@ function cm.guide_formspec(id, extra, locked)
 		fs[#fs + 1] = "box[0.35,1.68;16.30,7.40;" .. UI.WELL .. "]"
 		fs[#fs + 1] = "hypertext[0.65,1.90;15.70,6.96;guide;" .. table.concat(parts) .. "]"
 	end
-	fs[#fs + 1] = "hypertext[0.45,9.50;10.80,0.48;gfoot;<global size=13 color=" .. UI.MUTED .. ">Tip: try <b>/step</b> to watch copies appear one by one, or <b>/quiz</b> when you're ready!]"
+	local tip = FOOTER_TIPS[id] or DEFAULT_FOOTER_TIP
+	fs[#fs + 1] = "hypertext[0.45,9.50;10.80,0.48;gfoot;<global size=13 color=" .. UI.MUTED .. ">" .. tip .. "]"
 	fs[#fs + 1] = "button_exit[11.65,9.28;5.00,0.78;ok;OK, let's go]"
 	return table.concat(fs)
 end

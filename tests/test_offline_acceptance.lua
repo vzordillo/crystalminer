@@ -69,7 +69,7 @@ end)
 T.run("2. new learner progression: spawn -> Symmetry Gate displays -> Gate quiz -> Tier 1 unlock", function()
 	local prog = L.new_progress()
 	T.eq(prog.tier, 0)
-	T.eq(H.text(content, L, prog, ""), "Next: answer the quiz in Gallery 1 (type /quiz there)")
+	T.eq(H.text(content, L, prog, ""), "Next: inspect Displays A–D in Gallery 1, then /quiz")
 
 	-- Gate displays A-D present all 4 fundamental operations on asymmetric motifs.
 	local displays = G.displays(content.gate.at)
@@ -953,7 +953,7 @@ T.run("6. F04 full 9-step multi-module offline runtime workflow under recording 
 		connect_player("teacher_f04", true)
 		T.eq(student:get_pos().z, cm.SPAWN.z, "new player spawned in Foyer")
 		flush_after(1) -- welcome + cm.on_join
-		flush_after(2) -- automatic pre_intro offer
+		flush_after(4) -- automatic pre_intro offer
 		local welcome_chat = table.concat(srv.chats["student_f04"] or {}, " ")
 		T.ok(welcome_chat:find("crystalminer", 1, true) ~= nil, "welcome message sent on join")
 		T.ok(srv.forms["student_f04"] ~= nil and srv.forms["student_f04"].name == "crystalminer:test",

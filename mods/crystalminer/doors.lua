@@ -9,11 +9,19 @@ local OPEN = { -0.5, -0.5, -0.5, -0.375, 0.5, 0.5 }           -- against the lef
 
 local function def(half, open)
 	local tile = "crystalminer_door_" .. half .. ".png"
+	local tile_fx = tile .. "^[transformFX"
+	local planks = "crystalminer_planks.png"
+	-- CLOSED spans X (broad faces +Z/-Z, thin edges +X/-X/+Y/-Y); OPEN swings onto -X
+	-- (broad faces +X/-X, thin edges +Z/-Z/+Y/-Y). Flipping the opposite broad face with
+	-- ^[transformFX aligns the latch/doorknob on both sides of the leaf so closed double
+	-- doors (param2 and param2+2) meet with both doorknobs in the center.
+	local tiles = open
+		and { planks, planks, tile, tile_fx, planks, planks }
+		or { planks, planks, planks, planks, tile_fx, tile }
 	return {
 		description = "Door", drawtype = "nodebox", paramtype = "light", paramtype2 = "facedir",
 		sunlight_propagates = true, use_texture_alpha = "clip",
-		tiles = { "crystalminer_planks.png", "crystalminer_planks.png", "crystalminer_planks.png",
-			"crystalminer_planks.png", tile, tile },
+		tiles = tiles,
 		node_box = { type = "fixed", fixed = open and OPEN or CLOSED },
 		groups = { not_in_creative_inventory = 1 }, is_ground_content = false, sounds = cm.node_sounds("wood"),
 		on_rightclick = function(pos) cm.toggle_door(pos) end,

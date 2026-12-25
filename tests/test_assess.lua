@@ -830,4 +830,59 @@ T.run("R2-16: learning.lua on_levelled skips offline players without populating 
 	end)
 end)
 
+T.run("R2-212/213: warm pre-test title/copy, 4s delay, Esc resume note, join_seq guard, and tier-demotion test guard", function()
+	with_learning_env(function(env)
+		local p = env.make_player("sara")
+		env.get_prog("sara").tier = 0
+
+		-- 1. Warm pre-test intro title & preserved pseudonymous/command strings (both full and intro scopes).
+		local fs_full = env.cm.intro_formspec("pre", "full", 11)
+		T.ok(fs_full:find("Before You Start · Quick Warm-Up", 1, true) ~= nil, "full pre-test warm title")
+		T.ok(fs_full:find("/pretest", 1, true) ~= nil, "full pre-test keeps /pretest command in button")
+		T.ok(fs_full:find("exported under a random ID without your name", 1, true) ~= nil, "full keeps privacy sentence")
+		T.ok(fs_full:find("Pseudonymous · exported without your name", 1, true) ~= nil, "full keeps subtitle")
+
+		local fs_intro = env.cm.intro_formspec("pre", "intro", 5)
+		T.ok(fs_intro:find("Before You Start · Intro Warm-Up", 1, true) ~= nil, "intro pre-test warm title")
+		T.ok(fs_intro:find("This isn't a graded exam", 1, true) ~= nil, "intro pre-test copy warmed up")
+		T.ok(fs_intro:find("exported under a random ID without your name", 1, true) ~= nil, "intro keeps privacy sentence")
+
+		-- 2. Initial on_join pre-test delay is 4s (not 2s), and reconnect invalidates Session-1 timer via join_seq.
+		local cur_seq = 1
+		env.cm.join_seq = function(who) return who == "sara" and cur_seq or nil end
+		for _, cb in ipairs(env.cm.on_join) do cb("sara") end
+		T.eq(#env.timers, 1, "on_join scheduled 1 pretest timer")
+		T.eq(env.timers[1].delay, 4, "initial pretest offer delayed to 4s")
+		local sess1_timer = table.remove(env.timers, 1)
+		-- Simulate rapid disconnect + reconnect (join_seq advances to 2).
+		for _, cb in ipairs(env.leave_cbs) do cb(p) end
+		cur_seq = 2
+		sess1_timer.cb(unpack(sess1_timer.args, 1, sess1_timer.n))
+		T.eq(env.forms.sara, nil, "stale Session-1 offer_when_free did NOT pop pretest on Session 2")
+
+		-- 3. Mid-test Escape emits friendly resume chat note for /pretest and /posttest.
+		env.cm.offer_test("sara", "pre", "full")
+		env.submit(p, "crystalminer:test", { start = "Start" })
+		env.submit(p, "crystalminer:test", { opt_0 = "1" })
+		local chats_before = #env.chats
+		env.submit(p, "crystalminer:test", { quit = "true" })
+		T.ok(#env.chats > chats_before, "mid-test Esc sent chat note")
+		T.ok(env.chats[#env.chats].msg:find("Saved your answers so far — type /pretest anytime to finish!", 1, true) ~= nil,
+			"Esc chat note tells learner answers are saved and how to resume with /pretest")
+
+		-- 4. Re-check tier eligibility on submit in crystalminer:test (rejects posttest submit after demotion).
+		local p2 = env.make_player("demoted")
+		env.get_prog("demoted").tier = 4
+		local rec2 = env.cm.record("demoted")
+		for i, it in ipairs(items) do A.answer(rec2, "pre", items, it.id, it.answer, i) end
+		env.cm.offer_test("demoted", "post", "full")
+		env.submit(p2, "crystalminer:test", { start = "Start" })
+		-- Teacher demotes learner to Tier 1 mid-posttest before in-flight click arrives.
+		env.get_prog("demoted").tier = 1
+		env.submit(p2, "crystalminer:test", { opt_2 = "4" })
+		T.eq(env.forms.demoted, nil, "ineligible posttest submit closed formspec")
+		T.eq(next(rec2.post), nil, "ineligible posttest submit recorded zero post-test answers")
+	end)
+end)
+
 T.finish()

@@ -227,7 +227,7 @@ N.LANDMARKS = {
 
 	{ id = "park",           label = "South Grand Symmetry Park",      short = "South Park",    category = "campus", tab = 1, teleport = "park",
 	  pos = { x = 0,    y = 1,   z = -74 }, aliases = { "south_park", "bragg_pool", "pool" } },
-	{ id = "cafe",           label = "Cafe Lattice",                   short = "Cafe Lat.",     category = "campus", tab = 1, teleport = "cafe",
+	{ id = "cafe",           label = "Café Lattice",                   short = "Café",          category = "campus", tab = 1, teleport = "cafe",
 	  pos = { x = -74,  y = 1,   z = -20 }, aliases = { "cafe_lattice", "coffee" } },
 	{ id = "library",        label = "Royal Crystallographic Library", short = "Library",       category = "campus", tab = 1, teleport = "library",
 	  pos = { x = 76,   y = 1,   z = -16 }, aliases = { "royal_library", "books" } },
@@ -239,7 +239,7 @@ N.LANDMARKS = {
 	  pos = { x = 0,    y = 1,   z = 100 }, aliases = { "north_promenade" } },
 
 	-- Symmetry Town (Tab 1)
-	{ id = "market",         label = "Symmetry Market Square",         short = "Market Sq.",    category = "town",   tab = 1, teleport = "market",
+	{ id = "market",         label = "Symmetry Market Square",         short = "Market",        category = "town",   tab = 1, teleport = "market",
 	  pos = { x = 0,    y = 1,   z = -153 }, aliases = { "market_square", "canal" } },
 	{ id = "clocktower",     label = "Octahedral Clock Tower",         short = "Clock Tower",   category = "town",   tab = 1, teleport = "clocktower",
 	  pos = { x = 0,    y = 1,   z = -159 }, aliases = { "clock", "clock_tower" } },
@@ -247,7 +247,7 @@ N.LANDMARKS = {
 	  pos = { x = 0,    y = 1,   z = 148 },  aliases = { "ring", "beamline" } },
 	{ id = "glasshouse",     label = "Botanical Glasshouse",           short = "Glasshouse",    category = "town",   tab = 1, teleport = "glasshouse",
 	  pos = { x = -134, y = 1,   z = -78 },  aliases = { "conservatory", "botanical" } },
-	{ id = "mine",           label = "Crystal Mine Headframe",         short = "Mine Head",     category = "town",   tab = 1, teleport = "mine",
+	{ id = "mine",           label = "Crystal Mine Headframe",         short = "Mine Entry",    category = "town",   tab = 1, teleport = "mine",
 	  pos = { x = 146,  y = 1,   z = -76 },  aliases = { "headframe", "mine_headframe", "surface_mine" } },
 	{ id = "belltower",      label = "Crystal Bell Tower & Park",      short = "Bell Tower",    category = "town",   tab = 1, teleport = "belltower",
 	  pos = { x = 135,  y = 1,   z = 76 },   aliases = { "bell_tower" } },
@@ -275,26 +275,26 @@ N.LANDMARKS = {
 	{ id = "mirror_plaza",       label = "Mirror Plaza",       short = "Mirror",      symbol = "m",    tier = 1, col = 1, row = 1, category = "world", tab = 3, teleport = "mirror_plaza",       pos = { x = 400,  y = 1, z = 400 } },
 	{ id = "twofold_yard",       label = "Twofold Yard",       short = "Twofold",     symbol = "2",    tier = 1, col = 2, row = 1, category = "world", tab = 3, teleport = "twofold_yard",       pos = { x = 560,  y = 1, z = 400 } },
 	{ id = "fourfold_tower",     label = "Fourfold Tower",     short = "Fourfold",    symbol = "4",    tier = 1, col = 3, row = 1, category = "world", tab = 3, teleport = "fourfold_tower",     pos = { x = 720,  y = 1, z = 400 } },
-	{ id = "inversion_core",     label = "Inversion Core",     short = "Invers.",     symbol = "-1",   tier = 1, col = 4, row = 1, category = "world", tab = 3, teleport = "inversion_core",     pos = { x = 880,  y = 1, z = 400 } },
-	{ id = "translation_hall",   label = "Translation Hall",   short = "Transl.",     symbol = "P1",   tier = 1, col = 5, row = 1, category = "world", tab = 3, teleport = "translation_hall",   pos = { x = 1040, y = 1, z = 400 } },
+	{ id = "inversion_core",     label = "Inversion Core",     short = "Inversion",   symbol = "-1",   tier = 1, col = 4, row = 1, category = "world", tab = 3, teleport = "inversion_core",     pos = { x = 880,  y = 1, z = 400 } },
+	{ id = "translation_hall",   label = "Translation Hall",   short = "Translate",   symbol = "P1",   tier = 1, col = 5, row = 1, category = "world", tab = 3, teleport = "translation_hall",   pos = { x = 1040, y = 1, z = 400 } },
 
-	{ id = "twin_mirrors",       label = "Twin Mirrors",       short = "Twin M.",     symbol = "mm2",  tier = 2, col = 1, row = 2, category = "world", tab = 3, teleport = "twin_mirrors",       pos = { x = 400,  y = 1, z = 560 } },
+	{ id = "twin_mirrors",       label = "Twin Mirrors",       short = "Twin Mir.",   symbol = "mm2",  tier = 2, col = 1, row = 2, category = "world", tab = 3, teleport = "twin_mirrors",       pos = { x = 400,  y = 1, z = 560 } },
 	{ id = "monoclinic_cube",    label = "Monoclinic Cube",    short = "Monocl.",     symbol = "2/m",  tier = 2, col = 2, row = 2, category = "world", tab = 3, teleport = "monoclinic_cube",    pos = { x = 560,  y = 1, z = 560 } },
 	{ id = "square_court",       label = "Square Court",       short = "Square",      symbol = "4mm",  tier = 2, col = 3, row = 2, category = "world", tab = 3, teleport = "square_court",       pos = { x = 720,  y = 1, z = 560 } },
 	{ id = "orthorhombic_cube",  label = "Orthorhombic Cube",  short = "Orthorh.",    symbol = "mmm",  tier = 2, col = 4, row = 2, category = "world", tab = 3, teleport = "orthorhombic_cube",  pos = { x = 880,  y = 1, z = 560 } },
 	{ id = "diagonal_cube",      label = "Diagonal Cube",      short = "Diagonal",    symbol = "3",    tier = 3, col = 5, row = 2, category = "world", tab = 3, teleport = "diagonal_cube",      pos = { x = 1040, y = 1, z = 560 } },
 
 	{ id = "rotoinversion_room", label = "Rotoinversion Room", short = "Rotoinv.",    symbol = "-4",   tier = 3, col = 1, row = 3, category = "world", tab = 3, teleport = "rotoinversion_room", pos = { x = 400,  y = 1, z = 720 } },
-	{ id = "bar_three_room",     label = "Bar-Three Room",     short = "Bar-3",       symbol = "-3",   tier = 3, col = 2, row = 3, category = "world", tab = 3, teleport = "bar_three_room",     pos = { x = 560,  y = 1, z = 720 } },
+	{ id = "bar_three_room",     label = "Bar-Three Room",     short = "Bar-Three",   symbol = "-3",   tier = 3, col = 2, row = 3, category = "world", tab = 3, teleport = "bar_three_room",     pos = { x = 560,  y = 1, z = 720 } },
 	{ id = "kaleidoscope",       label = "Kaleidoscope",       short = "Kaleid.",     symbol = "m-3m", tier = 3, col = 3, row = 3, category = "world", tab = 3, teleport = "kaleidoscope",       pos = { x = 720,  y = 1, z = 720 } },
-	{ id = "impossible_room",    label = "Impossible Room",    short = "Imposs.",     symbol = "1",    tier = 3, col = 4, row = 3, category = "world", tab = 3, teleport = "impossible_room",    pos = { x = 880,  y = 1, z = 720 } },
+	{ id = "impossible_room",    label = "Impossible Room",    short = "No 5-Fold",   symbol = "1",    tier = 3, col = 4, row = 3, category = "world", tab = 3, teleport = "impossible_room",    pos = { x = 880,  y = 1, z = 720 } },
 	{ id = "screw_hall",         label = "Screw Hall",         short = "Screw",       symbol = "P2_1", tier = 4, col = 5, row = 3, category = "world", tab = 3, teleport = "screw_hall",         pos = { x = 1040, y = 1, z = 720 } },
 
 	{ id = "glide_hall",         label = "Glide Hall",         short = "Glide",       symbol = "Pa",   tier = 4, col = 1, row = 4, category = "world", tab = 3, teleport = "glide_hall",         pos = { x = 400,  y = 1, z = 880 } },
 	{ id = "spiral_tower",       label = "Spiral Tower",       short = "Spiral",      symbol = "P4_1", tier = 4, col = 2, row = 4, category = "world", tab = 3, teleport = "spiral_tower",       pos = { x = 560,  y = 1, z = 880 } },
 	{ id = "mystery_lab",        label = "Mystery Lab (?)",    short = "Mystery",     symbol = "?",    tier = 4, col = 3, row = 4, category = "world", tab = 3, teleport = "mystery_lab",        pos = { x = 720,  y = 1, z = 880 } },
 	{ id = "free_lab",           label = "Free Lab",           short = "Free Lab",    symbol = "1",    tier = 4, col = 4, row = 4, category = "world", tab = 3, teleport = "free_lab",           pos = { x = 880,  y = 1, z = 880 } },
-	{ id = "mirror_tiles",       label = "Mirror Tiles",       short = "Mir. T.",     symbol = "pmm",  tier = 4, col = 5, row = 4, category = "world", tab = 3, teleport = "mirror_tiles",       pos = { x = 1040, y = 1, z = 880 } },
+	{ id = "mirror_tiles",       label = "Mirror Tiles",       short = "Mirror T.",   symbol = "pmm",  tier = 4, col = 5, row = 4, category = "world", tab = 3, teleport = "mirror_tiles",       pos = { x = 1040, y = 1, z = 880 } },
 
 	{ id = "glide_tiles",        label = "Glide Tiles",        short = "Glide T.",    symbol = "pgg",  tier = 4, col = 1, row = 5, category = "world", tab = 3, teleport = "glide_tiles",        pos = { x = 400,  y = 1, z = 1040 } },
 	{ id = "pinwheel_tiles",     label = "Pinwheel Tiles",     short = "Pinwheel",    symbol = "p4",   tier = 4, col = 2, row = 5, category = "world", tab = 3, teleport = "pinwheel_tiles",     pos = { x = 560,  y = 1, z = 1040 } },
@@ -537,7 +537,7 @@ local TOWN_MAP_PINS = {
 	{ id = "library",      w = 1.65, h = 0.40, bg = "#825828" },
 	{ id = "observatory",  w = 2.25, h = 0.40, bg = "#2D778F" },
 	{ id = "glasshouse",   w = 2.08, h = 0.40, bg = "#1F7A65" },
-	{ id = "mine",         w = 1.95, h = 0.40, bg = "#785730" },
+	{ id = "mine",         w = 2.10, h = 0.40, bg = "#785730" },
 	{ id = "artisans",     w = 1.75, h = 0.40, bg = "#78453B", pin_x = -148, pin_z = 102 },
 	{ id = "belltower",    w = 2.08, h = 0.40, bg = "#5A448A" },
 }
@@ -608,7 +608,7 @@ local function draw_continent_schematic(fs, bounds, tier, selected_id, is_locked
 			local bg = is_sel and "#9C6919" or (open and (TIER_BG[lm.tier] or "#244862") or "#1E2536")
 			local fg = is_sel and "#FFFCE0" or (open and "#F2F8FF" or "#7C8AA3")
 			local cap = open and (lm.short .. "\n" .. lm.symbol) or (lm.short .. "\nT" .. lm.tier .. " Lock")
-			add_map_pin_btn(fs, bounds, lm, lm.pos.x, lm.pos.z, 1.74, 0.78, bg, fg, cap)
+			add_map_pin_btn(fs, bounds, lm, lm.pos.x, lm.pos.z, 1.88, 0.78, bg, fg, cap)
 		end
 	end
 end
@@ -661,18 +661,18 @@ function N.map_formspec(state)
 			reserve_right = tracked_lm and 3.35 or 0,
 		}),
 		UI.style_danger("clear_wp"),
-		UI.style_primary("top_foyer,go_foyer"),
+		UI.style_primary("go_foyer"),
 		UI.style_accent("go_mine,card_track"),
 	}
 	if tracked_lm then
 		fs[#fs + 1] = "button[12.40,0.55;3.20,0.75;clear_wp;Clear Waypoint]"
 	end
 
-	-- 3 Map Tab buttons + top Back to Museum Foyer
+	-- 3 balanced Map Tab buttons spanning the full width
 	local tabs = {
-		{ 1, 0.35, 4.40, "1. Town & Campus" },
-		{ 2, 4.90, 4.40, "2. Underground Mine" },
-		{ 3, 9.45, 4.95, "3. Symmetry Continent (23)" },
+		{ 1, 0.35,  5.70, "1. Town & Campus" },
+		{ 2, 6.25,  5.70, "2. Underground Mine" },
+		{ 3, 12.15, 5.70, "3. Symmetry Continent (23)" },
 	}
 	for _, t in ipairs(tabs) do
 		if t[1] == tab then
@@ -681,7 +681,6 @@ function N.map_formspec(state)
 		fs[#fs + 1] = string.format("button[%.2f,1.65;%.2f,0.66;tab_%d;%s]",
 			t[2], t[3], t[1], N.formspec_escape(t[4]))
 	end
-	fs[#fs + 1] = "button[14.55,1.65;3.30,0.66;top_foyer;Back to Museum]"
 
 	-- Left Visual Schematic Map Canvas
 	fs[#fs + 1] = "box[0.35,2.45;10.65,9.00;" .. UI.PANEL .. "]"
@@ -735,8 +734,8 @@ function N.map_formspec(state)
 		fs[#fs + 1] = "button[11.35,2.58;6.37,0.64;go_foyer;Back to Museum Foyer (/home)]"
 	end
 
-	-- Selected landmark summary + notice card
-	fs[#fs + 1] = "box[11.35,3.32;6.37,1.62;" .. UI.CARD_DARK .. "]"
+	-- Selected landmark summary + notice card (expanded +0.38u so locked notices never clip)
+	fs[#fs + 1] = "box[11.35,3.32;6.37,2.00;" .. UI.CARD_DARK .. "]"
 	local sel_locked = is_world_locked(sel_lm)
 	local sel_extra = sel_lm.symbol
 		and ht_escape("  [" .. sel_lm.symbol .. ", Tier " .. tostring(sel_lm.tier or 0)
@@ -749,19 +748,19 @@ function N.map_formspec(state)
 	if type(st.notice) == "string" and st.notice ~= "" then
 		sel_info = sel_info .. "\n<style size=12 color=" .. UI.WARN_TEXT .. ">" .. ht_escape(st.notice) .. "</style>"
 	end
-	fs[#fs + 1] = "hypertext[11.50,3.40;6.08,0.96;sel_card;" .. sel_info .. "]"
-	fs[#fs + 1] = "button[11.50,4.40;3.12,0.46;card_track;★ Track Waypoint]"
+	fs[#fs + 1] = "hypertext[11.50,3.40;6.08,1.34;sel_card;" .. sel_info .. "]"
+	fs[#fs + 1] = "button[11.50,4.78;3.12,0.46;card_track;★ Track Waypoint]"
 	if sel_locked then
 		fs[#fs + 1] = UI.style_disabled("card_go")
-		fs[#fs + 1] = "button[14.76,4.40;2.80,0.46;card_go;Locked (T" .. tostring(sel_lm.tier) .. ")]"
+		fs[#fs + 1] = "button[14.76,4.78;2.80,0.46;card_go;Locked (T" .. tostring(sel_lm.tier) .. ")]"
 	else
 		fs[#fs + 1] = UI.style_primary("card_go")
-		fs[#fs + 1] = "button[14.76,4.40;2.80,0.46;card_go;Go There Now]"
+		fs[#fs + 1] = "button[14.76,4.78;2.80,0.46;card_go;Go There Now]"
 	end
 
 	-- Scrollable Quick Jump & Track list for all landmarks on this tab
-	fs[#fs + 1] = "label[11.38,5.12;Quick Jump & Track (" .. #tab_list .. " places):]"
-	local view_h = 5.98
+	fs[#fs + 1] = "label[11.38,5.50;Quick Jump & Track (" .. #tab_list .. " places):]"
+	local view_h = 5.60
 	local row_h = 0.78
 	local rows_fs = {}
 	for i, lm in ipairs(tab_list) do
@@ -802,12 +801,12 @@ function N.map_formspec(state)
 	local content_h = #tab_list * row_h
 	local scroll_max = math.max(0, math.ceil((content_h - view_h) * 10))
 	local scroll_val = math.max(0, math.min(scroll_max, math.floor(tonumber(st.scroll) or 0)))
-	fs[#fs + 1] = string.format("scroll_container[11.32,5.32;6.12,%.2f;nav_scroll;vertical;0.1]", view_h)
+	fs[#fs + 1] = string.format("scroll_container[11.32,5.70;6.12,%.2f;nav_scroll;vertical;0.1]", view_h)
 	fs[#fs + 1] = table.concat(rows_fs)
 	fs[#fs + 1] = "scroll_container_end[]"
 	fs[#fs + 1] = string.format("scrollbaroptions[min=0;max=%d;smallstep=6;largestep=%d;thumbsize=%d]",
 		scroll_max, math.floor(view_h * 10), math.max(10, math.floor(view_h * 10)))
-	fs[#fs + 1] = string.format("scrollbar[17.50,5.32;0.28,%.2f;vertical;nav_scroll;%d]", view_h, scroll_val)
+	fs[#fs + 1] = string.format("scrollbar[17.50,5.70;0.28,%.2f;vertical;nav_scroll;%d]", view_h, scroll_val)
 
 	return table.concat(fs)
 end

@@ -71,33 +71,81 @@ local function clear_plaque(n)
 	end
 end
 
-local function refresh_plaque(n, record)
+local function refresh_plaque(n, record, skip_node)
 	local c = CENTRES[n]
 	if cm.load_region then cm.load_region({ min = { c.x - 1, 1, c.z - 3 }, size = { 3, 3, 3 } }) end
 	clear_plaque(n)
-	core.set_node({ x = c.x, y = 2, z = c.z - 2 }, { name = "crystalminer:stone_brick" })
+	if not skip_node then
+		core.set_node({ x = c.x, y = 2, z = c.z - 2 }, { name = "crystalminer:stone_brick" })
+	end
 	cm.SG.on_wall({ x = c.x, y = 1.6, z = c.z - 2 }, "s", "plaque", plaque_text(n, record), nil,
 		{ holo_pedestal = n, holo_gen = cm.hologram_generations[n] })
 end
 
-local function build_pedestal(n)
+local function collect_pedestal(n, out)
 	local c = CENTRES[n]
 	local box = { min = { c.x - 2, 0, c.z - 3 }, size = { 5, 4, 5 } }
-	cm.load_region(box)
-	for x = c.x - 2, c.x + 2 do for z = c.z - 2, c.z + 2 do
-		for y = 1, 2 do core.set_node({ x = x, y = y, z = z }, { name = y == 1 and "crystalminer:slate" or "crystalminer:stone_brick" }) end
-	end end
-	core.set_node({ x = c.x, y = 2, z = c.z }, { name = "crystalminer:lamp" })
+	if cm.load_region then cm.load_region(box) end
+	for x = c.x - 2, c.x + 2 do
+		for z = c.z - 2, c.z + 2 do
+			out[#out + 1] = { x = x, y = 1, z = z, name = "crystalminer:slate" }
+			out[#out + 1] = { x = x, y = 2, z = z, name = "crystalminer:stone_brick" }
+		end
+	end
+	out[#out + 1] = { x = c.x, y = 2, z = c.z, name = "crystalminer:lamp" }
 	-- Remove the old manual controls from worlds built by hologram migration v1.
-	core.set_node({ x = c.x - 1, y = 1, z = c.z - 3 }, { name = "air" })
-	core.set_node({ x = c.x + 1, y = 1, z = c.z - 3 }, { name = "air" })
+	out[#out + 1] = { x = c.x - 1, y = 1, z = c.z - 3, name = "air" }
+	out[#out + 1] = { x = c.x + 1, y = 1, z = c.z - 3, name = "air" }
+end
+
+local function write_pedestal_batch(batch)
+	if #batch == 0 then return end
+	if cm.write_batch then
+		cm.write_batch(batch)
+		return
+	end
+	if core.get_voxel_manip and core.get_content_id and rawget(_G, "VoxelArea") then
+		local x0, y0, z0 = batch[1].x, batch[1].y, batch[1].z
+		local x1, y1, z1 = x0, y0, z0
+		for i = 2, #batch do
+			local p = batch[i]
+			if p.x < x0 then x0 = p.x elseif p.x > x1 then x1 = p.x end
+			if p.y < y0 then y0 = p.y elseif p.y > y1 then y1 = p.y end
+			if p.z < z0 then z0 = p.z elseif p.z > z1 then z1 = p.z end
+		end
+		local vm = core.get_voxel_manip()
+		local emin, emax = vm:read_from_map({ x = x0, y = y0, z = z0 }, { x = x1, y = y1, z = z1 })
+		local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
+		local data = vm:get_data()
+		local has_p2 = vm.get_param2_data and vm.set_param2_data
+		local p2data = has_p2 and vm:get_param2_data() or nil
+		local cid_cache = {}
+		for _, p in ipairs(batch) do
+			local cid = cid_cache[p.name]
+			if not cid then cid = core.get_content_id(p.name); cid_cache[p.name] = cid end
+			local vi = area:index(p.x, p.y, p.z)
+			data[vi] = cid
+			if p2data then p2data[vi] = 0 end
+		end
+		vm:set_data(data)
+		if p2data then vm:set_param2_data(p2data) end
+		vm:write_to_map(true)
+	else
+		for _, p in ipairs(batch) do
+			core.set_node({ x = p.x, y = p.y, z = p.z }, { name = p.name })
+		end
+	end
 end
 
 local function build_all()
+	local batch = {}
 	for n = 1, 6 do
 		cm.hologram_generations[n] = cm.hologram_generations[n] or 1
-		build_pedestal(n)
-		refresh_plaque(n, records[n] and records[n].record)
+		collect_pedestal(n, batch)
+	end
+	write_pedestal_batch(batch)
+	for n = 1, 6 do
+		refresh_plaque(n, records[n] and records[n].record, true)
 	end
 	save_generations()
 end

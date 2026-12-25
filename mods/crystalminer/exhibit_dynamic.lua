@@ -178,6 +178,16 @@ local function build_ready(entry, record, offline)
 		for y = 1, top_y do decoration[#decoration + 1] = { x = c[1], y = y, z = c[2], n = "slate_pillar" } end
 		decoration[#decoration + 1] = { x = c[1], y = top_y + 1, z = c[2], n = ({ "crystal_cyan", "crystal_purple", "crystal_pink", "crystal_cyan" })[i] }
 	end
+	local changed = {}
+	local function note_changed(x, y, z) changed[x .. "," .. y .. "," .. z] = true end
+	for z = model.z - 1, model.z + fp[2] do
+		for x = model.x - 1, model.x + fp[1] do note_changed(x, model.y - 1, z) end
+	end
+	for _, p in ipairs(decoration) do note_changed(p.x, p.y, p.z) end
+	for _, atom in ipairs(record.atoms) do
+		note_changed(model.x + atom[1] - record.lo[1], model.y + atom[3] - record.lo[3], model.z + atom[2] - record.lo[2])
+	end
+	note_changed(plaque_x, 5, maxp[3])
 	if core.get_voxel_manip and core.get_content_id and rawget(_G, "VoxelArea") then
 		local vm = core.get_voxel_manip()
 		local emin, emax = vm:read_from_map(
@@ -232,7 +242,7 @@ local function build_ready(entry, record, offline)
 	-- generation and exhibit version, and signs of an older one remove themselves when they wake up.
 	cm.SG.on_wall({ x = plaque_x, y = 5, z = maxp[3] }, "s", "panel", plaque_text(record, offline), nil,
 		{ exhibit_room = room.id, exhibit_gen = entry.gen, exhibit_version = ex_ver })
-	return ready_data(entry, record)
+	return ready_data(entry, record), changed
 end
 
 -- Signs stored in a room that nobody is near are asleep, so clear_signs cannot find them. When one
@@ -304,15 +314,28 @@ do
 	end
 end
 
+local function trim(s)
+	return type(s) == "string" and (s:match("^%s*(.-)%s*$")) or ""
+end
+
 -- Order: minetest.conf setting, CRYSTALMINER_MP_API_KEY, MP_API_KEY, MP_API, then .env file.
--- settings:get returns nil, not "", for a setting that was never set.
+-- settings:get returns nil, not "", for a setting that was never set. Rejects control chars.
 local function api_key()
-	local key = core.settings and core.settings:get("crystalminer.mp_api_key")
-	if not key or key == "" then key = os.getenv("CRYSTALMINER_MP_API_KEY") end
-	if not key or key == "" then key = os.getenv("MP_API_KEY") end
-	if not key or key == "" then key = os.getenv("MP_API") end
-	if not key or key == "" then key = env_key end
-	return key and key ~= "" and key or nil
+	local candidates = {
+		core.settings and core.settings:get("crystalminer.mp_api_key"),
+		os.getenv("CRYSTALMINER_MP_API_KEY"),
+		os.getenv("MP_API_KEY"),
+		os.getenv("MP_API"),
+		env_key,
+	}
+	for i = 1, 5 do
+		local k = trim(candidates[i])
+		if k ~= "" then
+			if k:find("%c") then return nil end
+			return k
+		end
+	end
+	return nil
 end
 
 -- Keep the privileged HTTP API strictly local to this module; never expose it on _G.crystalminer.
@@ -320,9 +343,13 @@ local function http_available()
 	return type(http) == "table" and type(http.fetch) == "function"
 end
 
+local DEFAULT_API_BASE = "https://contribs-api.materialsproject.org"
+
 local function api_base()
-	local base = core.settings and core.settings:get("crystalminer.mp_api_url")
-	if not base or base == "" then base = "https://contribs-api.materialsproject.org" end
+	local raw = core.settings and core.settings:get("crystalminer.mp_api_url")
+	local base = trim(raw)
+	if base == "" then return DEFAULT_API_BASE end
+	if base:find("%c") or not base:match("^https?://[^%s]+$") then return nil end
 	return base:gsub("/+$", "")
 end
 
@@ -367,12 +394,20 @@ end
 
 local in_flight, last_entry, next_load_token = 0, {}, 0
 
-local function add_waiter(entry, name)
+local function add_waiter(entry, name, no_teleport)
 	entry.waiters = entry.waiters or {}
+	entry.waiter_no_teleport = entry.waiter_no_teleport or {}
+	local found = false
 	for _, existing in ipairs(entry.waiters) do
-		if existing == name then return end
+		if existing == name then found = true; break end
 	end
-	entry.waiters[#entry.waiters + 1] = name
+	if not found then
+		entry.waiters[#entry.waiters + 1] = name
+		if no_teleport then entry.waiter_no_teleport[name] = true end
+	elseif not no_teleport then
+		-- Explicitly punching the portal upgrades a remote waiter to teleport on completion.
+		entry.waiter_no_teleport[name] = nil
+	end
 end
 
 local function update_notice(entry, stage, detail)
@@ -388,19 +423,72 @@ local function teleport_player(name, room, silent)
 	if not silent and cm.sound then cm.sound("crystalminer_portal", name) end
 end
 
-local function relocate_overlapping_players(room, skip_names)
+local function in_museum_area(pos)
+	if not pos then return false end
+	local ground = cm.GROUND_Y or 0
+	if pos.x >= -62 and pos.x <= 62 and pos.z >= -68 and pos.z <= 92
+		and pos.y >= ground - 1 and pos.y <= ground + 25 then
+		return true
+	end
+	for _, r in ipairs(rooms) do
+		if inside(r, pos) then return true end
+	end
+	return false
+end
+
+local function is_solid_node(nname)
+	if nname == "air" or nname == "ignore" then return false end
+	local reg = core.registered_nodes
+	local def = reg and reg[nname]
+	return not def or def.walkable ~= false
+end
+
+local function relocate_overlapping_players(room, skip_names, changed)
+	if cm.free_trapped_players and changed then
+		cm.free_trapped_players(changed)
+		return
+	end
+	local eps = 1e-4
 	for _, player in ipairs(core.get_connected_players and core.get_connected_players() or {}) do
 		local pname = player:get_player_name()
 		local pos = player:get_pos()
 		if not (skip_names and skip_names[pname]) and inside(room, pos) then
-			local rp = vector.round(pos)
-			local feet = core.get_node(rp).name
-			local head = core.get_node({ x = rp.x, y = rp.y + 1, z = rp.z }).name
-			if feet ~= "air" or head ~= "air" then
+			local x0 = math.floor(pos.x - 0.3 + eps + 0.5)
+			local x1 = math.floor(pos.x + 0.3 - eps + 0.5)
+			local y0 = math.floor(pos.y + eps + 0.5)
+			local y1 = math.floor(pos.y + 1.7 - eps + 0.5)
+			local z0 = math.floor(pos.z - 0.3 + eps + 0.5)
+			local z1 = math.floor(pos.z + 0.3 - eps + 0.5)
+			local hit = false
+			for x = x0, x1 do
+				for y = y0, y1 do
+					for z = z0, z1 do
+						if (changed and changed[x .. "," .. y .. "," .. z])
+							or is_solid_node(core.get_node({ x = x, y = y, z = z }).name) then
+							hit = true; break
+						end
+					end
+					if hit then break end
+				end
+				if hit then break end
+			end
+			if hit then
 				teleport_player(pname, room, true)
 			end
 		end
 	end
+end
+
+local function should_auto_teleport(waiter_name, no_teleport_map)
+	if no_teleport_map and no_teleport_map[waiter_name] then return false end
+	local player = core.get_player_by_name(waiter_name)
+	if not player then return false end
+	if cm.is_protected_form and cm.window_open and cm.is_protected_form(cm.window_open(waiter_name)) then
+		return false
+	end
+	local pos = player:get_pos()
+	if pos and not in_museum_area(pos) then return false end
+	return true
 end
 
 local function finish_load(entry, record, reason, offline)
@@ -408,20 +496,24 @@ local function finish_load(entry, record, reason, offline)
 	entry.loading_active = false
 	entry.load_token = nil
 	local waiters = entry.waiters or {}
+	local no_teleport_map = entry.waiter_no_teleport or {}
 	entry.waiters = {}
+	entry.waiter_no_teleport = nil
 	local was_live = entry.loading_live
 	entry.loading_live = false
 	if was_live then in_flight = math.max(0, in_flight - 1) end
 
 	local built_record = nil
+	local built_changed = nil
 	local build_err = nil
 	if record then
 		local ok, err = pcall(function()
-			local room_data = build_ready(entry, record, offline)
+			local room_data, changed = build_ready(entry, record, offline)
 			entry.record = record
 			entry.fingerprint = pipeline.fingerprint(record)
 			entry.room_data = room_data
 			built_record = record
+			built_changed = changed
 			for _, callback in ipairs(cm.exhibit_changed) do
 				local cb_ok, cb_err = pcall(callback, entry.slot, record)
 				if not cb_ok and core.log then
@@ -446,10 +538,16 @@ local function finish_load(entry, record, reason, offline)
 		effective_reason = "Could not build the structure"
 	end
 
-	local waiter_set = {}
-	for _, waiter_name in ipairs(waiters) do waiter_set[waiter_name] = true end
+	local teleport_set = {}
+	if entry.record and entry.room_data and entry.room_data.room then
+		for _, waiter_name in ipairs(waiters) do
+			if should_auto_teleport(waiter_name, no_teleport_map) then
+				teleport_set[waiter_name] = true
+			end
+		end
+	end
 	if built_record and entry.room_data and entry.room_data.room then
-		pcall(relocate_overlapping_players, entry.room_data.room, waiter_set)
+		pcall(relocate_overlapping_players, entry.room_data.room, teleport_set, built_changed)
 	end
 
 	local network = effective_reason == nil or effective_reason:find("^No suitable") ~= nil
@@ -467,7 +565,12 @@ local function finish_load(entry, record, reason, offline)
 			notice.finish(waiter_name, true, display_name(built_record), entry.slot)
 		end
 		if entry.record and entry.room_data and entry.room_data.room then
-			teleport_player(waiter_name, entry.room_data.room)
+			if teleport_set[waiter_name] then
+				teleport_player(waiter_name, entry.room_data.room)
+			elseif core.get_player_by_name(waiter_name) then
+				say(waiter_name, "Exhibit " .. entry.slot .. " is ready (" .. display_name(entry.record)
+					.. "). Punch its portal or use /goto exhibit_" .. entry.slot .. " when you're ready.")
+			end
 		end
 	end
 end
@@ -518,12 +621,16 @@ local function request_structure(entry, token)
 		finish_load(entry, fallback(entry), nil, true)
 		return
 	end
+	local base = api_base()
+	if not base then
+		finish_load(entry, fallback(entry), "Live structures are off: invalid crystalminer.mp_api_url setting", true); return
+	end
 	local key = api_key()
 	if not http_available() then
 		finish_load(entry, fallback(entry), "Live structures are off: add crystalminer to secure.http_mods in minetest.conf and restart", true); return
 	end
 	if not key then
-		finish_load(entry, fallback(entry), "Live structures are off: no Materials Project key (set crystalminer.mp_api_key in minetest.conf)", true); return
+		finish_load(entry, fallback(entry), "Live structures are off: no valid Materials Project key (set crystalminer.mp_api_key in minetest.conf)", true); return
 	end
 	local stats = { lists = 0, details = 0, tried_ids = {}, tried_elements = {}, rejections = {}, started = os.time(),
 		network_errors = 0 }
@@ -560,7 +667,7 @@ local function request_structure(entry, token)
 		if #choices == 0 then failed(); return end
 		local element = choices[math.random(#choices)]; stats.tried_elements[element] = true; stats.lists = stats.lists + 1
 		update_notice(entry, "searching", "Searching list " .. stats.lists .. " of up to 30")
-		fetch_json(api_base() .. "/structures/?name__icontains=" .. element .. "&_limit=100&_fields=id,name", key, function(list, err)
+		fetch_json(base .. "/structures/?name__icontains=" .. element .. "&_limit=100&_fields=id,name", key, function(list, err)
 			safe_step(function()
 				if not active() then return end
 				if not list then reject(err); if network_down(err) then return end next_list(); return end
@@ -583,7 +690,7 @@ local function request_structure(entry, token)
 					end
 					stats.details = stats.details + 1
 					update_notice(entry, "checking", "Checking record " .. stats.details .. " of up to 60")
-					fetch_json(api_base() .. "/structures/" .. cid .. "/?_fields=id,name,md5,lattice,sites", key, function(raw, detail_err)
+					fetch_json(base .. "/structures/" .. cid .. "/?_fields=id,name,md5,lattice,sites", key, function(raw, detail_err)
 						safe_step(function()
 							if not active() then return end
 							if not raw then reject(detail_err); if network_down(detail_err) then return end next_detail(index + 1); return end
@@ -610,9 +717,9 @@ local function request_structure(entry, token)
 	safe_step(next_list)
 end
 
-local function start_load(entry, player_name)
+local function start_load(entry, player_name, no_teleport)
 	entry.state, entry.last_player = "loading", player_name
-	add_waiter(entry, player_name)
+	add_waiter(entry, player_name, no_teleport)
 	if not entry.loading_active then
 		next_load_token = next_load_token + 1
 		local token = next_load_token
@@ -632,7 +739,9 @@ local function start_load(entry, player_name)
 		end
 	else
 		notice.join(player_name, entry.slot, { stage = entry.notice_stage or "searching", detail = entry.notice_detail })
-		say(player_name, "This exhibit is already loading; you will enter when it is ready.")
+		say(player_name, no_teleport
+			and "This exhibit is already loading; you will be notified when it is ready."
+			or "This exhibit is already loading; you will enter when it is ready.")
 	end
 	if entry.loading_active then save_records() end
 end
@@ -677,24 +786,23 @@ cm.exhibit_enter = enter
 cm.exhibit_live_enter = enter
 
 local function reload_room(name, slot)
+	local player = core.get_player_by_name(name)
+	local ppos = player and player:get_pos()
 	local room
 	if slot then
 		room = room_for_slot(slot)
-	else
-		local player = core.get_player_by_name(name)
-		local ppos = player and player:get_pos()
-		if ppos then
-			for _, r in ipairs(rooms) do
-				if inside(r, ppos) then room = r; break end
-			end
+	elseif ppos then
+		for _, r in ipairs(rooms) do
+			if inside(r, ppos) then room = r; break end
 		end
 	end
 	if not room then
 		return false, "Stand inside an exhibit room (or pass a room number 1-6 as a teacher)."
 	end
+	local remote = (slot ~= nil) and not (ppos and inside(room, ppos))
 	local entry = records[room.number]
 	if entry.state == "loading" then
-		add_waiter(entry, name)
+		add_waiter(entry, name, remote)
 		notice.join(name, entry.slot, { stage = entry.notice_stage or "searching", detail = entry.notice_detail })
 		return true, "This exhibit is already loading."
 	end
@@ -710,7 +818,7 @@ local function reload_room(name, slot)
 	end
 	last_entry[name] = now
 	say(name, live_exhibits_enabled() and "Loading another crystal structure..." or "Preparing the next built-in crystal structure...")
-	start_load(entry, name)
+	start_load(entry, name, remote)
 	return true
 end
 cm.exhibit_reload = reload_room
@@ -780,6 +888,9 @@ core.register_on_leaveplayer(function(player)
 			for i = #entry.waiters, 1, -1 do
 				if entry.waiters[i] == name then table.remove(entry.waiters, i) end
 			end
+		end
+		if entry.waiter_no_teleport then
+			entry.waiter_no_teleport[name] = nil
 		end
 	end
 end)

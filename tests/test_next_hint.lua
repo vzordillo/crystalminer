@@ -22,6 +22,9 @@ end
 local gate = content.gate.id
 
 T.run("a new player is sent to the quiz in Gallery 1", function()
+	T.eq(H.GATE_GO, "Next: inspect Displays A–D in Gallery 1, then /quiz")
+	T.ok(#H.GATE_GO <= 64, "H.GATE_GO <= 64 bytes")
+	T.ok(H.TRYIT:find("Try-it Pad", 1, true) ~= nil, "H.TRYIT preserves Try-it Pad")
 	T.eq(H.text(content, L, progress(0), ""), H.GATE_GO)
 	T.eq(H.text(content, L, progress(0), "mirror_plaza"), H.GATE_GO)
 	T.eq(H.text(content, L, progress(0), gate), H.GATE_HERE)

@@ -178,7 +178,8 @@ function T.header(w, title, subtitle, opts)
 	return table.concat(out)
 end
 
---- Builds a compact header bar for bottom-docked Quiz / Prediction / Clue prompts.
+--- Builds a compact header bar for bottom-docked Quiz / Prediction / Clue prompts,
+-- including a top-right `Close` button_exit that reserves right width so headers never clip.
 function T.compact_header(w, title, subtitle, opts)
 	local o = type(opts) == "table" and opts or {}
 	local h = tonumber(o.h) or (subtitle and subtitle ~= "" and 0.92 or 0.78)
@@ -186,10 +187,22 @@ function T.compact_header(w, title, subtitle, opts)
 	local title_sz = tonumber(o.title_size) or 16
 	local sub_sz = tonumber(o.sub_size) or 13
 	local sub_col = o.sub_color or T.SUB
+	local close_name = o.close_name or "close"
+	local close_label = o.close_label or "Close"
+	local close_w = tonumber(o.close_w) or 1.45
+	local close_h = tonumber(o.close_h) or math.min(0.58, math.max(0.46, h - 0.18))
+	local no_close = o.no_close == true
+	local reserve_right = tonumber(o.reserve_right) or 0
 	local hdr_id = o.hdr_id or "hdr"
 
 	local m = T.MARGIN
 	local bar_w = w - 2 * m
+	local close_x = w - m - 0.10 - close_w
+	local close_y = 0.30 + (h - close_h) / 2
+	local text_x = m + 0.20
+	local right_edge = (no_close and (w - m - 0.20) or (close_x - 0.15)) - reserve_right
+	local text_w = math.max(2.0, right_edge - text_x)
+
 	local t_str = o.title_raw and tostring(title or "") or T.ht_esc(title or "")
 	local ht = "<global size=" .. sub_sz .. " color=" .. sub_col .. ">"
 		.. "<style size=" .. title_sz .. " color=" .. title_col .. "><b>" .. t_str .. "</b></style>"
@@ -197,9 +210,17 @@ function T.compact_header(w, title, subtitle, opts)
 		local s_str = o.sub_raw and tostring(subtitle) or T.ht_esc(subtitle)
 		ht = ht .. "   " .. s_str
 	end
-	return "box[" .. fmt(m) .. ",0.30;" .. fmt(bar_w) .. "," .. fmt(h) .. ";" .. T.HEADER .. "]"
-		.. "hypertext[" .. fmt(m + 0.20) .. ",0.40;" .. fmt(bar_w - 0.40) .. "," .. fmt(h - 0.14)
-		.. ";" .. hdr_id .. ";" .. ht .. "]"
+	local out = {
+		"box[" .. fmt(m) .. ",0.30;" .. fmt(bar_w) .. "," .. fmt(h) .. ";" .. T.HEADER .. "]",
+		"hypertext[" .. fmt(text_x) .. ",0.40;" .. fmt(text_w) .. "," .. fmt(h - 0.14)
+			.. ";" .. hdr_id .. ";" .. ht .. "]",
+	}
+	if not no_close then
+		out[#out + 1] = T.style_close(close_name)
+		out[#out + 1] = "button_exit[" .. fmt(close_x) .. "," .. fmt(close_y) .. ";"
+			.. fmt(close_w) .. "," .. fmt(close_h) .. ";" .. close_name .. ";" .. T.esc(close_label) .. "]"
+	end
+	return table.concat(out)
 end
 
 return T
