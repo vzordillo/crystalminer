@@ -168,8 +168,8 @@ function cm.tutor_formspec(name)
 		UI.style_primary("send"),
 		-- Left Prism sidebar
 		"box[0.35,1.65;4.65,9.00;" .. UI.PANEL .. "]",
-		"image[0.95,1.80;3.45,3.45;crystalminer_tutor_avatar.png]",
-		"hypertext[0.55,5.35;4.25,3.35;about;" .. info .. "]",
+		"image[1.23,1.78;2.90,2.90;crystalminer_tutor_avatar.png]",
+		"hypertext[0.55,4.78;4.25,3.92;about;" .. info .. "]",
 		"button[0.60,8.84;4.15,0.74;open_support;Help Desk (/support)]",
 		"button[0.60,9.72;4.15,0.75;new;New chat]",
 		-- Right conversation well

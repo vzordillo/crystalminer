@@ -601,12 +601,12 @@ local function intro_lines(kind, scope, count)
 			return {
 				"Before you start: " .. count .. " quick questions about mirrors, turns and inversion, to see what you already know.",
 				"This is not a test of you, and nobody expects you to know the answers yet. If you are not sure, choose 'I don't know yet' instead of guessing.",
-				"At the end of the lesson you will see the same " .. count .. " questions again. Your answers are anonymous and saved without your name.",
+				"At the end of the lesson you will see the same " .. count .. " questions again. Your answers are exported under a random ID without your name.",
 			}
 		end
 		return {
 			"Here are the " .. count .. " introductory questions from the start again.",
-			"Answer them as well as you can now. Your answers are anonymous and saved without your name.",
+			"Answer them as well as you can now. Your answers are exported under a random ID without your name.",
 		}
 	end
 	return kind == "pre" and content.assessment.intro or content.assessment.post_intro
@@ -618,7 +618,7 @@ local function intro_formspec(kind, scope, count)
 	local title = kind == "pre"
 		and (scope == "intro" and "Before You Start (Intro Assessment)" or "Before You Start (Pre-Test)")
 		or (scope == "intro" and "After the Introductory Lesson (Post-Test)" or "Now That You Have Played (Post-Test)")
-	local sub = count .. " questions  ·  Anonymous · saved without your name"
+	local sub = count .. " questions  ·  Pseudonymous · exported without your name"
 	return table.concat({
 		UI.preamble(14.6, 7.4),
 		UI.header(14.6, title, sub, { close_name = "close" }),

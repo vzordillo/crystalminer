@@ -894,4 +894,97 @@ T.run("offline_reply covers all 15 suggestion chips, Explain this world, greetin
 		"persona_system_prompt steers warm voice while preserving grounding")
 end)
 
+T.run("Stage 3B regressions: offline routing, boundary-aware symbols, history surnames, exhibit prefixes, and 3D chirality", function()
+	local guides = require("guides")
+	local mystery_area
+	for _, a in ipairs(content.regions) do
+		if a.id == "mystery_lab" then mystery_area = a end
+	end
+
+	-- 1. 3D chirality reply recommends a non-planar 3D corner with three unequal arms (point group 1), never a planar L-shape.
+	local r_chiral = Tutor.offline_reply("What is chirality?", 1, nil, nil, guides)
+	T.eq(r_chiral:find("L-shape", 1, true), nil, "chirality reply must not recommend a planar L-shape")
+	T.ok(r_chiral:find("3D corner", 1, true) ~= nil and r_chiral:find("three unequal arms", 1, true) ~= nil,
+		"chirality reply recommends a non-planar 3D corner with three unequal arms: " .. r_chiral)
+	local chiral_nodes = {}
+	for _, p in ipairs({ { 0, 0, 0 }, { 1, 0, 0 }, { 2, 0, 0 }, { 3, 0, 0 }, { 0, 1, 0 }, { 0, 2, 0 }, { 0, 0, 1 } }) do
+		chiral_nodes[(2 * p[1] + 1) .. "," .. (2 * p[2] + 1) .. "," .. (2 * p[3] + 1)] = "red"
+	end
+	local _, pg_chiral = S.detect(chiral_nodes)
+	T.eq(pg_chiral.symbol, "1", "3D corner with unequal arms (4,3,2) is strictly chiral (pg 1)")
+
+	-- 2. Boundary-aware Hermann-Mauguin symbols & Gallery 3 exhibits (Fd-3m, Tier 1-4, depth -18).
+	local r_fd3m = Tutor.offline_reply("What is Fd-3m?", 4, nil, nil, guides)
+	T.ok(r_fd3m:find("**Diamond**: every carbon atom", 1, true) ~= nil and r_fd3m:find("Fd-3m", 1, true) ~= nil,
+		"Fd-3m routes to Diamond exhibit without double prefix, got: " .. r_fd3m)
+	T.eq(r_fd3m:find("Rotoinversion", 1, true), nil, "Fd-3m must not be shadowed by -3 rotoinversion")
+
+	local r_tier14 = Tutor.offline_reply("How do I unlock Tier 1-4?", 1, nil, nil, guides)
+	T.ok(r_tier14:find("/quiz", 1, true) ~= nil, "Tier 1-4 routes to controls/tiers, got: " .. r_tier14)
+	T.eq(r_tier14:find("Rotoinversion", 1, true), nil, "Tier 1-4 must not be shadowed by -4")
+
+	local r_depth = Tutor.offline_reply("How do I get to depth -18?", 1, nil, nil, guides)
+	T.eq(r_depth:find("Inversion (-1)", 1, true), nil, "depth -18 must not be shadowed by -1 inversion, got: " .. r_depth)
+	T.ok(r_depth:find("/map", 1, true) ~= nil, "depth -18 routes to navigation guidance")
+
+	-- Genuine standalone rotoinversion and inversion symbols still route accurately.
+	T.ok(Tutor.offline_reply("What is -4?", 3, nil, nil, guides):find("Rotoinversion", 1, true) ~= nil)
+	T.ok(Tutor.offline_reply("What is -3?", 3, nil, nil, guides):find("Rotoinversion", 1, true) ~= nil)
+	T.ok(Tutor.offline_reply("What is -1?", 1, nil, nil, guides):find("Inversion (-1)", 1, true) ~= nil)
+
+	-- 3. Named symmetry worlds are not shadowed by generic "mirror" or "glide".
+	local r_tm = Tutor.offline_reply("Tell me about Twin Mirrors", 2, nil, nil, guides)
+	T.ok(r_tm:find("Twin Mirrors (mm2)", 1, true) ~= nil, "Twin Mirrors routes to named world, got: " .. r_tm)
+	local r_mt = Tutor.offline_reply("Tell me about Mirror Tiles", 4, nil, nil, guides)
+	T.ok(r_mt:find("Mirror Tiles (pmm)", 1, true) ~= nil, "Mirror Tiles routes to named world, got: " .. r_mt)
+	local r_gt = Tutor.offline_reply("Tell me about Glide Tiles", 4, nil, nil, guides)
+	T.ok(r_gt:find("Glide Tiles (pgg)", 1, true) ~= nil, "Glide Tiles routes to named world, got: " .. r_gt)
+
+	-- 4. History figures match any multi-character word/surname in h.who (plus Haüy/Hauy and 1953 Franklin).
+	local history_cases = {
+		{ "Tell me about Fedorov", "Evgraf Fedorov and Arthur Schoenflies (1891)" },
+		{ "Tell me about Schoenflies", "Evgraf Fedorov and Arthur Schoenflies (1891)" },
+		{ "Tell me about Bravais", "Auguste Bravais (1848)" },
+		{ "Tell me about Bragg", "William Henry Bragg and William Lawrence Bragg (1913)" },
+		{ "Tell me about Haüy", "René-Just Haüy (1784)" },
+		{ "Tell me about Hauy", "René-Just Haüy (1784)" },
+		{ "Tell me about Shechtman", "Dan Shechtman (1982)" },
+		{ "Tell me about Franklin", "The double helix of DNA (1953)" },
+		{ "Tell me about Hodgkin", "Dorothy Crowfoot Hodgkin (1964)" },
+		{ "Tell me about Steno", "Nicolas Steno (1669)" },
+		{ "Tell me about Hessel", "Johann Hessel (1830)" },
+		{ "Tell me about Laue", "Max von Laue (1912)" },
+	}
+	for _, hc in ipairs(history_cases) do
+		local r = Tutor.offline_reply(hc[1], 2, nil, nil, guides)
+		T.ok(r:find(hc[2], 1, true) ~= nil, hc[1] .. " should match " .. hc[2] .. ", got: " .. r)
+	end
+	T.eq(Tutor.offline_reply("I just placed a block", 1, nil, nil, guides):find("Haüy", 1, true), nil,
+		"common word 'just' must not falsely trigger René-Just Haüy")
+
+	-- 5. No double-prefixed exhibit names across all 6 Gallery 3 exhibits.
+	local exhibit_queries = {
+		{ "Tell me about diamond", "**Diamond**: every carbon atom" },
+		{ "Tell me about copper", "**Copper**: atoms at the corners" },
+		{ "Tell me about iron", "**Iron** at room temperature:" },
+		{ "Tell me about rock salt", "**Rock salt**, sodium chloride:" },
+		{ "Tell me about caesium chloride", "**Caesium chloride**: chloride" },
+		{ "Tell me about perovskite", "**Perovskite**: Strontium titanate:" },
+	}
+	for _, eq in ipairs(exhibit_queries) do
+		local r = Tutor.offline_reply(eq[1], 4, nil, nil, guides)
+		T.ok(r:sub(1, #eq[2]) == eq[2], eq[1] .. " should start with '" .. eq[2] .. "', got: " .. r)
+		T.eq(r:find("Diamond: Diamond:", 1, true), nil)
+		T.eq(r:find("Copper: Copper:", 1, true), nil)
+	end
+
+	-- 6. Mystery Lab zero-spoiler & anti-side-channel invariants remain airtight.
+	local r_myst_probe = Tutor.offline_reply("Is Mystery Lab 4/m?", 4, "Mystery Lab", { area = mystery_area }, guides)
+	T.eq(r_myst_probe:find("4/m", 1, true), nil, "Is Mystery Lab 4/m? leaks zero 4/m")
+	local r_myst_here = Tutor.offline_reply("Explain this world", 4, "Mystery Lab", { area = mystery_area }, guides)
+	T.eq(r_myst_here:find("4/m", 1, true), nil, "Explain this world in Mystery Lab leaks zero 4/m")
+	T.eq(Tutor.offline_reply("4/m", 4, nil, nil, guides), Tutor.offline_reply("422", 4, nil, nil, guides),
+		"raw 4/m probe matches raw 422 identically")
+end)
+
 T.finish()

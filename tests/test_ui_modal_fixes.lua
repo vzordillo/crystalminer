@@ -516,14 +516,70 @@ T.run("Support Tab 4 & Persona Chat auto-scroll containers, header portraits, fi
 		env.http_reqs[1].cb({
 			succeeded = true,
 			code = 200,
-			data = "Step through Gallery 1's side doors to visit the campus!",
+			data = "Step through **Gallery 1**'s **side doors** to visit the campus!",
 		})
 
 		T.eq(#env.forms, forms_before, "Tab 1 stays undisturbed when Tab 4 async reply arrives")
 		T.ok(#env.chats > chats_before, "chat notification delivered when Tab 1-3 is open during Tab 4 reply")
 		local note = env.chats[#env.chats].msg
-		T.ok(note:find("Concierge Aura", 1, true) ~= nil and note:find("side doors", 1, true) ~= nil,
-			"chat notification contains Aura attribution and reply text")
+		T.ok(note:find("Concierge Aura", 1, true) ~= nil and note:find("Gallery 1's side doors", 1, true) ~= nil,
+			"chat notification contains Aura attribution and stripped reply text: " .. note)
+		T.eq(note:find("**", 1, true), nil, "Tab 1-3 async chat delivery strips raw **bold** markers")
+	end)
+end)
+
+T.run("Stage 3B regressions: support/scout keyword routing and persona/Prism header & sidebar breathing room", function()
+	-- 1. Support & Scout offline keyword routing: word-boundary "ai" and specific mirror/inversion rules before broad "symmetry".
+	T.eq(rawget(_G, "core"), nil, "pure-Lua load without core global")
+	local SP = assert(loadfile("mods/crystalminer/support.lua"))()
+
+	local r_sup_inv = SP.offline_reply("support", "Explain inversion")
+	T.ok(r_sup_inv:find("inversion centre (-1)", 1, true) ~= nil,
+		"support 'Explain inversion' must return inversion reply, got: " .. r_sup_inv)
+	T.eq(r_sup_inv:find("Connect AI", 1, true), nil,
+		"support 'Explain inversion' must not trigger AI setup via 'ai' in 'explain'")
+	T.ok(SP.offline_reply("support", "How do I connect AI?"):find("Connect AI", 1, true) ~= nil,
+		"support standalone word 'AI' still triggers Connect AI reply")
+
+	local r_sup_mir = SP.offline_reply("support", "What is mirror symmetry?")
+	T.ok(r_sup_mir:find("mirror plane (m)", 1, true) ~= nil,
+		"support 'What is mirror symmetry?' returns mirror reply, got: " .. r_sup_mir)
+	T.eq(r_sup_mir:find("free_lab", 1, true), nil,
+		"support 'What is mirror symmetry?' must not be shadowed by broad symmetry/Free Lab rule")
+
+	local r_sct_mir = SP.offline_reply("scout", "What is mirror symmetry?")
+	T.ok(r_sct_mir:find("mirror plane (m)", 1, true) ~= nil,
+		"scout 'What is mirror symmetry?' returns mirror reply, got: " .. r_sct_mir)
+	T.eq(r_sct_mir:find("Start with Tier 1", 1, true), nil,
+		"scout 'What is mirror symmetry?' must not match 'try' in 'symmetry'")
+	T.eq(r_sct_mir:find("free_lab", 1, true), nil,
+		"scout 'What is mirror symmetry?' must not be shadowed by broad symmetry/Free Lab rule")
+
+	local r_sct_inv = SP.offline_reply("scout", "Explain inversion")
+	T.ok(r_sct_inv:find("inversion centre (-1)", 1, true) ~= nil,
+		"scout 'Explain inversion' returns inversion reply, got: " .. r_sct_inv)
+	T.ok(SP.offline_reply("scout", "Which world should I try?"):find("Start with Tier 1", 1, true) ~= nil,
+		"scout 'Which world should I try?' still routes to Tier 1 recommendation")
+
+	-- 2. Persona header text_w breathing room & Prism sidebar about box h >= 3.80.
+	with_ui_harness({ tier = 2, tutor_on = false }, function(env)
+		for _, pid in ipairs({ "librarian", "scout" }) do
+			T.eq(env.cm.open_persona_chat("alice", pid), true)
+			local fs = env.forms[#env.forms].fs
+			T.ok(fs:find("Offline · Instant", 1, true) ~= nil and fs:find("Offline · Instant Replies", 1, true) == nil,
+				pid .. " uses compact 'Offline · Instant' badge")
+			local hdr_w = tonumber(fs:match("hypertext%[[^;]+;([%d%.]+),[%d%.]+;hdr;"))
+			T.ok(hdr_w ~= nil and hdr_w >= 8.0,
+				pid .. " header text_w >= 8.0 for 1-line subtitle fit (got " .. tostring(hdr_w) .. ")")
+		end
+
+		T.eq(env.cm.open_tutor("alice"), true)
+		local tfs = env.forms[#env.forms].fs
+		local about_h = tonumber(tfs:match("hypertext%[[^;]+;[%d%.]+,([%d%.]+);about;"))
+		T.ok(about_h ~= nil and about_h >= 3.80,
+			"Prism sidebar 'about' hypertext h >= 3.80 (got " .. tostring(about_h) .. ")")
+		T.ok(tfs:find("field[5.35,9.25;9.9,0.85;msg;;]", 1, true) ~= nil,
+			"Prism msg input field geometry preserved")
 	end)
 end)
 

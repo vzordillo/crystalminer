@@ -132,7 +132,8 @@ SP.OFFLINE_RULES = {
 				.. "count copies, check for rotation axes, mirror planes, and an inversion centre, then run /quiz.",
 		},
 		{
-			keys = { "ai", "ollama", "llama", "lm studio", "bridge", "claude", "agy", "antigravity", "codex", "gemini", "api", "tutor", "prism" },
+			keys = { "ollama", "llama", "lm studio", "bridge", "claude", "antigravity", "codex", "gemini", "tutor", "prism" },
+			words = { "ai", "api", "agy" },
 			reply = "crystalminer runs 100% offline by default (crystalminer.tutor_enabled = false). To enable AI, "
 				.. "open the Connect AI tab above for Ollama, LM Studio, llama.cpp, hosted APIs, or tools/ai_bridge.py. "
 				.. "Never paste API keys or tokens into game chat.",
@@ -150,14 +151,16 @@ SP.OFFLINE_RULES = {
 		},
 		{
 			keys = { "campus", "town", "park", "cafe", "library", "observatory", "amphitheatre", "promenade", "maze",
-				"market", "synchrotron", "glasshouse", "mine", "geode", "belltower", "goto", "warp", "teleport" },
+				"market", "synchrotron", "glasshouse", "geode", "belltower", "goto", "warp", "teleport" },
+			words = { "mine" },
 			reply = "Use the Controls & Landmarks tab above or type /goto park, /goto cafe, /goto library, "
 				.. "/goto observatory, /goto amphitheatre, /goto promenade, /goto market, /goto synchrotron, "
 				.. "/goto glasshouse, /goto mine, /goto geodes, /goto belltower, or /goto help_desk. "
 				.. "You can also walk through the west and east doors of Gallery 1!",
 		},
 		{
-			keys = { "fly", "fast", "control", "move", "key", "air", "float", "place" },
+			keys = { "fly", "fast", "control", "move", "key", "float", "place" },
+			words = { "air" },
 			reply = "Walk with W A S D, look with the mouse, press K to fly (J for fast), I for progress, and T or / "
 				.. "to type commands. Inside a floating 3D cube, right-click empty air to place a block 3 steps ahead.",
 		},
@@ -165,11 +168,6 @@ SP.OFFLINE_RULES = {
 			keys = { "book", "lectern", "read" },
 			reply = "There are 14 illustrated crystallography books scattered across museum and campus lecterns. "
 				.. "Right-click any lectern or type /books anywhere to read the full collection offline.",
-		},
-		{
-			keys = { "free lab", "whatsymmetry", "symmetry", "clearlab", "challenge" },
-			reply = "At Tier 4, visit /goto free_lab: set a point group offline with /symmetry 4mm (or -4, 2/m, m-3m), "
-				.. "inspect your build with /whatsymmetry, try /challenge, and reset with /clearlab.",
 		},
 		{
 			keys = { "5-fold", "five", "6-fold", "six", "hexagonal", "impossible" },
@@ -196,6 +194,11 @@ SP.OFFLINE_RULES = {
 			reply = "Crystals combine proper moves (translations and 1-, 2-, 3-, 4-, or 6-fold rotations) with improper "
 				.. "moves (mirrors, inversion, and rotoinversions) to form 32 point groups and 230 space groups. "
 				.. "Ask Prism (/ask) or open /books for a deeper dive!",
+		},
+		{
+			keys = { "free lab", "whatsymmetry", "symmetry", "clearlab", "challenge" },
+			reply = "At Tier 4, visit /goto free_lab: set a point group offline with /symmetry 4mm (or -4, 2/m, m-3m), "
+				.. "inspect your build with /whatsymmetry, try /challenge, and reset with /clearlab.",
 		},
 		{
 			words = { "hi", "hello", "hey", "ciao", "greetings", "howdy" },
@@ -345,15 +348,11 @@ SP.OFFLINE_RULES = {
 				.. "/elements to filter axes/mirrors/centres, and /stereogram on for the textbook projection!",
 		},
 		{
-			keys = { "world", "portal", "tier", "next", "visit", "try", "recommend" },
+			keys = { "world", "portal", "tier", "next", "visit", "recommend" },
+			words = { "try" },
 			reply = "Start with Tier 1 (Mirror Plaza, Twofold Yard, Fourfold Tower, Inversion Core, Translation Hall), "
 				.. "combine operations in Tier 2 (Twin Mirrors, Square Court), go 3D in Tier 3 (Kaleidoscope, -4, -3), "
 				.. "then tackle screws, glides, and tile gardens in Tier 4!",
-		},
-		{
-			keys = { "free lab", "whatsymmetry", "challenge", "symmetry" },
-			reply = "In the Free Lab (/goto free_lab), set any cubic-grid point group with /symmetry <symbol>, test "
-				.. "your build with /whatsymmetry, and run /challenge to chase exact point-group targets.",
 		},
 		{
 			keys = { "exhibit", "room", "atomic", "mpcontribs" },
@@ -366,13 +365,29 @@ SP.OFFLINE_RULES = {
 				.. "pinwheels), and p4g (interlaced mirrors and glides) — 12 of the 17 plane groups fit our square grid!",
 		},
 		{
-			keys = { "mirror", "inversion", "rotation", "rotoinversion", "screw", "glide", "chiral", "lattice", "crystal", "point group", "space group" },
+			keys = { "mirror", "reflect" },
+			reply = "A **mirror plane (m)** reflects every block across a flat sheet and flips left and right handedness! "
+				.. "Head through the Tier 1 portal to Mirror Plaza (or Twin Mirrors in Tier 2) and toggle /step on to watch each copy arrive.",
+		},
+		{
+			keys = { "inversion", "invert" },
+			reply = "An **inversion centre (-1)** sends every block straight through the middle from (x, y, z) to (-x, -y, -z) — "
+				.. "flipping up/down, east/west, and north/south! Fly into Tier 1's Inversion Core to test it.",
+		},
+		{
+			keys = { "rotation", "rotoinversion", "screw", "glide", "chiral", "lattice", "crystal", "point group", "space group" },
 			reply = "Best way to learn any symmetry is to build inside it! Try Tier 1 for single moves (m, 2, 4, -1, P1), "
 				.. "Tier 2 to combine mirrors and axes, Tier 3 for 3D rotoinversions (-4, -3) and m-3m, and Tier 4 for "
 				.. "screws, glides, and tile gardens — toggle /step on to watch each copy arrive!",
 		},
 		{
-			keys = { "map", "mine", "geode", "bragg", "lost", "goto", "compass" },
+			keys = { "free lab", "whatsymmetry", "challenge", "symmetry" },
+			reply = "In the Free Lab (/goto free_lab), set any cubic-grid point group with /symmetry <symbol>, test "
+				.. "your build with /whatsymmetry, and run /challenge to chase exact point-group targets.",
+		},
+		{
+			keys = { "map", "geode", "bragg", "lost", "goto", "compass" },
+			words = { "mine" },
 			reply = "Never lose the trail! Type /map to inspect all 23 worlds, Town & Campus, and the Underground "
 				.. "Crystal Mine (/goto geodes), use /track <place> for a glowing beacon, or open Bragg's Law Lab above!",
 		},
@@ -783,16 +798,17 @@ function cm.persona_formspec(name)
 	local meta = SP.PERSONA_META[st.persona] or SP.PERSONA_META.librarian
 	local online = ai_status_text()
 	local has_act = meta.action and meta.action.label ~= nil
+	local act_w = has_act and math.max(3.90, math.min(5.35, #meta.action.label * 0.165 + 0.56)) or 0
 	local short_loc = meta.title:gsub("%s*%b()", "")
 	local short_badge = online
 		and ("Online · " .. (tutor and tutor.model or "AI"))
-		or "Offline · Instant Replies"
-	local sub_ht = esc(short_loc) .. "  ·  <style color=" .. (online and UI.OK_TEXT or UI.WARN_TEXT) .. ">" .. esc(short_badge) .. "</style>"
+		or "Offline · Instant"
+	local sub_ht = esc(short_loc) .. " · <style color=" .. (online and UI.OK_TEXT or UI.WARN_TEXT) .. ">" .. esc(short_badge) .. "</style>"
 	local fs = {
 		UI.preamble(17.0, 10.8),
 		UI.header(17.0, st.npc_name, sub_ht, {
 			title_color = meta.accent, sub_size = 12, sub_raw = true, close_name = "p_close",
-			reserve_right = has_act and 5.55 or 0, left_pad = 1.62,
+			reserve_right = has_act and (act_w + 0.20) or 0, left_pad = 1.24,
 		}),
 		"box[0.55,0.41;1.04,1.04;" .. UI.WELL .. "]",
 		"image[0.82,0.42;0.50,1.00;" .. core.formspec_escape(meta.portrait or "crystalminer_npc_librarian_front.png") .. "]",
@@ -800,7 +816,8 @@ function cm.persona_formspec(name)
 		UI.style_accent("p_action"),
 	}
 	if has_act then
-		fs[#fs + 1] = "button[9.05,0.55;5.35,0.75;p_action;" .. core.formspec_escape(meta.action.label) .. "]"
+		fs[#fs + 1] = string.format("button[%.2f,0.55;%.2f,0.75;p_action;%s]",
+			14.40 - act_w, act_w, core.formspec_escape(meta.action.label))
 	end
 	fs[#fs + 1] = "box[0.35,1.65;16.30,6.45;" .. UI.WELL .. "]"
 	fs[#fs + 1] = render_chat_scroll("p_m", 0.48, 1.75, 15.65, 6.25, "p_scroll",
@@ -914,8 +931,9 @@ local function dispatch_chat(name, st, persona_id, speaker_name, form_id, redraw
 			if same_open then
 				redraw(name)
 			else
-				core.chat_send_player(name, core.colorize("#5EEAD4", speaker_name .. ": ")
-					.. (cleaned or err or "Could not reach the AI backend."))
+				local chat_text = cleaned and (cleaned:gsub("%*%*(.-)%*%*", "%1"))
+					or err or "Could not reach the AI backend."
+				core.chat_send_player(name, core.colorize("#5EEAD4", speaker_name .. ": ") .. chat_text)
 			end
 		end)
 end

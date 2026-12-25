@@ -1044,6 +1044,47 @@ local function has_any_word(s, list)
 	return false
 end
 
+-- Boundary-aware token check for Hermann-Mauguin symbols & short chemical/lattice codes
+-- so "-4" never matches "Tier 1-4", "-3" never matches "Fd-3m", and "-1" never matches "-18".
+local function has_symbol(s, sym)
+	local pos = 1
+	while true do
+		local i, j = s:find(sym, pos, true)
+		if not i then return false end
+		local before = i > 1 and s:sub(i - 1, i - 1) or ""
+		local after = j < #s and s:sub(j + 1, j + 1) or ""
+		if not before:match("[%w_/%-]") and not after:match("[%w_/%-]") then
+			return true
+		end
+		pos = i + 1
+	end
+end
+
+local function has_any_symbol(s, list)
+	for i = 1, #list do
+		if has_symbol(s, list[i]) then return true end
+	end
+	return false
+end
+
+local function ascii_lower(s)
+	return (tostring(s or "")
+		:gsub("\195\137", "e"):gsub("\195\169", "e")
+		:gsub("\195\156", "u"):gsub("\195\188", "u")
+		:lower())
+end
+
+local HISTORY_STOP = {
+	the = true, ["and"] = true, of = true, von = true, just = true,
+	year = true, double = true, helix = true, tables = true,
+	international = true, crystallography = true,
+}
+
+local HISTORY_EXTRA = {
+	["1935"] = { "international tables" },
+	["1953"] = { "dna", "photo 51", "franklin", "rosalind", "gosling", "watson", "crick" },
+}
+
 local function find_region(live_area, place)
 	if type(live_area) == "table" then
 		local a = type(live_area.area) == "table" and live_area.area or live_area
@@ -1108,9 +1149,23 @@ local function glossary_body(prefix)
 end
 
 local function exhibit_reply(ex)
+	local name = ex.name or ex.id
 	local facts = table.concat(ex.facts or {}, " ")
-	return "**" .. (ex.name or ex.id) .. "**: " .. facts
-		.. " Visit Gallery 3 and punch its gold clue crystal to test your neighbour count!"
+	local body
+	if facts:sub(1, #name):lower() == name:lower() then
+		local rest = facts:sub(#name + 1)
+		local after_colon = rest:match("^%s*:%s*(.*)$")
+		if after_colon then
+			body = "**" .. name .. "**: " .. after_colon
+		elseif rest:match("^[%s,]") then
+			body = "**" .. name .. "**" .. rest
+		else
+			body = "**" .. name .. "**: " .. facts
+		end
+	else
+		body = "**" .. name .. "**: " .. facts
+	end
+	return body .. " Visit Gallery 3 and punch its gold clue crystal to test your neighbour count!"
 end
 
 --- Pure, zero-HTTP offline answer for Prism (/ask) grounded in content.glossary, content.regions,
@@ -1144,7 +1199,35 @@ function T.offline_reply(question, tier, place, live_area, guides_arg)
 			.. "worlds, or type /map, /tour, or /explain anytime."
 	end
 
-	-- 3. Combined / comparative questions (all 15 Tier 0-4 suggestion chips + core concepts).
+	-- 3. Gallery 3 crystal exhibits (before generic symbol/concept matchers so Fd-3m, diamond,
+	-- copper, etc. are never shadowed by "-3" or generic symmetry keywords).
+	local ex_lookup = {
+		{ subs = { "copper" }, syms = { "fcc" }, id = "copper" },
+		{ syms = { "iron", "bcc" }, id = "iron" },
+		{ subs = { "rock salt", "halite" }, syms = { "nacl", "salt" }, id = "rocksalt" },
+		{ subs = { "caesium", "cesium" }, syms = { "cscl" }, id = "cscl" },
+		{ subs = { "perovskite", "titanium", "strontium" }, syms = { "srtio3" }, id = "perovskite" },
+		{ subs = { "diamond" }, syms = { "fd-3m" }, id = "diamond" },
+	}
+	for _, spec in ipairs(ex_lookup) do
+		if (spec.subs and has_any_sub(q, spec.subs)) or (spec.syms and has_any_symbol(q, spec.syms)) then
+			for _, ex in ipairs((content.museum and content.museum.exhibits) or {}) do
+				if ex.id == spec.id then return exhibit_reply(ex) end
+			end
+		end
+	end
+
+	-- 4. Named symmetry world lookup (before generic "mirror"/"glide" rules so Twin Mirrors,
+	-- Mirror Tiles, Glide Tiles, etc. route to their own world guide; skips hidden worlds).
+	for _, a in ipairs(content.regions or {}) do
+		if not a.hidden and a.id ~= "mystery_lab" then
+			if q:find(a.name:lower(), 1, true) or q:find(a.id:gsub("_", " "), 1, true) then
+				return explain_region_offline(a, t, gmap)
+			end
+		end
+	end
+
+	-- 5. Combined / comparative questions (all 15 Tier 0-4 suggestion chips + core concepts).
 	if has_any_sub(q, { "mirror", "reflect" }) and has_any_sub(q, { "inversion", "invert" }) then
 		return "A **mirror plane (m)** reflects across a flat sheet, flipping left and right across that plane. "
 			.. "An **inversion centre (-1)** sends every point (x, y, z) straight through one centre point to "
@@ -1160,25 +1243,25 @@ function T.offline_reply(question, tier, place, live_area, guides_arg)
 	end
 
 	if (has_any_sub(q, { "mirror" }) and has_any_sub(q, { "combin", "two", "three", "together", "meet" }))
-		or has_any_sub(q, { "mm2", "mmm" }) then
+		or has_any_symbol(q, { "mm2", "mmm" }) then
 		return "When two **mirror planes** meet at an angle, combining them creates a rotation by **twice** that angle! "
 			.. "Two mirrors at 90 degrees create a 2-fold axis (**mm2**, Twin Mirrors), and three perpendicular "
 			.. "mirrors create **mmm** (Orthorhombic Cube) with three 2-fold axes and an inversion centre."
 	end
 
-	if has_any_sub(q, { "2/m", "two over m", "monoclinic" }) then
+	if has_any_symbol(q, { "2/m" }) or has_any_sub(q, { "two over m", "monoclinic" }) then
 		return "**2/m** (say 'two over m') means a **2-fold rotation axis** with a **mirror plane** perpendicular to it "
 			.. "('/' means perpendicular). Put those two together and an **inversion centre (-1)** appears for free "
 			.. "where the axis meets the mirror — fly into Monoclinic Cube to see all 4 copies!"
 	end
 
-	if has_any_sub(q, { "48", "m-3m", "kaleidoscope" }) then
+	if has_any_symbol(q, { "48", "m-3m" }) then
 		return "**Why 48 copies in m-3m?** A cube has **24** proper rotations that map it onto itself, and combining "
 			.. "every one of those with inversion (or mirrors) doubles the count to **48 operations** — the highest "
 			.. "point symmetry a crystal can have! Copper, iron, and rock salt share m-3m; try placing one block in Kaleidoscope."
 	end
 
-	if has_any_sub(q, { "fivefold", "5-fold", "five-fold", "pentagon", "restriction", "quasicrystal", "shechtman", "sixfold", "6-fold", "impossible" }) then
+	if has_any_sub(q, { "fivefold", "5-fold", "five-fold", "pentagon", "restriction", "quasicrystal", "sixfold", "6-fold", "impossible" }) then
 		local gl = glossary_body("Crystallographic restriction:")
 			or "a periodic lattice can only have 1-, 2-, 3-, 4- or 6-fold rotation axes."
 		return "**Why no fivefold axis?** By the crystallographic restriction, " .. gl .. " Regular pentagons leave gaps "
@@ -1186,7 +1269,7 @@ function T.offline_reply(question, tier, place, live_area, guides_arg)
 			.. "Dan Shechtman's **quasicrystals** sneak past the ban by being ordered without repeating periodically! Visit Impossible Room."
 	end
 
-	if has_any_sub(q, { "rotoinversion", "bar four", "bar three", "-4", "-3" }) then
+	if has_any_sub(q, { "rotoinversion", "bar four", "bar three", "bar six" }) or has_any_symbol(q, { "-4", "-3", "-6" }) then
 		local gl = glossary_body("Rotoinversion:")
 			or "a rotation followed by an inversion, written -n (-1, -3, -4, -6)."
 		return "**Rotoinversion**: " .. gl .. " In **-4** (Rotoinversion Room), turning 90 degrees and inverting "
@@ -1194,7 +1277,7 @@ function T.offline_reply(question, tier, place, live_area, guides_arg)
 			.. "both a 3-fold axis and -1! Try /step inside either room."
 	end
 
-	if has_any_sub(q, { "screw", "2_1", "4_1", "spiral" }) then
+	if has_any_sub(q, { "screw", "spiral" }) or has_any_symbol(q, { "2_1", "4_1", "4_3", "3_1", "3_2" }) then
 		local gl = glossary_body("Screw axis:")
 			or "rotate, then translate along the axis by a fraction of a cell."
 		return "**Screw axis**: " .. gl .. " Because it shifts along a repeating lattice, screw axes only appear in "
@@ -1202,13 +1285,13 @@ function T.offline_reply(question, tier, place, live_area, guides_arg)
 			.. "helices in quartz!"
 	end
 
-	if has_any_sub(q, { "space group", "230", "231" }) then
+	if has_any_sub(q, { "space group" }) or has_any_symbol(q, { "230", "231", "fm-3m", "im-3m", "pm-3m" }) then
 		return "A **space group** is the full 3D symmetry recipe of a crystal: it combines a **Bravais lattice** with "
 			.. "point operations, screw axes, and glide planes. There are exactly **230** space groups (telling apart "
 			.. "copper Fm-3m, iron Im-3m, and caesium chloride Pm-3m even though all share point group m-3m) — explore Gallery 3!"
 	end
 
-	if has_any_sub(q, { "point group", "crystal class", "32 " }) then
+	if has_any_sub(q, { "point group", "crystal class" }) or has_any_symbol(q, { "32" }) then
 		local gl = glossary_body("Point group:")
 			or "the set of all symmetry operations of an object that leave one point fixed."
 		return "**Point group**: " .. gl .. " Crystals have exactly **32** crystallographic point groups, and **25** "
@@ -1221,7 +1304,7 @@ function T.offline_reply(question, tier, place, live_area, guides_arg)
 			.. "handedness the same! Try building a propeller blade in Twofold Yard."
 	end
 
-	if has_any_sub(q, { "inversion", "invert", "bar one", "-1" }) then
+	if has_any_sub(q, { "inversion", "invert", "bar one" }) or has_any_symbol(q, { "-1" }) then
 		local gl = glossary_body("Inversion centre:")
 			or "written -1 (say 'bar one'). Sends (x, y, z) to (-x, -y, -z)."
 		return "**Inversion (-1)**: " .. gl .. " Up becomes down, east becomes west, and north becomes south — and like "
@@ -1235,7 +1318,7 @@ function T.offline_reply(question, tier, place, live_area, guides_arg)
 			.. gl .. " Visit Translation Hall to see one build echo across 27 unit cells!"
 	end
 
-	if has_any_sub(q, { "lattice", "bravais" }) then
+	if has_any_sub(q, { "lattice" }) then
 		local gl = glossary_body("Lattice:")
 			or "an infinite array of points, each with identical surroundings."
 		return "**Lattice**: " .. gl .. " In 3D there are exactly **14 Bravais lattices**. Step into Translation Hall "
@@ -1259,18 +1342,18 @@ function T.offline_reply(question, tier, place, live_area, guides_arg)
 	if has_any_sub(q, { "chiral", "handed", "left hand", "right hand", "enantiomorph" }) then
 		local gl = glossary_body("Chiral:")
 			or "a shape that cannot be moved to match its own mirror image, like a hand."
-		return "**Chirality**: a chiral shape is " .. gl .. " Build a lopsided L-shape at the Workshop Try-it Pad and "
-			.. "punch lever M or I to see an opposite-handed twin!"
+		return "**Chirality**: a chiral shape is " .. gl .. " Build a 3D corner with three unequal arms (pointing east, "
+			.. "north, and up) at the Workshop Try-it Pad and punch lever M or I to see an opposite-handed twin!"
 	end
 
-	if has_any_sub(q, { "plane group", "wallpaper", "tiling", "tile garden", "pmm", "pgg", "p4g" }) then
+	if has_any_sub(q, { "plane group", "wallpaper", "tiling", "tile garden" }) or has_any_symbol(q, { "pmm", "pgg", "p4g", "p4" }) then
 		local gl = glossary_body("Plane group:")
 			or "the symmetry of a repeating pattern on a flat surface; 12 of the 17 fit a square grid."
 		return "**Plane groups**: " .. gl .. " Explore Tier 4's four Tile Gardens (Mirror Tiles pmm, Glide Tiles pgg, "
 			.. "Pinwheel Tiles p4, and Weave Tiles p4g)!"
 	end
 
-	if has_any_sub(q, { "fourfold", "4-fold", "four-fold", "4mm" }) then
+	if has_any_sub(q, { "fourfold", "4-fold", "four-fold" }) or has_any_symbol(q, { "4mm" }) then
 		return "A **4-fold axis (4)** turns copies by **90 degrees** (four quarter turns make a full circle — visit "
 			.. "Fourfold Tower). Add mirrors through the axis and you get **4mm** (Square Court), with 8 copies!"
 	end
@@ -1287,38 +1370,30 @@ function T.offline_reply(question, tier, place, live_area, guides_arg)
 			.. "and **-n** is rotoinversion. Open /books and read Hermann-Mauguin Without Tears for a pocket guide!"
 	end
 
-	-- 4. Gallery 3 crystal exhibits (grounded in content.museum.exhibits).
-	local ex_lookup = {
-		{ keys = { "copper", "fcc" }, id = "copper" },
-		{ keys = { "iron", "bcc" }, id = "iron" },
-		{ keys = { "rock salt", "nacl", "halite", "salt" }, id = "rocksalt" },
-		{ keys = { "caesium", "cesium", "cscl" }, id = "cscl" },
-		{ keys = { "perovskite", "srtio3", "titanium" }, id = "perovskite" },
-		{ keys = { "diamond", "fd-3m" }, id = "diamond" },
-	}
-	for _, spec in ipairs(ex_lookup) do
-		if has_any_sub(q, spec.keys) then
-			for _, ex in ipairs((content.museum and content.museum.exhibits) or {}) do
-				if ex.id == spec.id then return exhibit_reply(ex) end
-			end
-		end
-	end
-
-	-- 5. Named symmetry world lookup (grounded in content.regions + guides, skipping hidden worlds).
-	for _, a in ipairs(content.regions or {}) do
-		if not a.hidden and a.id ~= "mystery_lab" then
-			if q:find(a.name:lower(), 1, true) or q:find(a.id:gsub("_", " "), 1, true) then
-				return explain_region_offline(a, t, gmap)
-			end
-		end
-	end
-
-	-- 6. History figures (grounded in content.lobby.history).
+	-- 6. History figures (grounded in content.lobby.history): matches ANY multi-character
+	-- word/surname in h.who (with diacritic normalization for Haüy/Hauy) plus 1953 DNA figures.
+	local q_ascii = ascii_lower(q)
 	for _, h in ipairs((content.lobby and content.lobby.history) or {}) do
-		local who_low = h.who:lower()
-		local last = who_low:match("(%S+)$") or who_low
-		if q:find(who_low, 1, true) or (#last >= 4 and q:find(last, 1, true))
-			or (who_low:find("ha", 1, true) and q:find("hauy", 1, true)) then
+		local who_ascii = ascii_lower(h.who)
+		local matched = q_ascii:find(who_ascii, 1, true) ~= nil
+		if not matched then
+			for w in who_ascii:gmatch("[a-z]+") do
+				if #w >= 4 and not HISTORY_STOP[w] and q_ascii:find("%f[%a]" .. w .. "%f[%A]") then
+					matched = true
+					break
+				end
+			end
+		end
+		if not matched and HISTORY_EXTRA[h.year] then
+			for _, alias in ipairs(HISTORY_EXTRA[h.year]) do
+				if alias:find(" ", 1, true) then
+					if q_ascii:find(alias, 1, true) then matched = true; break end
+				elseif q_ascii:find("%f[%a]" .. alias .. "%f[%A]") then
+					matched = true; break
+				end
+			end
+		end
+		if matched then
 			return "**" .. h.who .. " (" .. h.year .. ")**: " .. h.text
 				.. " Walk along Gallery 2's timeline to see the full display!"
 		end
@@ -1327,7 +1402,8 @@ function T.offline_reply(question, tier, place, live_area, guides_arg)
 	-- 7. Controls, navigation, tiers, commands, and AI setup.
 	if has_any_sub(q, { "control", "fly", "fast", "walk", "move", "key", "command", "guide", "map", "minimap",
 		"track", "goto", "warp", "teleport", "lost", "support", "help desk", "tier", "unlock", "quiz",
-		"step", "byhand", "whatsymmetry", "stereogram", "book", "tour", "ollama", "connect" }) then
+		"step", "byhand", "whatsymmetry", "stereogram", "book", "tour", "ollama", "connect", "geode" })
+		or has_any_word(q, { "depth", "mine" }) then
 		return "**Quick controls & commands**: walk with **W A S D**, press **K** to fly, **J** for fast, **V** for "
 			.. "minimap, and **I** for your progress board. Type **/quiz** to unlock tiers, **/map** for clickable "
 			.. "travel, **/explain** for where you are, **/books** for 14 field guides, or open **Help Desk (/support)**!"

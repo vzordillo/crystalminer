@@ -239,4 +239,51 @@ T.run("R2-17: offline tutor notice, .env.example, and tutorials match current do
 		"learners.md describes the below-minimap Navigation & Compass bar")
 end)
 
+T.run("Stage 3B regressions: 3D non-planar chirality hint and honest pseudonymous assessment wording", function()
+	-- 1. Planar L-shapes have point group m (3D-achiral); 3D corner with 3 unequal arms has point group 1 (chiral).
+	local function to_nodes(list)
+		local out = {}
+		for _, p in ipairs(list) do out[(2 * p[1] + 1) .. "," .. (2 * p[2] + 1) .. "," .. (2 * p[3] + 1)] = "red" end
+		return out
+	end
+	local planar_l = to_nodes({ { 0, 0, 0 }, { 1, 0, 0 }, { 2, 0, 0 }, { 3, 0, 0 }, { 0, 1, 0 } })
+	local corner_3d = to_nodes({ { 0, 0, 0 }, { 1, 0, 0 }, { 2, 0, 0 }, { 3, 0, 0 }, { 0, 1, 0 }, { 0, 2, 0 }, { 0, 0, 1 } })
+	local _, pg_l = S.detect(planar_l)
+	local _, pg_3d = S.detect(corner_3d)
+	T.eq(pg_l.symbol, "m", "planar L-shape is 3D-achiral (point group m)")
+	T.eq(pg_3d.symbol, "1", "non-planar 3D corner with unequal arms is strictly chiral (point group 1)")
+
+	-- inversion_core.1.1 hint recommends a non-planar 3D corner with three unequal arms; zero quiz hints claim L-shape is chiral.
+	local inv_q = L.question(content, "inversion_core.1.1")
+	T.ok(inv_q ~= nil and inv_q.hint:find("3D corner", 1, true) ~= nil
+		and inv_q.hint:find("three unequal arms", 1, true) ~= nil,
+		"inversion_core.1.1 hint recommends a 3D corner with three unequal arms: " .. tostring(inv_q and inv_q.hint))
+	for t = 0, L.max_tier(content) do
+		for _, q in ipairs(L.questions_for_tier(content, t)) do
+			T.eq(q.hint:find("L-shape", 1, true), nil, q.id .. " hint must not claim a planar L-shape is 3D-chiral")
+		end
+	end
+
+	-- 2. Honest pseudonymous assessment wording in content.lua and learning.lua (matching docs/reference/assessment.md).
+	local intro_all = table.concat(content.assessment.intro, " ") .. " " .. table.concat(content.assessment.post_intro, " ")
+	T.eq(intro_all:lower():find("anonym", 1, true), nil,
+		"content.lua assessment intro/post_intro must not claim unconditional anonymity")
+	T.eq(intro_all:lower():find("saved without your name", 1, true), nil,
+		"content.lua must not claim answers are saved without player name in mod_storage")
+	T.ok(content.assessment.intro[#content.assessment.intro]:find("exported under a random ID without your name", 1, true) ~= nil,
+		"content.lua pre-test intro states answers are exported under a random ID without name")
+	T.ok(content.assessment.post_intro[#content.assessment.post_intro]:find("exported under a random ID without your name", 1, true) ~= nil,
+		"content.lua post-test intro states answers are exported under a random ID without name")
+
+	local learning_src = read_text_file("mods/crystalminer/learning.lua")
+	T.eq(learning_src:find("anonymous and saved without your name", 1, true), nil,
+		"learning.lua must not claim answers are anonymous and saved without player name")
+	T.eq(learning_src:find("Anonymous · saved without your name", 1, true), nil,
+		"learning.lua header must not claim Anonymous · saved without your name")
+	T.ok(learning_src:find("Pseudonymous · exported without your name", 1, true) ~= nil,
+		"learning.lua header states Pseudonymous · exported without your name")
+	T.ok(learning_src:find("exported under a random ID without your name", 1, true) ~= nil,
+		"learning.lua intro lines state answers are exported under a random ID without name")
+end)
+
 T.finish()

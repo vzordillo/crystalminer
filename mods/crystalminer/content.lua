@@ -55,11 +55,11 @@ return {
 			"Before you explore, try 11 quick warm-up questions to see what feels familiar already.",
 			"This isn't a graded exam, and nobody expects you to know the terms yet — the museum and symmetry worlds will teach every idea hands-on.",
 			"Whenever you aren't sure, pick 'I don't know yet' rather than guessing. You'll see these same questions again at the end so you can celebrate how much you learned.",
-			"Your answers are saved anonymously without your name.",
+			"Your answers are exported under a random ID without your name.",
 		},
 		post_intro = {
 			"Congratulations on reaching the top tier! Here are the 11 warm-up questions from the beginning for one last look.",
-			"Give them your best shot now and see how far your symmetry instincts have come. Your answers are saved anonymously without your name.",
+			"Give them your best shot now and see how far your symmetry instincts have come. Your answers are exported under a random ID without your name.",
 		},
 		-- Plain wording for first-time players: each item explains its key word without giving the
 		-- answer away. The ids, options and answers are those of the earlier wording.
@@ -673,7 +673,7 @@ return {
 					},
 					{
 						q = "Does inversion turn a left hand into a right hand?",
-						hint = "Build an asymmetric L-shape near a corner and check whether you could rotate it to match its inverted copy.",
+						hint = "Build a 3D corner with three unequal arms (pointing east, north, and up) away from the centre, and check whether any pure rotation could match its inverted copy.",
 						options = { "Yes", "No" },
 						answer = 0,
 						why = "Yes. Like a mirror, inversion is an improper operation and reverses handedness.",
