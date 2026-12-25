@@ -40,6 +40,8 @@ export class Museum {
     this.exhibitShown = new Map();   // exhibit room id -> the structure on show (baked or live)
     this.exhibitBefore = new Map();  // exhibit room id -> the fingerprint of what it showed before the current load
     this.fallbackIndex = new Map();  // exhibit room id -> the baked structure it fell back to last (1 to 3, as the game counts)
+    this.voxels = null;
+    this.active = false;
     this.restore();
     this.built = false;
   }
@@ -103,11 +105,17 @@ export class Museum {
   // The collision and pointing map for voxels.js: every block, with its shape.
   fill(voxels) {
     this.voxels = voxels;
+    this.active = true;
     for (const [x, y, z, name, p2] of this.blocks) voxels.setStatic(x, y, z, this.where.get(key(x, y, z)) || name, p2);
     for (const r of this.dump.exhibit_rooms || []) {
       if (r.voxels) for (const [x, y, z, kind] of r.voxels) voxels.setStatic(x, y, z, kind, 0);
     }
     voxels.shape = (name, p2) => this.shape(name, p2);
+  }
+
+  leave() {
+    this.active = false;
+    this.voxels = null;
   }
 
   // null: nothing to bump into; "full": a whole block; else boxes relative to the block's centre.
@@ -404,8 +412,9 @@ export class Museum {
       });
       room.model = null;
     }
-    if (this.voxels && room.voxels) {
-      for (const [x, y, z] of room.voxels) this.voxels.remove(x, y, z);
+    const activeVoxels = this.active && this.voxels ? this.voxels : null;
+    if (activeVoxels && room.voxels) {
+      for (const [x, y, z] of room.voxels) activeVoxels.remove(x, y, z);
     }
     const g = new THREE.Group();
     const origin = [room.min[0] + 9, 2, room.min[2] + 10];
@@ -452,11 +461,11 @@ export class Museum {
       colliders.push([wx, wy, wz, CM + "atom_" + el]);
     });
     room.voxels = colliders;
-    if (this.voxels) {
-      for (const [x, y, z, kind] of colliders) this.voxels.setStatic(x, y, z, kind, 0);
+    if (activeVoxels) {
+      for (const [x, y, z, kind] of colliders) activeVoxels.setStatic(x, y, z, kind, 0);
     }
     g.add(atoms);
-    g.add(markers(s.dots.map(([x, y, z, colour, kind, size]) => [origin[0] + x, origin[1] + y, origin[2] + z, colour, kind, size])));
+    g.add(markers(s.dots.map(([x, y, z, colour, kind, size, symbol]) => [origin[0] + x, origin[1] + y, origin[2] + z, colour, kind, size, symbol])));
     // The information panel on the far wall.
     const plaqueX = origin[0] + Math.floor((fx - 1) / 2);
     g.add(signMesh({ pos: [plaqueX, 5, room.min[2] + room.size[2] - 1 - 0.52], dir: "s", texture: s.plaque.texture || signTexture(this.data.museum.lettering, "panel", s.plaque.text).texture }));

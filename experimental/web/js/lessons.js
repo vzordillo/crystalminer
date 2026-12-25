@@ -22,7 +22,7 @@ export class Lessons {
   }
 
   reset() {
-    this.progress = Object.assign(this.load(), { tier: 0, answered: {}, predicted: {}, guided: {}, discoveries: {}, challenge: 0, review: {} });
+    this.progress = Object.assign(this.load(), { tier: 0, answered: {}, predicted: {}, guided: {}, discoveries: {}, challenge: 0, review: {}, freeSymbol: "1" });
     this.save();
   }
 

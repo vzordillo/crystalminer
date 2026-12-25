@@ -22,21 +22,158 @@ function ground(size = 400) {
   return m;
 }
 
-// Symmetry markers as points: 2-fold axes yellow, 3-fold green, 4-fold red, -4 purple, mirror planes light blue, centres white, unit cells orange (elements.lua, International Tables colours).
-export function markers(dots) {
-  const pos = new Float32Array(dots.length * 3), col = new Float32Array(dots.length * 3);
+// Symmetry markers as points and ITA symbol badges: 2-fold axes yellow, 3 / -3 green, 4-fold red, -4 purple, mirror planes light blue, centres white, unit cells orange (elements.lua, International Tables colours & shapes).
+const SYM_BADGES = new Set(["2", "3", "-3", "4", "-4", "6", "-6"]);
+const MARKER_SCALE = 0.15;
+
+function regularPolygonPath(ctx, cx, cy, r, sides, startAngle = -Math.PI / 2) {
+  for (let i = 0; i < sides; i++) {
+    const a = startAngle + (i * 2 * Math.PI) / sides;
+    const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
+
+function lensPath(ctx, cx, cy, rx, ry) {
+  ctx.moveTo(cx - rx, cy);
+  ctx.quadraticCurveTo(cx, cy - ry * 1.65, cx + rx, cy);
+  ctx.quadraticCurveTo(cx, cy + ry * 1.65, cx - rx, cy);
+  ctx.closePath();
+}
+
+// Draws a 64x64 white-on-transparent International Tables badge (tinted per vertex by d[3]) matching crystalminer_sym_*.png and crystalminer_centre.png.
+export function markerBadgeTexture(badge) {
+  if (!badge) return null;
+  const c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 64;
+  c._badge = badge;
+  const ctx = c.getContext("2d");
+  if (ctx && typeof ctx.beginPath === "function") {
+    ctx.clearRect(0, 0, 64, 64);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.strokeStyle = "#FFFFFF";
+    if (badge === "centre") {
+      // Wide translucent outer disc + crisp outer ring + bright inner core so size=4 (-1) visibly surrounds overlapping axes.
+      ctx.globalAlpha = 0.42;
+      ctx.beginPath();
+      ctx.arc(32, 32, 27, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(32, 32, 26, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(32, 32, 12, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (badge === "2") {
+      ctx.beginPath();
+      lensPath(ctx, 32, 32, 26, 13);
+      ctx.fill();
+    } else if (badge === "3") {
+      ctx.beginPath();
+      regularPolygonPath(ctx, 32, 36, 26, 3);
+      ctx.fill();
+    } else if (badge === "-3") {
+      // Equilateral triangle with an open circular hole in the middle (ITA bar-3).
+      ctx.beginPath();
+      regularPolygonPath(ctx, 32, 36, 26, 3);
+      ctx.moveTo(32 + 9.5, 36);
+      ctx.arc(32, 36, 9.5, 0, Math.PI * 2, true);
+      ctx.fill("evenodd");
+    } else if (badge === "4") {
+      ctx.fillRect(10, 10, 44, 44);
+    } else if (badge === "-4") {
+      // Hollow square frame enclosing a 2-fold lens (ITA bar-4).
+      ctx.lineWidth = 6;
+      ctx.strokeRect(9, 9, 46, 46);
+      ctx.beginPath();
+      lensPath(ctx, 32, 32, 16, 8);
+      ctx.fill();
+    } else if (badge === "6") {
+      ctx.beginPath();
+      regularPolygonPath(ctx, 32, 32, 26, 6);
+      ctx.fill();
+    } else if (badge === "-6") {
+      // Hollow hexagon frame enclosing a solid 3-fold triangle (ITA bar-6).
+      ctx.lineWidth = 5.5;
+      ctx.beginPath();
+      regularPolygonPath(ctx, 32, 32, 26, 6);
+      ctx.stroke();
+      ctx.beginPath();
+      regularPolygonPath(ctx, 32, 34, 14, 3);
+      ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function markers(dots, filter = null) {
+  const group = new THREE.Group();
+  const list = Array.isArray(dots) ? dots : [];
+  const buckets = new Map();
+  const kinds = new Set();
+  for (const d of list) {
+    if (!Array.isArray(d) || d.length < 4) continue;
+    const kind = typeof d[4] === "string" && d[4] ? d[4] : "dots";
+    kinds.add(kind);
+    const rawSize = Number(d[5]) > 0 ? Number(d[5]) : 1.5;
+    const symbol = typeof d[6] === "string" ? d[6] : "";
+    const badge = kind === "centres" ? "centre" : (SYM_BADGES.has(symbol) ? symbol : "");
+    const bKey = kind + "|" + rawSize + "|" + badge + "|" + symbol;
+    if (!buckets.has(bKey)) buckets.set(bKey, { kind, rawSize, symbol, badge, items: [] });
+    buckets.get(bKey).items.push(d);
+  }
   const c = new THREE.Color();
-  dots.forEach((d, i) => {
-    pos.set([d[0], d[1], -d[2]], i * 3);
-    c.set(d[3]).convertSRGBToLinear();
-    col.set([c.r, c.g, c.b], i * 3);
-  });
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  g.setAttribute("color", new THREE.BufferAttribute(col, 3));
-  const p = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.22, vertexColors: true, sizeAttenuation: true, depthWrite: false }));
-  p.renderOrder = 2;
-  return p;
+  for (const b of buckets.values()) {
+    const n = b.items.length;
+    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    b.items.forEach((d, i) => {
+      pos.set([d[0], d[1], -d[2]], i * 3);
+      c.set(d[3]).convertSRGBToLinear();
+      col.set([c.r, c.g, c.b], i * 3);
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    const tex = markerBadgeTexture(b.badge);
+    const worldSize = Number((b.rawSize * MARKER_SCALE).toFixed(4));
+    const mat = new THREE.PointsMaterial({
+      size: worldSize,
+      map: tex || null,
+      transparent: Boolean(tex),
+      alphaTest: tex ? 0.2 : 0,
+      vertexColors: true,
+      sizeAttenuation: true,
+      depthWrite: false,
+    });
+    const p = new THREE.Points(g, mat);
+    p.renderOrder = b.kind === "axes" ? 3 : 2;
+    p.visible = !filter || filter === "all" || b.kind === filter;
+    p.userData = {
+      kind: b.kind,
+      rawSize: b.rawSize,
+      worldSize,
+      symbol: b.symbol,
+      badge: b.badge,
+      count: n,
+      ownedMap: Boolean(tex),
+    };
+    group.add(p);
+  }
+  group.userData = { kind: "markers", filter: filter || "all", kinds: [...kinds], total: list.length };
+  group.setKindFilter = (nextFilter = null) => {
+    const f = !nextFilter || nextFilter === "all" ? null : nextFilter;
+    group.userData.filter = f || "all";
+    for (const child of group.children) {
+      child.visible = !f || (child.userData && child.userData.kind === f);
+    }
+  };
+  return group;
 }
 
 function frameEdges(voxels, x0, x1, y0, y1, z0, z1) {

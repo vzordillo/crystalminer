@@ -375,10 +375,15 @@ run("all 14 museum books export cleanly with lectern book_id parity and zero Mys
 });
 
 run("web Support/Persona UX has zero innerHTML, zero 4/m leaks, valid 7 campus + 7 town waypoints, and 31 surface NPCs", () => {
-  for (const jsFile of ["ui.js", "main.js", "museum.js"]) {
+  for (const jsFile of ["ui.js", "main.js", "museum.js", "worlds.js", "chat.js", "lessons.js", "pad.js"]) {
     const src = readFileSync(WEB + "/js/" + jsFile, "utf8");
     eq(src.includes("innerHTML"), false, jsFile + " must never use innerHTML");
     eq(src.toLowerCase().includes("4/m"), false, jsFile + " must never leak 4/m");
+  }
+  for (const assetFile of ["index.html", "css/style.css"]) {
+    const src = readFileSync(WEB + "/" + assetFile, "utf8");
+    eq(src.includes("innerHTML"), false, assetFile + " must never use innerHTML");
+    eq(src.toLowerCase().includes("4/m"), false, assetFile + " must never leak 4/m");
   }
   const wpIds = ["park", "cafe", "library", "observatory", "amphitheatre", "promenade", "help_desk"];
   const wps = museum.campus_waypoints || {};
@@ -1002,6 +1007,51 @@ if (PHP_BIN) {
       rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  run("[R2-PHP-1] chat.php rejects empty trimmed model (falling back to provider default), blocks control chars, and retains web addendum on small-context retry", () => {
+    const apiChat = resolve(WEB + "/api/chat.php");
+    const chatSrc = readFileSync(apiChat, "utf8");
+    const providersBlock = chatSrc.match(/const PROVIDERS = \[[\s\S]*?\n\];/);
+    const addendumBlock = chatSrc.match(/const WEB_PROMPT_ADDENDUM = "[^\n]*";/);
+    const buildFnBlock = chatSrc.match(/function build_web_prompt[\s\S]*?\n\}/);
+    const resolveFnBlock = chatSrc.match(/function resolve\(array \$config\): array \{[\s\S]*?\n\}/);
+    eq(!!(providersBlock && addendumBlock && buildFnBlock && resolveFnBlock), true, "chat.php defines PROVIDERS, WEB_PROMPT_ADDENDUM, build_web_prompt, and resolve");
+
+    const phpOut = JSON.parse(runPhp(`
+      function setting(array $c, string $k): string { return (string) ($c[$k] ?? ''); }
+      ${providersBlock[0]}
+      ${addendumBlock[0]}
+      ${buildFnBlock[0]}
+      ${resolveFnBlock[0]}
+      $longBase = str_repeat('A', 22000);
+      echo json_encode([
+        'deepseek_spaces' => resolve(['model' => 'deepseek/   ', 'api_key' => 'sk-ds', 'base_url' => '']),
+        'deepseek_empty' => resolve(['model' => 'deepseek/', 'api_key' => 'sk-ds', 'base_url' => '']),
+        'anthropic_spaces' => resolve(['model' => 'anthropic/   ', 'api_key' => 'sk-ant', 'base_url' => '']),
+        'llamacpp_spaces' => resolve(['model' => 'llamacpp/   ', 'api_key' => '', 'base_url' => '']),
+        'openai_spaces' => resolve(['model' => 'openai/   ', 'api_key' => 'sk-oai', 'base_url' => '']),
+        'ctrl_model' => resolve(['model' => "openai/gpt-4o\\x01mini", 'api_key' => 'sk-oai', 'base_url' => '']),
+        'ctrl_key' => resolve(['model' => 'openai/gpt-4o', 'api_key' => "sk-oai\\r\\nX-Injected: 1", 'base_url' => '']),
+        'ctrl_anth_key' => resolve(['model' => 'anthropic/claude-opus-5-5', 'api_key' => "sk-ant\\r\\nX-Injected: 1", 'base_url' => '']),
+        'full_prompt' => build_web_prompt('BASE_PROMPT'),
+        'retry_prompt' => build_web_prompt($longBase, 8000),
+      ]);
+    `).stdout);
+
+    eq(phpOut.deepseek_spaces.model, "deepseek-flash", "deepseek/   falls back to provider default deepseek-flash");
+    eq(phpOut.deepseek_empty.model, "deepseek-flash", "deepseek/ falls back to provider default deepseek-flash");
+    eq(phpOut.anthropic_spaces.model, "claude-opus-5-5", "anthropic/   falls back to provider default claude-opus-5-5");
+    eq(phpOut.llamacpp_spaces.model, "local", "llamacpp/   falls back to provider default local");
+    eq(!!phpOut.openai_spaces.error, true, "openai/   without provider default model is rejected cleanly");
+    eq(!!phpOut.ctrl_model.error, true, "control char in model rejected");
+    eq(!!phpOut.ctrl_key.error, true, "CRLF control chars in OpenAI API key rejected");
+    eq(!!phpOut.ctrl_anth_key.error, true, "control char in Anthropic API key rejected");
+
+    eq(phpOut.full_prompt.startsWith("BASE_PROMPT") && phpOut.full_prompt.includes("THIS IS THE WEB VERSION"), true, "full prompt appends web rules");
+    eq(phpOut.retry_prompt.startsWith("A".repeat(8000)) && phpOut.retry_prompt[8000] !== "A", true, "small-context retry truncates ONLY base prompt to 8000 chars");
+    eq(phpOut.retry_prompt.includes("THIS IS THE WEB VERSION") && phpOut.retry_prompt.includes("/step") && phpOut.retry_prompt.includes("never suggest them"),
+      true, "small-context retry ALWAYS retains THIS IS THE WEB VERSION addendum so /step and /quiz are never suggested");
+  });
 } else {
   skip("PHP API syntax and security suite", "php CLI not found on PATH");
 }
@@ -1179,8 +1229,21 @@ class FakeDomNode {
   getContext() {
     const self = this;
     return {
+      globalAlpha: 1,
+      lineWidth: 1,
+      fillStyle: "",
+      strokeStyle: "",
+      clearRect() {},
       fillRect() {},
       strokeRect() {},
+      beginPath() {},
+      closePath() {},
+      moveTo() {},
+      lineTo() {},
+      quadraticCurveTo() {},
+      arc() {},
+      fill() {},
+      stroke() {},
       drawImage() {},
       measureText: (s) => ({ width: String(s).length * 18 }),
       fillText(str, x, y) { self._canvasDraws.push({ str: String(str), x, y }); },
@@ -1203,7 +1266,7 @@ const getDomEl = (id) => {
   }
   return domById.get(id);
 };
-const actionButtons = ["guide", "quiz", "progress", "prism", "hall", "symmetry", "lab"].map((act) => {
+const actionButtons = ["guide", "quiz", "progress", "books", "prism", "hall", "symmetry", "lab"].map((act) => {
   const b = new FakeDomNode("button");
   b.dataset.action = act;
   return b;
@@ -1768,26 +1831,36 @@ run("[STAGE2-2] Free Lab gates KeyL on Tier 4, disposes markers on symmetry swit
     eq(toast.textContent, "The Free Lab opens at tier 4.", "Tier-4 lock toast shown at tier " + lockedTier);
   }
 
-  // 2. At Tier 4, KeyL opens Free Lab and switching symmetry disposes old marker geometry + material.
+  // 2. At Tier 4, KeyL opens Free Lab and switching symmetry disposes old marker geometries, materials, and badge CanvasTextures.
   cmWeb.lessons.progress.tier = 4;
   cmWeb.lessons.progress.freeSymbol = "1";
   cmWeb.lessons.save();
   cmWeb.go("free_lab");
   globalThis.dispatchWindowEvent({ type: "keydown", key: "l", code: "KeyL" });
   eq(panel.hidden, false, "Free Lab modal opens at Tier 4");
-  const geoBefore = stubStats.geoDisposed, matBefore = stubStats.matDisposed;
-  const pickBtn = panel.findAll((n) => n.tag === "button" && n.textContent === "4/mmm")[0];
-  eq(!!pickBtn, true, "located 4/mmm symmetry button in Free Lab");
+  const pickBtn = panel.findAll((n) => n.tag === "button" && n.textContent === "4mm")[0];
+  eq(!!pickBtn, true, "located 4mm symmetry button in Free Lab");
   pickBtn.click();
   eq(panel.hidden, true, "selecting symmetry closes Free Lab modal");
-  eq(stubStats.geoDisposed - geoBefore, 1, "previous Free Lab markers geometry disposed");
-  eq(stubStats.matDisposed - matBefore, 1, "previous Free Lab markers material disposed");
+  const activeMarkerCount = cmWeb.place.markers.children.length;
+  const activeBadgeCount = cmWeb.place.markers.children.filter((c) => c.userData && c.userData.ownedMap).length;
+  eq(activeMarkerCount > 0 && activeBadgeCount > 0, true, "4mm builds populated marker points + owned badge CanvasTexture");
 
-  // 3. Exiting a symmetry world disposes both sign CanvasTextures (text.js) and the world ground.png texture (worlds.js).
+  const geoBefore = stubStats.geoDisposed, matBefore = stubStats.matDisposed, badgeTexBefore = stubStats.canvasTexDisposed;
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "l", code: "KeyL" });
+  const pick2m = panel.findAll((n) => n.tag === "button" && n.textContent === "2/m")[0];
+  eq(!!pick2m, true, "located 2/m symmetry button in Free Lab");
+  pick2m.click();
+  eq(stubStats.geoDisposed - geoBefore, activeMarkerCount, "previous Free Lab marker geometries disposed");
+  eq(stubStats.matDisposed - matBefore, activeMarkerCount, "previous Free Lab marker materials disposed");
+  eq(stubStats.canvasTexDisposed - badgeTexBefore, activeBadgeCount, "previous Free Lab marker badge CanvasTextures disposed");
+
+  // 3. Exiting a symmetry world disposes both sign CanvasTextures (text.js), active marker badge CanvasTextures, and the world ground.png texture (worlds.js).
+  const exitBadges = cmWeb.place.markers.children.filter((c) => c.userData && c.userData.ownedMap).length;
   const canvasTexBefore = stubStats.canvasTexDisposed;
   const loadedTexBefore = stubStats.loadedTexDisposed;
   cmWeb.go("foyer");
-  eq(stubStats.canvasTexDisposed - canvasTexBefore, 2, "both world sign CanvasTextures disposed on world exit");
+  eq(stubStats.canvasTexDisposed - canvasTexBefore, 2 + exitBadges, "both world sign CanvasTextures and active marker badge CanvasTextures disposed on world exit");
   eq(stubStats.loadedTexDisposed - loadedTexBefore, 1, "world ground texture disposed on world exit");
 
   // 4. Repeated target() calls in the museum reuse one Raycaster and one cached clickableMeshes array.
@@ -1948,6 +2021,359 @@ run("[STAGE2-6] exhibit_live.js intermetallic (anionCount === 0) bonding is inva
   eq(csAu2.error, undefined, "B2 [Au, Cs] accepted");
   eq(JSON.stringify(csAu1.bonds), JSON.stringify(csAu2.bonds), "B2 CsAu bonds identical regardless of site order");
   eq(csAu1.bonds.every((b) => b[3] === "Au"), true, "B2 CsAu bonds carry canonical alphabetical tag Au");
+});
+
+const { cellCount, placementToast, predictionFeedback } = await import("../experimental/web/js/main.js");
+const { markers: buildMarkers } = await import("../experimental/web/js/worlds.js");
+const { offlineReply, Chat } = await import("../experimental/web/js/chat.js");
+
+await runAsync("[R2-CONCURRENCY-1] clearPlace clears museum.voxels, showExhibit touches voxels ONLY when museum is active, and visitExhibit guards navToken & open modals", async () => {
+  memLocalStorage.clear();
+  const panel = getDomEl("panel");
+  const chatEl = getDomEl("chat");
+  const toast = getDomEl("toast");
+
+  // 1. Entering museum binds museum.voxels; leaving for a symmetry world clears museum.voxels = null & museum.active = false.
+  cmWeb.go("foyer");
+  eq(cmWeb.museum.voxels === cmWeb.voxels, true, "museum.voxels bound while in museum");
+  eq(cmWeb.museum.active, true, "museum.active true while in museum");
+
+  cmWeb.lessons.progress.tier = 4;
+  cmWeb.lessons.progress.guided.mirror_plaza = true;
+  cmWeb.lessons.save();
+  cmWeb.go("mirror_plaza");
+  eq(cmWeb.museum.voxels, null, "clearPlace sets museum.voxels = null on leaving museum");
+  eq(cmWeb.museum.active, false, "clearPlace sets museum.active = false on leaving museum");
+
+  // 2. Calling museum.showExhibit while in mirror_plaza never mutates mirror_plaza's voxels (even if voxels ref were present while active === false).
+  const r1 = museum.exhibit_rooms[0];
+  const worldBlockCountBefore = cmWeb.voxels.blocks.size;
+  cmWeb.museum.showExhibit(r1, data.museum.structures[0]);
+  eq(cmWeb.voxels.blocks.size, worldBlockCountBefore, "showExhibit with museum.voxels === null leaves world voxels untouched");
+  cmWeb.museum.voxels = cmWeb.voxels; // simulate stale reference while museum.active === false
+  cmWeb.museum.showExhibit(r1, data.museum.structures[1]);
+  eq(cmWeb.voxels.blocks.size, worldBlockCountBefore, "showExhibit checks museum.active before touching voxels");
+  cmWeb.museum.voxels = null;
+
+  // 3. visitExhibit skips force-teleporting underneath an open UI modal and toasts 'Exhibit ready in Room X!' instead.
+  cmWeb.go("foyer");
+  const foyerPos = cmWeb.player.pos.slice();
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "g", code: "KeyG" });
+  eq(panel.hidden, false, "guide modal open in foyer");
+  await new Promise((r) => origSetTimeout(r, 2100)); // clear 2s visitExhibit cooldown
+  await cmWeb.visitExhibit(r1);
+  eq(panel.hidden, false, "open guide modal preserved when exhibit finishes loading");
+  eq(cmWeb.player.pos.join(","), foyerPos.join(","), "player not force-teleported underneath open UI modal");
+  eq(toast.textContent, "Exhibit ready in Room " + r1.number + "!", "warm 'Exhibit ready in Room X!' toast shown when modal is open");
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "Escape", code: "Escape" });
+
+  // 4. visitExhibit also skips force-teleporting underneath open Prism chat modal.
+  const r2 = museum.exhibit_rooms[1];
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "p", code: "KeyP" });
+  eq(chatEl.hidden, false, "Prism chat modal open");
+  await new Promise((r) => origSetTimeout(r, 2100));
+  await cmWeb.visitExhibit(r2);
+  eq(chatEl.hidden, false, "open chat modal preserved when exhibit finishes loading");
+  eq(cmWeb.player.pos.join(","), foyerPos.join(","), "player not force-teleported underneath open chat modal");
+  eq(toast.textContent, "Exhibit ready in Room " + r2.number + "!", "warm 'Exhibit ready in Room X!' toast shown when chat is open");
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "Escape", code: "Escape" });
+
+  // 5. Navigating away (advancing navToken) before visitExhibit's async continuation resolves never pulls the player back or pollutes world voxels.
+  await new Promise((r) => origSetTimeout(r, 2100));
+  const pendingVisit = cmWeb.visitExhibit(museum.exhibit_rooms[2]);
+  cmWeb.go("mirror_plaza");
+  const plazaSize = cmWeb.voxels.blocks.size;
+  await pendingVisit;
+  eq(cmWeb.place.id, "mirror_plaza", "stale visitExhibit does not yank player out of mirror_plaza");
+  eq(cmWeb.voxels.blocks.size, plazaSize, "stale visitExhibit does not write exhibit colliders into mirror_plaza");
+});
+
+await runAsync("[R2-LESSONS-1] early Escape after final tier quiz answer preserves unlock toast & refreshes place.area, and lessons.reset() resets freeSymbol to '1'", async () => {
+  memLocalStorage.clear();
+  const panel = getDomEl("panel");
+  const toast = getDomEl("toast");
+
+  // 1. lessons.reset() resets freeSymbol to "1" and persists it.
+  cmWeb.lessons.progress.tier = 4;
+  cmWeb.lessons.progress.freeSymbol = "m-3m";
+  cmWeb.lessons.save();
+  cmWeb.lessons.reset();
+  eq(cmWeb.lessons.progress.freeSymbol, "1", "lessons.reset() resets freeSymbol to '1'");
+  eq(new Lessons(data).progress.freeSymbol, "1", "reset freeSymbol '1' persisted to storage");
+
+  // 2. Answering the final Tier-1 question inside floating Inversion Core (ground = 4 > 1) and pressing Esc within 50 ms keeps Tier-2 unlock toast and refreshes world.
+  const tier1Qs = cmWeb.lessons.questionsForTier(1);
+  const invQs = cmWeb.lessons.questions(byId.get("inversion_core"), 1);
+  eq(invQs.length > 0, true, "Inversion Core has Tier-1 quiz question");
+  const lastQ = invQs[invQs.length - 1];
+
+  cmWeb.lessons.progress.tier = 1;
+  cmWeb.lessons.progress.answered = {};
+  for (const q of tier1Qs) if (q.id !== lastQ.id) cmWeb.lessons.progress.answered[q.id] = true;
+  cmWeb.lessons.progress.guided.inversion_core = true;
+  cmWeb.lessons.save();
+
+  cmWeb.go("inversion_core");
+  const beforePlaceObj = cmWeb.place;
+  toast.textContent = "";
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "q", code: "KeyQ" });
+  eq(panel.hidden, false, "Inversion Core quiz opened");
+  const optButtons = panel.findAll((n) => n.className === "options")[0].children;
+  optButtons[lastQ.answer].click();
+
+  eq(cmWeb.lessons.progress.tier, 2, "Tier 2 unlocked immediately");
+  eq(toast.textContent.includes("Tier 2 unlocked:"), true, "Tier-2 unlock toast emitted immediately on answering final question");
+
+  // Press Escape immediately (well before 1800 ms timer) — must refresh place.area and preserve the Tier-2 unlock toast (not clobbered by floating-world toast!).
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "Escape", code: "Escape" });
+  eq(panel.hidden, true, "quiz closed immediately on Esc");
+  eq(cmWeb.place !== beforePlaceObj && cmWeb.place.id === "inversion_core", true, "early Esc refreshed place.area cleanly");
+  eq(toast.textContent.includes("Tier 2 unlocked:"), true, "early Esc preserved Tier-2 unlock toast even in floating world: " + toast.textContent);
+});
+
+run("[R2-SCIENCE-1] worlds.js markers() scales size from d[5], distinguishes 3/-3, 4/-4, 6/-6 & -1 centre badges with ownedMap, filters by kind, and index.html labels '3 / -3'", () => {
+  // 1. index.html legend displays "3 / -3" and compact Books / Help toolbar button.
+  const html = readFileSync(WEB + "/index.html", "utf8");
+  eq(html.includes(">3 / -3<"), true, "index.html legend labels #32CD32 as '3 / -3'");
+  eq(html.includes('data-action="books"'), true, "index.html has Books / Help toolbar button");
+
+  // 2. Kaleidoscope origin markers: size=4 white -1 centre disc has larger worldSize than size=2.2 axes and size=0.8/1.5 mirrors.
+  const kal = byId.get("kaleidoscope");
+  const kalGroup = buildMarkers(kal.dots);
+  const byBadge = new Map(kalGroup.children.map((c) => [c.userData.badge || c.userData.kind + ":" + c.userData.rawSize, c]));
+  const centrePts = kalGroup.children.find((c) => c.userData.kind === "centres");
+  const axis4Pts = byBadge.get("4");
+  const axisBar3Pts = byBadge.get("-3");
+  const mirrorGridPts = kalGroup.children.find((c) => c.userData.kind === "mirrors" && c.userData.rawSize === 0.8);
+  eq(!!(centrePts && axis4Pts && axisBar3Pts && mirrorGridPts), true, "Kaleidoscope marker buckets created");
+  eq(centrePts.userData.worldSize > axis4Pts.userData.worldSize, true,
+    "size=4 -1 centre (" + centrePts.userData.worldSize + ") is visibly larger than size=2.2 axes (" + axis4Pts.userData.worldSize + ")");
+  eq(axis4Pts.userData.worldSize > mirrorGridPts.userData.worldSize, true, "axes larger than 0.8 mirror interior dots");
+  eq(centrePts.userData.ownedMap, true, "centre badge marks ownedMap = true");
+
+  // 3. Distinguish 3 vs -3, 4 vs -4, and 6 vs -6 ITA badge textures, all with ownedMap = true for disposeObjectTree.
+  const synth = buildMarkers([
+    [0, 1, 0, "#32CD32", "axes", 2.2, "3"],
+    [1, 1, 0, "#32CD32", "axes", 2.2, "-3"],
+    [2, 1, 0, "#FF3030", "axes", 2.2, "4"],
+    [3, 1, 0, "#B040FF", "axes", 2.2, "-4"],
+    [4, 1, 0, "#32CD32", "axes", 2.2, "6"],
+    [5, 1, 0, "#B040FF", "axes", 2.2, "-6"],
+    [6, 1, 0, "#40C0FF", "mirrors", 1.5, ""],
+    [7, 1, 0, "#FFFFFF", "centres", 4.0, ""],
+  ]);
+  const badges = new Map(synth.children.map((c) => [c.userData.symbol || c.userData.kind, c]));
+  for (const [a, b] of [["3", "-3"], ["4", "-4"], ["6", "-6"]]) {
+    const ca = badges.get(a), cb = badges.get(b);
+    eq(!!(ca && cb), true, "built marker buckets for " + a + " and " + b);
+    eq(ca.userData.badge !== cb.userData.badge, true, a + " and " + b + " use distinct ITA badges");
+    eq(ca.material.map.image._badge, a, a + " CanvasTexture carries badge " + a);
+    eq(cb.material.map.image._badge, b, b + " CanvasTexture carries badge " + b);
+    eq(ca.userData.ownedMap && cb.userData.ownedMap, true, a + " and " + b + " set ownedMap = true");
+  }
+  eq(badges.get("mirrors").material.map, null, "plain mirror dots allocate zero extra CanvasTextures");
+
+  // 4. Kind metadata preserved and setKindFilter toggles visibility cleanly by kind.
+  synth.setKindFilter("axes");
+  eq(synth.children.filter((c) => c.visible).every((c) => c.userData.kind === "axes"), true, "axes filter shows only axes");
+  eq(synth.children.some((c) => !c.visible && c.userData.kind === "mirrors"), true, "axes filter hides mirrors");
+  eq(synth.children.some((c) => !c.visible && c.userData.kind === "centres"), true, "axes filter hides centres");
+  synth.setKindFilter("all");
+  eq(synth.children.every((c) => c.visible), true, "'all' filter restores every marker kind");
+});
+
+run("[R2-SCIENCE-2] multiplicity prediction explains 1 < real < full special positions and periodic cells vs ops, and guards 'lies on every symmetry element' with full > 1", () => {
+  // 1. Impossible Room (1) and Free Lab (1) have full = 1 -> NEVER claim "lies on every symmetry element".
+  const imp = byId.get("impossible_room").region;
+  const inv = byId.get("inversion_core").region;
+  eq(cellCount(imp), 1, "non-periodic cellCount is 1");
+  eq(placementToast(1, imp).includes("lies on every symmetry element"), false, "Impossible Room (1) never claims block lies on every symmetry element");
+  eq(placementToast(1, inv), "1 block: it lies on every symmetry element.", "Inversion Core (-1, full=2) keeps invariant-point toast when real=1");
+
+  // End-to-end check inside Free Lab (symmetry 1).
+  memLocalStorage.clear();
+  const toast = getDomEl("toast");
+  const canvas = getDomEl("view");
+  cmWeb.lessons.progress.tier = 4;
+  cmWeb.lessons.progress.freeSymbol = "1";
+  cmWeb.lessons.progress.guided.free_lab = true;
+  cmWeb.lessons.save();
+  cmWeb.go("free_lab");
+  cmWeb.player.place([5, 1, 5], Math.PI);
+  cmWeb.player.pitch = Math.atan2(0.5 - cmWeb.player.eye()[1], 2);
+  globalThis.document.pointerLockElement = canvas;
+  canvas.dispatchEvent({ type: "mousedown", button: 2, bubbles: false });
+  eq(toast.textContent.includes("lies on every symmetry element"), false, "live Free Lab (1) placement never claims block lies on every symmetry element: " + toast.textContent);
+
+  // 2. Non-origin special position (1 < real < full): 4-fold axis [10, 13, 16] in Kaleidoscope (m-3m, full = 48, real = 6).
+  const kal = byId.get("kaleidoscope").region;
+  const realKalAxis = images(kal, 10, 13, 16).length;
+  eq(realKalAxis, 6, "Kaleidoscope 4-fold axis orbit size is 6");
+  const fbKal = predictionFeedback(48, realKalAxis, kal);
+  eq(fbKal.includes("48 operations") && fbKal.includes("symmetry element") && fbKal.includes("6 divides 48"), true,
+    "Kaleidoscope special-position feedback explains 48 operations and 6 divides 48: " + fbKal);
+  eq(fbKal.includes("Count the operations of the group"), false, "special-position feedback never falsely implies |m-3m| = 6");
+
+  // 3. Periodic worlds distinguish unit cells from group operations.
+  const trans = byId.get("translation_hall").region;
+  eq(cellCount(trans), 27, "Translation Hall has 3x3x3 = 27 unit cells");
+  const fbTrans = predictionFeedback(4, 27, trans);
+  eq(fbTrans.includes("1 operation") && fbTrans.includes("27 unit cells"), true, "Translation Hall distinguishes 1 operation from 27 unit cells: " + fbTrans);
+
+  const mTiles = byId.get("mirror_tiles").region;
+  eq(cellCount(mTiles), 36, "Mirror Tiles has 6x1x6 = 36 unit cells");
+  const fbTilesSpecial = predictionFeedback(144, 72, mTiles);
+  eq(fbTilesSpecial.includes("4 group operations") && fbTilesSpecial.includes("36 unit cells") && fbTilesSpecial.includes("72 divides 144"),
+    true, "periodic special-position feedback distinguishes 4 ops × 36 cells and explains 72 divides 144: " + fbTilesSpecial);
+});
+
+await runAsync("[R2-UX-1] Free Lab hexagonal info chip, webSteps grammar guard, Done Reading, Books/Help toolbar, warm voice, WCAG AA disabled contrast >= 4.8:1, and offline Web Prism", async () => {
+  memLocalStorage.clear();
+  const panel = getDomEl("panel");
+  const chatEl = getDomEl("chat");
+  const toast = getDomEl("toast");
+
+  // 1. Free Lab hexagonal info chip toggles explanation without closing modal, and webSteps has zero awkward grammar.
+  cmWeb.lessons.progress.tier = 4;
+  cmWeb.lessons.progress.freeSymbol = "1";
+  cmWeb.lessons.progress.guided.free_lab = true;
+  cmWeb.lessons.save();
+  cmWeb.go("free_lab");
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "l", code: "KeyL" });
+  eq(panel.hidden, false, "Free Lab opened");
+  const hexBtn = panel.findAll((n) => n.tag === "button" && n.textContent.includes("6 (hexagonal"))[0];
+  const hexNote = panel.findAll((n) => n.className && n.className.includes("hex-note"))[0];
+  eq(!!(hexBtn && hexNote), true, "Free Lab renders '6 (hexagonal — off cubic grid)' button and note");
+  eq(hexNote.hidden, true, "hexagonal explanation starts collapsed");
+  hexBtn.click();
+  eq(panel.hidden, false, "clicking hexagonal info chip keeps Free Lab open");
+  eq(hexNote.hidden, false, "clicking hexagonal info chip reveals explanation");
+  eq(hexNote.textContent.includes("60°") && hexNote.textContent.includes("cubic grid"), true, "hexagonal note explains 60° off cubic grid");
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "Escape", code: "Escape" });
+
+  for (const sample of [
+    "Use /step to watch copies appear one by one.",
+    "use /byhand to place each copy yourself",
+    "Try /tour for a guided walk.",
+    "Try asking for a sixfold axis and see what happens.",
+    "Try /symmetry 6 and read why it is refused.",
+  ]) {
+    const out = webSteps(sample);
+    eq(out.includes("(Luanti desktop feature)"), false, "no raw parenthetical desktop placeholder in: " + out);
+    eq(/use\s+\(/i.test(out), false, "no broken 'use (...)' grammar in: " + out);
+  }
+  eq(webSteps("Try asking for a sixfold axis and see what happens.").includes("6 (hexagonal"), true, "Free Lab guide points to hexagonal info chip");
+
+  // 2. Toolbar Books / Help button + KeyB open 14-Book Library with Help & Campus Waypoints, and final book page has primary 'Done Reading' button.
+  const booksBtn = actionButtons.find((b) => b.dataset.action === "books");
+  eq(!!booksBtn, true, "toolbar data-action='books' wired");
+  booksBtn.click();
+  const h2Text = () => (panel.findAll((n) => n.tag === "h2")[0]?.textContent || "");
+  eq(panel.hidden, false, "Books / Help toolbar button opens modal");
+  eq(h2Text(), "Library of crystalminer", "14-Book Library catalog opened from toolbar");
+  const helpBtn = panel.findAll((n) => n.tag === "button" && n.textContent.includes("Help & Campus Waypoints"))[0];
+  eq(!!helpBtn, true, "Help & Campus Waypoints button present in Library catalog");
+  const firstBookBtn = panel.findAll((n) => n.tag === "button" && n.textContent.startsWith("1. "))[0];
+  firstBookBtn.click();
+  const firstBook = data.museum.books[0];
+  for (let p = 0; p < firstBook.pages.length - 1; p++) {
+    const nextBtn = panel.findAll((n) => n.tag === "button" && n.textContent === "Next >")[0];
+    eq(!!nextBtn, true, "Next > button on page " + (p + 1));
+    nextBtn.click();
+  }
+  const doneBtn = panel.findAll((n) => n.tag === "button" && n.textContent === "Done Reading")[0];
+  eq(!!doneBtn, true, "final book page renders 'Done Reading' button");
+  eq(doneBtn.className.includes("secondary"), false, "'Done Reading' is styled as primary action button");
+  doneBtn.click();
+  eq(panel.hidden, true, "clicking 'Done Reading' closes the book reader");
+
+  // 3. Review quiz uses 'Practice', Try-it Pad uses warm verdict, and KeyK / KeyJ use warm flight/speed toasts.
+  cmWeb.lessons.progress.answered["mirror_plaza.1.0"] = true;
+  cmWeb.lessons.progress.answered["mirror_plaza.2.0"] = true;
+  cmWeb.lessons.progress.guided.mirror_plaza = true;
+  cmWeb.lessons.save();
+  cmWeb.go("mirror_plaza");
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "q", code: "KeyQ" });
+  const reviewNote = panel.findAll((n) => n.className === "note")[0];
+  eq(!!(reviewNote && reviewNote.textContent.includes("Practice") && !reviewNote.textContent.toLowerCase().includes("practise")),
+    true, "review quiz note aligns 'Practice': " + (reviewNote && reviewNote.textContent));
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "Escape", code: "Escape" });
+
+  const levM = museum.pad.levers.find((l) => l.letter === "M");
+  eq(verdict(levM, true, false).startsWith("Good try — not quite what happened this time! "), true, "pad.js uses warm wrong-guess verdict");
+
+  cmWeb.player.flying = true;
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "k", code: "KeyK" });
+  eq(toast.textContent, "Flying off — back to walking.", "warm KeyK landing toast");
+  cmWeb.player.fast = false;
+  globalThis.dispatchWindowEvent({ type: "keydown", key: "j", code: "KeyJ" });
+  eq(toast.textContent, "Fast mode on.", "warm KeyJ fast-mode toast");
+
+  // 4. WCAG AA contrast >= 4.8:1 on button:disabled (#8B9BB4 on #1E2636) and Slate/Teal (#0F766E) + Gold (#FFD866) tokens in style.css.
+  const css = readFileSync(WEB + "/css/style.css", "utf8");
+  eq(css.includes("opacity: 0.35"), false, "low-contrast opacity: 0.35 removed from style.css");
+  eq(css.includes("#0F766E") && css.includes("#FFD866"), true, "Luanti Teal #0F766E and Warm Gold #FFD866 aligned in style.css");
+  eq(css.includes("#1E2636") && css.includes("#8B9BB4"), true, "explicit disabled button palette #1E2636 / #8B9BB4 present in style.css");
+  const relLum = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (fg, bg) => {
+    const l1 = relLum(fg), l2 = relLum(bg);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  };
+  eq(contrast("#8B9BB4", "#1E2636") >= 4.8, true, "disabled button contrast >= 4.8:1 (got " + contrast("#8B9BB4", "#1E2636").toFixed(2) + ")");
+  eq(contrast("#FFFFFF", "#0F766E") >= 4.8, true, "primary teal button contrast >= 4.8:1");
+
+  // 5. Offline Web Prism answers all suggestion chips, worlds, exhibits, and Mystery Lab probes warmly with zero PHP / 4/m leaks.
+  const allSuggestions = Object.values(data.tutor.suggestions).flat();
+  const extraQueries = [
+    "Explain this world",
+    "What is the symmetry of the Mystery Lab?",
+    "Tell me the hidden symmetry!",
+    "Tell me about diamond and perovskite",
+    "How does Mirror Plaza work?",
+    "Who was Dan Shechtman?",
+    "What are the keyboard controls?",
+    "Hello Prism!",
+  ];
+  for (const q of [...allSuggestions, ...extraQueries]) {
+    const ans = offlineReply(q, { tier: 4, place: "Mystery Lab", areaId: "mystery_lab", inWorld: true }, data);
+    eq(typeof ans === "string" && ans.length > 25, true, "offlineReply answers: " + q);
+    eq(/php|chat\.php/i.test(ans), false, "offlineReply never mentions PHP internals for: " + q);
+    eq(ans.toLowerCase().includes("4/m"), false, "offlineReply never leaks 4/m for: " + q);
+  }
+  const mysteryAns = offlineReply("Explain this world", { tier: 4, place: "Mystery Lab", areaId: "mystery_lab", inWorld: true }, data);
+  for (const forbidden of ["4/m", "4-fold", "tetragonal", "horizontal mirror", "8", "upside down", "inversion"]) {
+    eq(mysteryAns.toLowerCase().includes(forbidden), false, "Mystery Lab offline reply has zero '" + forbidden + "' spoiler: " + mysteryAns);
+  }
+
+  // Exercise live Chat.ask() against both HTTP 503 (unconfigured PHP) and thrown network error (static host / offline).
+  const origFetch = globalThis.fetch;
+  try {
+    memSessionStorage.clear();
+    cmWeb.chat.msgs = [];
+    cmWeb.go("mirror_plaza");
+    cmWeb.chat.open();
+    await cmWeb.chat.ask("Explain this world");
+    let lastMsg = cmWeb.chat.msgs[cmWeb.chat.msgs.length - 1];
+    eq(lastMsg.role, "assistant", "HTTP 503 falls back to warm assistant bubble instead of error");
+    eq(lastMsg.text.includes("Mirror Plaza") && !/php/i.test(lastMsg.text), true, "HTTP 503 offline answer explains Mirror Plaza with zero PHP mention");
+
+    globalThis.fetch = async () => { throw new Error("network down"); };
+    await cmWeb.chat.ask("What is the secret symmetry of the Mystery Lab?");
+    lastMsg = cmWeb.chat.msgs[cmWeb.chat.msgs.length - 1];
+    eq(lastMsg.role, "assistant", "network error falls back to warm assistant bubble instead of PHP error");
+    eq(!/php/i.test(lastMsg.text) && !lastMsg.text.toLowerCase().includes("4/m"), true, "network-offline Mystery Lab reply leaks zero PHP and zero 4/m");
+    cmWeb.chat.close();
+    eq(chatEl.hidden, true, "chat closed cleanly");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });
 
 console.log(passed + " passed, " + failed + " failed" + (skipped ? ", " + skipped + " skipped" : ""));

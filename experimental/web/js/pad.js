@@ -26,7 +26,7 @@ export function applyLever(lever, blocks, pad) {
 
 // What the game says after the copy appears (init.lua, the "crystalminer:predict" form).
 export function verdict(lever, predicted, matches) {
-  const first = predicted === matches ? "Your guess was right. " : "Not what you guessed. ";
+  const first = predicted === matches ? "Your guess was right. " : "Good try — not quite what happened this time! ";
   if (lever.op === "translation" || lever.op === "rotation") {
     return first + "The copy could be turned back to match: " + (lever.op === "translation" ? "sliding" : "turning") + " only moves a shape, it never changes it.";
   }

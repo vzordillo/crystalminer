@@ -44,32 +44,52 @@ const DEFAULTS = [
     'per_day' => 2000,            // for the whole site: a ceiling on what the API can cost in a day
 ];
 
+const WEB_PROMPT_ADDENDUM = "\nTHIS IS THE WEB VERSION, in a browser. There is no chat command line: the game's commands /step, /byhand, /tour, /hunt, /elements, /stereogram, /showcase and /challenge do not exist here, so never suggest them. The keys are: G the guide to this place, Q the quiz, I the progress board (with Go there buttons), B the 14-book library and help, P this chat, H back to the Portal Hall, M the symmetry markers, K fly, J fast, X works out the symmetry of a build in any symmetry world (the game's /whatsymmetry); in the Free Lab, L chooses its symmetry or clears the lab (the game's /symmetry and /clearlab). Point to these keys instead.\n";
+
+// Builds the system prompt for Web Prism; on small-context retry, truncates ONLY the base prompt (prompt.txt) and always re-appends the web rules.
+function build_web_prompt(string $base_prompt, ?int $max_base_chars = null): string {
+    $base = ($max_base_chars !== null && mb_strlen($base_prompt) > $max_base_chars)
+        ? rtrim(mb_substr($base_prompt, 0, $max_base_chars))
+        : $base_prompt;
+    return $base . WEB_PROMPT_ADDENDUM;
+}
+
 // The model, its provider and how to reach it, as tutor.lua's T.config does.
 function resolve(array $config): array {
     $spec = trim((string) $config['model']);
     if ($spec === '') $spec = setting($config, 'CRYSTALMINER_TUTOR_MODEL');
     if ($spec === '') $spec = 'deepseek/deepseek-flash';
-    if (!preg_match('~^([A-Za-z0-9_]+)/(.+)$~', $spec, $m) || !isset(PROVIDERS[strtolower($m[1])])) {
+    if (!preg_match('~^([A-Za-z0-9_]+)/(.*)$~', $spec, $m) || !isset(PROVIDERS[strtolower($m[1])])) {
         return ['error' => "the model must be provider/model, as in deepseek/deepseek-flash"];
     }
     $prefix = strtolower($m[1]);
     $p = PROVIDERS[$prefix];
     $model = trim($m[2]);
+    if ($model === '') $model = trim((string) ($p['model'] ?? ''));
+    if ($model === '' || preg_match('/[\x00-\x1F\x7F]/', $model)) {
+        return ['error' => "the model must be provider/model, as in deepseek/deepseek-flash"];
+    }
     $key = trim((string) $config['api_key']);
     if ($key === '' && isset($p['env'])) $key = setting($config, $p['env']);
     if ($key === '') $key = setting($config, 'CRYSTALMINER_TUTOR_API_KEY');
+    if ($key !== '' && preg_match('/[\x00-\x1F\x7F]/', $key)) {
+        return ['error' => 'invalid API key for ' . $p['name']];
+    }
     if (!empty($p['anthropic'])) {
-        if ($key === '') $key = setting($config, 'ANTHROPIC_API_KEY');
+        if ($key === '') $key = trim(setting($config, 'ANTHROPIC_API_KEY'));
+        if ($key !== '' && preg_match('/[\x00-\x1F\x7F]/', $key)) {
+            return ['error' => 'invalid API key for Claude'];
+        }
         return $key === '' ? ['error' => 'no API key for Claude'] : ['anthropic' => true, 'url' => 'https://api.anthropic.com/v1/messages', 'model' => $model, 'key' => $key, 'name' => $p['name']];
     }
     $base = trim((string) $config['base_url']);
     if ($base === '' && isset($p['env_base'])) {
-        $base = setting($config, $p['env_base']);
+        $base = trim(setting($config, $p['env_base']));
         if ($base !== '' && !preg_match('~/v1/?$~', $base)) $base = rtrim($base, '/') . '/v1';
     }
     if ($base === '') $base = $p['base'];
     $base = rtrim($base, '/');
-    if (!preg_match('~^https?://\S+$~', $base)) return ['error' => 'no address for ' . $p['name']];
+    if (!preg_match('~^https?://[^\s\x00-\x1F\x7F]+$~', $base)) return ['error' => 'no address for ' . $p['name']];
     if ($key === '' && empty($p['keyless'])) return ['error' => 'no API key for ' . $p['name'] . ' (' . $p['env'] . ')'];
     return ['anthropic' => false, 'url' => $base . '/chat/completions', 'model' => $model, 'key' => $key, 'name' => $p['name']];
 }
@@ -207,15 +227,13 @@ if (isset($target['error'])) {
 $limited = within_limits($config);
 if ($limited !== null) reply(429, ['error' => $limited]);
 
-$prompt = (string) @file_get_contents(__DIR__ . '/prompt.txt');
-if ($prompt === '') {
+$base_prompt = (string) @file_get_contents(__DIR__ . '/prompt.txt');
+if ($base_prompt === '') {
     error_log('crystalminer chat: prompt.txt is missing or empty');
     reply(503, ['error' => 'Prism is not set up on this site yet.']);
 }
 // The grounding text is the game's; the web version has keys where the game has commands.
-$prompt .= "
-THIS IS THE WEB VERSION, in a browser. There is no chat command line: the game's commands /step, /byhand, /tour, /hunt, /elements, /stereogram, /showcase and /challenge do not exist here, so never suggest them. The keys are: G the guide to this place, Q the quiz, I the progress board (with Go there buttons), P this chat, H back to the Portal Hall, M the symmetry markers, K fly, J fast, X works out the symmetry of a build in any symmetry world (the game's /whatsymmetry); in the Free Lab, L chooses its symmetry or clears the lab (the game's /symmetry and /clearlab). Point to these keys instead.
-";
+$prompt = build_web_prompt($base_prompt);
 
 if ($target['anthropic']) {
     $body = [
@@ -234,10 +252,10 @@ if ($target['anthropic']) {
 }
 
 [$res, $code, $err] = post_upstream($target['url'], $body, $headers, (int) $config['timeout']);
-// Small-context local servers (e.g. 4096-token Ollama/vLLM) may reject long prompts or chat histories; retry once compactly without history.
+// Small-context local servers (e.g. 4096-token Ollama/vLLM) may reject long prompts or chat histories; retry once compactly without history while preserving the web addendum.
 if (!$target['anthropic'] && $res !== false && $code >= 400 && $code < 500 && !in_array($code, [401, 403, 404, 429], true)
-    && (count($turns) > 1 || mb_strlen($prompt) > 8500) && stripos((string) $res, 'context') !== false) {
-    $short_prompt = mb_strlen($prompt) > 8000 ? mb_substr($prompt, 0, 8000) : $prompt;
+    && (count($turns) > 1 || mb_strlen($base_prompt) > 8000) && stripos((string) $res, 'context') !== false) {
+    $short_prompt = build_web_prompt($base_prompt, 8000);
     $short_body = $body;
     $short_body['messages'] = [['role' => 'system', 'content' => $short_prompt], $latest_turn];
     $short_body['max_tokens'] = min((int) $config['max_tokens'], 400);

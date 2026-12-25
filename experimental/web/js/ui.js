@@ -95,7 +95,7 @@ export class UI {
   }
 
   // One quiz question. A wrong option is greyed out and the hint shown; a right one shows why. onRight(question) runs once.
-  quiz(title, q, onRight, { review = false } = {}) {
+  quiz(title, q, onRight, { review = false, onDismiss = null } = {}) {
     const status = el("p", { class: "status" });
     const opts = el("div", { class: "options" });
     let done = false;
@@ -118,8 +118,8 @@ export class UI {
       }, o);
       opts.append(b);
     });
-    this.open(title, el("div", { class: "quiz" }, review ? el("p", { class: "note" }, "Review: practise freely — this question will not change your tier.") : null,
-      el("p", { class: "question" }, q.q), opts, status));
+    this.open(title, el("div", { class: "quiz" }, review ? el("p", { class: "note" }, "Practice review — this question keeps your current tier.") : null,
+      el("p", { class: "question" }, q.q), opts, status), { onDismiss });
   }
 
   // The progress board (the game's inventory screen): tier, questions left in each place, a button to go to each.
@@ -197,10 +197,21 @@ export class UI {
   // The Free Lab: choose its symmetry, check a build's symmetry, clear the lab, and view challenges.
   freeLab(groups, current, challenge, pick, detect, clear) {
     const systems = [...new Set(groups.map((g) => g.system))];
+    const hexNote = el("p", { class: "note hex-note" },
+      "Why 6-fold is off the cubic grid: real crystals DO allow 6-fold and -6 axes (such as emerald, snowflakes, and high-temperature quartz) because 60° and 120° triangles tile a hexagonal plane. On a cubic grid of 90° square blocks, a 60° turn lands at √3/2 ≈ 0.866 — right between block centres! That is why 25 of the 32 crystal point groups fit this cubic grid, while the 7 hexagonal groups (6, -6, 6/m, 622, 6mm, -62m, 6/mmm) require a hexagonal lattice.");
+    hexNote.hidden = true;
+    const hexBtn = el("button", {
+      class: "secondary hex-info",
+      onclick: () => {
+        hexNote.hidden = !hexNote.hidden;
+      },
+    }, "6 (hexagonal — off cubic grid)");
     const body = el("div", { class: "freelab" },
       el("p", {}, "Pick any point-group symmetry that fits the cubic block grid. Blocks already in the lab stay right where they are so you can compare symmetries."),
       ...systems.map((s) => el("div", { class: "system" }, el("span", {}, s),
         ...groups.filter((g) => g.system === s).map((g) => el("button", { class: g.symbol === current ? "on" : "", onclick: () => pick(g.symbol) }, g.symbol)))),
+      el("div", { class: "system" }, el("span", {}, "hexagonal"), hexBtn),
+      hexNote,
       challenge ? el("p", { class: "challenge" }, "Challenge: " + challenge.text + " (choose symmetry 1 to build without copies, then check it).") : el("p", {}, "You have completed every Free Lab challenge — keep experimenting with your own crystal motifs!"));
     const buttons = [];
     if (clear) buttons.push(el("button", { class: "secondary", onclick: clear }, "Clear lab"));
@@ -209,10 +220,10 @@ export class UI {
   }
 
   // Interactive crystallography book reader (library_books.lua): paginated view + 14-book index, pure DOM text nodes.
-  book(books, bookId, page = 0) {
+  book(books, bookId, page = 0, opts = {}) {
     const list = Array.isArray(books) ? books : [];
     const bk = list.find((b) => b.id === bookId);
-    if (!bk) return this.bookCatalog(list);
+    if (!bk) return this.bookCatalog(list, opts);
     const pages = Array.isArray(bk.pages) && bk.pages.length ? bk.pages : [""];
     const p = Math.max(0, Math.min(pages.length - 1, page));
     const metaLine = [bk.subtitle, bk.author, bk.location ? "(" + bk.location + ")" : ""].filter(Boolean).join(" · ");
@@ -221,19 +232,22 @@ export class UI {
       ...renderBookPage(pages[p]),
       el("p", { class: "note" }, "Page " + (p + 1) + " of " + pages.length));
     const buttons = [];
-    if (p > 0) buttons.push(el("button", { class: "secondary", onclick: () => this.book(list, bk.id, p - 1) }, "< Previous"));
-    buttons.push(el("button", { class: "secondary", onclick: () => this.bookCatalog(list) }, "All " + list.length + " Books"));
-    if (p < pages.length - 1) buttons.push(el("button", { onclick: () => this.book(list, bk.id, p + 1) }, "Next >"));
+    if (p > 0) buttons.push(el("button", { class: "secondary", onclick: () => this.book(list, bk.id, p - 1, opts) }, "< Previous"));
+    buttons.push(el("button", { class: "secondary", onclick: () => this.bookCatalog(list, opts) }, "All " + list.length + " Books"));
+    if (p < pages.length - 1) buttons.push(el("button", { onclick: () => this.book(list, bk.id, p + 1, opts) }, "Next >"));
+    else buttons.push(el("button", { onclick: () => this.close(true) }, "Done Reading"));
     this.open(bk.title, body, { wide: true, buttons });
   }
 
-  bookCatalog(books) {
+  bookCatalog(books, opts = {}) {
     const list = Array.isArray(books) ? books : [];
     const body = el("div", {},
       el("p", { class: "note" }, list.length + " crystallography field guides and stories from the Museum & Royal Library."),
       el("div", { class: "worlds" }, ...list.map((bk, i) =>
-        el("button", { onclick: () => this.book(list, bk.id, 0), title: bk.subtitle || bk.title }, (i + 1) + ". " + bk.title))));
-    this.open("Library of crystalminer", body, { wide: true });
+        el("button", { onclick: () => this.book(list, bk.id, 0, opts), title: bk.subtitle || bk.title }, (i + 1) + ". " + bk.title))));
+    const buttons = [];
+    if (opts.onHelp) buttons.push(el("button", { onclick: opts.onHelp }, "Help & Campus Waypoints"));
+    this.open("Library of crystalminer", body, { wide: true, buttons });
   }
 
   // Concierge Aura Support & Campus/Town Waypoints modal (pure DOM text nodes).
@@ -249,7 +263,7 @@ export class UI {
       el("h3", {}, "Controls"),
       el("ul", {},
         el("li", {}, "W A S D walk · Mouse look · Space jump · K fly · J fast"),
-        el("li", {}, "G guide · Q quiz · I progress board · H Portal Hall · X symmetry check · L Free Lab"),
+        el("li", {}, "G guide · Q quiz · I progress board · B 14-book library & help · H Portal Hall · X symmetry check · L Free Lab"),
         el("li", {}, "Click any reading lectern to open the 14-book crystallography library, or click any guide or visitor to chat.")),
       el("h3", {}, "Campus & Museum Waypoints"),
       el("div", { class: "worlds" }, ...warpIds.map((id) => {
@@ -335,21 +349,34 @@ export function webSteps(text) {
     .replace(/Type \/quiz\b/g, "Press Q")
     .replace(/type \/quiz\b/g, "press Q")
     .replace(/Try \/step here[^.]*\./g, "Watch how each copy turns and rises by a quarter of the cell height.")
+    .replace(/Try asking for a sixfold axis[^.]*\./g, "Open L (Free Lab) and click '6 (hexagonal — off cubic grid)' to see why 60° turns step off a cubic block grid.")
+    .replace(/(?:[Tt]ry|[Tt]ype) \/symmetry\s+6\b[^.]*\./g, "Open L (Free Lab) and click '6 (hexagonal — off cubic grid)' to see why regular hexagons cannot tile a cubic block grid.")
+    .replace(/[Tt]ype \/symmetry followed by[^.]*\./g, "Press L to pick any point-group symmetry that fits the cubic block grid.")
     .replace(/[Tt]ype \/whatsymmetry\b/g, (m) => (m[0] === "T" ? "Press X" : "press X"))
     .replace(/check it with \/whatsymmetry\b/g, "check it with key X")
     .replace(/(?<![A-Za-z0-9])\/whatsymmetry\b/g, "Key X")
-    .replace(/[Tt]ype \/symmetry\s+([^\s(]+)\b/g, (m, sym) => (m[0] === "T" ? "Press L and choose " : "press L and choose ") + sym)
-    .replace(/Try \/symmetry\s+6\b[^.]*\./g, "Open L (Free Lab) and notice that 6-fold symmetry is absent because regular hexagons cannot tile a cubic block grid.")
-    .replace(/[Tt]ype \/symmetry followed by[^.]*\./g, "Press L to pick any point-group symmetry that fits the cubic block grid.")
+    .replace(/[Tt]ype \/symmetry\s+(?!followed\b)([^\s(,.)]+)/g, (m, sym) => (m[0] === "T" ? "Press L and choose " : "press L and choose ") + sym)
+    .replace(/(?<![A-Za-z0-9])\/symmetry\s+<[^>]+>/g, "key L")
+    .replace(/(?<![A-Za-z0-9])\/symmetry\s+(?!followed\b)([1-6m/-][0-9m/-]*)/g, "key L ($1)")
     .replace(/(?<![A-Za-z0-9])\/symmetry\b/g, "key L")
     .replace(/[Tt]ype \/challenge\b/g, (m) => (m[0] === "T" ? "Press L" : "press L"))
     .replace(/(?<![A-Za-z0-9])\/challenge\b/g, "key L")
     .replace(/(?<![A-Za-z0-9])\/clearlab\b/g, "key L (Clear lab)")
+    .replace(/[Tt]ype \/books\b/g, (m) => (m[0] === "T" ? "Press B" : "press B"))
+    .replace(/(?<![A-Za-z0-9])\/books\b/g, "key B")
+    .replace(/[Tt]ype \/support\b/g, (m) => (m[0] === "T" ? "Press B" : "press B"))
+    .replace(/(?<![A-Za-z0-9])\/support\b/g, "key B (Books / Help)")
+    .replace(/[Tt]ype \/map\b/g, (m) => (m[0] === "T" ? "Press I or B" : "press I or B"))
+    .replace(/(?<![A-Za-z0-9])\/map\b/g, "key I (or B)")
     .replace(/(?<![A-Za-z0-9])\/explain\b/g, "G")
     .replace(/(?<![A-Za-z0-9])\/quiz\b/g, "key Q")
     .replace(/(?<![A-Za-z0-9])\/ask\b/g, "key P")
     .replace(/(?<![A-Za-z0-9])\/goto\s+\S+/g, "key I (Go there)")
     .replace(/(?<![A-Za-z0-9])\/elements\b/g, "key M")
-    .replace(/(?<![A-Za-z0-9])\/(?:step|byhand|tour|stereogram|hunt|showcase)\b/g, "(Luanti desktop feature)")
+    .replace(/\b(?:[Yy]ou can\s+)?(?:[Uu]se|[Tt]ry|[Tt]ype|[Rr]un)\s+\/(?:step|byhand|tour|stereogram|hunt|showcase)\b\s+to\b/g,
+      (m) => (/^[A-Z]/.test(m) ? "In the Luanti desktop app you can" : "in the Luanti desktop app you can"))
+    .replace(/\b(?:[Uu]se|[Tt]ry|[Tt]ype|[Rr]un)\s+\/(?:step|byhand|tour|stereogram|hunt|showcase)\b/g,
+      (m) => (/^[A-Z]/.test(m) ? "Use the Luanti desktop app" : "use the Luanti desktop app"))
+    .replace(/(?<![A-Za-z0-9])\/(?:step|byhand|tour|stereogram|hunt|showcase)\b/g, "the Luanti desktop app")
     .replace(/Press K to fly(?!\s*\()/g, "Press K to fly (Space up, Shift down)");
 }

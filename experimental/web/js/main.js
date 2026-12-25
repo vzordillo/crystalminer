@@ -78,7 +78,13 @@ function cancelQuizTimer() {
 
 const ui = new UI({ onOpen: cancelQuizTimer, onClose: () => { cancelQuizTimer(); resume(); } });
 const chat = new Chat(data.tutor, {
-  context: () => ({ tier: lessons.progress.tier, place: placeName(), inWorld: !!(place && place.area) }),
+  data,
+  context: () => ({
+    tier: lessons.progress.tier,
+    place: placeName(),
+    areaId: place && place.area ? place.area.id : null,
+    inWorld: !!(place && place.area),
+  }),
   onClose: () => resume(),
   onAsked: (q) => setBoard({ mode: "thinking", q }),
   onAnswered: (q, a) => setBoard({ mode: "answer", q, a, at: Date.now() }),
@@ -110,6 +116,7 @@ function disposeObjectTree(root) {
 function clearPlace() {
   flushStore();
   cancelQuizTimer();
+  museum.leave();
   if (!place) return;
   for (const o of place.objects) {
     scene.remove(o);
@@ -158,6 +165,16 @@ function finishNotice(ok, structure, reason) {
   showNotice();
 }
 
+function finishExhibitArrival(r, token) {
+  if (token !== navToken) return;
+  cancelQuizTimer();
+  if (busy()) {
+    ui.toast("Exhibit ready in Room " + r.number + "!", "right");
+    return;
+  }
+  go(r.id);
+}
+
 async function visitExhibit(r) {
   if (loadingRoom) return ui.toast(loadingRoom === r.id ? "This exhibit is loading; you will enter when it is ready." : "Please try again in a moment.");
   if (clock() - lastEntry < 2) return ui.toast("Please try again in a moment.");
@@ -167,27 +184,32 @@ async function visitExhibit(r) {
   try {
     museum.startLoad(r);
     if (!(await live)) {
+      if (token !== navToken) return;
       museum.showExhibit(r, museum.fallbackFor(r));
-      if (token === navToken) go(r.id);
+      finishExhibitArrival(r, token);
       return;
     }
     ui.toast("Loading a random crystal structure...");
     notice = { room: r.number, stage: "searching", started: clock() };
     showNotice();
     const got = await loadStructure({ elements: data.museum.elements, excluded: museum.exclusions(r), shown: museum.shownMd5(),
-      onStage: (stage, detail) => { Object.assign(notice, { stage, detail }); showNotice(); } });
+      onStage: (stage, detail) => { if (token === navToken && notice) { Object.assign(notice, { stage, detail }); showNotice(); } } });
     if (got.stop) live = Promise.resolve(false);
+    if (token !== navToken) {
+      if (got.structure) museum.showExhibit(r, got.structure);
+      return;
+    }
     if (got.structure) {
       museum.showExhibit(r, got.structure);
-      finishNotice(true, got.structure.name);
+      if (notice) finishNotice(true, got.structure.name);
     } else {
       console.info("crystalminer exhibits:", got.error);
       const s = museum.fallbackFor(r), why = got.stop ? got.error : "Could not load a new structure";
       museum.showExhibit(r, s);
       ui.toast(why + "; showing " + s.name + ".", "warn");
-      finishNotice(false, null, why + "; showing " + s.name);
+      if (notice) finishNotice(false, null, why + "; showing " + s.name);
     }
-    if (token === navToken) go(r.id);
+    finishExhibitArrival(r, token);
   } finally {
     loadingRoom = null;
   }
@@ -321,6 +343,42 @@ function freeTrappedPlayer(imgs) {
   player.place(place.spawn, place.yaw);
 }
 
+export function cellCount(region) {
+  if (!region || !region.cell) return 1;
+  return Math.round(region.size[0] / region.cell[0])
+    * Math.round(region.size[1] / region.cell[1])
+    * Math.round(region.size[2] / region.cell[2]);
+}
+
+export function placementToast(n, region) {
+  if (n > 1) return n + " blocks: yours and " + (n - 1) + " cop" + (n === 2 ? "y" : "ies") + ".";
+  const full = region.ops.length * cellCount(region);
+  return full > 1 ? "1 block: it lies on every symmetry element." : "1 block placed (symmetry 1 makes no extra copies).";
+}
+
+export function predictionFeedback(n, real, region) {
+  if (n === real) return "You predicted " + n + ": exactly right!";
+  const ops = region.ops.length;
+  const cells = cellCount(region);
+  const full = ops * cells;
+  if (cells > 1) {
+    if (ops === 1) {
+      return "You predicted " + n + "; there are " + real + ". Each unit cell has 1 operation, repeated across " + cells + " unit cells (1 × " + cells + " = " + full + ").";
+    }
+    if (real < full) {
+      return "You predicted " + n + "; there are " + real + ". There are " + ops + " group operations in each of the " + cells + " unit cells (" + ops + " × " + cells + " = " + full + "), and your block lies on a symmetry element (" + real + " divides " + full + ").";
+    }
+    return "You predicted " + n + "; there are " + real + ". There are " + ops + " group operations in each of the " + cells + " unit cells (" + ops + " × " + cells + " = " + full + ").";
+  }
+  if (real === 1) {
+    return "You predicted " + n + "; there is 1. Your block lies on every symmetry element, so all " + full + " operations map it onto itself.";
+  }
+  if (real < full) {
+    return "You predicted " + n + "; there are " + real + ". This group has " + full + " operations, and your block lies on a symmetry element (" + real + " divides " + full + "), so sets of " + (full / real) + " copies land on the same spot.";
+  }
+  return "You predicted " + n + "; there are " + real + ". Off the symmetry elements, each of the " + full + " operations of the group makes a distinct copy.";
+}
+
 function placeBlocks(x, y, z, colour, quiet) {
   const r = place.region;
   const imgs = images(r, x, y, z);
@@ -331,7 +389,7 @@ function placeBlocks(x, y, z, colour, quiet) {
   const n = imgs.length;
   if (!quiet) {
     freeTrappedPlayer(imgs);
-    ui.toast(n === 1 ? "1 block: it lies on every symmetry element." : n + " blocks: yours and " + (n - 1) + " cop" + (n === 2 ? "y" : "ies") + ".");
+    ui.toast(placementToast(n, r));
     store();
   }
   return n;
@@ -467,7 +525,7 @@ function use() {
       pending = null;
       ui.close(false);
       const real = placeBlocks(px, py, pz, c);
-      ui.toast(n === real ? "You predicted " + n + ": exactly right!" : "You predicted " + n + "; there are " + real + ". " + (real === 1 ? "A block on a symmetry element is its own copy." : "Count the operations of the group."), n === real ? "right" : "warn");
+      ui.toast(predictionFeedback(n, real, place.region), n === real ? "right" : "warn");
     }, () => {
       if (!pending) return;
       const [px, py, pz, c] = pending;
@@ -550,21 +608,34 @@ function showQuiz() {
   if (open.length) {
     const q = open[0];
     faceQuestionDisplay(q);
+    const activeRoomId = () => (place && !place.area ? ((roomAt(player.pos) || {}).id || null) : (room && room.id) || null);
+    const areaId = a.id, placeId = place && place.id, roomId = activeRoomId();
+    const sameQuizPlace = () => (place && place.id) === placeId && activeRoomId() === roomId && quizArea().id === areaId;
+    let up = false, unlockHandled = false, unlockMsg = "";
+    const finishUnlock = () => {
+      if (!up || unlockHandled || !sameQuizPlace()) return;
+      unlockHandled = true;
+      if (place && place.area) go(place.id);
+      else updateRoom(true);
+      ui.toast(unlockMsg, "right");
+    };
     return ui.quiz(a.name + ": quiz", q, () => {
-      const up = lessons.recordCorrect(q.id);
+      up = lessons.recordCorrect(q.id);
       hint();
-      const activeRoomId = () => (place && !place.area ? ((roomAt(player.pos) || {}).id || null) : (room && room.id) || null);
-      const areaId = a.id, placeId = place && place.id, roomId = activeRoomId();
+      if (up) {
+        unlockMsg = "Tier " + lessons.progress.tier + " unlocked: " + data.tiers[String(lessons.progress.tier)] + "! New worlds are open for building in the Portal Hall.";
+        ui.toast(unlockMsg, "right");
+      }
       const token = ++quizToken;
       quizTimer = setTimeout(() => {
         quizTimer = null;
         if (token !== quizToken || chat.isOpen() || !ui.isOpen()) return;
-        if ((place && place.id) !== placeId || activeRoomId() !== roomId || quizArea().id !== areaId) return;
-        if (up) { ui.close(); ui.toast("Tier " + lessons.progress.tier + " unlocked: " + data.tiers[String(lessons.progress.tier)] + "! New worlds are open for building in the Portal Hall.", "right"); if (place.area) go(place.id); }
+        if (!sameQuizPlace()) return;
+        if (up) { ui.close(false); finishUnlock(); }
         else if (lessons.open(a).length) showQuiz();
-        else { ui.close(); ui.toast("You have answered every question here for your tier.", "right"); }
+        else { ui.close(false); ui.toast("You have answered every question here for your tier.", "right"); }
       }, 1800);
-    });
+    }, { onDismiss: finishUnlock });
   }
   if (lessons.progress.tier < (a.tier || 0)) { ui.close(); return ui.toast("This world's questions open at tier " + a.tier + ". " + document.getElementById("hint").textContent, "warn"); }
   const r = lessons.nextReview(a);
@@ -635,11 +706,29 @@ function whatSymmetry() {
 
 function openChat(q) { cancelQuizTimer(); pause(); chat.open(q); }
 
+function showSupport() {
+  const books = data.museum && Array.isArray(data.museum.books) ? data.museum.books : [];
+  pause();
+  ui.support({
+    waypoints: { ...(dump.campus_waypoints || {}), ...(dump.town_waypoints || {}) },
+    books,
+    onWarp: (dest) => { ui.close(); go(dest); },
+    onBooks: () => ui.bookCatalog(books, { onHelp: showSupport }),
+    onChat: () => { ui.close(); openChat(); },
+  });
+}
+
+function showBooks() {
+  const books = data.museum && Array.isArray(data.museum.books) ? data.museum.books : [];
+  pause();
+  ui.bookCatalog(books, { onHelp: showSupport });
+}
+
 function openBook(bookId, fallbackText) {
   const books = data.museum && Array.isArray(data.museum.books) ? data.museum.books : [];
   if (books.some((b) => b.id === bookId)) {
     pause();
-    ui.book(books, bookId, 0);
+    ui.book(books, bookId, 0, { onHelp: showSupport });
   } else {
     ui.toast(fallbackText || ("Book: " + bookId));
   }
@@ -648,14 +737,7 @@ function openBook(bookId, fallbackText) {
 function handleNpcClick(npc, line) {
   const books = data.museum && Array.isArray(data.museum.books) ? data.museum.books : [];
   if (npc.role === "support") {
-    pause();
-    ui.support({
-      waypoints: { ...(dump.campus_waypoints || {}), ...(dump.town_waypoints || {}) },
-      books,
-      onWarp: (dest) => { ui.close(); go(dest); },
-      onBooks: () => ui.bookCatalog(books),
-      onChat: () => { ui.close(); openChat(); },
-    });
+    showSupport();
     return;
   }
   if (npc.role === "ai_persona") {
@@ -666,7 +748,7 @@ function handleNpcClick(npc, line) {
         npc.lineIndex = (npc.lineIndex + 1) % npc.lines.length;
         handleNpcClick(npc, next);
       },
-      onBooks: npc.persona === "librarian" && books.length ? () => ui.bookCatalog(books) : null,
+      onBooks: npc.persona === "librarian" && books.length ? () => ui.bookCatalog(books, { onHelp: showSupport }) : null,
       onChat: () => { ui.close(); openChat(); },
     });
     return;
@@ -726,11 +808,12 @@ addEventListener("keydown", (e) => {
     else if (n === 9) selectColour(8);
     else if (n === 0) selectColour(9);
   }
-  else if (k === "KeyK") { player.flying = !player.flying; ui.toast(player.flying ? "Flying: Space to rise, Shift to sink. K again to land." : "Walking."); }
-  else if (k === "KeyJ") { player.fast = !player.fast; ui.toast(player.fast ? "Fast." : "Normal speed."); }
+  else if (k === "KeyK") { player.flying = !player.flying; ui.toast(player.flying ? "Flying: Space to rise, Shift to sink. K again to land." : "Flying off — back to walking."); }
+  else if (k === "KeyJ") { player.fast = !player.fast; ui.toast(player.fast ? "Fast mode on." : "Normal speed."); }
   else if (k === "KeyG") showGuide();
   else if (k === "KeyQ") showQuiz();
   else if (k === "KeyI" || k === "Tab") { e.preventDefault(); showProgress(); }
+  else if (k === "KeyB") showBooks();
   else if (k === "KeyP" || k === "Slash") { e.preventDefault(); openChat(); }
   else if (k === "KeyH") go("portal_hall");
   else if (k === "KeyM") {
@@ -745,7 +828,7 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => { keys[e.code] = false; });
 addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
 document.querySelectorAll("[data-action]").forEach((b) => b.addEventListener("click", () => {
-  ({ guide: showGuide, quiz: showQuiz, progress: showProgress, prism: () => openChat(), hall: () => go("portal_hall"), symmetry: whatSymmetry, lab: showFreeLab })[b.dataset.action]();
+  ({ guide: showGuide, quiz: showQuiz, progress: showProgress, books: showBooks, prism: () => openChat(), hall: () => go("portal_hall"), symmetry: whatSymmetry, lab: showFreeLab })[b.dataset.action]();
 }));
 
 // ------------------------------------------------------------------ loop
@@ -828,4 +911,7 @@ if (TEST && params.get("debug") === "nan") setTimeout(() => {
   });
   document.title = "nan: " + bad.length + " " + bad.slice(0, 8).join(" ");
 }, 4000);
-window.crystalminer = { data, dump, lessons, player, go, voxels, museum };
+window.crystalminer = {
+  data, dump, lessons, player, go, voxels, museum, ui, chat, visitExhibit, scene,
+  get place() { return place; },
+};
