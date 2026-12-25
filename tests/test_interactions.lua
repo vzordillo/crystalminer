@@ -83,6 +83,8 @@ local function make_mock_env()
 		local p = {
 			name = name,
 			pos = pos or { x = 0, y = 1, z = 0 },
+			yaw = 0,
+			pitch = 0,
 			eye_offset = { x = 0, y = 0, z = 0 },
 			physics = { speed = 1.0, jump = 1.0 },
 			control = { jump = false, sneak = false },
@@ -104,6 +106,9 @@ local function make_mock_env()
 			get_player_name = function() return name end,
 			get_pos = function() return { x = p.pos.x, y = p.pos.y, z = p.pos.z } end,
 			set_pos = function(_, np) p.pos = { x = np.x, y = np.y, z = np.z } end,
+			get_look_horizontal = function() return p.yaw end,
+			set_look_horizontal = function(_, y) p.yaw = y end,
+			set_look_vertical = function(_, v) p.pitch = v end,
 			set_eye_offset = function(_, off) p.eye_offset = { x = off.x, y = off.y, z = off.z } end,
 			set_physics_override = function(_, ov)
 				p.physics = { speed = ov.speed, jump = ov.jump }
@@ -267,6 +272,10 @@ T.run("Bragg's Law exact math, impossible orders, Snap to Bragg peak, and Point 
 	local alice = env.add_player("alice")
 	T.eq(env.cm.open_bragg_lab("alice"), true, "open_bragg_lab")
 	T.eq(env.shown[#env.shown].formname, I.FORMS.bragg, "bragg formname")
+	local init_bragg_fs = env.shown[#env.shown].fs
+	T.ok(init_bragg_fs:find("X-ray tube wavelength λ — Cu-Kα (1.54 Å):", 1, true) ~= nil,
+		"Bragg Lab X-ray tube label uses em-dash and single parentheses")
+	T.ok(init_bragg_fs:find("))", 1, true) == nil, "Bragg Lab has no double closing parentheses")
 	local sounds_before = #env.sounds
 	env.dispatch_fields(alice.obj, I.FORMS.bragg, { snap = "Snap to Bragg peak" })
 	T.ok(#env.sounds > sounds_before and env.sounds[#env.sounds].sound == "crystalminer_right", "snap plays chime")
@@ -429,11 +438,15 @@ T.run("Observatory ZOLZ diffractometer exact symmetries (4-fold [001] hk0 cubic,
 			"NaCl note does not equate signed F to 4|f_Na - f_Cl|")
 	end
 
-	-- Bound UI: sample switch & Fire X-Ray Beam play chime and render box[...] spots
+	-- Bound UI: sample switch & Fire X-Ray Beam play chime, render box[...] spots,
+	-- and visually separate Fire X-Ray Beam on the left detector console from the 5 right-side sample buttons.
 	local env = make_mock_env()
 	local alice = env.add_player("alice")
 	T.eq(env.cm.open_diffractometer("alice", "diamond"), true, "open_diffractometer")
-	T.ok(env.shown[#env.shown].fs:find("box[", 1, true) ~= nil, "detector spots rendered with box[]")
+	local diff_fs0 = env.shown[#env.shown].fs
+	T.ok(diff_fs0:find("box[", 1, true) ~= nil, "detector spots rendered with box[]")
+	local fb_x = tonumber(diff_fs0:match("button%[([0-9%.]+),[0-9%.]+;[0-9%.]+,[0-9%.]+;fire_beam;Fire X%-Ray Beam%]"))
+	T.ok(fb_x ~= nil and fb_x < 8.0, "Fire X-Ray Beam button separated onto left detector camera bar")
 	local before_snd = #env.sounds
 	env.dispatch_fields(alice.obj, I.FORMS.diffractometer, { sample_quasicrystal = "x" })
 	T.ok(#env.sounds > before_snd and env.sounds[#env.sounds].sound == "crystalminer_right", "beam chime played")
@@ -452,7 +465,7 @@ T.run("Cafe Lattice 14 Bravais espresso menu, 60s caffeine boost, sitting reconc
 	T.eq(total_bravais, 14, "6 drinks span all 14 Bravais lattices")
 
 	local env = make_mock_env()
-	local alice = env.add_player("alice", { x = -80, y = 1, z = -20 })
+	local alice = env.add_player("alice", { x = -80, y = 1, z = -12 })
 
 	-- Order an espresso -> applies 1.45 speed & 1.18 jump + plays sound
 	T.eq(env.cm.open_cafe_menu("alice"), true, "open_cafe_menu")
@@ -461,6 +474,20 @@ T.run("Cafe Lattice 14 Bravais espresso menu, 60s caffeine boost, sitting reconc
 	assert_near(alice.physics.jump, 1.18, 1e-6, "caffeine jump override")
 	T.ok(env.shown[#env.shown].fs:find("Face-Centred Flat White", 1, true) ~= nil, "shows ordered drink")
 	T.ok(env.shown[#env.shown].fs:find("60s", 1, true) ~= nil, "shows 60s boost notice")
+
+	-- Seat reach check (#174 #11): sitting from > 4.0 blocks away is rejected cleanly.
+	alice.obj:set_pos({ x = -80, y = 1, z = -20 }) -- 8.06 blocks from (-81, 1, -12)
+	local says_far = #env.says
+	local ok_far, mode_far = env.cm.sit_toggle({ x = -81, y = 1, z = -12 }, nil, alice.obj)
+	T.eq(ok_far, false, "sit_toggle > 4.0 blocks away rejected")
+	T.eq(mode_far, "too_far", "returns too_far reason")
+	T.eq(env.cm.is_seated("alice"), false, "player remains unseated when too far")
+	T.ok(#env.says > says_far and env.says[#env.says].msg == "Move closer to take a seat.",
+		"clear reach hint shown when > 4.0 blocks away")
+	alice.obj:set_pos({ x = -81, y = 1, z = -16.05 }) -- 4.05 blocks away (> 4.0)
+	local ok_edge_far = env.cm.sit_toggle({ x = -81, y = 1, z = -12 }, nil, alice.obj)
+	T.eq(ok_edge_far, false, "sit_toggle at 4.05 blocks rejected")
+	alice.obj:set_pos({ x = -80, y = 1, z = -12 }) -- 1.0 block away (<= 4.0)
 
 	-- Sit on a chair WHILE caffeinated -> sitting wins (speed=0, jump=0, eye_offset=-5.5)
 	local chair_pos = { x = -81, y = 1, z = -12 }
@@ -509,6 +536,7 @@ T.run("Cafe Lattice 14 Bravais espresso menu, 60s caffeine boost, sitting reconc
 	assert_near(alice.physics.speed, 1.0, 1e-6, "physics unlocked after teleport")
 
 	-- Disconnect while seated + caffeinated resets everything cleanly
+	alice.obj:set_pos({ x = -80, y = 1, z = -12 })
 	env.dispatch_fields(alice.obj, I.FORMS.cafe, { order_tetragonal_matcha = "x" })
 	env.cm.sit_toggle(chair_pos, nil, alice.obj)
 	for _, cb in ipairs(env.leave_cbs) do cb(alice.obj) end
@@ -614,6 +642,13 @@ T.run("8 curated Mineral Specimens, amber alias, and 4 Unit Cell Shop hotbar pal
 		end
 	end
 
+	-- Unit Cell Shop keeps pal_top = 2.52 constant across empty notice and equipped notice (zero layout jump)
+	local shop_plain = I.unit_cell_shop_formspec("classic_rainbow", "")
+	local shop_eq = I.unit_cell_shop_formspec("gemstone_vault", "Equipped!")
+	T.ok(shop_plain:find("box[0.35,2.52;15.30,3.56;", 1, true) ~= nil
+		and shop_eq:find("box[0.35,2.52;15.30,3.56;", 1, true) ~= nil,
+		"Unit Cell Shop keeps pal_top = 2.52 constant so cards never jump")
+
 	-- Bound UI test: selecting Gemstone Vault updates player's hotbar slots 1..8
 	local env = make_mock_env()
 	local alice = env.add_player("alice")
@@ -672,6 +707,44 @@ T.run("2-Fold Hedge Maze timed run, personal best persistence, and 180-degree sh
 	assert_near(best3, 12.25, 1e-4, "best updated to 12.25s")
 	T.eq(new3, true, "faster run sets new best")
 	assert_near(env.cm.maze_best_time("alice"), 12.25, 1e-3, "maze_best_time reads persisted value")
+
+	-- Anti-cheat & 180-degree symmetry reinforcement (#174 #2):
+	-- Starting from outer North beacon (-99, 2, 42) leaves player position untouched;
+	-- starting from central courtyard (|x + 101| <= 5 and |z - 25| <= 5) or clicking restart_maze
+	-- teleports player to alternating South (-101, 1, 7) yaw 0 and North (-101, 1, 43) yaw pi gates!
+	local alice_p = env.players.alice
+	alice_p.obj:set_pos({ x = -99, y = 2, z = 42 })
+	alice_p.obj:set_look_horizontal(1.23)
+	env.cm.start_maze_run("alice")
+	T.eq(alice_p.pos.x, -99, "outer beacon start preserves x")
+	T.eq(alice_p.pos.y, 2, "outer beacon start preserves y")
+	T.eq(alice_p.pos.z, 42, "outer beacon start preserves z")
+	assert_near(alice_p.yaw, 1.23, 1e-9, "outer beacon start preserves yaw")
+
+	-- Tessa courtyard start at (-99, 1, 25) -> 1st teleport goes to South gate (-101, 1, 7), yaw 0
+	alice_p.obj:set_pos({ x = -99, y = 1, z = 25 })
+	env.cm.start_maze_run("alice")
+	T.eq(alice_p.pos.x, -101, "courtyard start #1 teleports x to -101")
+	T.eq(alice_p.pos.y, 1, "courtyard start #1 teleports y to 1")
+	T.eq(alice_p.pos.z, 7, "courtyard start #1 teleports z to South gate 7")
+	assert_near(alice_p.yaw, 0, 1e-9, "South gate faces North (yaw 0)")
+
+	-- Clicking restart_maze on maze_finish modal -> 2nd teleport alternates to North gate (-101, 1, 43), yaw pi
+	alice_p.obj:set_pos({ x = -101, y = 1, z = 25 })
+	env.now = env.now + 20.0
+	env.cm.finish_maze_run("alice")
+	env.dispatch_fields(alice_p.obj, I.FORMS.maze_finish, { restart_maze = "Start Another Timed Run" })
+	T.eq(env.active_window.alice, nil, "restart_maze closes maze_finish modal")
+	T.eq(alice_p.pos.x, -101, "restart_maze #2 teleports x to -101")
+	T.eq(alice_p.pos.y, 1, "restart_maze #2 teleports y to 1")
+	T.eq(alice_p.pos.z, 43, "restart_maze #2 teleports z to North gate 43")
+	assert_near(alice_p.yaw, math.pi, 1e-9, "North gate faces South (yaw pi)")
+
+	-- Another courtyard start alternates back to South gate (-101, 1, 7), yaw 0
+	alice_p.obj:set_pos({ x = -105, y = 1, z = 29 }) -- boundary |x+101|=4<=5, |z-25|=4<=5
+	env.cm.start_maze_run("alice")
+	T.eq(alice_p.pos.z, 7, "courtyard start #3 alternates back to South gate 7")
+	assert_near(alice_p.yaw, 0, 1e-9, "South gate faces North again")
 end)
 
 ---------------------------------------------------------------------------- 6. Symmetry Amphitheatre 3D Stage Demos
@@ -758,7 +831,19 @@ T.run("Amphitheatre 6 live 3D stage demos: exact symmetry, zero stage collisions
 	-- Place a permanent sentinel block at Prof. Symmetry's spot to prove it is never touched
 	env.core.set_node({ x = -96, y = 2, z = 60 }, { name = "crystalminer:marble" })
 	T.eq(env.cm.open_stage_demo("alice"), true, "open_stage_demo")
+	T.ok(env.shown[#env.shown].fs:find("box[0.35,1.68;14.70,0.68;", 1, true) ~= nil,
+		"idle stage_demo modal renders calm default prompt banner at y=1.68")
+	local closed_before_demo = #env.closed
 	env.dispatch_fields(alice.obj, I.FORMS.stage, { demo_roto_bar4 = "x" })
+	T.ok(#env.closed > closed_before_demo and env.closed[#env.closed].formname == I.FORMS.stage,
+		"clicking demo_* closes stage_demo modal so 3D stage animation is visible")
+	T.eq(env.active_window.alice, nil, "stage_demo active window cleared on demo_* click")
+	-- Step 1 already placed synchronously at t = 0
+	local step1_count = 0
+	for k, n in pairs(env.nodes) do
+		if k ~= "-96,2,60" and n.name ~= "air" then step1_count = step1_count + 1 end
+	end
+	T.eq(step1_count, 4, "Step 1 executes synchronously at t=0 when demo_* is clicked")
 
 	-- Advance through all 4 steps (0s, 0.9s, 1.8s, 2.7s), before auto-clear (4*0.9 + 4.5 = 8.1s)
 	env.fire_after_up_to(env.now + 3.0)
@@ -821,6 +906,9 @@ T.run("Mystery Lab Detective's Elimination Notebook persistence & STRICT zero-sp
 	local alice = env.add_player("alice")
 	T.eq(env.cm.open_mystery_notebook("alice"), true, "open_mystery_notebook")
 	T.eq(env.shown[#env.shown].formname, I.FORMS.notebook, "notebook formname")
+	local nb_fs0 = env.shown[#env.shown].fs
+	T.ok(nb_fs0:find("strictly off-axis", 1, true) == nil, "notebook uses plain language instead of 'strictly off-axis'")
+	T.ok(nb_fs0:find("/quiz", 1, true) ~= nil, "notebook advises checking deduction via /quiz")
 
 	-- Cycle 2-fold: ? -> yes -> no -> ?; increment block count +4
 	env.dispatch_fields(alice.obj, I.FORMS.notebook, { chk_r2 = "x" })
@@ -1074,6 +1162,9 @@ T.run("Synchrotron beamline console: exact CODATA 2018 lambda=12.3984198/E, Brag
 	T.ok(fs:find("Lysozyme protein", 1, true) ~= nil, "displays Lysozyme plane")
 	T.ok(fs:find("Cu-K-alpha1", 1, true) ~= nil and fs:find("Mo-K-alpha1", 1, true) ~= nil, "labels both lab lines as K-alpha1")
 	T.ok(fs:find("1.5406 A", 1, true) ~= nil and fs:find("0.7093 A", 1, true) ~= nil, "compares Cu-Ka1 and Mo-Ka1")
+	T.ok(fs:find("Max Bragg Angle θ_max (detector cone 2θ_max)", 1, true) ~= nil,
+		"Synchrotron clarifies Max Bragg Angle θ_max vs detector cone 2θ_max")
+	T.ok(fs:find("Detector Half-Angle", 1, true) == nil, "legacy Detector Half-Angle label removed")
 end)
 
 ---------------------------------------------------------------------------- 10. Underground Mine Mineral Identifier
@@ -1163,10 +1254,11 @@ T.run("Underground Crystal Mine Mineral Identifier: 8 crystal species & 3-step F
 	T.eq(#env.sounds, snd_before, "wrong guess does not chime")
 	T.ok(env.shown[#env.shown].fs:find("Not Pyrite", 1, true) ~= nil, "wrong guess gives diagnostic feedback")
 
-	-- Correct guess plays chime & increments score
+	-- Correct guess plays chime, increments score, and nudges Next Specimen >
 	env.dispatch_fields(alice.obj, I.FORMS.geode_lab, { guess_amethyst_quartz = "x" })
 	T.ok(#env.sounds > snd_before and env.sounds[#env.sounds].sound == "crystalminer_right", "correct ID chimes")
 	T.ok(env.shown[#env.shown].fs:find("Exact match", 1, true) ~= nil, "shows exact match banner")
+	T.ok(env.shown[#env.shown].fs:find("Next Specimen", 1, true) ~= nil, "nudges Next Specimen")
 
 	-- Next specimen loads #2 (Fluorite) and resets step flags
 	env.dispatch_fields(alice.obj, I.FORMS.geode_lab, { next_specimen = "x" })
@@ -1294,38 +1386,72 @@ T.run("5x5 Symmetry Continent Atlas (neighbors, distances, tier locks, one-click
 	env.cm.tiers.alice = 1
 	T.eq(env.cm.open_continent_atlas("alice"), true, "open_continent_atlas")
 	T.eq(env.shown[#env.shown].formname, I.FORMS.continent_atlas, "continent_atlas formname")
-	T.ok(env.shown[#env.shown].fs:find("SW Tier-1/2 Junction Plaza", 1, true) ~= nil, "shows current junction position")
+	local atlas_fs0 = env.shown[#env.shown].fs
+	T.ok(atlas_fs0:find("SW Tier-1/2 Junction Plaza", 1, true) ~= nil, "shows current junction position")
+	T.ok(atlas_fs0:find("distance shown in metres", 1, true) ~= nil, "Continent Atlas aligns distance label to metres")
+	T.ok(atlas_fs0:find("Follow paved roads between worlds", 1, true) ~= nil
+		and atlas_fs0:find("Compass: N=Row5", 1, true) == nil,
+		"Continent Atlas replaces dev debug card with Crystal Avenues card")
 
 	-- Locked Tier 3 world -> stays open with tier notice, zero teleport
 	env.dispatch_fields(alice.obj, I.FORMS.continent_atlas, { atlas_kaleidoscope = "x" })
 	T.eq(#env.cm.teleports, 0, "locked world does not teleport")
 	T.ok(env.shown[#env.shown].fs:find("unlocks at Tier 3", 1, true) ~= nil, "shows Tier 3 unlock hint")
 
-	-- Unlocked Tier 1 world -> closes form and teleports
+	--Unlocked Tier 1 world -> closes form and teleports
 	env.dispatch_fields(alice.obj, I.FORMS.continent_atlas, { atlas_mirror_plaza = "x" })
 	T.eq(#env.cm.teleports, 1, "unlocked world teleports in 1 click")
 	T.eq(env.cm.teleports[1].dest, "mirror_plaza", "teleported to mirror_plaza")
+
+	-- cm.unlocked override (e.g. /tour stop) unlocks a higher-tier world in Continent Atlas UI & click handler
+	env.cm.tiers.alice = 0
+	env.cm.unlocked = function(who, target)
+		local id = target and ((target.area and target.area.id) or target.id)
+		return who == "alice" and id == "kaleidoscope"
+	end
+	T.eq(env.cm.open_continent_atlas("alice"), true, "open_continent_atlas with cm.unlocked override")
+	local tour_atlas_fs = env.shown[#env.shown].fs
+	T.ok(tour_atlas_fs:find("Tier 0\\<\\/b\\> (1/23)", 1, true) ~= nil
+		or tour_atlas_fs:find("(1/23)", 1, true) ~= nil,
+		"Continent Atlas counts /tour unlocked world in unlocked total")
+	T.ok(tour_atlas_fs:find("Kaleid. \\[m-3m\\]\nT3 ·", 1, true) ~= nil,
+		"Continent Atlas marks /tour overridden Tier-3 world as open T3 instead of T3 Lock")
+	env.dispatch_fields(alice.obj, I.FORMS.continent_atlas, { atlas_kaleidoscope = "x" })
+	T.eq(env.cm.teleports[#env.cm.teleports].dest, "kaleidoscope",
+		"Continent Atlas allows 1-click travel to world unlocked via cm.unlocked")
+	env.cm.unlocked = nil
+	env.cm.tiers.alice = 1
 
 	-- Town hub quick travel
 	env.cm.open_continent_atlas("alice")
 	env.dispatch_fields(alice.obj, I.FORMS.continent_atlas, { hub_market = "x" })
 	T.eq(env.cm.teleports[#env.cm.teleports].dest, "market", "hub button teleports to market")
 
-	-- Mine Cage Elevator: surface -> underground (146,-18,-76) -> back up to surface (146,1,-76), clearing sit state!
+	-- Mine Cage Elevator: surface -> underground (146,-18,-76) -> back up to surface (146,1,-76),
+	-- calling core.load_area before set_pos and clearing sit state!
 	alice.pos = { x = 8, y = 1, z = -126 } -- Canal Express surface kiosk
 	env.cm.sit_toggle({ x = 8, y = 1, z = -125 }, nil, alice.obj)
 	T.eq(env.cm.is_seated("alice"), true, "seated before elevator ride")
+	local loads_before_elev = #env.load_area_calls
 	local ok_dn, tgt_dn, dir_dn = env.cm.use_mine_elevator("alice")
 	T.eq(ok_dn, true, "mine elevator descends from surface")
 	T.eq(dir_dn, "down", "direction down")
+	T.ok(#env.load_area_calls > loads_before_elev, "use_mine_elevator calls core.load_area before set_pos")
+	local last_load = env.load_area_calls[#env.load_area_calls]
+	T.ok(last_load.min.x <= 146 and last_load.max.x >= 146
+		and last_load.min.y <= -18 and last_load.max.y >= -18
+		and last_load.min.z <= -76 and last_load.max.z >= -76,
+		"load_area covers underground destination (146,-18,-76)")
 	T.eq(env.cm.is_seated("alice"), false, "mine elevator safely clears sit state")
 	assert_near(alice.eye_offset.y, 0, 1e-6, "eye offset restored after elevator")
 	T.eq(tgt_dn.x, 146); T.eq(tgt_dn.y, -18); T.eq(tgt_dn.z, -76)
 	T.eq(alice.pos.x, 146); T.eq(alice.pos.y, -18); T.eq(alice.pos.z, -76)
 
+	local loads_before_up = #env.load_area_calls
 	local ok_up, tgt_up, dir_up = env.cm.use_mine_elevator("alice")
 	T.eq(ok_up, true, "mine elevator ascends from underground")
 	T.eq(dir_up, "up", "direction up")
+	T.ok(#env.load_area_calls > loads_before_up, "ascending elevator also calls core.load_area")
 	T.eq(tgt_up.x, 146); T.eq(tgt_up.y, 1); T.eq(tgt_up.z, -76)
 	T.eq(alice.pos.x, 146); T.eq(alice.pos.y, 1); T.eq(alice.pos.z, -76)
 end)

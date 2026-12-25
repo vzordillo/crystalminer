@@ -93,7 +93,7 @@ function I.formspec_escape(s)
 end
 
 local function ht_escape(s)
-	return I.formspec_escape((tostring(s or ""):gsub("\\", "\\\\"):gsub("<", "\\<")))
+	return I.formspec_escape((tostring(s or ""):gsub("\\", "\\\\"):gsub("<", "\\<"):gsub(">", "\\>")))
 end
 
 local function round_to(val, step)
@@ -230,7 +230,7 @@ function I.default_bragg_state()
 		theta = 30.0,
 		source = "cu",
 		n = 1,
-		notice = "Adjust d, theta, X-ray tube, and order n until 2d sin(theta) = n * lambda!",
+		notice = "Tune spacing d, angle θ, X-ray source, or order n until 2d sin θ = nλ — or click Snap to Bragg peak.",
 	}
 end
 
@@ -294,15 +294,15 @@ function I.step_bragg(state, fields)
 		local ev = I.bragg_eval(st.d, st.theta, src.lambda, st.n)
 		if not ev.possible then
 			st.notice = string.format(
-				"No Bragg peak exists: n*lambda = %.2f A exceeds 2d = %.2f A (sin(theta) > 1). Increase d, lower n, or use shorter lambda.",
+				"No Bragg peak exists here: nλ = %.2f Å exceeds 2d = %.2f Å (sin θ > 1). Try larger d, lower n, or shorter λ.",
 				ev.rhs, 2 * st.d)
 		elseif ev.theta_exact < I.BRAGG_LIMITS.theta_min or ev.theta_exact > I.BRAGG_LIMITS.theta_max then
 			st.notice = string.format(
-				"Exact Bragg angle is %.1f deg (outside 10..80 deg goniometer range). Adjust d, n, or X-ray source.",
+				"Exact Bragg angle θ = %.1f° lies outside the 10°–80° goniometer range. Try adjusting d, n, or X-ray tube.",
 				ev.theta_exact)
 		else
 			st.theta = round_to(ev.theta_exact, 0.1)
-			st.notice = string.format("Snapped to exact Bragg peak at theta = %.2f deg!", ev.theta_exact)
+			st.notice = string.format("Snapped to exact Bragg peak at θ = %.2f°!", ev.theta_exact)
 		end
 		changed = true
 	end
@@ -311,11 +311,12 @@ function I.step_bragg(state, fields)
 	local ev = I.bragg_eval(st.d, st.theta, src.lambda, st.n)
 	if not fields.snap then
 		if ev.match then
-			st.notice = string.format("Constructive interference! Waves reinforce in phase (error %.3f A <= 0.12 A).", ev.delta)
+			st.notice = string.format("Waves reinforce in phase! Path difference matches nλ within %.3f Å (±0.12 Å tolerance).", ev.delta)
 		elseif not ev.possible then
-			st.notice = string.format("Impossible order: n*lambda (%.2f A) > 2d (%.2f A). Decrease n or lambda, or increase d.", ev.rhs, 2 * st.d)
+			st.notice = string.format("nλ (%.2f Å) exceeds maximum path difference 2d (%.2f Å). Try larger d, lower n, or shorter λ.", ev.rhs, 2 * st.d)
 		else
-			st.notice = string.format("Off-peak by %.2f A. Exact Bragg angle for these settings: %.2f deg.", ev.delta, ev.theta_exact)
+			local dir_hint = (st.theta < ev.theta_exact) and "raise θ toward" or "lower θ toward"
+			st.notice = string.format("Off-peak by %.2f Å — %s %.2f° (or click Snap to Bragg peak).", ev.delta, dir_hint, ev.theta_exact)
 		end
 	end
 	local chime = (st.tab == "lab") and ev.match == true
@@ -330,7 +331,7 @@ function I.bragg_formspec(state)
 	local fs = {
 		UI.preamble(16.2, 11.2),
 		UI.header(16.2, "Chalkboard: Bragg's Law Lab",
-			"X-ray interference workbench  |  <b>2 d sin(theta) = n * lambda</b>",
+			"X-ray interference workbench  |  <b>2d sin θ = nλ</b>",
 			{ sub_raw = true, close_name = "close" }),
 		is_lab and UI.style_primary("tab_lab") or UI.style_primary("tab_ref"),
 		"button[0.35,1.65;4.20,0.68;tab_lab;Bragg's Law Lab]",
@@ -343,12 +344,12 @@ function I.bragg_formspec(state)
 			and "<style size=17 color=" .. UI.OK_TEXT .. "><b>CONSTRUCTIVE INTERFERENCE — BRAGG PEAK!</b></style>"
 			or (ev.possible
 				and "<style size=17 color=" .. UI.WARN_TEXT .. "><b>DESTRUCTIVE INTERFERENCE (Off-Peak)</b></style>"
-				or "<style size=17 color=" .. UI.ERR_TEXT .. "><b>NO DIFFRACTION POSSIBLE (n * lambda " .. UI.ht_esc(">") .. " 2d)</b></style>")
-		local exact_str = ev.possible and string.format("%.2f deg", ev.theta_exact) or "none (sin(theta) > 1)"
+				or "<style size=17 color=" .. UI.ERR_TEXT .. "><b>NO DIFFRACTION POSSIBLE (nλ " .. UI.ht_esc(">") .. " 2d)</b></style>")
+		local exact_str = ev.possible and string.format("%.2f°", ev.theta_exact) or "none (sin θ > 1)"
 
 		-- Left: Visual atomic-plane spacing + path-difference bar diagram.
 		fs[#fs + 1] = "box[0.35,2.48;7.50,7.28;" .. UI.WELL .. "]"
-		fs[#fs + 1] = "label[0.60,2.78;" .. I.formspec_escape("Crystal Plane Spacing Diagram (d = " .. string.format("%.2f A", st.d) .. ")") .. "]"
+		fs[#fs + 1] = "label[0.60,2.78;" .. I.formspec_escape("Crystal Plane Spacing Diagram (d = " .. string.format("%.2f Å", st.d) .. ")") .. "]"
 		local spacing = 0.55 + ((st.d - 1.5) / 3.5) * 0.72
 		for row = 0, 3 do
 			local py = 3.40 + row * spacing
@@ -364,13 +365,13 @@ function I.bragg_formspec(state)
 		local lhs_w = clamp((ev.lhs / max_bar) * 6.5, 0.15, 6.5)
 		local rhs_w = clamp((ev.rhs / max_bar) * 6.5, 0.15, 6.5)
 		local lhs_col = ev.match and "#5EEAD4FF" or "#60A5FAFF"
-		fs[#fs + 1] = "label[0.65,7.40;" .. I.formspec_escape(string.format("Path diff  2d sin(theta) = %.3f A", ev.lhs)) .. "]"
+		fs[#fs + 1] = "label[0.65,7.40;" .. I.formspec_escape(string.format("Path diff  2d sin θ = %.3f Å", ev.lhs)) .. "]"
 		fs[#fs + 1] = "box[0.65,7.68;6.50,0.34;" .. UI.CARD_DARK .. "]"
 		fs[#fs + 1] = string.format("box[0.65,7.68;%.2f,0.34;%s]", lhs_w, lhs_col)
-		fs[#fs + 1] = "label[0.65,8.30;" .. I.formspec_escape(string.format("Target     n * lambda    = %.3f A", ev.rhs)) .. "]"
+		fs[#fs + 1] = "label[0.65,8.30;" .. I.formspec_escape(string.format("Target     nλ       = %.3f Å", ev.rhs)) .. "]"
 		fs[#fs + 1] = "box[0.65,8.58;6.50,0.34;" .. UI.CARD_DARK .. "]"
 		fs[#fs + 1] = string.format("box[0.65,8.58;%.2f,0.34;#FBBF24FF]", rhs_w)
-		fs[#fs + 1] = "label[0.65,9.32;" .. I.formspec_escape("Exact Bragg angle: " .. exact_str .. "   |   Tolerance: +/- 0.12 A") .. "]"
+		fs[#fs + 1] = "label[0.65,9.32;" .. I.formspec_escape("Exact Bragg angle: " .. exact_str .. "   |   Tolerance: ±0.12 Å") .. "]"
 
 		-- Right: Interactive parameter controls.
 		fs[#fs + 1] = "box[8.10,2.48;7.75,7.28;" .. UI.PANEL .. "]"
@@ -379,19 +380,19 @@ function I.bragg_formspec(state)
 			.. status_txt .. "\n" .. ht_escape(st.notice) .. "]"
 
 		-- d spacing steppers
-		fs[#fs + 1] = "label[8.25,4.28;" .. I.formspec_escape(string.format("Interplanar spacing d:  %.2f A  (1.50 .. 5.00 A)", st.d)) .. "]"
-		fs[#fs + 1] = "button[8.25,4.55;1.80,0.68;d_dec;- 0.25 A]"
-		fs[#fs + 1] = "button[10.25,4.55;1.80,0.68;d_inc;+ 0.25 A]"
+		fs[#fs + 1] = "label[8.25,4.28;" .. I.formspec_escape(string.format("Interplanar spacing d:  %.2f Å  (1.50 – 5.00 Å)", st.d)) .. "]"
+		fs[#fs + 1] = "button[8.25,4.55;1.80,0.68;d_dec;- 0.25 Å]"
+		fs[#fs + 1] = "button[10.25,4.55;1.80,0.68;d_inc;+ 0.25 Å]"
 
 		-- theta steppers
-		fs[#fs + 1] = "label[8.25,5.58;" .. I.formspec_escape(string.format("Grazing angle theta:  %.1f deg  (10 .. 80 deg)", st.theta)) .. "]"
-		fs[#fs + 1] = "button[8.25,5.85;1.60,0.68;th_dec5;-5 deg]"
-		fs[#fs + 1] = "button[10.00,5.85;1.50,0.68;th_dec1;-1 deg]"
-		fs[#fs + 1] = "button[11.65,5.85;1.50,0.68;th_inc1;+1 deg]"
-		fs[#fs + 1] = "button[13.30,5.85;1.60,0.68;th_inc5;+5 deg]"
+		fs[#fs + 1] = "label[8.25,5.58;" .. I.formspec_escape(string.format("Grazing angle θ:  %.1f°  (10° – 80°)", st.theta)) .. "]"
+		fs[#fs + 1] = "button[8.25,5.85;1.60,0.68;th_dec5;-5°]"
+		fs[#fs + 1] = "button[10.00,5.85;1.50,0.68;th_dec1;-1°]"
+		fs[#fs + 1] = "button[11.65,5.85;1.50,0.68;th_inc1;+1°]"
+		fs[#fs + 1] = "button[13.30,5.85;1.60,0.68;th_inc5;+5°]"
 
 		-- X-ray source selector
-		fs[#fs + 1] = "label[8.25,6.88;" .. I.formspec_escape("X-ray tube wavelength lambda (" .. src.label .. "):") .. "]"
+		fs[#fs + 1] = "label[8.25,6.88;" .. I.formspec_escape("X-ray tube wavelength λ — " .. src.label .. ":") .. "]"
 		for idx, item in ipairs(I.XRAY_SOURCES) do
 			local bx = 8.25 + (idx - 1) * 2.51
 			if item.id == st.source then
@@ -629,12 +630,12 @@ function I.diffractometer_formspec(sample_id, beam_fired, scan_count)
 	local fs = {
 		UI.preamble(16.6, 11.2),
 		UI.header(16.6, "X-Ray Observatory — Reciprocal-Space (ZOLZ) Viewer",
-			"Inspect zero-layer (ZOLZ / precession / SAED) diffraction slices across 5 specimens.",
+			"Compare zero-layer (ZOLZ / SAED) diffraction patterns across 5 crystal specimens.",
 			{ close_name = "close" }),
 		UI.style_accent("fire_beam"),
 	}
 
-	-- Left: Detector panel & pitch-dark detector plate (7.4 x 7.4).
+	-- Left: Detector panel, pitch-dark detector plate, & dedicated X-Ray Beam shutter bar.
 	fs[#fs + 1] = "box[0.35,1.68;7.55,9.14;" .. UI.PANEL .. "]"
 	local px, py, psize = 0.50, 1.84, 7.25
 	local cx, cy = px + psize / 2, py + psize / 2
@@ -651,14 +652,15 @@ function I.diffractometer_formspec(sample_id, beam_fired, scan_count)
 		local col = string.format("%s%02X", sample.color, alpha)
 		fs[#fs + 1] = string.format("box[%.2f,%.2f;%.2f,%.2f;%s]", sx, sy, sz, sz, col)
 	end
-	fs[#fs + 1] = "box[0.50,9.28;7.25,1.36;" .. UI.CARD_DARK .. "]"
-	fs[#fs + 1] = "hypertext[0.70,9.46;6.85,1.04;plate_stat;<global size=13 color=" .. UI.SUB .. ">"
-		.. string.format("<b>Detector plate:</b> %d reflections\n<b>Observed symmetry:</b> %d-fold   |   <b>Beam scans:</b> %d",
+	fs[#fs + 1] = "box[0.50,9.24;7.25,1.42;" .. UI.CARD_DARK .. "]"
+	fs[#fs + 1] = "hypertext[0.66,9.36;3.82,1.18;plate_stat;<global size=13 color=" .. UI.SUB .. ">"
+		.. string.format("<b>Detector:</b> %d reflections\n<b>Symmetry:</b> %d-fold\n<b>Beam scans:</b> %d",
 			#spots, sample.symmetry_fold, scans) .. "]"
+	fs[#fs + 1] = "button[4.58,9.55;3.05,0.80;fire_beam;Fire X-Ray Beam]"
 
-	-- Right: Sample picker & scientific analysis panel.
+	-- Right: Sample picker (5 crystal specimens) & scientific analysis panel.
 	fs[#fs + 1] = "box[8.10,1.68;8.15,9.14;" .. UI.PANEL .. "]"
-	fs[#fs + 1] = "label[8.30,1.94;Select Crystal Sample:]"
+	fs[#fs + 1] = "label[8.30,1.94;Select Crystal Specimen (5):]"
 	for idx, item in ipairs(I.LAUE_SAMPLES) do
 		local col_idx = (idx - 1) % 2
 		local row_idx = math.floor((idx - 1) / 2)
@@ -670,10 +672,9 @@ function I.diffractometer_formspec(sample_id, beam_fired, scan_count)
 		fs[#fs + 1] = string.format("button[%.2f,%.2f;3.78,0.70;sample_%s;%s]",
 			bx, by, item.id, I.formspec_escape(item.name))
 	end
-	fs[#fs + 1] = "button[12.22,3.90;3.78,0.70;fire_beam;Fire X-Ray Beam]"
 
 	local beam_banner = beam_fired
-		and "<style color=" .. UI.OK_TEXT .. "><b>Beam pulse recorded! Diffraction plate refreshed.</b></style>\n\n"
+		and "<style color=" .. UI.OK_TEXT .. "><b>X-ray pulse recorded — diffraction plate updated!</b></style>\n\n"
 		or ""
 	local info = "<global size=13 color=" .. UI.TEXT .. ">"
 		.. beam_banner
@@ -1063,8 +1064,15 @@ function I.unit_cell_shop_formspec(active_palette_id, notice)
 	if has_notice then
 		fs[#fs + 1] = "box[0.35,1.68;15.30,0.68;" .. UI.CARD_OK .. "]"
 		fs[#fs + 1] = "hypertext[0.60,1.86;14.80,0.40;shop_not;<global size=14 color=" .. UI.OK_TEXT .. "><b>" .. ht_escape(notice) .. "</b>]"
+	else
+		local active_pal = I.PALETTE_BY_ID[active_palette_id]
+		local prompt = active_pal
+			and ("Active hotbar kit: " .. active_pal.name .. " — click any palette below to swap slots 1–8 instantly.")
+			or "Pick a palette kit below to load hotbar slots 1–8, or open a mineral vitrine card."
+		fs[#fs + 1] = "box[0.35,1.68;15.30,0.68;" .. UI.WELL .. "]"
+		fs[#fs + 1] = "hypertext[0.60,1.86;14.80,0.40;shop_not;<global size=14 color=" .. UI.SUB .. ">" .. ht_escape(prompt) .. "]"
 	end
-	local pal_top = has_notice and 2.52 or 1.68
+	local pal_top = 2.52
 	fs[#fs + 1] = string.format("box[0.35,%.2f;15.30,3.56;%s]", pal_top, UI.PANEL)
 	fs[#fs + 1] = string.format("label[0.55,%.2f;Choose a Free Hotbar Building Palette Kit (all 17 free blocks remain in your inventory):]", pal_top + 0.24)
 	for idx, pal in ipairs(I.PALETTES) do
@@ -1310,6 +1318,13 @@ function I.stage_demo_formspec(active_id, status_msg)
 	if type(status_msg) == "string" and status_msg ~= "" then
 		fs[#fs + 1] = "box[0.35,1.68;14.70,0.68;" .. UI.CARD_OK .. "]"
 		fs[#fs + 1] = "hypertext[0.60,1.86;14.20,0.40;st_not;<global size=14 color=" .. UI.OK_TEXT .. "><b>" .. ht_escape(status_msg) .. "</b>]"
+	else
+		local active_dm = type(active_id) == "string" and I.STAGE_DEMO_BY_ID[active_id] or nil
+		local prompt = active_dm
+			and ("Currently playing: " .. active_dm.name .. " — pick another operation or clear the stage below.")
+			or "Pick any operation below — this window closes automatically so you can watch the 3D stage live."
+		fs[#fs + 1] = "box[0.35,1.68;14.70,0.68;" .. UI.WELL .. "]"
+		fs[#fs + 1] = "hypertext[0.60,1.86;14.20,0.40;st_not;<global size=14 color=" .. UI.SUB .. ">" .. ht_escape(prompt) .. "]"
 	end
 	fs[#fs + 1] = "box[0.35,2.52;14.70,5.90;" .. UI.PANEL .. "]"
 	for idx, dm in ipairs(I.STAGE_DEMOS) do
@@ -1439,7 +1454,7 @@ function I.mystery_notebook_formspec(note)
 
 	-- Block count observed stepper
 	fs[#fs + 1] = "box[0.35,5.38;14.10,1.24;" .. UI.PANEL .. "]"
-	fs[#fs + 1] = "label[0.65,5.98;" .. I.formspec_escape("Block count observed from 1 off-axis seed:   " .. cur.cnt) .. "]"
+	fs[#fs + 1] = "label[0.65,5.98;" .. I.formspec_escape("Total blocks counted from 1 off-centre block:   " .. cur.cnt) .. "]"
 	fs[#fs + 1] = "button[8.20,5.64;1.50,0.72;cnt_dec;- 1]"
 	fs[#fs + 1] = "button[9.90,5.64;1.50,0.72;cnt_inc;+ 1]"
 	fs[#fs + 1] = "button[11.60,5.64;1.80,0.72;cnt_inc4;+ 4]"
@@ -1447,10 +1462,10 @@ function I.mystery_notebook_formspec(note)
 	-- Spoiler-free investigative procedure card
 	fs[#fs + 1] = "box[0.35,6.82;14.10,2.04;" .. UI.WELL .. "]"
 	fs[#fs + 1] = "hypertext[0.65,7.02;13.50,1.66;tips;<global size=13 color=" .. UI.SUB .. ">"
-		.. "<style color=" .. UI.INFO_TEXT .. "><b>Field Investigation Method (Zero Spoilers)</b></style>\n"
-		.. "1. Place a single coloured block strictly off-axis (away from planes and axes) and count the total copies.\n"
-		.. "2. Build a small lopsided L-shape to check whether copies stay the same handedness (proper rotations) or flip handedness (improper mirrors, inversions, or rotoinversions).\n"
-		.. "3. When ready to verify your deduction, run <b>/whatsymmetry</b> on your cluster or answer <b>/quiz</b>!]"
+		.. "<style color=" .. UI.INFO_TEXT .. "><b>Detective's Field Guide (Spoiler-Free)</b></style>\n"
+		.. "1. Place one coloured block away from the centre, middle lines, and diagonals, then count how many blocks appear in total.\n"
+		.. "2. Add 2–3 blocks into an uneven L-shape to see whether copies only turn around an axis or also flip across a plane or through the centre.\n"
+		.. "3. Once you have narrowed down the clues above, check your deduction with <b>/quiz</b> (solving it unlocks <b>/whatsymmetry</b> here too)!]"
 
 	fs[#fs + 1] = "button[0.35,9.08;3.40,0.76;nb_reset;Reset Notebook]"
 	return table.concat(fs)
@@ -1602,7 +1617,7 @@ function I.synchrotron_formspec(state)
 	local fs = {
 		UI.preamble(16.6, 11.2),
 		UI.header(16.6, "Synchrotron X-Ray Beamline Console",
-			"Tune storage-ring energy E (keV)  |  <b>lambda = 12.3984198 / E (CODATA 2018)</b>",
+			"Tune storage-ring energy E (keV)  |  <b>λ = 12.3984198 / E (CODATA 2018)</b>",
 			{ title_color = UI.ACCENT.teal, sub_raw = true, close_name = "close" }),
 	}
 
@@ -1632,57 +1647,57 @@ function I.synchrotron_formspec(state)
 	fs[#fs + 1] = "box[0.35,4.34;7.80,6.46;" .. UI.WELL .. "]"
 	fs[#fs + 1] = "label[0.62,4.64;Wavelength Comparison vs Laboratory X-Ray Tubes (max 2.2 A):]"
 	local function bar_w(val, max_v) return clamp((val / max_v) * 6.90, 0.12, 6.90) end
-	fs[#fs + 1] = "label[0.62,5.08;" .. I.formspec_escape(string.format("Synchrotron (%.1f keV):  lambda = %.4f A", kev, lam)) .. "]"
+	fs[#fs + 1] = "label[0.62,5.08;" .. I.formspec_escape(string.format("Synchrotron (%.1f keV):  λ = %.4f A", kev, lam)) .. "]"
 	fs[#fs + 1] = "box[0.62,5.34;6.90,0.34;" .. UI.CARD_DARK .. "]"
 	fs[#fs + 1] = string.format("box[0.62,5.34;%.2f,0.34;#2DD4BFFF]", bar_w(lam, 2.2))
 
 	local cu_ref = I.SYNCHROTRON_LAB_REFS.cu_ka
 	local mo_ref = I.SYNCHROTRON_LAB_REFS.mo_ka
 	fs[#fs + 1] = "label[0.62,5.92;" .. I.formspec_escape(
-		string.format("Lab %s (%.2f keV):  lambda = %.4f A", cu_ref.label, cu_ref.kev, cu_ref.lambda)) .. "]"
+		string.format("Lab %s (%.2f keV):  λ = %.4f A", cu_ref.label, cu_ref.kev, cu_ref.lambda)) .. "]"
 	fs[#fs + 1] = "box[0.62,6.18;6.90,0.34;" .. UI.CARD_DARK .. "]"
 	fs[#fs + 1] = string.format("box[0.62,6.18;%.2f,0.34;#F59E0BFF]", bar_w(cu_ref.lambda, 2.2))
 
 	fs[#fs + 1] = "label[0.62,6.76;" .. I.formspec_escape(
-		string.format("Lab %s (%.2f keV): lambda = %.4f A", mo_ref.label, mo_ref.kev, mo_ref.lambda)) .. "]"
+		string.format("Lab %s (%.2f keV): λ = %.4f A", mo_ref.label, mo_ref.kev, mo_ref.lambda)) .. "]"
 	fs[#fs + 1] = "box[0.62,7.02;6.90,0.34;" .. UI.CARD_DARK .. "]"
 	fs[#fs + 1] = string.format("box[0.62,7.02;%.2f,0.34;#60A5FAFF]", bar_w(mo_ref.lambda, 2.2))
 
-	-- Detector half-angle selector
-	fs[#fs + 1] = "label[0.62,7.78;" .. I.formspec_escape(string.format("Detector Half-Angle theta_max = %d deg  (2*theta_max = %d deg):", th_max, 2 * th_max)) .. "]"
+	-- Max Bragg angle selector (clarifying theta_max vs detector cone 2*theta_max)
+	fs[#fs + 1] = "label[0.62,7.78;" .. I.formspec_escape(string.format("Max Bragg Angle θ_max (detector cone 2θ_max): %d° / %d°", th_max, 2 * th_max)) .. "]"
 	for i, th in ipairs({ 45, 60, 90 }) do
 		local bx = 0.62 + (i - 1) * 2.38
 		if th == th_max then
 			fs[#fs + 1] = UI.style_primary("thmax_" .. th)
 		end
-		fs[#fs + 1] = string.format("button[%.2f,8.08;2.22,0.70;thmax_%d;Max %d deg]", bx, th, th)
+		fs[#fs + 1] = string.format("button[%.2f,8.08;2.22,0.70;thmax_%d;θ_max %d°]", bx, th, th)
 	end
-	fs[#fs + 1] = "label[0.62,9.24;" .. I.formspec_escape(string.format("Resolvable d_min = lambda/(2 sin theta_max) = %.4f A", d_min)) .. "]"
-	fs[#fs + 1] = "label[0.62,9.80;" .. I.formspec_escape(string.format("Theoretical backscattering limit (lambda/2) = %.4f A", d_limit)) .. "]"
+	fs[#fs + 1] = "label[0.62,9.24;" .. I.formspec_escape(string.format("Resolvable d_min = λ / (2 sin θ_max) = %.4f A", d_min)) .. "]"
+	fs[#fs + 1] = "label[0.62,9.80;" .. I.formspec_escape(string.format("Theoretical backscattering limit (λ / 2) = %.4f A", d_limit)) .. "]"
 
 	-- Right panel: Exact Bragg angle 2*theta & beamline physics readout
 	fs[#fs + 1] = "box[8.35,4.34;7.90,6.46;" .. UI.PANEL .. "]"
 	local banner_col = resolvable and UI.CARD_OK or (two_th and UI.CARD_WARN or UI.CARD_ERR)
 	local status_str = resolvable
-		and string.format("<style size=17 color=%s><b>PEAK DETECTED AT 2*theta = %.2f deg</b></style>", UI.OK_TEXT, two_th)
+		and string.format("<style size=17 color=%s><b>PEAK DETECTED AT 2θ = %.2f°</b></style>", UI.OK_TEXT, two_th)
 		or (two_th
-			and string.format("<style size=16 color=%s><b>OUTSIDE DETECTOR CONE (2*theta = %.2f deg %s %d deg)</b></style>", UI.WARN_TEXT, two_th, UI.ht_esc(">"), 2 * th_max)
-			or "<style size=16 color=" .. UI.ERR_TEXT .. "><b>NO REFLECTION POSSIBLE (lambda " .. UI.ht_esc(">") .. " 2d)</b></style>")
+			and string.format("<style size=16 color=%s><b>OUTSIDE DETECTOR CONE (2θ = %.2f° %s %d°)</b></style>", UI.WARN_TEXT, two_th, UI.ht_esc(">"), 2 * th_max)
+			or "<style size=16 color=" .. UI.ERR_TEXT .. "><b>NO REFLECTION POSSIBLE (λ " .. UI.ht_esc(">") .. " 2d)</b></style>")
 	fs[#fs + 1] = "box[8.55,4.52;7.50,0.88;" .. banner_col .. "]"
 	fs[#fs + 1] = "hypertext[8.72,4.68;7.15,0.62;sync_stat;<global size=14 color=" .. UI.TEXT .. ">" .. status_str .. "]"
 
 	local detail = "<global size=14 color=" .. UI.TEXT .. ">"
 		.. "<b>Target Plane:</b> " .. ht_escape(plane.label) .. "   (" .. ht_escape(plane.crystal) .. ")\n"
 		.. string.format("<b>Interplanar spacing d:</b> %.4f A\n", plane.d)
-		.. string.format("<b>Synchrotron (%.1f keV, %.4f A):</b>  2*theta = %s\n",
-			kev, lam, two_th and string.format("%.2f deg  (theta = %.2f deg)", two_th, two_th / 2) or "unreachable")
-		.. string.format("<b>With lab %s (%.4f A):</b>  2*theta = %s\n",
-			cu_ref.label, cu_ref.lambda, cu_2th and string.format("%.2f deg", cu_2th) or "unreachable")
-		.. string.format("<b>With lab %s (%.4f A):</b>  2*theta = %s\n\n",
-			mo_ref.label, mo_ref.lambda, mo_2th and string.format("%.2f deg", mo_2th) or "unreachable")
+		.. string.format("<b>Synchrotron (%.1f keV, %.4f A):</b>  2θ = %s\n",
+			kev, lam, two_th and string.format("%.2f°  (θ = %.2f°)", two_th, two_th / 2) or "unreachable")
+		.. string.format("<b>With lab %s (%.4f A):</b>  2θ = %s\n",
+			cu_ref.label, cu_ref.lambda, cu_2th and string.format("%.2f°", cu_2th) or "unreachable")
+		.. string.format("<b>With lab %s (%.4f A):</b>  2θ = %s\n\n",
+			mo_ref.label, mo_ref.lambda, mo_2th and string.format("%.2f°", mo_2th) or "unreachable")
 		.. "<style color=" .. UI.INFO_TEXT .. "><b>Beamline Physics Note</b></style>\n"
 		.. ht_escape(plane.note) .. "\n\n"
-		.. "<i>Raising E shortens lambda, compressing diffraction cones (smaller 2*theta) and shrinking d_min so fine atomic details fit onto the detector!</i>"
+		.. "<i>Raising E shortens λ, compressing diffraction cones (smaller 2θ) and shrinking d_min so fine atomic details fit onto the detector!</i>"
 	fs[#fs + 1] = "box[8.55,5.58;7.50,5.02;" .. UI.WELL .. "]"
 	fs[#fs + 1] = "hypertext[8.75,5.76;7.10,4.66;sync_info;" .. detail .. "]"
 	return table.concat(fs)
@@ -1896,7 +1911,7 @@ function I.step_geode(state, fields)
 				if not st.solved then st.score = st.score + 1 end
 				st.solved = true
 				st.step_hardness, st.step_cleavage, st.step_habit = true, true, true
-				st.notice = "Exact match! It is " .. target.name .. " (" .. target.formula .. ", " .. target.space_group .. ")!"
+				st.notice = "Exact match! It is " .. target.name .. " (" .. target.formula .. ", " .. target.space_group .. ") — click Next Specimen > to try another!"
 				return st, "update", true
 			else
 				st.notice = "Not " .. sp.name .. " (Mohs " .. sp.mohs .. ", " .. sp.system .. ", " .. sp.luster
@@ -1956,7 +1971,7 @@ function I.geode_lab_formspec(state)
 		local target = I.GEODE_SPECIES[tidx] or I.GEODE_SPECIES[1]
 		local banner_col = st.solved and UI.CARD_OK or UI.PANEL
 		fs[#fs + 1] = "box[0.35,2.50;15.90,0.88;" .. banner_col .. "]"
-		fs[#fs + 1] = "hypertext[0.60,2.66;12.20,0.60;ch_stat;<global size=14 color=" .. UI.TEXT .. "><b>Unknown Geode #"
+		fs[#fs + 1] = "hypertext[0.60,2.58;12.20,0.72;ch_stat;<global size=14 color=" .. UI.TEXT .. "><b>Unknown Geode #"
 			.. tidx .. "</b>  |  Identified: <b>" .. score .. "</b>  —  " .. ht_escape(notice) .. "]"
 		fs[#fs + 1] = UI.style_accent("next_specimen")
 		fs[#fs + 1] = "button[13.05,2.60;3.02,0.68;next_specimen;Next Specimen >]"
@@ -2071,7 +2086,7 @@ function I.glasshouse_formspec(topic_id)
 	local fs = {
 		UI.preamble(16.2, 10.8),
 		UI.header(16.2, "Botanical & Natural Symmetry Conservatory Guide",
-			"Compare 5 biological & mineral symmetry phenomena in nature.",
+			"Explore how plants, shells, snow, and crystals shape symmetry across nature.",
 			{ close_name = "close" }),
 		-- Left sidebar: 5 topic buttons
 		"box[0.35,1.68;5.35,8.76;" .. UI.PANEL .. "]",
@@ -2163,6 +2178,13 @@ I.ATLAS_HUB_DESTS = {
 
 I.MINE_SURFACE_POS = { x = 146, y = 1, z = -76 }
 I.MINE_HUB_POS = { x = 146, y = -18, z = -76 }
+
+I.MAZE_CENTER = { x = -101, z = 25, court_half = 5 }
+I.MAZE_START_GATES = {
+	{ id = "south", label = "South Gate", x = -101, y = 1, z = 7,  yaw = 0 },
+	{ id = "north", label = "North Gate", x = -101, y = 1, z = 43, yaw = math.pi },
+}
+I.SEAT_MAX_REACH = 4.0
 
 --- Computes horizontal distance (blocks) between two { x, z } positions.
 function I.continent_distance(pos_a, pos_b)
@@ -2263,13 +2285,19 @@ function I.mine_elevator_target(player_pos, ground_y)
 	}, "down", "Underground Crystal Mine Hub"
 end
 
-function I.continent_atlas_formspec(player_pos, player_tier, notice)
+function I.continent_atlas_formspec(player_pos, player_tier, notice, is_unlocked_fn)
 	local p = type(player_pos) == "table" and player_pos or { x = 0, y = 1, z = 70 }
 	local tier = math.max(0, math.floor(tonumber(player_tier) or 0))
 	local loc = I.continent_location(p)
+	local function world_open(w)
+		if type(is_unlocked_fn) == "function" then
+			return is_unlocked_fn(w) == true
+		end
+		return w.tier <= tier
+	end
 	local unlocked_cnt = 0
 	for _, w in ipairs(I.CONTINENT_WORLDS) do
-		if w.tier <= tier then unlocked_cnt = unlocked_cnt + 1 end
+		if world_open(w) then unlocked_cnt = unlocked_cnt + 1 end
 	end
 	local tier_bg = {
 		[1] = "#1E4D5CFF",
@@ -2293,7 +2321,7 @@ function I.continent_atlas_formspec(player_pos, player_tier, notice)
 	local nb_parts = {}
 	for _, item in ipairs(loc.neighbors) do
 		local w = item.world
-		local badge = (w.tier <= tier) and ("T" .. w.tier) or ("T" .. w.tier .. " Locked")
+		local badge = world_open(w) and ("T" .. w.tier) or ("T" .. w.tier .. " Locked")
 		nb_parts[#nb_parts + 1] = "<b>" .. ht_escape(item.dir .. ":") .. "</b> "
 			.. ht_escape(string.format("%s [%s, %s, %.0fm]", w.name, w.symbol, badge, I.continent_distance(p, w)))
 	end
@@ -2307,14 +2335,14 @@ function I.continent_atlas_formspec(player_pos, player_tier, notice)
 	fs[#fs + 1] = "hypertext[0.55,1.78;16.30,0.75;atlas_nb;<global size=13 color=" .. UI.TEXT .. ">" .. nb_line .. "]"
 
 	-- 5x5 grid: Row 5 (North, Z=1040) at top -> Row 1 (South, Z=400) at bottom
-	fs[#fs + 1] = "label[0.42,2.80;North (Z=1040) at top · Click any UNLOCKED world for instant travel (distance shown in blocks):]"
+	fs[#fs + 1] = "label[0.42,2.80;North (Z=1040) at top · Click any UNLOCKED world for instant travel (distance shown in metres):]"
 	for row = 5, 1, -1 do
 		local by = 3.04 + (5 - row) * 1.24
 		for col = 1, 5 do
 			local bx = 0.35 + (col - 1) * 3.38
 			local w = I.CONTINENT_GRID[col .. "," .. row]
 			if w then
-				local is_open = (w.tier <= tier)
+				local is_open = world_open(w)
 				local is_here = (loc.current_world and loc.current_world.id == w.id)
 				local d = math.floor(I.continent_distance(p, w) + 0.5)
 				if is_here then
@@ -2332,7 +2360,7 @@ function I.continent_atlas_formspec(player_pos, player_tier, notice)
 				fs[#fs + 1] = string.format("box[%.2f,%.2f;3.24,1.10;%s]", bx, by, UI.PANEL)
 				local wild_txt = (col == 4)
 					and "<global size=11 color=" .. UI.MUTED .. "><b>Crystal Highlands</b>\nAmethyst peaks & wild geode caves"
-					or "<global size=11 color=" .. UI.MUTED .. "><b>Compass: N=Row5</b>\n4 Junctions: (480/800, 480/800)"
+					or "<global size=11 color=" .. UI.MUTED .. "><b>Crystal Avenues</b>\nFollow paved roads between worlds"
 				fs[#fs + 1] = string.format("hypertext[%.2f,%.2f;3.05,0.95;wild_%d_%d;%s]",
 					bx + 0.10, by + 0.10, col, row, wild_txt)
 			end
@@ -2384,6 +2412,7 @@ function I.bind(engine_core, cm_table, mod_storage)
 	local caffeine_seq = {}
 	local seated = {}          -- name -> { pos = {x,y,z}, prev_pos = {x,y,z} }
 	local maze_runs = {}       -- name -> { start = seconds }
+	local maze_gate_seq = {}   -- name -> alternating outer gate counter (1=South, 2=North)
 	local mem_maze_best = {}   -- fallback when no storage/progress
 	local mem_notebook = {}    -- fallback when no storage/progress
 
@@ -2732,6 +2761,15 @@ function I.bind(engine_core, cm_table, mod_storage)
 		return 0
 	end
 
+	local function is_world_unlocked(name, w, tier)
+		if type(cm_table.unlocked) == "function" then
+			local target = (type(cm_table.live_by_id) == "function" and cm_table.live_by_id(w.id)) or w
+			return cm_table.unlocked(name, target) == true
+		end
+		local t = (tier ~= nil) and tier or player_tier_of(name)
+		return w.tier <= t
+	end
+
 	local function open_continent_atlas(name, notice)
 		local ok, err = check_open(name)
 		if not ok then return false, err end
@@ -2740,51 +2778,12 @@ function I.bind(engine_core, cm_table, mod_storage)
 		local tier = player_tier_of(name)
 		if notice ~= nil then atlas_notice[name] = notice end
 		engine_core.show_formspec(name, I.FORMS.continent_atlas,
-			I.continent_atlas_formspec(pos, tier, atlas_notice[name]))
+			I.continent_atlas_formspec(pos, tier, atlas_notice[name], function(w)
+				return is_world_unlocked(name, w, tier)
+			end))
 		return true
 	end
 	cm_table.open_continent_atlas = open_continent_atlas
-
-	local function start_maze_run(name)
-		if type(name) ~= "string" or name == "" then return false, "Missing player name." end
-		local pl = online_player(name)
-		if engine_core.get_player_by_name and not pl then return false, "Player is not online." end
-		local t0 = now_s()
-		maze_runs[name] = { start = t0 }
-		play_sound("crystalminer_portal", name)
-		if pl and cm_table.show_title then
-			cm_table.show_title(pl, "2-Fold Maze Timer Started!", "Race to the central emerald crystal")
-		end
-		say(name, "2-Fold Hedge Maze timer started! Reach the central emerald crystal — every corridor has a 180-degree twin across the centre.", "#7CE8B0")
-		return true, t0
-	end
-	cm_table.start_maze_run = start_maze_run
-
-	local function finish_maze_run(name)
-		if type(name) ~= "string" or name == "" then return false, "Missing player name." end
-		if engine_core.get_player_by_name and not online_player(name) then
-			return false, "Player is not online."
-		end
-		local run = maze_runs[name]
-		if not run then
-			say(name, "Click any 2-Fold Maze entrance beacon (or talk to Tessa) to start a timed run first!", "#FFFF60")
-			return false, "No active maze run."
-		end
-		maze_runs[name] = nil
-		local elapsed = math.max(0.01, now_s() - run.start)
-		local prev_best = load_maze_best(name)
-		local best, is_new_best = I.maze_best_update(prev_best, elapsed)
-		if is_new_best then save_maze_best(name, best) end
-		play_sound("crystalminer_right", name)
-		say(name, string.format("2-Fold Maze finished in %.2fs! Personal best: %.2fs%s",
-			elapsed, best, is_new_best and " (NEW BEST!)" or ""), "#60FF60")
-		local can_show = I.can_open(name, cm_table.window_open)
-		if can_show then
-			engine_core.show_formspec(name, I.FORMS.maze_finish, I.maze_finish_formspec(elapsed, best, is_new_best))
-		end
-		return true, elapsed, best, is_new_best
-	end
-	cm_table.finish_maze_run = finish_maze_run
 
 	local function stand_up(name, player, keep_pos)
 		local info = seated[name]
@@ -2814,6 +2813,77 @@ function I.bind(engine_core, cm_table, mod_storage)
 		return true
 	end
 
+	local function start_maze_run(name, force_gate)
+		if type(name) ~= "string" or name == "" then return false, "Missing player name." end
+		local pl = online_player(name)
+		if engine_core.get_player_by_name and not pl then return false, "Player is not online." end
+		local cur_pos = pl and pl.get_pos and pl:get_pos() or nil
+		local mc = I.MAZE_CENTER
+		local in_courtyard = cur_pos
+			and type(cur_pos.x) == "number" and type(cur_pos.z) == "number"
+			and math.abs(cur_pos.x - mc.x) <= mc.court_half
+			and math.abs(cur_pos.z - mc.z) <= mc.court_half
+		local gate_used = nil
+		if pl and pl.set_pos and (force_gate == true or in_courtyard) then
+			if seated[name] then stand_up(name, pl, true) end
+			local idx = ((maze_gate_seq[name] or 0) % #I.MAZE_START_GATES) + 1
+			maze_gate_seq[name] = idx
+			local g = I.MAZE_START_GATES[idx]
+			local gy = tonumber(cm_table.GROUND_Y) or 0
+			local target = { x = g.x, y = gy + g.y, z = g.z }
+			if engine_core.load_area then
+				engine_core.load_area(
+					{ x = target.x - 4, y = target.y - 2, z = target.z - 4 },
+					{ x = target.x + 4, y = target.y + 4, z = target.z + 4 })
+			end
+			pl:set_pos(target)
+			if pl.set_look_horizontal then pl:set_look_horizontal(g.yaw) end
+			if pl.set_look_vertical then pl:set_look_vertical(0) end
+			gate_used = g
+		end
+		local t0 = now_s()
+		maze_runs[name] = { start = t0 }
+		play_sound("crystalminer_portal", name)
+		if pl and cm_table.show_title then
+			cm_table.show_title(pl, "2-Fold Maze Timer Started!",
+				gate_used and (gate_used.label .. " — race to the central emerald crystal") or "Race to the central emerald crystal")
+		end
+		if gate_used then
+			say(name, "2-Fold Hedge Maze timer started at the " .. gate_used.label
+				.. "! Reach the central emerald crystal — every corridor has a 180-degree twin across the centre.", "#7CE8B0")
+		else
+			say(name, "2-Fold Hedge Maze timer started! Reach the central emerald crystal — every corridor has a 180-degree twin across the centre.", "#7CE8B0")
+		end
+		return true, t0, gate_used
+	end
+	cm_table.start_maze_run = start_maze_run
+
+	local function finish_maze_run(name)
+		if type(name) ~= "string" or name == "" then return false, "Missing player name." end
+		if engine_core.get_player_by_name and not online_player(name) then
+			return false, "Player is not online."
+		end
+		local run = maze_runs[name]
+		if not run then
+			say(name, "Click any 2-Fold Maze entrance beacon (or talk to Tessa) to start a timed run first!", "#FFFF60")
+			return false, "No active maze run."
+		end
+		maze_runs[name] = nil
+		local elapsed = math.max(0.01, now_s() - run.start)
+		local prev_best = load_maze_best(name)
+		local best, is_new_best = I.maze_best_update(prev_best, elapsed)
+		if is_new_best then save_maze_best(name, best) end
+		play_sound("crystalminer_right", name)
+		say(name, string.format("2-Fold Maze finished in %.2fs! Personal best: %.2fs%s",
+			elapsed, best, is_new_best and " (NEW BEST!)" or ""), "#60FF60")
+		local can_show = I.can_open(name, cm_table.window_open)
+		if can_show then
+			engine_core.show_formspec(name, I.FORMS.maze_finish, I.maze_finish_formspec(elapsed, best, is_new_best))
+		end
+		return true, elapsed, best, is_new_best
+	end
+	cm_table.finish_maze_run = finish_maze_run
+
 	local function sit_toggle(pos, _, player)
 		local name = player_name_of(player)
 		if not name then return false end
@@ -2826,6 +2896,15 @@ function I.bind(engine_core, cm_table, mod_storage)
 		end
 		if type(pos) ~= "table" or type(pos.x) ~= "number" or type(pos.y) ~= "number" or type(pos.z) ~= "number" then
 			return false
+		end
+		local prev_pos = pl.get_pos and pl:get_pos() or nil
+		if prev_pos and type(prev_pos.x) == "number" and type(prev_pos.y) == "number" and type(prev_pos.z) == "number" then
+			local dx, dy, dz = prev_pos.x - pos.x, prev_pos.y - pos.y, prev_pos.z - pos.z
+			local max_r = I.SEAT_MAX_REACH
+			if dx * dx + dy * dy + dz * dz > max_r * max_r then
+				say(name, "Move closer to take a seat.", "#FFFF60")
+				return false, "too_far"
+			end
 		end
 		local rx, ry, rz = math.floor(pos.x + 0.5), math.floor(pos.y + 0.5), math.floor(pos.z + 0.5)
 		local occupied = false
@@ -2850,7 +2929,6 @@ function I.bind(engine_core, cm_table, mod_storage)
 			say(name, "Someone is already sitting here.", "#FFFF60")
 			return false, "occupied"
 		end
-		local prev_pos = pl.get_pos and pl:get_pos() or nil
 		seated[name] = {
 			pos = { x = pos.x, y = pos.y, z = pos.z },
 			prev_pos = prev_pos and { x = prev_pos.x, y = prev_pos.y, z = prev_pos.z } or nil,
@@ -2885,6 +2963,11 @@ function I.bind(engine_core, cm_table, mod_storage)
 			stand_up(name, pl, true)
 		end
 		local target, direction, label = I.mine_elevator_target(cur_pos, cm_table.GROUND_Y)
+		if engine_core.load_area then
+			engine_core.load_area(
+				{ x = target.x - 4, y = target.y - 2, z = target.z - 4 },
+				{ x = target.x + 4, y = target.y + 4, z = target.z + 4 })
+		end
 		pl:set_pos({ x = target.x, y = target.y, z = target.z })
 		if pl.set_look_horizontal then pl:set_look_horizontal(math.pi / 2) end
 		if pl.set_look_vertical then pl:set_look_vertical(0) end
@@ -2892,8 +2975,15 @@ function I.bind(engine_core, cm_table, mod_storage)
 		if cm_table.show_title then
 			cm_table.show_title(pl, label, direction == "down" and "Depth -18: 4 Giant Crystal Geode Caverns" or "Returned to Symmetry Town SE")
 		end
-		say(name, string.format("[Mine Cage Elevator] Arrived at %s (%d, %d, %d).",
-			label, target.x, target.y, target.z), "#7CE8F0")
+		if direction == "down" then
+			say(name, string.format(
+				"[Mine Cage Elevator] Welcome down to the %s (%d, %d, %d) — four giant crystal geode caverns branch out from here!",
+				label, target.x, target.y, target.z), "#7CE8F0")
+		else
+			say(name, string.format(
+				"[Mine Cage Elevator] Back up in daylight at the %s (%d, %d, %d).",
+				label, target.x, target.y, target.z), "#7CE8F0")
+		end
 		return true, target, direction
 	end
 	cm_table.use_mine_elevator = use_mine_elevator
@@ -3034,7 +3124,7 @@ function I.bind(engine_core, cm_table, mod_storage)
 				caffeine_active[name] = nil
 				if online_player(name) then
 					apply_player_physics(name)
-					say(name, "[Cafe Lattice] Your caffeine boost has worn off.", "#B8C4DC")
+					say(name, "[Cafe Lattice] Your espresso boost has worn off — drop by Café Lattice anytime for a fresh cup!", "#B8C4DC")
 				end
 			end)
 		end
@@ -3170,7 +3260,7 @@ function I.bind(engine_core, cm_table, mod_storage)
 				for _, dm in ipairs(I.STAGE_DEMOS) do
 					if fields["demo_" .. dm.id] then
 						run_stage_demo(name, dm.id)
-						engine_core.show_formspec(name, I.FORMS.stage, I.stage_demo_formspec(dm.id, "Running live 3D demo: " .. dm.name .. "!"))
+						if engine_core.close_formspec then engine_core.close_formspec(name, I.FORMS.stage) end
 						return true
 					end
 				end
@@ -3191,7 +3281,7 @@ function I.bind(engine_core, cm_table, mod_storage)
 				if type(fields) ~= "table" or fields.quit then return true end
 				if fields.restart_maze then
 					if engine_core.close_formspec then engine_core.close_formspec(name, I.FORMS.maze_finish) end
-					start_maze_run(name)
+					start_maze_run(name, true)
 				end
 				return true
 			end
@@ -3238,7 +3328,7 @@ function I.bind(engine_core, cm_table, mod_storage)
 				local tier = player_tier_of(name)
 				for _, w in ipairs(I.CONTINENT_WORLDS) do
 					if fields["atlas_" .. w.id] then
-						if w.tier <= tier then
+						if is_world_unlocked(name, w, tier) then
 							atlas_notice[name] = nil
 							if seated[name] then stand_up(name, pl, true) end
 							if engine_core.close_formspec then engine_core.close_formspec(name, I.FORMS.continent_atlas) end
@@ -3322,6 +3412,7 @@ function I.bind(engine_core, cm_table, mod_storage)
 				player:set_physics_override({ speed = I.NORMAL_PHYSICS.speed, jump = I.NORMAL_PHYSICS.jump })
 			end
 			maze_runs[name] = nil
+			maze_gate_seq[name] = nil
 			bragg_state[name] = nil
 			diff_state[name] = nil
 			cafe_state[name] = nil
