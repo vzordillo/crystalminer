@@ -194,11 +194,11 @@ All 23 symmetry worlds expand to radius `R = 68` on a `5 × 5` continent grid (`
   </tr>
   <tr>
     <td><img src="../images/mirror_plaza.jpg" alt="Mirror Plaza: an orange-and-black butterfly bisected by the vertical blue mirror plane, with a symmetric pavilion and reflecting pool beyond"></td>
-    <td><img src="../images/kaleidoscope.jpg" alt="The Kaleidoscope world: a 48-fold star built from one seed piece, framed inside the open glass cube with 3D symmetry markers"></td>
+    <td><img src="../images/kaleidoscope.jpg" alt="The Kaleidoscope world: a star built from one seed piece by 48 symmetry operations, framed inside the open glass cube with 3D symmetry markers"></td>
   </tr>
   <tr>
     <td>Mirror Plaza (<code>m</code>): build half a butterfly and the mirror plane generates the other half.</td>
-    <td>The Kaleidoscope (<code>m-3m</code>): one asymmetric seed generates a 48-fold star.</td>
+    <td>The Kaleidoscope (<code>m-3m</code>): 48 symmetry operations turn one asymmetric seed into a star.</td>
   </tr>
   <tr>
     <td><img src="../images/hud_fourfold_tower.jpg" alt="Expanded R=68 Fourfold Tower with a four-bladed windmill, procedural Crystal Highlands horizon, top-right circular minimap and compass HUD, and corner stereogram of point group 4"></td>
